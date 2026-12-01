@@ -1,6 +1,6 @@
 # P-01b Valuation inputs (filed figures for a price the reader types)
 
-Status: **contract** (2026-12-01), for ui; build after the PM's review. Spec:
+Status: **contract, approved** (PM, 2026-12-01, with additions A-C), for ui; built after ui's fund-holders commit. Spec:
 `docs/plan-competitive.md` §4. Fields marked *provisional* may still be renamed before the build.
 
 There is no market price anywhere in Provenance. This endpoint returns only figures from the
@@ -24,6 +24,7 @@ The figures in the example are illustrative, not Apple's.
   "currency": "USD",
   "share_basis": "single",
   "share_basis_reason": null,
+  "sector_basis": null,
   "inputs": {
     "shares_outstanding": {
       "value": 14776353000.0, "unit": "shares", "currency": null,
@@ -68,7 +69,7 @@ form, filed date, accession, sec.gov/Archives index link), `reason` (null, or wh
 | `shares_outstanding` | dei:EntityCommonStockSharesOutstanding, the latest cover page | as filed, at its cover date; null for `multi_class` (the cover gives one count per class) |
 | `revenue_ttm` | revenue | TTM: sum of the last 4 quarters |
 | `net_income_ttm` | us-gaap:NetIncomeLoss (attributable to the parent) | TTM. *Changed from the stub's `net_income_common_ttm`:* income available to common stockholders is a different concept that is not loaded; NetIncomeLoss is before preferred dividends, which a note says |
-| `eps_diluted` | diluted EPS of the latest fiscal year, as filed | *Changed from the stub's `eps_diluted_ttm`:* EPS is not additive across quarters and is never derived, so it is the fiscal year's own figure (`period.label` "FY2026"), blank when that year ended more than 15 months ago |
+| `eps_diluted` | diluted EPS of the latest fiscal year, as filed | *Changed from the stub's `eps_diluted_ttm`:* EPS is not additive across quarters and is never derived, so it is the fiscal year's own figure (`period.label` "FY2026"), blank when that year ended more than 15 months ago. ui labels the output with the period: "P/E (FY2026 EPS)" |
 | `operating_cash_flow_ttm` | operating cash flow | TTM |
 | `capex_ttm` | payments for property, plant and equipment | TTM; **positive as filed** (a payment), so FCF = OCF − capex |
 | `depreciation_amortization_ttm` | D&A | TTM |
@@ -77,7 +78,7 @@ form, filed date, accession, sec.gov/Archives index link), `reason` (null, or wh
 | `total_equity` | stockholders' equity (parent) | the latest balance |
 | `total_debt` | long-term debt + its current portion | derived; the latest balance of each, same date. Short-term borrowings and commercial paper are not included (a developer note says so) |
 | `cash` | cash and cash equivalents | the latest balance |
-| `dividends_per_share` | dividends declared per share in the latest fiscal year, as filed | *Changed from the stub's `dividends_per_share_ttm`:* per-share figures are never summed or derived (the share basis can change between quarters); blank, reason `none_declared`, when the year's filings declare none |
+| `dividends_per_share` | dividends declared per share in the latest fiscal year, as filed | *Changed from the stub's `dividends_per_share_ttm`:* per-share figures are never summed or derived (the share basis can change between quarters); blank, reason `none_declared`, when the year's filings declare none. ui labels the output "Dividend yield (FY2026)" |
 
 **TTM** is the existing derived-quarter rule (`app/services/ttm.py`): the last four consecutive
 quarters, each the latest filed figure for its quarter, a Q4 not reported derived as the fiscal
@@ -97,7 +98,19 @@ combined or converted.
   more than one common-class CUSIP is mapped to it. Alphabet, Meta and Berkshire are `multi_class`.
 - `foreign_issuer`: the latest annual report is a 20-F or 40-F.
 
-`share_basis_reason` says which (developer text). Every input is returned in every case; ui leaves
+`share_basis_reason` says which (developer text). Erring toward `multi_class` is deliberate: a
+false `multi_class` only blanks outputs, a false `single` would give wrong multiples. Only CUSIPs
+present in the latest 13F quarter count as classes (a CUSIP replaced in a reorganisation is not a
+second class). A periodic filer with no cover count in 15 months and only one class mapped is
+`single` with `shares_outstanding` blank, reason `no_cover_count` (a late or incomplete cover, not
+several classes).
+
+### `sector_basis` (PM addition A)
+
+`"financial"` when the SIC code is 6000-6411 or 6500-6799, except 6798 (REITs, for which
+EV-based measures are meaningful); otherwise `null`. Banks, brokers and insurers carry debt and
+deposits as operating items, so ui blanks EV, EV/EBITDA, EV/Revenue and FCF yield with "Not
+meaningful for banks and insurers". The inputs are still returned. Every input is returned in every case; ui leaves
 the per-share outputs blank for `multi_class` and `foreign_issuer` with its approved copy.
 
 ### Reasons (`reason`)
@@ -107,7 +120,8 @@ months), `stale` (the latest figure ended more than 15 months ago), `mixed_curre
 `unit_doubtful` (the figure's quality flag), `split_since_period` (a reviewed share split took effect
 after the per-share figure's period, so it is on the old basis: EPS and dividends per share),
 `none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
-(`ebitda_ttm` or `total_debt` without both parts).
+(`ebitda_ttm` or `total_debt` without both parts), `no_cover_count` (`shares_outstanding` for a
+single-class filer whose cover gives no count in 15 months).
 
 ### Notes
 
@@ -115,18 +129,21 @@ after the per-share figure's period, so it is on the old basis: EPS and dividend
 - reader: "TTM figures add the last four quarters; a quarter not reported blanks them."
 - developer: "net_income_ttm is NetIncomeLoss, attributable to the parent and before preferred
   dividends."
-- developer: "total_debt is long-term debt plus its current portion; short-term borrowings and
-  commercial paper are not included."
+- reader (PM): "Debt here is long-term debt and its current portion; short-term borrowings and
+  commercial paper are not included, so enterprise value may be understated."
 - developer: "capex is positive as filed (a payment)."
 
 ## Errors and access
 
 As the other company endpoints: `404 company_not_found`, `422` on `as_of`, readers' keys, the demo
 key on the showcase companies. A company with no filed figures: `200` with every input blank and its
-reason. Never a `price` parameter: one sent is ignored, never logged.
+reason. Never a `price` parameter: one sent is ignored, and the access log records the path with
+any `price` query parameter removed (PM addition C; a test checks the log line).
 
 ## Gate (before the endpoint ships)
 
 30 random companies, every input hand-checked against its filing, at most 1 wrong. The 30 include,
-on purpose: a 52/53-week year, a split year, a foreign filer, a loss maker, a non-USD reporter, and
-at least one each of `single`, `multi_class` and `foreign_issuer`.
+on purpose (PM addition B): a bank and an insurer (`sector_basis` financial), a `multi_class`, a
+`foreign_issuer`, a split year, a 52/53-week year, a loss maker, a non-USD reporter and a company
+with a missing quarter, plus `single` companies. The build record also gives how many companies
+each `multi_class` clause flags alone, with 10 random from each.
