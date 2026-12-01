@@ -26,7 +26,7 @@ from app.db.models import (
     Holding13F,
     IssuerCusip,
 )
-from app.services import cover_classes, ttm
+from app.services import cover_classes, periods, ttm
 from app.services.notes import dev
 from app.services.point_in_time import known_by
 
@@ -197,8 +197,11 @@ def _single(db: Session, cik: str, f, label: str) -> dict:
 
 
 def _fiscal_year_figure(db: Session, cik: str, metric: str, ref: date, as_of, splits,
-                        model=FinancialFact) -> tuple[dict, object | None]:  # fmt: skip
-    """The latest fiscal year's figure as filed (per-share: never summed or derived)."""
+                        model=FinancialFact, conv=None) -> tuple[dict, object | None]:  # fmt: skip
+    """The latest fiscal year's figure as filed (per-share: never summed or derived), labelled
+    as the statements label it (app/services/periods.py: the period's end and the company's
+    naming convention), not by the filing's DEI fiscal year, which some filers mis-set (Federal
+    Realty's FY2025 10-K tags 2024)."""
     rows = [r for r in _facts(db, cik, metric, as_of, ref, model=model, period_class="annual")
             if ref - r.period_end <= RECENT]  # fmt: skip
     if not rows:
@@ -206,7 +209,7 @@ def _fiscal_year_figure(db: Session, cik: str, metric: str, ref: date, as_of, sp
     f = _latest(rows)
     if any(f.period_end < s["first"] <= ref for s in splits):
         return _blank("split_since_period", _unit(f.unit)), f
-    label = f"FY{f.fiscal_year}" if f.fiscal_year else f"year to {f.period_end.isoformat()}"
+    label = periods.label(f.period_end, "annual", conv or (None, None, ()))
     return _single(db, cik, f, label=label), f
 
 
@@ -380,7 +383,9 @@ def build(db: Session, company: Company, as_of: date | None = None,
             inputs["shares_outstanding"] = _blank("not_reported", "shares")
     for key, metric in FLOWS.items():
         inputs[key] = _flow(db, cik, metric, quarters, ref, as_of)
-    inputs["eps_diluted"], _ = _fiscal_year_figure(db, cik, "eps_diluted", ref, as_of, splits)
+    conv = periods.convention(company)
+    inputs["eps_diluted"], _ = _fiscal_year_figure(db, cik, "eps_diluted", ref, as_of, splits,
+                                                   conv=conv)  # fmt: skip
     for key, metric in BALANCES.items():
         inputs[key] = _balance(db, cik, metric, ref, as_of)
     inputs["total_debt"] = _debt(db, cik, ref, as_of)
@@ -389,7 +394,7 @@ def build(db: Session, company: Company, as_of: date | None = None,
                                               inputs["depreciation_amortization_ttm"]},
                                 "operating income + D&A (TTM)", same_end=True)  # fmt: skip
     dps, _ = _fiscal_year_figure(db, cik, "dividends_per_share", ref, as_of, splits,
-                                 model=DividendFact)  # fmt: skip
+                                 model=DividendFact, conv=conv)  # fmt: skip
     if dps["reason"] == "not_reported" and inputs["eps_diluted"]["reason"] is None:
         # the fiscal year the reader is told about: the one whose EPS is shown (FY2025)
         dps = {**_blank("none_declared", inputs["eps_diluted"]["unit"]),

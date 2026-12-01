@@ -227,3 +227,12 @@ def test_none_declared_names_the_fiscal_year(db, value_co):
     dps = V.build(db, company)["inputs"]["dividends_per_share"]
     assert (dps["value"], dps["reason"]) == (None, "none_declared")
     assert (dps["period"]["label"], dps["period"]["end"]) == ("FY2025", "2025-12-31")
+
+
+def test_fiscal_year_labels_follow_the_period_not_the_dei_year(db, value_co):
+    """Federal Realty's FY2025 10-K tags DocumentFiscalYearFocus 2024: the label is the one the
+    statements give the year ending 2025-12-31."""
+    db.query(FinancialFact).filter_by(metric="eps_diluted").update({"fiscal_year": 2024})
+    db.commit()
+    company = db.query(Company).filter_by(cik=CIK).one()
+    assert V.build(db, company)["inputs"]["eps_diluted"]["period"]["label"] == "FY2025"
