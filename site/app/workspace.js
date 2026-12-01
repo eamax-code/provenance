@@ -849,13 +849,18 @@
     var act = el('section', { id: 'activists', class: 'ws-sec', 'aria-labelledby': 'act-h' }, [actHead, el('p', { class: 'muted', text: 'Loading…' })]);
     // a section list (PM, 25 Nov): five sections make a long tab; each link jumps to its section (the same anchors as the
     // deep links), a count where one is known; sticky on phones only; nothing collapses
-    var nav = el('nav', { class: 'pp-nav own-nav', 'aria-label': 'Ownership sections' }, [['ownership', '13F holders'], ['insiders', 'Insiders'], ['above5', 'Above 5%'], ['activists', 'Activists'], ['ftd', 'Fails to deliver']].map(function (x) {
+    var nav = el('nav', { class: 'pp-nav own-nav', 'aria-label': 'Ownership sections' }, [['ownership', '13F holders'], ['insiders', 'Insiders'], ['above5', 'Above 5%'], ['funds', 'Fund holdings'], ['activists', 'Activists'], ['ftd', 'Fails to deliver']].map(function (x) {
       return el('a', { href: '?c=' + cik + '&tab=ownership#' + x[0], 'data-s': x[0], on: { click: function (e) { var t = $(x[0]); if (e.metaKey || e.ctrlKey || !t) return; e.preventDefault(); t.scrollIntoView({ block: 'start', behavior: 'smooth' }); } } }, [x[1], el('span', { class: 'own-n' })]);
     }));
     var navCount = function (id, n) { var a = nav.querySelector('[data-s="' + id + '"] .own-n'); if (a) a.textContent = n == null ? '' : count(n); };
     var navSync = function () { [].forEach.call(nav.children, function (a) { var t = $(a.getAttribute('data-s')); a.hidden = !t || t.hidden; }); };
     if (d.ownership && d.ownership.holders_count != null) navCount('ownership', d.ownership.holders_count);
-    pane.replaceChildren(nav, own, ins, big, act);
+    // Q-05 fund holders (Form N-PORT): a lazy module beside 13F and 13D/G; ten rows, more on request, sorted by the API
+    var fhHead = el('div', { class: 'ov-h' }, [el('h3', { id: 'fh-h', text: 'Fund holders (Form N-PORT)' })]);
+    var fh = el('section', { id: 'funds', class: 'ws-sec', 'aria-labelledby': 'fh-h' }, [fhHead, el('p', { class: 'muted', text: 'Loading…' })]);
+    var fhDraw = function (sort) { lz('/app/funds.js', 'prvFunds').then(function (F) { var at = { sort: sort, asOf: S.as_of }; return F.load(cik, at).then(function (r) { if (S.tab !== 'ownership' || S.cik !== cik) return; F.block(fh, r, { head: fhHead, sort: sort, onSort: fhDraw, name: orgName, onCount: function (n) { navCount('funds', n); }, more: function (off) { return F.load(cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); navSync(); }); }).catch(function () { fh.hidden = true; navSync(); }); };
+    pane.replaceChildren(nav, own, ins, big, fh, act);
+    fhDraw('value');
     var actDraw = function (all) { ac().then(function (A) { return A.load('/v1/companies/' + cik + '/activists?status=' + (all ? 'all' : 'current') + (S.as_of ? '&as_of=' + S.as_of : '')).then(function (r) { if (S.tab !== 'ownership' || S.cik !== cik) return; A.block(act, r, { head: actHead, all: all, onAll: actDraw }); navSync(); if (actLink && !act.hidden) { actLink = false; anchor(act); } }); }).catch(function () { act.hidden = true; }); };
     // a deep link (#activists, from /activists/) keeps the section in view while the sections above it load, until the
     // reader scrolls, taps or types, or for 4 s at most

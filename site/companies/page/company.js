@@ -179,6 +179,15 @@
   // dividends (Q-04): a shared module, loaded only when the page shows them; a deep link below the block re-anchors once it is drawn
   var dvP; function dv() { return dvP || (dvP = new Promise(function (ok, no) { if (window.prvDividends) return ok(window.prvDividends); var sc = document.createElement('script'); sc.src = '/app/dividends.js'; sc.onload = function () { window.prvDividends ? ok(window.prvDividends) : no(); }; sc.onerror = function () { dvP = null; no(); }; document.head.appendChild(sc); })); }
   /* ---- financial statements ---- */
+  // Q-05 fund holders (Form N-PORT): a shared module, loaded when the section nears the screen
+  function funds(d) {
+    var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () {}); };
+    if (!window.IntersectionObserver) return go('value');
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go('value'); } }, { rootMargin: '800px 0px' });
+    h.hidden = false; io.observe(h);
+  }
+  var lzP = {}; function lzs(src, g) { return lzP[src] || (lzP[src] = new Promise(function (ok, no) { if (window[g]) return ok(window[g]); var sc = document.createElement('script'); sc.src = src; sc.onload = function () { window[g] ? ok(window[g]) : no(); }; sc.onerror = function () { delete lzP[src]; no(); }; document.head.appendChild(sc); })); }
+
   function statements(d) {
     var st = d.statements, box = $('fin-table'), tabs = $('fin-tabs');
     if (!st || !st.sections || !st.sections.length) { $('financials').hidden = true; return; }
@@ -317,7 +326,7 @@
 
   function render(d) {
     P.cur = (d.company && d.company.reporting_currency) || 'USD';
-    header(d); story(d); statements(d); events(d); filings(d); renderLower(d);
+    header(d); story(d); statements(d); events(d); filings(d); renderLower(d); funds(d);
     $('asof').value = d.as_of || '';
     var picks = $('asof-picks'); picks.textContent = '';
     var ends = d.years.map(function (y) { return y; }).filter(function (y) { return y.period_end; });
