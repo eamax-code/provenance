@@ -290,3 +290,4 @@ def test_fund_holders_demo_key_gets_ten_and_no_more_pages(client, holders):
                       headers={"X-API-Key": "demo"}).json()  # fmt: skip
     assert len(body["data"]) == 10 and body["total"] == 14
     assert body["meta"]["has_more"] is False and body["meta"]["next_offset"] is None
+    assert "Showing 10 of 14. The demo key shows at most 10 rows." in body["notes"]

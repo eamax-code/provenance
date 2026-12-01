@@ -57,8 +57,9 @@ def company_fund_holders(
     out = nport.build(db, cik, since, until, as_of, sort, limit, offset)
     if demo and out["meta"]["has_more"]:
         out["meta"].update(has_more=False, next_offset=None)
-        out["notes"].append(f"Showing {len(out['data'])} of {out['total']}. The demo key shows at "
-                            f"most {DEMO_ROWS} rows.")  # fmt: skip
+        shown, total = f"{len(out['data']):,}", f"{out['total']:,}"  # 2,232, as the page counts
+        cap = f"The demo key shows at most {DEMO_ROWS} rows."
+        out["notes"].append(f"Showing {shown} of {total}. {cap}")
     out["as_of"] = as_of.isoformat() if as_of else None
     out["sort"] = sort
     return with_detail(out)
