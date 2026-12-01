@@ -141,7 +141,7 @@ lost with the local database in it; the only copy was a hand-made dump from 15 d
 
 ```bash
 # 1. an empty database (local: a fresh container on a named volume)
-docker run -d --name provenance-local-pg -e POSTGRES_USER=provenance \
+docker run -d --name provenance-local-pg --restart unless-stopped -e POSTGRES_USER=provenance \
   -e POSTGRES_PASSWORD=... -e POSTGRES_DB=provenance -p 127.0.0.1:5433:5432 \
   -v provenance-local-pgdata-v2:/var/lib/postgresql/data pgvector/pgvector:pg16
 docker exec provenance-local-pg psql -U provenance -c "create database provenance_test"
@@ -257,10 +257,18 @@ it (data stays on the volume; stop jobs first, about a minute of downtime):
 pw=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' provenance-local-pg \
      | grep '^POSTGRES_PASSWORD=' | cut -d= -f2-)
 docker stop -t 90 provenance-local-pg && docker rm provenance-local-pg
-docker run -d --name provenance-local-pg --shm-size=1g -p 127.0.0.1:5433:5432 \
+docker run -d --name provenance-local-pg --restart unless-stopped --shm-size=1g \
+  -p 127.0.0.1:5433:5432 \
   -e POSTGRES_DB=provenance -e POSTGRES_USER=provenance -e POSTGRES_PASSWORD="$pw" \
   -v provenance-local-pgdata-v2:/var/lib/postgresql/data pgvector/pgvector:pg16
 ```
+
+Restart policy `unless-stopped` (set on the running container 2026-12-01 with
+`docker update --restart unless-stopped provenance-local-pg`; `docker inspect -f
+'{{.HostConfig.RestartPolicy.Name}}' provenance-local-pg` shows it): Docker brings the database
+back after a reboot or a crash, unless it was stopped by hand. Before that it had no policy, and
+the reboot of 27 Nov left it exited (255) until it was started by hand. Docker Desktop itself must
+start at login for this to help (the owner's machine setting).
 
 Recreated this way on 2026-11-22 at 03:01Z; `max_parallel_workers_per_gather` (set to 0 as a
 stopgap during the 1.4.0 pass) was reset with `ALTER SYSTEM RESET` (one statement per psql call:
