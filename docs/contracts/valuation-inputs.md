@@ -1,0 +1,132 @@
+# P-01b Valuation inputs (filed figures for a price the reader types)
+
+Status: **contract** (2026-12-01), for ui; build after the PM's review. Spec:
+`docs/plan-competitive.md` §4. Fields marked *provisional* may still be renamed before the build.
+
+There is no market price anywhere in Provenance. This endpoint returns only figures from the
+company's own filings, each with its concept, period and filing link, so that the page can compute
+multiples in the browser from a price the reader types. **The API never accepts, stores or returns
+a price, and never returns a multiple.** MCP and chat may return these inputs, never a price or a
+multiple computed from one.
+
+## `GET /v1/companies/{cik}/valuation-inputs?as_of=`
+
+| Parameter | Values | Default |
+|---|---|---|
+| `as_of` | ISO date: only filings made by then (no look-ahead) | none (today) |
+
+The figures in the example are illustrative, not Apple's.
+
+```json
+{
+  "cik": "0000320193",
+  "as_of": null,
+  "currency": "USD",
+  "share_basis": "single",
+  "share_basis_reason": null,
+  "inputs": {
+    "shares_outstanding": {
+      "value": 14776353000.0, "unit": "shares", "currency": null,
+      "period": {"start": null, "end": "2026-10-23", "label": "cover date 2026-10-23"},
+      "concept": "dei:EntityCommonStockSharesOutstanding", "derived": false,
+      "formula": null, "inputs": [],
+      "filing": {"form": "10-K", "filed_date": "2026-10-31", "accession_number": "0000320193-26-000105",
+                 "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000105/0000320193-26-000105-index.html"},
+      "reason": null
+    },
+    "revenue_ttm": {
+      "value": 416161000000.0, "unit": "USD", "currency": "USD",
+      "period": {"start": "2025-09-28", "end": "2026-09-26", "label": "TTM to 2026-09-26"},
+      "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "derived": true,
+      "formula": "sum of the last 4 quarters",
+      "inputs": [{"period_start": "2025-09-28", "period_end": "2025-12-27", "value": 124300000000.0,
+                  "derived": false, "accession_number": "...", "source_url": "https://www.sec.gov/Archives/..."},
+                 "... 3 more; a Q4 not reported is derived as the fiscal year minus nine months, derived true"],
+      "filing": {"form": "10-K", "...": "the latest input's filing"},
+      "reason": null
+    },
+    "eps_diluted": {"value": null, "...": "...", "reason": "split_since_period"}
+  },
+  "notes": ["Figures from the company's filings, as filed. Not market data. Not investment advice."],
+  "notes_detail": [{"text": "...", "audience": "reader"}]
+}
+```
+
+### Every input
+
+`value` (null when blank), `unit` (`USD`-style currency code, `shares`, or currency per share such as
+`USD/share`), `currency` (the currency, null for shares), `period` (`start`, `end`, `label`),
+`concept` (the as-filed concept with its taxonomy prefix), `derived` (true for TTM sums and the
+two sums below), `formula` (null unless derived), `inputs` (the quarters or parts it is made of,
+each with its own filing link), `filing` (the filing of the figure, or of its latest input:
+form, filed date, accession, sec.gov/Archives index link), `reason` (null, or why it is blank).
+
+### The inputs
+
+| Key | What | Rule |
+|---|---|---|
+| `shares_outstanding` | dei:EntityCommonStockSharesOutstanding, the latest cover page | as filed, at its cover date; null for `multi_class` (the cover gives one count per class) |
+| `revenue_ttm` | revenue | TTM: sum of the last 4 quarters |
+| `net_income_ttm` | us-gaap:NetIncomeLoss (attributable to the parent) | TTM. *Changed from the stub's `net_income_common_ttm`:* income available to common stockholders is a different concept that is not loaded; NetIncomeLoss is before preferred dividends, which a note says |
+| `eps_diluted` | diluted EPS of the latest fiscal year, as filed | *Changed from the stub's `eps_diluted_ttm`:* EPS is not additive across quarters and is never derived, so it is the fiscal year's own figure (`period.label` "FY2026"), blank when that year ended more than 15 months ago |
+| `operating_cash_flow_ttm` | operating cash flow | TTM |
+| `capex_ttm` | payments for property, plant and equipment | TTM; **positive as filed** (a payment), so FCF = OCF − capex |
+| `depreciation_amortization_ttm` | D&A | TTM |
+| `operating_income_ttm` | operating income | TTM |
+| `ebitda_ttm` | operating income + D&A | derived from the two TTM figures above, both required; `inputs` lists them |
+| `total_equity` | stockholders' equity (parent) | the latest balance |
+| `total_debt` | long-term debt + its current portion | derived; the latest balance of each, same date. Short-term borrowings and commercial paper are not included (a developer note says so) |
+| `cash` | cash and cash equivalents | the latest balance |
+| `dividends_per_share` | dividends declared per share in the latest fiscal year, as filed | *Changed from the stub's `dividends_per_share_ttm`:* per-share figures are never summed or derived (the share basis can change between quarters); blank, reason `none_declared`, when the year's filings declare none |
+
+**TTM** is the existing derived-quarter rule (`app/services/ttm.py`): the last four consecutive
+quarters, each the latest filed figure for its quarter, a Q4 not reported derived as the fiscal
+year minus nine months (marked `derived` in `inputs`), all in one unit, the latest ending within 15
+months of today (or `as_of`). Additive currency flows only. A missing quarter blanks the TTM; it is
+never estimated. **Balances** are the latest period-end figure within 15 months.
+
+**Currency.** `currency` is the reporting currency (that of `revenue_ttm`, else of the most inputs).
+An input in another currency is blank with `reason: "mixed_currency"`; currencies are never
+combined or converted.
+
+### `share_basis` (PM, 1 Dec)
+
+- `single`: one class of common stock (a single cover-page share count).
+- `multi_class`: the company reports shares per class. Read from the cover: the company files 10-Ks
+  or 10-Qs but its cover-page count is given per class only (none undimensioned in 15 months), or
+  more than one common-class CUSIP is mapped to it. Alphabet, Meta and Berkshire are `multi_class`.
+- `foreign_issuer`: the latest annual report is a 20-F or 40-F.
+
+`share_basis_reason` says which (developer text). Every input is returned in every case; ui leaves
+the per-share outputs blank for `multi_class` and `foreign_issuer` with its approved copy.
+
+### Reasons (`reason`)
+
+`quarter_missing` (a TTM without four consecutive quarters), `not_reported` (no filed figure in 15
+months), `stale` (the latest figure ended more than 15 months ago), `mixed_currency`,
+`unit_doubtful` (the figure's quality flag), `split_since_period` (a reviewed share split took effect
+after the per-share figure's period, so it is on the old basis: EPS and dividends per share),
+`none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
+(`ebitda_ttm` or `total_debt` without both parts).
+
+### Notes
+
+- reader: "Figures from the company's filings, as filed. Not market data. Not investment advice."
+- reader: "TTM figures add the last four quarters; a quarter not reported blanks them."
+- developer: "net_income_ttm is NetIncomeLoss, attributable to the parent and before preferred
+  dividends."
+- developer: "total_debt is long-term debt plus its current portion; short-term borrowings and
+  commercial paper are not included."
+- developer: "capex is positive as filed (a payment)."
+
+## Errors and access
+
+As the other company endpoints: `404 company_not_found`, `422` on `as_of`, readers' keys, the demo
+key on the showcase companies. A company with no filed figures: `200` with every input blank and its
+reason. Never a `price` parameter: one sent is ignored, never logged.
+
+## Gate (before the endpoint ships)
+
+30 random companies, every input hand-checked against its filing, at most 1 wrong. The 30 include,
+on purpose: a 52/53-week year, a split year, a foreign filer, a loss maker, a non-USD reporter, and
+at least one each of `single`, `multi_class` and `foreign_issuer`.

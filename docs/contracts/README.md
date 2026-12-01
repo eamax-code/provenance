@@ -18,6 +18,7 @@ renamed before it is built, and ui is told when it is.
 | [dividends.md](dividends.md) | `GET /v1/companies/{cik}/dividends` | Q-04 |
 | [activists.md](activists.md) | `GET /v1/companies/{cik}/activists`, `GET /v1/activists` | Q-07 |
 | [fund-holders.md](fund-holders.md) | `GET /v1/companies/{cik}/fund-holders` | Q-05 |
+| [valuation-inputs.md](valuation-inputs.md) | `GET /v1/companies/{cik}/valuation-inputs` (contract) | P-01b |
 
 Common to all, as for the Explorer endpoints (`docs/api-contracts-explorer.md`):
 - `X-API-Key` is required. One request is one metered unit. The demo key works on the showcase
