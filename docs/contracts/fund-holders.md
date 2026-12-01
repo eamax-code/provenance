@@ -66,14 +66,14 @@ holding common and preferred, or two lots, gives two rows). Never summed across 
                  "filed_date": "2026-11-25",
                  "source_url": "https://www.sec.gov/Archives/edgar/data/36405/000003640526001234/0000036405-26-001234-index.htm",
                  "amends": null},
-      "source": {"file": "2026q4_nport.zip", "published": "2027-01-07"}
+      "source": {"file": "2026q3_nport.zip", "dataset": "2026 Q3"}
     }
   ],
   "meta": {"limit": 100, "offset": 0, "has_more": true, "next_offset": 100},
   "coverage": {"from": "2025-08-31", "through": "2026-09-30",
                "files": ["2025q4_nport.zip", "2026q1_nport.zip", "2026q2_nport.zip",
                          "2026q3_nport.zip"],
-               "latest_file": "2026q3_nport.zip", "published": "2026-10-07"},
+               "latest_file": "2026q3_nport.zip", "latest_dataset": "2026 Q3"},
   "notes": ["Information about what funds reported, not signals. Not investment advice.", "..."],
   "notes_detail": [{"text": "...", "audience": "reader"}]
 }
@@ -103,11 +103,12 @@ holding common and preferred, or two lots, gives two rows). Never summed across 
   `amends`: `null`, or the accession number of the original this NPORT-P/A replaces when that
   original is loaded.
 - **`source.file`** names the SEC data set ZIP as text, with no link (not an Archives document);
-  `source.published` is its Last-Modified date at the SEC. `as_of` filters on both.
+  `source.dataset` is its quarter ("2026 Q3"). The SEC's publication date is used internally for
+  `as_of` and is never returned (PM 2026-12-01: no source-update timestamps).
 - **`total`**: every row in the window (before paging); the demo key's list is trimmed to 10 with
   a note, `total` still counting every row.
 - **`coverage`**: the report dates loaded across all companies, the data sets loaded and the
-  newest one's publication date.
+  newest one's quarter (`latest_dataset`).
 
 ### Notes (the UI shows `reader` notes)
 
