@@ -66,7 +66,7 @@ form, filed date, accession, sec.gov/Archives index link), `reason` (null, or wh
 
 | Key | What | Rule |
 |---|---|---|
-| `shares_outstanding` | dei:EntityCommonStockSharesOutstanding, the latest cover page | as filed, at its cover date; null for `multi_class` (the cover gives one count per class) |
+| `shares_outstanding` | dei:EntityCommonStockSharesOutstanding, the latest cover page | as filed, at its cover date; null for `multi_class` (the cover gives one count per class); null with reason `stale` when a later 10-K or 10-Q cover was read whose count we do not hold, its `filing` naming that filing ("A newer filing (10-Q, filed <date>) gives a later share count than the one we hold; see its cover."); not when that cover was filed the same day, or its own count equals the one held |
 | `revenue_ttm` | revenue | TTM: sum of the last 4 quarters |
 | `net_income_ttm` | us-gaap:NetIncomeLoss (attributable to the parent) | TTM. *Changed from the stub's `net_income_common_ttm`:* income available to common stockholders is a different concept that is not loaded; NetIncomeLoss is before preferred dividends, which a note says |
 | `eps_diluted` | diluted EPS of the latest fiscal year, as filed | *Changed from the stub's `eps_diluted_ttm`:* EPS is not additive across quarters and is never derived, so it is the fiscal year's own figure (`period.label` "FY2026"), blank when that year ended more than 15 months ago. ui labels the output with the period: "P/E (FY2026 EPS)" |
@@ -78,7 +78,7 @@ form, filed date, accession, sec.gov/Archives index link), `reason` (null, or wh
 | `total_equity` | stockholders' equity (parent) | the latest balance |
 | `total_debt` | long-term debt + its current portion | derived; the latest balance of each, same date. Short-term borrowings and commercial paper are not included (a developer note says so) |
 | `cash` | cash and cash equivalents | the latest balance |
-| `dividends_per_share` | dividends declared per share in the latest fiscal year, as filed | *Changed from the stub's `dividends_per_share_ttm`:* per-share figures are never summed or derived (the share basis can change between quarters); blank, reason `none_declared`, when the year's filings declare none. ui labels the output "Dividend yield (FY2026)" |
+| `dividends_per_share` | dividends declared per share in the latest fiscal year, as filed | *Changed from the stub's `dividends_per_share_ttm`:* per-share figures are never summed or derived (the share basis can change between quarters); blank, reason `none_declared`, when the year's filings declare none; its `period` is then that fiscal year's (the EPS year), so the page can say "in FY2025". ui labels the output "Dividend yield (FY2026)" |
 
 **TTM** is the existing derived-quarter rule (`app/services/ttm.py`): the last four consecutive
 quarters, each the latest filed figure for its quarter, a Q4 not reported derived as the fiscal
@@ -130,7 +130,8 @@ the per-share outputs blank for `multi_class` and `foreign_issuer` with its appr
 ### Reasons (`reason`)
 
 `quarter_missing` (a TTM without four consecutive quarters), `not_reported` (no filed figure in 15
-months), `stale` (the latest figure ended more than 15 months ago), `mixed_currency`,
+months), `stale` (the latest figure ended more than 15 months ago; for `shares_outstanding`, also
+a newer cover read whose count is not in the facts, named in `filing`), `mixed_currency`,
 `unit_doubtful` (the figure's quality flag), `split_since_period` (a reviewed share split took effect
 after the per-share figure's period, so it is on the old basis: EPS and dividends per share),
 `none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`

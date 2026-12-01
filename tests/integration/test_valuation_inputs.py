@@ -216,3 +216,14 @@ def test_a_price_in_the_query_never_reaches_the_access_log():
     assert DropPrivateQuery().filter(rec)
     line = rec.getMessage()
     assert "123" not in line and "=9" not in line and "as_of=2026-01-01" in line
+
+
+def test_none_declared_names_the_fiscal_year(db, value_co):
+    """No dividends in the year whose EPS is shown: blank, with that year's period so the page can
+    say "No dividends declared in FY2025"."""
+    db.query(DividendFact).delete()
+    db.commit()
+    company = db.query(Company).filter_by(cik=CIK).one()
+    dps = V.build(db, company)["inputs"]["dividends_per_share"]
+    assert (dps["value"], dps["reason"]) == (None, "none_declared")
+    assert (dps["period"]["label"], dps["period"]["end"]) == ("FY2025", "2025-12-31")

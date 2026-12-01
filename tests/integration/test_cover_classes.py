@@ -210,3 +210,32 @@ def test_a_one_class_cover_must_show_it_is_one_class(db):
                    {"us-gaap_CommonClassAMember": "5", "us-gaap_CommonClassBMember": "0"}):
         _cover(db, "0000000960", 1, counts=counts)
         assert V.build(db, company)["share_basis"] == "single", counts  # fmt: skip
+
+
+def test_a_share_count_older_than_a_read_cover_is_stale(db):
+    """Quoin: the November 10-Q tags its count on CommonStockMember only, so the company facts
+    keep the August count; showing it would understate market capitalisation."""
+    company = _company(db)
+    db.add(_f("0000000960", "shares_outstanding", 70294615, "shares", None, date(2026, 8, 12),
+              "other", "0000000960-26-000005", date(2026, 8, 14),
+              "EntityCommonStockSharesOutstanding", taxonomy="dei"))  # fmt: skip
+    db.commit()
+    _cover(db, "0000000960", 1, counts={"us-gaap_CommonStockMember": "168145655"})  # filed 11-09
+    shares = V.build(db, company)["inputs"]["shares_outstanding"]
+    assert (shares["value"], shares["reason"]) == (None, "stale")
+    assert (shares["filing"]["form"], shares["filing"]["filed_date"]) == ("10-Q", "2026-11-09")
+    assert shares["filing"]["source_url"].startswith("https://www.sec.gov/Archives/edgar/data/960/")
+    # before that cover was filed, the count stands
+    before = V.build(db, company, as_of=date(2026, 11, 1))["inputs"]["shares_outstanding"]
+    assert before["value"] == 70294615
+    # a cover filed the same day as the count's filing is not newer
+    _cover(db, "0000000960", 1, filed=date(2026, 8, 14),
+           counts={"us-gaap_CommonStockMember": "70294615"})  # fmt: skip
+    assert V.build(db, company)["inputs"]["shares_outstanding"]["value"] == 70294615
+    # a newer cover with no count in its XBRL: the count may have changed (Syndax, Central
+    # Plains printed new ones), so the older figure is not shown
+    _cover(db, "0000000960", 0, counts={})
+    assert V.build(db, company)["inputs"]["shares_outstanding"]["reason"] == "stale"
+    # a newer cover whose own count equals the stored one: the figure is current (Compass)
+    _cover(db, "0000000960", 1, counts={"us-gaap_CommonStockMember": "70294615"})  # 11-09
+    assert V.build(db, company)["inputs"]["shares_outstanding"]["value"] == 70294615

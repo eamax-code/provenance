@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -329,6 +330,29 @@ def sector_basis(sic: str | None) -> str | None:
     return "financial" if 6000 <= n <= 6411 or 6500 <= n <= 6799 else None
 
 
+def _newer_cover(db: Session, cik: str, f, ref: date) -> dict | None:
+    """The filing whose cover was read (cover_share_classes) when it was filed after the filing the
+    share count comes from, by the reference date: its count is given by class only (Quoin's
+    10-Q tags it on CommonStockMember), which the company facts drop, so the stored count is an
+    older one. Its own cover count is not used (the cover report may show it scaled), except to
+    see that it equals the stored one. A cover filed the same day as the count's filing is not
+    newer."""
+    cover = db.get(CoverShareClasses, cik)
+    if cover is None or cover.filing_date > ref or f.filed_date is None:
+        return None
+    if cover.filing_date <= f.filed_date or cover.accession_number == f.accession_number:
+        return None
+    # the newer cover's own count equal to the stored one: the figure is current (Compass
+    # Diversified, J W Mays, Berkshire Hathaway Energy's 1 share); equality cannot be a scaling
+    counts = [Decimal(v) for v in json.loads(cover.class_counts or "{}").values() if Decimal(v)]
+    own = counts[0] if len(counts) == 1 else cover.undimensioned if not counts else None
+    if own is not None and Decimal(own) == Decimal(f.value):
+        return None
+    return {"form": cover.form_type, "filed_date": cover.filing_date.isoformat(),
+            "accession_number": cover.accession_number,
+            "source_url": _archives(cik, cover.accession_number)}  # fmt: skip
+
+
 def build(db: Session, company: Company, as_of: date | None = None,
           today: date | None = None) -> dict:  # fmt: skip
     cik = company.cik
@@ -344,8 +368,13 @@ def build(db: Session, company: Company, as_of: date | None = None,
     else:
         rows = [r for r in _facts(db, cik, "shares_outstanding", as_of, ref)
                 if ref - r.period_end <= RECENT]  # fmt: skip
+        newer = None
         if rows:  # a foreign issuer's 20-F or 40-F may give none
             f = _latest(rows)
+            newer = _newer_cover(db, cik, f, ref)
+        if newer:  # an old count after a newer cover would understate market capitalisation
+            inputs["shares_outstanding"] = {**_blank("stale", "shares"), "filing": newer}
+        elif rows:
             inputs["shares_outstanding"] = _single(db, cik, f, f"cover date {f.period_end}")
         else:
             inputs["shares_outstanding"] = _blank("not_reported", "shares")
@@ -362,7 +391,9 @@ def build(db: Session, company: Company, as_of: date | None = None,
     dps, _ = _fiscal_year_figure(db, cik, "dividends_per_share", ref, as_of, splits,
                                  model=DividendFact)  # fmt: skip
     if dps["reason"] == "not_reported" and inputs["eps_diluted"]["reason"] is None:
-        dps = _blank("none_declared", inputs["eps_diluted"]["unit"])
+        # the fiscal year the reader is told about: the one whose EPS is shown (FY2025)
+        dps = {**_blank("none_declared", inputs["eps_diluted"]["unit"]),
+               "period": dict(inputs["eps_diluted"]["period"])}  # fmt: skip
     inputs["dividends_per_share"] = dps
     # the reporting currency; an input in another is blank, never converted
     counts: dict[str, int] = {}
