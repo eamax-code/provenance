@@ -11,7 +11,7 @@
     (kids || []).forEach(function (c) { if (c != null && c !== '') n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return n;
   }
-  if (!document.getElementById('val-css')) { var st = document.createElement('style'); st.id = 'val-css'; st.textContent = '.val{display:grid;gap:14px 28px;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start}.val>.val-h{grid-column:1/-1;margin:0}.val-in{display:grid;gap:8px}.val-in label{font-weight:600}.val-f{display:flex;gap:8px;flex-wrap:wrap}.val-f input{font:600 1.25rem var(--face,inherit);width:11ch;min-height:44px;padding:4px 10px;border:1px solid var(--soft);border-radius:4px;background:var(--bg);color:var(--ink)}.val-f input[aria-invalid=true]{border-color:var(--bad)}.val-err{color:var(--bad);font-size:.88rem;margin:0}.val-say{margin:0;font-size:.85rem;color:var(--soft)}.val-out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start;margin:0;padding:0;list-style:none}.val-g{grid-column:1/-1;margin:10px 0 2px;font-size:.78rem;font-weight:600;color:var(--soft)}.val-out li:first-child .val-g{margin-top:0}.val-out li[data-k]{border-bottom:1px solid var(--line-soft)}.val-out summary{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:8px 0;cursor:pointer;min-height:24px}.val-out summary::marker{color:var(--soft)}.val-n{flex:1}.val-v{font-weight:700;color:var(--ink)}.val-v.none{font-weight:400;color:var(--soft)}.val-why{display:block;font-size:.8rem;color:var(--soft);padding:0 0 6px}.val-d{font-size:.85rem;padding:0 0 10px;display:grid;gap:4px}.val-d p,.val-d ul{margin:0}.val-d ul{padding-left:16px}.val-d a{color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--link-line)}.val-c{color:var(--soft)}.val-no{margin:0;font-weight:600;max-width:60ch}.val.val-off,.ov-grid>section.val.val-off{grid-template-columns:minmax(0,1fr)}.val-f input:disabled{border-color:var(--line);background:var(--line-soft);cursor:not-allowed}.val-f button:disabled{opacity:.55;cursor:not-allowed}.val-t{white-space:nowrap}.val-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.ov-grid>section.val{display:grid}@media(max-width:760px){.val,.ov-grid>section.val{grid-template-columns:minmax(0,1fr)}.val-out{grid-template-columns:minmax(0,1fr)}}'; document.head.appendChild(st); }
+  if (!document.getElementById('val-css')) { var st = document.createElement('style'); st.id = 'val-css'; st.textContent = '.val{display:grid;gap:14px 28px;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start}.val>.val-h{grid-column:1/-1;margin:0}.val-in{display:grid;gap:8px}.val-in label{font-weight:600}.val-f{display:flex;gap:8px;flex-wrap:wrap}.val-f input{font:600 1.25rem var(--face,inherit);width:11ch;min-height:44px;padding:4px 10px;border:1px solid var(--soft);border-radius:4px;background:var(--bg);color:var(--ink)}.val-f input[aria-invalid=true]{border-color:var(--bad)}.val-err{color:var(--bad);font-size:.88rem;margin:0}.val-say{margin:0;font-size:.85rem;color:var(--soft)}.val-out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start;margin:0;padding:0;list-style:none}.val-g{grid-column:1/-1;margin:10px 0 2px;font-size:.78rem;font-weight:600;color:var(--soft)}.val-out li:first-child .val-g{margin-top:0}.val-out li[data-k]{border-bottom:1px solid var(--line-soft)}.val-out summary{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:8px 0;cursor:pointer;min-height:24px}.val-out summary::marker{color:var(--soft)}.val-n{flex:1}.val-v{font-weight:700;color:var(--ink)}.val-v.none{font-weight:400;color:var(--soft)}.val-why{display:block;font-size:.8rem;color:var(--soft);padding:0 0 6px}.val-d{font-size:.85rem;padding:0 0 10px;display:grid;gap:4px}.val-d p,.val-d ul{margin:0}.val-d ul{padding-left:16px}.val-d a{color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--link-line)}.val-c{color:var(--soft)}.val-no{margin:0;font-weight:600;max-width:60ch}.val-new{color:var(--ink)}.val-say a{color:var(--ink);text-decoration-line:underline;text-decoration-color:var(--link-line)}.val.val-off,.ov-grid>section.val.val-off{grid-template-columns:minmax(0,1fr)}.val-f input:disabled{border-color:var(--line);background:var(--line-soft);cursor:not-allowed}.val-f button:disabled{opacity:.55;cursor:not-allowed}.val-t{white-space:nowrap}.val-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.ov-grid>section.val{display:grid}@media(max-width:760px){.val,.ov-grid>section.val{grid-template-columns:minmax(0,1fr)}.val-out{grid-template-columns:minmax(0,1fr)}}'; document.head.appendChild(st); }
   var key = function () { try { return localStorage.getItem('prv_api_key') || 'demo'; } catch (e) { return 'demo'; } };
 
   // the inputs carry no price, so they load before anything is typed and never again for that company and date
@@ -60,6 +60,10 @@
   var said = function (I, k) { var n = NAMES[k], q = /_ttm$/.test(k) ? 'TTM' : /^(eps|dividends)/.test(k) ? fy(I, k) : ''; return (/^[A-Z]{2}/.test(n) ? n : n[0].toLowerCase() + n.slice(1)) + (q ? ' (' + q + ')' : ''); };
   // the API's reasons, in words (PM, 1 Dec); per_class never shows (multi_class takes the "Not supported yet" line)
   var WHY = { quarter_missing: 'a quarter is missing from the filings', not_reported: 'not in the filings of the last 15 months', stale: 'the latest filed figure is more than 15 months old', unit_doubtful: 'the filed figure’s unit looks doubtful', split_since_period: 'a share split since then puts it on the old share basis', parts_missing: 'one of its parts is not filed', no_cover_count: 'the latest filings give no share count on the cover' };
+  // shares blank because a later cover was read whose count we do not hold (pv af0b1a3): the outputs say so, and the
+  // line under the field names that filing (PM wording, 1 Dec); WHY.stale keeps its meaning for every other input
+  var newer = function (x) { return !!(x && x.value == null && x.reason === 'stale' && x.filing); };
+  var whyOf = function (x) { return x ? newer(x) ? 'a newer filing gives a later share count than the one we hold' : WHY[x.reason] : null; };
   var DEBT = 'Debt here is long-term debt and its current portion; short-term borrowings and commercial paper are not included, so enterprise value may be understated.';
   var dates = function (s) { return String(s || '').replace(/\b\d{4}-\d{2}-\d{2}\b/g, day); };
   var fmtIn = function (k, x, c) { return k === 'shares_outstanding' ? cnt(x.value) + ' shares' : /per_share|eps/.test(k) ? per(x.value, c) : big(x.value, c); };
@@ -69,7 +73,7 @@
   // one input, as filed: its value, period and filing; a derived one lists its parts with their filings
   function inputLine(I, k, c) {
     var x = I[k];
-    if (!x || x.value == null) return el('li', {}, [NAMES[k] + ': blank' + (x && WHY[x.reason] ? ' (' + WHY[x.reason] + ')' : '')]);
+    if (!x || x.value == null) return el('li', {}, [NAMES[k] + ': blank' + (whyOf(x) ? ' (' + whyOf(x) + ')' : '')]);
     var parts = (x.inputs || []).map(function (q, i) { var lab = q.period_label || (q.period_end ? 'to ' + day(q.period_end) : (q.period || {}).label || ''); return el('span', {}, [i ? ', ' : '', lab + ' ', ARCHIVE.test(q.source_url || '') ? el('a', { href: q.source_url, target: '_blank', rel: 'noopener', text: big(q.value, c) }) : big(q.value, c), q.derived ? ' (derived)' : '']); });
     var lab = dates((x.period || {}).label);
     return el('li', {}, [NAMES[k] + ' ', el('b', { text: fmtIn(k, x, c) }), lab ? ', ' + lab : '', x.filing ? ' · ' : '', cite(x.filing),
@@ -99,10 +103,11 @@
       var fixed = fin && FIN[d[0]] ? 'Not meaningful for banks and insurers' : d[0] === 'dy' && none ? 'No dividends declared in ' + (fy(I, 'dividends_per_share') || 'the latest fiscal year') : '';
       var gone = fixed ? [d[0]] : d[3].filter(function (k) { return !I[k] || I[k].value == null || odd(k); });
       rows[d[0]] = { d: d, name: name, v: v, why: why, gone: gone };
+      // the debt note qualifies an enterprise value; with none worked out it stays only in the formula
       var debt = d[0] === 'ev' && !fin;
-      list.appendChild(el('li', { 'data-k': d[0] }, [el('details', {}, [el('summary', {}, [el('span', { class: 'val-n', text: name }), v]), el('div', { class: 'val-d' }, [el('p', { text: name + ' = ' + call(d[2], I) + '.' }), debt ? el('p', { class: 'val-c', text: DEBT }) : null, el('ul', {}, d[3].map(function (k) { return inputLine(I, k, c); }))])]), why, debt ? el('span', { class: 'val-why val-debt', text: DEBT }) : null]));
+      list.appendChild(el('li', { 'data-k': d[0] }, [el('details', {}, [el('summary', {}, [el('span', { class: 'val-n', text: name }), v]), el('div', { class: 'val-d' }, [el('p', { text: name + ' = ' + call(d[2], I) + '.' }), debt ? el('p', { class: 'val-c', text: DEBT }) : null, el('ul', {}, d[3].map(function (k) { return inputLine(I, k, c); }))])]), why, debt && !gone.length ? el('span', { class: 'val-why val-debt', text: DEBT }) : null]));
       if (fixed) { why.hidden = false; why.textContent = fixed; if (none && d[0] === 'dy') v.textContent = 'None'; }
-      else if (gone.length) { var k = gone[0]; why.hidden = false; why.textContent = odd(k) ? 'Not combined: ' + said(I, k) + (odd(k) === 'another currency' ? ' is filed in another currency' : ' is in ' + odd(k) + ', the price in ' + c) : 'Needs ' + said(I, k) + ': ' + (WHY[(I[k] || {}).reason] || 'not in the filings'); }
+      else if (gone.length) { var k = gone[0]; why.hidden = false; why.textContent = odd(k) ? 'Not combined: ' + said(I, k) + (odd(k) === 'another currency' ? ' is filed in another currency' : ' is in ' + odd(k) + ', the price in ' + c) : 'Needs ' + said(I, k) + ': ' + (whyOf(I[k]) || 'not in the filings'); }
     });
     var t;
     function draw(p, quiet) {
@@ -132,7 +137,7 @@
     });
     // one typed price fits one share basis: several classes or a foreign issuer's ADSs leave every output blank (spec §4)
     var nb = b.share_basis === 'multi_class' ? 'has more than one share class.' : b.share_basis === 'foreign_issuer' ? 'files as a foreign issuer; its shares may trade as ADSs.' : '';
-    var so = I.shares_outstanding && (I.shares_outstanding.period || {}).end;
+    var so = I.shares_outstanding && (I.shares_outstanding.period || {}).end, nf = newer(I.shares_outstanding) ? I.shares_outstanding.filing : null;
     // the API's reader notes, less the disclaimer the page already states and the debt note shown under enterprise value
     var rn = (b.notes_detail || []).filter(function (n) { return n.audience === 'reader' && !/Not market data|^Debt here/.test(n.text); }).map(function (n) { return n.text; });
     host.hidden = false;
@@ -141,7 +146,8 @@
         el('label', { for: id, text: 'Price per share (' + c + ')' }),
         el('div', { class: 'val-f' }, [field, copy]), err,
         el('p', { class: 'val-say', id: id + '-n', text: 'Calculated in your browser from the price you entered and figures from the filings. Not market data. Not investment advice.' }),
-        nb ? null : el('p', { class: 'val-say', text: (so ? 'Shares outstanding as of ' + day(so) + (o.asOf ? '; figures as filed by ' + day(o.asOf) : '') + '. ' : '') + 'Open any line for its formula and filings.' }),
+        nb || !nf ? null : el('p', { class: 'val-say val-new' }, ['A newer filing (', ARCHIVE.test(nf.source_url || '') ? el('a', { href: nf.source_url, target: '_blank', rel: 'noopener', text: (nf.form || 'filing') + ', filed ' + day(nf.filed_date || '') }) : (nf.form || 'filing') + ', filed ' + day(nf.filed_date || ''), ') gives a later share count than the one we hold; see its cover.']),
+        nb ? null : el('p', { class: 'val-say', text: (so && !nf ? 'Shares outstanding as of ' + day(so) + (o.asOf ? '; figures as filed by ' + day(o.asOf) : '') + '. ' : '') + 'Open any line for its formula and filings.' }),
         nb || !rn.length ? null : el('p', { class: 'val-say val-ttm', text: rn.join(' ') }),
         say
       ]), list);
