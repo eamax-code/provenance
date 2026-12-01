@@ -56,11 +56,55 @@ def reporting_currencies(db: Session, ciks: list[str] | None = None) -> dict[str
     if ciks:
         stmt = stmt.where(f.cik.in_(ciks))
     best: dict[str, tuple] = {}
+    units: dict[str, set[str]] = {}
     for cik, unit, last, years in db.execute(stmt):
+        units.setdefault(cik, set()).add(unit)
         key = (last, years, unit == "USD")
         if cik not in best or key > best[cik][0]:
             best[cik] = (key, unit)
-    return {cik: unit for cik, (_, unit) in best.items()}
+    out = {cik: unit for cik, (_, unit) in best.items()}
+    # P-01d: within the latest annual filing the reporting currency covers every comparative
+    # year and a convenience translation only the latest (Vipshop's 20-F: CNY for three years,
+    # USD for one); counting years across filings let one translation year per filing outnumber
+    # the reported history. A tie there leaves the rule above.
+    out.update(_latest_filing_currency(db, sorted(c for c, u in units.items() if len(u) > 1)))
+    return out
+
+
+ANNUAL_REPORT_FORMS = ("10-K", "10-K/A", "10-KT", "10-KT/A", "20-F", "20-F/A", "40-F", "40-F/A")
+
+
+def _latest_filing_currency(db: Session, ciks: list[str]) -> dict[str, str]:
+    """{cik: currency} where the company's latest annual report (10-K, 20-F, 40-F; not a proxy
+    statement's pay-versus-performance table, which Canopy Growth tags in USD beside its CAD
+    statements, nor a 6-K) gives the mart metrics' annual periods in one currency more often than
+    in any other."""
+    if not ciks:
+        return {}
+    f = FinancialFact
+    base = (f.metric.in_(MART_METRICS), f.period_class == "annual", f.derived.is_(False),
+            f.form_type.in_(ANNUAL_REPORT_FORMS),
+            f.quality_status.in_(["ok", "partial"]), f.value.is_not(None),
+            func.length(f.unit) == 3, ~f.unit.contains("/"))  # fmt: skip
+    out: dict[str, str] = {}
+    for i in range(0, len(ciks), 500):
+        chunk = ciks[i:i + 500]
+        latest = {c: db.scalar(select(f.accession_number).where(f.cik == c, *base)
+                               .order_by(f.filed_date.desc(), f.accession_number.desc())
+                               .limit(1)) for c in chunk}  # fmt: skip
+        counts: dict[str, dict[str, int]] = {}
+        q = (select(f.cik, f.accession_number, f.unit, func.count(distinct(f.period_end)))
+             .where(f.cik.in_(chunk), f.accession_number.in_([a for a in latest.values() if a]),
+                    *base)
+             .group_by(f.cik, f.accession_number, f.unit))  # fmt: skip
+        for cik, acc, unit, n in db.execute(q):
+            if latest.get(cik) == acc:
+                counts.setdefault(cik, {})[unit] = n
+        for cik, by_unit in counts.items():
+            ranked = sorted(by_unit.items(), key=lambda x: -x[1])
+            if len(ranked) == 1 or ranked[0][1] > ranked[1][1]:
+                out[cik] = ranked[0][0]
+    return out
 
 
 def build_company_marts(db: Session, ciks: list[str] | None = None) -> int:

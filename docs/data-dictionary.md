@@ -497,7 +497,13 @@ after it is ingested). Nothing here is new data: every value is copied from `fil
 **Reporting currency (D-04, 2026-11-22).** `mart_company.reporting_currency` and
 `mart_company_period.currency` are each company's reporting currency: the currency of its latest
 annual period of the mart metrics; where a convenience translation shares that period (TSMC's
-USD figures beside TWD), the currency with more years wins, then USD. `latest_revenue`,
+USD figures beside TWD), the currency with more years wins, then USD. P-01d (2026-12-01): for a
+company with annual figures in two or more currencies, the currency with the most annual periods
+in its latest annual report (10-K, 20-F, 40-F, 10-KT; not a proxy statement's pay-versus-
+performance table, nor a 6-K) decides, the rule above only on a tie there: one translation year
+per filing had outnumbered the reported history, so Vipshop, Noah, Hello Group and seven other
+RMB reporters, ALE Group (HKD) and Perpetuals.com (JPY) were USD; 12 companies changed (Carbon
+Revolution AUD to EUR, its latest 20-F presented in EUR). `latest_revenue`,
 `latest_annual`, `revenue_history` and the company years are in that currency (before, the marts
 kept USD only, so SAP showed its FY2017 USD convenience translation as its latest revenue).
 Comparisons across companies stay in one currency: peers rank by size within the company's

@@ -121,6 +121,22 @@ def _part(cik: str, f) -> dict:
     return out
 
 
+def _in_reporting_currency(rows: list, cur: str | None) -> list:
+    """P-01d: where one period has rows in several currencies (a convenience translation beside
+    the reported figure: Mango's USD beside its HKD), the reporting currency's; other periods,
+    and rows with no currency (share counts), unchanged."""
+    if not cur:
+        return rows
+    by_end: dict = {}
+    for r in rows:
+        by_end.setdefault(r.period_end, []).append(r)
+    out = []
+    for group in by_end.values():
+        mine = [r for r in group if _currency(r.unit) in (cur, None)]
+        out += mine or group
+    return out
+
+
 def _latest(rows):
     return max(rows, key=lambda r: (r.period_end, r.filed_date or date.min,
                                     r.accession_number or ""))  # fmt: skip
@@ -140,8 +156,10 @@ def _facts(db: Session, cik: str, metric: str, as_of: date | None, ref: date, mo
     return list(db.scalars(q))
 
 
-def _flow(db: Session, cik: str, metric: str, quarters: dict, ref: date, as_of) -> dict:
-    """TTM by ttm.py's rule, with the reason when it cannot be given."""
+def _flow(db: Session, cik: str, metric: str, quarters: dict, ref: date, as_of,
+          cur: str | None = None) -> dict:  # fmt: skip
+    """TTM by ttm.py's rule, with the reason when it cannot be given; in the reporting currency
+    where a quarter is also given in a convenience translation."""
     per = quarters.get(metric, {})
     if not per:
         doubtful = [
@@ -150,7 +168,10 @@ def _flow(db: Session, cik: str, metric: str, quarters: dict, ref: date, as_of) 
             if f.quality_status == "unit_doubtful" and ref - f.period_end <= RECENT
         ]
         return _blank("unit_doubtful" if doubtful else "not_reported")
-    latest_end, unit = max(per)
+    latest_end = max(e for e, _ in per)
+    units = [u for e, u in per if e == latest_end]
+    # the reporting currency's quarters, not the alphabetically last unit (USD over HKD)
+    unit = next((u for u in units if cur and _currency(u) == cur), max(units))
     if ref - latest_end > RECENT:
         return _blank("stale")
     chain, end = [], latest_end
@@ -179,9 +200,10 @@ def _flow(db: Session, cik: str, metric: str, quarters: dict, ref: date, as_of) 
             "reason": None}  # fmt: skip
 
 
-def _balance(db: Session, cik: str, metric: str, ref: date, as_of, model=FinancialFact) -> dict:
-    rows = [r for r in _facts(db, cik, metric, as_of, ref, model=model)
-            if ref - r.period_end <= RECENT]  # fmt: skip
+def _balance(db: Session, cik: str, metric: str, ref: date, as_of, model=FinancialFact,
+             cur: str | None = None) -> dict:  # fmt: skip
+    rows = _in_reporting_currency([r for r in _facts(db, cik, metric, as_of, ref, model=model)
+                                   if ref - r.period_end <= RECENT], cur)  # fmt: skip
     if not rows:
         return _blank("not_reported")
     f = _latest(rows)
@@ -197,13 +219,15 @@ def _single(db: Session, cik: str, f, label: str) -> dict:
 
 
 def _fiscal_year_figure(db: Session, cik: str, metric: str, ref: date, as_of, splits,
-                        model=FinancialFact, conv=None) -> tuple[dict, object | None]:  # fmt: skip
+                        model=FinancialFact, conv=None,
+                        cur: str | None = None) -> tuple[dict, object | None]:  # fmt: skip
     """The latest fiscal year's figure as filed (per-share: never summed or derived), labelled
     as the statements label it (app/services/periods.py: the period's end and the company's
     naming convention), not by the filing's DEI fiscal year, which some filers mis-set (Federal
     Realty's FY2025 10-K tags 2024)."""
-    rows = [r for r in _facts(db, cik, metric, as_of, ref, model=model, period_class="annual")
-            if ref - r.period_end <= RECENT]  # fmt: skip
+    rows = _in_reporting_currency(
+        [r for r in _facts(db, cik, metric, as_of, ref, model=model, period_class="annual")
+         if ref - r.period_end <= RECENT], cur)  # fmt: skip
     if not rows:
         return _blank("not_reported"), None
     f = _latest(rows)
@@ -234,7 +258,7 @@ def _sum(db: Session, cik: str, parts: dict[str, dict], formula: str, same_end: 
             "filing": latest["filing"], "reason": None}  # fmt: skip
 
 
-def _debt(db: Session, cik: str, ref: date, as_of) -> dict:
+def _debt(db: Session, cik: str, ref: date, as_of, rep: str | None = None) -> dict:
     """Long-term debt + its current portion at the latest date both are filed."""
     lt = {r.period_end: r for r in _facts(db, cik, "long_term_debt", as_of, ref)
           if ref - r.period_end <= RECENT}  # fmt: skip
@@ -249,6 +273,7 @@ def _debt(db: Session, cik: str, ref: date, as_of) -> dict:
     rows_lt = [r for r in _facts(db, cik, "long_term_debt", as_of, ref) if r.period_end == end]
     rows_cur = [r for r in _facts(db, cik, "long_term_debt_current", as_of, ref)
                 if r.period_end == end]  # fmt: skip
+    rows_lt, rows_cur = _in_reporting_currency(rows_lt, rep), _in_reporting_currency(rows_cur, rep)
     parts = {
         "long_term_debt": _single(db, cik, _latest(rows_lt), end.isoformat()),
         "long_term_debt_current": _single(db, cik, _latest(rows_cur), end.isoformat()),
@@ -381,20 +406,23 @@ def build(db: Session, company: Company, as_of: date | None = None,
             inputs["shares_outstanding"] = _single(db, cik, f, f"cover date {f.period_end}")
         else:
             inputs["shares_outstanding"] = _blank("not_reported", "shares")
+    from app.services.marts import reporting_currencies
+
+    rep = reporting_currencies(db, [cik]).get(cik)  # D-04: the currency the company reports in
     for key, metric in FLOWS.items():
-        inputs[key] = _flow(db, cik, metric, quarters, ref, as_of)
+        inputs[key] = _flow(db, cik, metric, quarters, ref, as_of, cur=rep)
     conv = periods.convention(company)
     inputs["eps_diluted"], _ = _fiscal_year_figure(db, cik, "eps_diluted", ref, as_of, splits,
-                                                   conv=conv)  # fmt: skip
+                                                   conv=conv, cur=rep)  # fmt: skip
     for key, metric in BALANCES.items():
-        inputs[key] = _balance(db, cik, metric, ref, as_of)
-    inputs["total_debt"] = _debt(db, cik, ref, as_of)
+        inputs[key] = _balance(db, cik, metric, ref, as_of, cur=rep)
+    inputs["total_debt"] = _debt(db, cik, ref, as_of, rep=rep)
     inputs["ebitda_ttm"] = _sum(db, cik, {"operating_income_ttm": inputs["operating_income_ttm"],
                                           "depreciation_amortization_ttm":
                                               inputs["depreciation_amortization_ttm"]},
                                 "operating income + D&A (TTM)", same_end=True)  # fmt: skip
     dps, _ = _fiscal_year_figure(db, cik, "dividends_per_share", ref, as_of, splits,
-                                 model=DividendFact, conv=conv)  # fmt: skip
+                                 model=DividendFact, conv=conv, cur=rep)  # fmt: skip
     if dps["reason"] == "not_reported" and inputs["eps_diluted"]["reason"] is None:
         # the fiscal year the reader is told about: the one whose EPS is shown (FY2025)
         dps = {**_blank("none_declared", inputs["eps_diluted"]["unit"]),
@@ -405,11 +433,18 @@ def build(db: Session, company: Company, as_of: date | None = None,
     for v in inputs.values():
         if v["currency"]:
             counts[v["currency"]] = counts.get(v["currency"], 0) + 1
-    currency = inputs["revenue_ttm"]["currency"] or (max(counts, key=counts.get) if counts
-                                                     else None)  # fmt: skip
+    currency = rep or inputs["revenue_ttm"]["currency"] or (
+        max(counts, key=counts.get) if counts else None)  # fmt: skip
     for k, v in inputs.items():
         if v["currency"] and currency and v["currency"] != currency:
             inputs[k] = _blank("mixed_currency", v["unit"])
+    if basis in ("single", "multi_class") and currency and currency != "USD":
+        # the reader types a price in US dollars: figures in another currency would give a wrong
+        # multiple (Enbridge's 10-K reports in CAD), and entering a price in that currency is not
+        # supported yet; the share count, which has no currency, stays
+        for k, v in inputs.items():
+            if v["currency"]:
+                inputs[k] = {**_blank("not_usd", v["unit"]), "currency": currency}
     return {
         "cik": cik,
         "currency": currency,

@@ -86,9 +86,15 @@ year minus nine months (marked `derived` in `inputs`), all in one unit, the late
 months of today (or `as_of`). Additive currency flows only. A missing quarter blanks the TTM; it is
 never estimated. **Balances** are the latest period-end figure within 15 months.
 
-**Currency.** `currency` is the reporting currency (that of `revenue_ttm`, else of the most inputs).
-An input in another currency is blank with `reason: "mixed_currency"`; currencies are never
-combined or converted.
+**Currency.** `currency` is the company's reporting currency (D-04: the currency its latest
+annual report presents its statements in). Where one period is also given in a convenience
+translation (Mango Financial's USD beside its HKD; NetEase's USD beside its RMB), the reported
+currency's figure is the input, never the translation (P-01d). An input in another currency is
+blank with `reason: "mixed_currency"`; currencies are never combined or converted. A `single` or
+`multi_class` company reporting in a currency other than USD (Enbridge, Canadian Pacific Kansas
+City, Canopy Growth in CAD) has every currency input blank with `reason: "not_usd"` and `currency`
+set: the price is entered in US dollars. Reader text: "Figures reported in CAD; entering a price in
+CAD is not supported yet." The share count stays. Foreign issuers get no multiples anyway.
 
 ### `share_basis` (PM, 1 Dec)
 
@@ -134,7 +140,7 @@ months), `stale` (the latest figure ended more than 15 months ago; for `shares_o
 a newer cover read whose count is not in the facts, named in `filing`), `mixed_currency`,
 `unit_doubtful` (the figure's quality flag), `split_since_period` (a reviewed share split took effect
 after the per-share figure's period, so it is on the old basis: EPS and dividends per share),
-`none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
+`not_usd` (a single or multi-class company reporting in another currency), `none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
 (`ebitda_ttm` or `total_debt` without both parts), `no_cover_count` (`shares_outstanding` for a
 single-class filer whose cover gives no count in 15 months).
 

@@ -236,3 +236,75 @@ def test_fiscal_year_labels_follow_the_period_not_the_dei_year(db, value_co):
     db.commit()
     company = db.query(Company).filter_by(cik=CIK).one()
     assert V.build(db, company)["inputs"]["eps_diluted"]["period"]["label"] == "FY2025"
+
+
+def test_a_convenience_translation_never_displaces_the_reported_currency(db):
+    """P-01d, Mango Financial: HKD as reported, a USD translation beside it for the latest year.
+    The balance, the TTM and the reporting currency are HKD; nothing blanks as mixed_currency."""
+    _company(db)
+    rows = []
+    for i, (s, e) in enumerate(Q):
+        acc, filed = _acc(i + 1), date(e.year + (e.month == 12), (e.month % 12) + 1, 28)
+        for unit, rate in (("HKD", 1), ("USD", Decimal("0.128"))):
+            rows.append(_f(CIK, "revenue", Decimal(1000) * rate, unit, s, e, "quarterly", acc,
+                           filed, "Revenues"))  # fmt: skip
+    # the translation comes from a later filing, so "the latest" alone would pick it
+    for unit, value, acc, filed in (("HKD", 500, _acc(4), date(2026, 10, 28)),
+                                    ("USD", 64, _acc(5), date(2026, 10, 29))):
+        rows.append(_f(CIK, "stockholders_equity", value, unit, None, Q[3][1], "other", acc,
+                       filed, "StockholdersEquity"))  # fmt: skip
+    for year, units in ((2024, ("HKD",)), (2025, ("HKD", "USD"))):
+        for unit in units:
+            rows.append(_f(CIK, "revenue", 4000 if unit == "HKD" else 512, unit,
+                           date(year, 1, 1), date(year, 12, 31), "annual", _acc(10 + year - 2024),
+                           date(year + 1, 3, 1), "Revenues", fy=year))  # fmt: skip
+    db.add_all(rows)
+    db.commit()
+    company = db.query(Company).filter_by(cik=CIK).one()
+    # a domestic filer priced in US dollars: figures in HKD give no multiples (not_usd)
+    out = V.build(db, company, today=date(2026, 12, 1))
+    assert out["currency"] == "HKD" and out["share_basis"] == "single"
+    assert all(v["value"] is None for k, v in out["inputs"].items() if k != "shares_outstanding")
+    assert (out["inputs"]["revenue_ttm"]["reason"], out["inputs"]["total_equity"]["reason"]) == (
+        "not_usd", "not_usd")  # fmt: skip
+    # as a 20-F filer: the figures themselves, in the currency reported
+    db.add(Filing(cik=CIK, accession_number="0000000950-26-000099", form_type="20-F",
+                  filing_date=date(2026, 4, 20), source_url="https://www.sec.gov/Archives/x",
+                  first_detected_at=NOW, quality_status="ok"))  # fmt: skip
+    db.commit()
+    out = V.build(db, company, today=date(2026, 12, 1))
+    eq, rev = out["inputs"]["total_equity"], out["inputs"]["revenue_ttm"]
+    assert out["currency"] == "HKD" and out["share_basis"] == "foreign_issuer"
+    assert (eq["value"], eq["currency"], eq["reason"]) == (500.0, "HKD", None)
+    assert (rev["value"], rev["currency"]) == (4000.0, "HKD")
+
+
+def test_the_reporting_currency_is_the_one_the_latest_annual_filing_reports_in(db):
+    """D-04, P-01d: Vipshop's 20-Fs give each year in CNY (three years each) and the latest year
+    also as a USD translation; over six filings USD covers more distinct years than CNY does,
+    which made the translation the reporting currency. The latest filing decides: CNY."""
+    from app.services.marts import reporting_currencies
+
+    _company(db)
+    rows = []
+    for n, year in enumerate(range(2020, 2026)):  # one 20-F a year
+        acc, filed = _acc(20 + n), date(year + 1, 4, 20)
+        rows.append(_f(CIK, "revenue", 7, "USD", date(year, 1, 1), date(year, 12, 31), "annual",
+                       acc, filed, "Revenues", fy=year))  # fmt: skip
+        for back in range(3 if year >= 2023 else 1):  # CNY history held only from 2021 on
+            y = year - back
+            if y >= 2021:
+                rows.append(_f(CIK, "revenue", 50, "CNY", date(y, 1, 1), date(y, 12, 31),
+                               "annual", acc, filed, "Revenues", fy=y))  # fmt: skip
+    db.add_all(rows)
+    db.commit()
+    assert reporting_currencies(db, [CIK]) == {CIK: "CNY"}
+    # a later proxy statement's pay-versus-performance table (Canopy Growth tags its net income
+    # there in USD, five years) is not an annual report: it does not decide
+    for year in range(2021, 2026):
+        proxy = _f(CIK, "net_income", 1, "USD", date(year, 1, 1), date(year, 12, 31), "annual",
+                   _acc(40), date(2026, 8, 7), "NetIncomeLoss", fy=year)  # fmt: skip
+        proxy.form_type = "DEF 14A"
+        db.add(proxy)
+    db.commit()
+    assert reporting_currencies(db, [CIK]) == {CIK: "CNY"}
