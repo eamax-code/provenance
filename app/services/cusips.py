@@ -37,7 +37,8 @@ from app.db.models import (
 from app.services.insiders import _local, safe_xml
 from app.services.sec_client import normalize_cik
 
-PRIORITY = {"schedule_13dg": 3, "isin": 2, "13f_issuer_name": 1, "issuer_prefix": 1}
+# reviewed: a link set by hand after a gated review (Q-02c), over every automatic source
+PRIORITY = {"reviewed": 4, "schedule_13dg": 3, "isin": 2, "13f_issuer_name": 1, "issuer_prefix": 1}
 # EDGAR conformed names and 13F issuer names end with a state of incorporation ("BERKSHIRE
 # HATHAWAY INC DEL", "/DE/"): dropped when they are the last word
 _STATE_SUFFIX = {"DEL", "DE", "NEV", "NV", "TEX", "TX", "MD", "NJ", "PA", "VA", "IND", "ILL",
@@ -171,15 +172,78 @@ def placeholders(db: Session) -> list[IssuerCusip]:
     return [r for r in db.scalars(select(IssuerCusip)) if is_placeholder(r.cusip)]
 
 
+# Q-02c (2026-12-01): 13 of 15 wrong links came from 13D/Gs that named the issuer right but gave
+# another company's CUSIP (HealthStream's 13D/G with Coursera's, Helix's with TXNM Energy's). A
+# 13D/G now maps a CUSIP only when the names managers give it on Forms 13F agree with the issuer.
+_NAME_NOISE = {"INC", "CORP", "CO", "COS", "NEW", "DEL", "THE", "OF", "AND", "LTD", "PLC", "LLC",
+               "LP", "SA", "NV", "AG", "SE", "CORPORATION", "COMPANY", "COMPANIES",
+               "INCORPORATED", "DE", "LIMITED", "HOLDINGS", "HLDGS", "HLDG", "HOLDING", "GROUP",
+               "GRP", "CL", "COM", "ADR", "SPONSORED", "ORD", "SHS"}  # fmt: skip
+_PLACEHOLDER_NAME = re.compile(r"^(0|N/?A|NA|NONE|NO SECURITIES|CONFIDENTIAL.*)$", re.I)
+
+
+def _name_words(name: str | None) -> list[str]:
+    s = re.sub(r"[^A-Z0-9 ]", " ", (name or "").upper().replace("&", " ").replace("'", ""))
+    out, run = [], ""
+    for t in s.split():  # spaced initials join: F N B -> FNB
+        if len(t) == 1:
+            run += t
+            continue
+        out += [run] if run else []
+        out.append(t)
+        run = ""
+    out += [run] if run else []
+    return [w for w in out if w not in _NAME_NOISE]
+
+
+def _abbreviates(short: str, long: str) -> bool:
+    """WTR abbreviates WATER: the same first letter, the letters in order."""
+    if not short or not long or short[0] != long[0]:
+        return False
+    rest = iter(long)
+    return long.startswith(short) or all(ch in rest for ch in short)
+
+
+def names_agree(name_13f: str | None, company: str | None) -> bool:
+    """A 13F issuer name and a company name are the same issuer, abbreviations allowed
+    (ROYAL BK CDA = Royal Bank of Canada, OREILLY = O'Reilly)."""
+    a, b = _name_words(name_13f), _name_words(company)
+    if not a or not b:
+        return False
+    ja, jb = "".join(a), "".join(b)
+    if ja == jb or (_abbreviates(ja, jb) and len(ja) >= 0.6 * len(jb)):
+        return True
+    if not (_abbreviates(a[0], b[0]) or _abbreviates(a[0], jb)):
+        return False
+    covered = sum(any(_abbreviates(w, c) for w in a) for c in b)
+    return all(any(_abbreviates(w, c) for c in b) for w in a) and covered * 2 >= len(b)
+
+
+def schedule_agrees(db: Session, cik: str, cusip: str) -> bool:
+    """True when the CUSIP's 13F issuer names (any quarter) agree with the company's name or a
+    former name, or when no 13F has named it yet (nothing to check against)."""
+    from app.db.models import Company, CompanyAlias, ThirteenFIssuerName
+
+    names = [n for n in db.scalars(select(ThirteenFIssuerName.name).distinct()
+                                   .where(ThirteenFIssuerName.cusip == cusip))
+             if not _PLACEHOLDER_NAME.match(n.strip())]  # fmt: skip
+    if not names:
+        return True
+    own = [db.scalar(select(Company.legal_name).where(Company.cik == cik))]
+    own += list(db.scalars(select(CompanyAlias.alias).where(CompanyAlias.cik == cik)))
+    return any(names_agree(n, o) for n in names for o in own if o)
+
+
 def record_schedule(db: Session, text: str, accession_number: str, filing_date: date) -> int:
-    """Map the CUSIPs a structured Schedule 13D or 13G names to its issuer."""
+    """Map the CUSIPs a structured Schedule 13D or 13G names to its issuer, when Forms 13F agree
+    the CUSIP is that issuer's (schedule_agrees)."""
     s = from_schedule(text)
     if not s["issuer_cik"]:
         return 0
     return sum(
         record(db, s["issuer_cik"], c, "schedule_13dg", s["class_title"], accession_number,
                filing_date)
-        for c in s["cusips"]
+        for c in s["cusips"] if schedule_agrees(db, s["issuer_cik"], c)
     )  # fmt: skip
 
 

@@ -810,6 +810,16 @@ BDC. A placeholder (one character repeated, or issuer number 000000) is never va
 source (`cusips.is_placeholder`); `scripts/retract_cusips.py` moves any stored one and rebuilds
 the managers' 13F statistics.
 
+Q-02c (2026-12-01), the gated review of links whose 13F names disagree with the mapped company:
+18 links moved to issuer_cusip_rejects, 13 of them re-mapped to the CUSIP's real owner with
+`method` `reviewed` (a hand-checked link; it outranks every automatic source). 13 of the wrong
+links came from 13D/Gs that named the issuer right but gave another company's CUSIP (HealthStream's
+with Coursera's, Helix Acquisition III's with TXNM Energy's). Since then a 13D/G maps a CUSIP only
+when the names managers give it on Forms 13F (any quarter; placeholders such as "0" or "N/A"
+ignored) agree with the issuer's name or a former name, abbreviations allowed
+(`cusips.schedule_agrees`). **Known gap:** a CUSIP no 13F has named yet has nothing to check
+against and is mapped from the 13D/G as before. Records: `apps/provenance-review/2026-12-01/q02c_*`.
+
 **issuer_cusips** (internal; never in a response): which company a CUSIP belongs to.
 `method` is `schedule_13dg` (issuer CIK and CUSIP on a structured Schedule 13D or 13G), `isin`
 (a US or CA ISIN of a listing whose LEI is linked to the CIK) or `issuer_prefix` (another share

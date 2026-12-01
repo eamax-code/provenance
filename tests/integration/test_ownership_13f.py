@@ -148,6 +148,45 @@ def test_a_retracted_link_is_kept_with_its_reason_and_never_mapped_again(db, ing
     assert db.get(IssuerCusip, AAPL) is None
 
 
+def test_13f_names_and_company_names_agree_through_abbreviations():
+    agree = cusips.names_agree
+    assert agree("ROYAL BK CDA", "ROYAL BANK OF CANADA")
+    assert agree("AMERICAN WTR WKS CO INC NEW", "American Water Works Company, Inc.")
+    assert agree("F N B CORP", "FNB CORP/PA/") and agree(
+        "OREILLY AUTOMOTIVE INC", "O REILLY AUTOMOTIVE INC"
+    )
+    assert agree("APPLE INC", "Apple Inc.") and agree(
+        "UNIVERSAL HLTH SVCS INC", "UNIVERSAL HEALTH SERVICES INC"
+    )
+    assert not agree("COURSERA INC", "HealthStream, Inc.")
+    assert not agree("TXNM ENERGY INC", "Helix Acquisition Corp. III")
+    assert not agree("UTAH MED PRODS INC", "Orion Group Holdings Inc")
+
+
+def test_a_13dg_maps_a_cusip_only_when_13f_names_agree_with_the_issuer(db, ingested_aapl):
+    """Q-02c: 13D/Gs that named the issuer right but gave another company's CUSIP mapped 13
+    companies' 13F lines to the wrong company. Forms 13F now have to agree."""
+    from app.db.models import CompanyAlias, ThirteenFIssuerName
+
+    text = (FIXTURES / "schedule13g.xml").read_text()
+    q = date(2026, 6, 30)
+    db.add(ThirteenFIssuerName(cusip=AAPL, report_period=q, name="COURSERA INC", managers=40,
+                               share=0.9))  # fmt: skip
+    db.commit()
+    assert cusips.record_schedule(db, text, "0000000000-26-000001", date(2026, 2, 1)) == 0
+    assert db.get(IssuerCusip, AAPL) is None
+    db.add(ThirteenFIssuerName(cusip=AAPL, report_period=date(2026, 3, 31), name="0", managers=3,
+                               share=0.5))  # a placeholder name counts for nothing  # fmt: skip
+    db.add(CompanyAlias(cik="0000320193", alias="Coursera Inc", kind="former"))  # a former name
+    db.commit()
+    assert cusips.record_schedule(db, text, "0000000000-26-000001", date(2026, 2, 1)) == 1
+    db.delete(db.get(IssuerCusip, AAPL))
+    db.query(ThirteenFIssuerName).delete()
+    db.commit()
+    # no 13F names yet: nothing to check against, the 13D/G maps it
+    assert cusips.record_schedule(db, text, "0000000000-26-000001", date(2026, 2, 1)) == 1
+
+
 def test_values_quarters_and_completeness():
     assert thirteenf.dollars(Decimal(5), date(2022, 11, 10)) == 5000
     assert thirteenf.dollars(Decimal(5), date(2023, 1, 3)) == 5
