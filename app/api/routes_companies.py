@@ -14,6 +14,7 @@ from app.api.dependencies import db_session, require_reader, settings_dep, stric
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.db.models import Company, Filing, FinancialFact, utcnow
+from app.db.retraction import MISATTRIBUTED
 from app.db.session import session_factory
 from app.schemas.common import ErrorEnvelope, PageMeta
 from app.schemas.companies import (
@@ -495,6 +496,10 @@ def _select_latest(rows: list[FinancialFact]) -> list[FactOut]:
         groups.setdefault((r.metric, r.unit, r.period_start, r.period_end), []).append(r)
     out: list[FactOut] = []
     for items in groups.values():
+        # D-08: a misattributed row is never shown, even where a period has nothing else
+        items = [r for r in items if r.quality_status != MISATTRIBUTED]
+        if not items:
+            continue
         preferred = [r for r in items if r.quality_status in ("ok", "partial")] or items
         # M-01: the observation key breaks ties, so two runs (and the marts) pick the same row
         best = max(preferred, key=lambda r: (r.filed_date or date.min, r.accession_number or "",

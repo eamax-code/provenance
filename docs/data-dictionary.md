@@ -17,6 +17,7 @@ company's EDGAR filing list as `filings_url`.
 | `partial` | One or more optional fields/timestamps unavailable in the SEC source |
 | `ambiguous_mapping` | Several candidate XBRL tags cover the period, or they disagree, or the source period type did not match the metric. M-01: also a figure one filing reports beside another for the same metric and period under the other taxonomy (an IFRS filer whose parent-only schedule is tagged in US GAAP: Banco Santander Chile's 2019 liabilities, CLP 47.1 trillion consolidated and 8.39 trillion parent-only, in one 20-F) that the company's other filings for the period do not back (within half a percent). When neither is backed, both are, and the statement cell is blank with a `quality_note`, unless another filing's figure for the period is shown. Majority, never magnitude. Set by `scripts/flag_filing_conflicts.py` and after each company ingest (`app/services/filing_conflicts.py`) |
 | `unit_doubtful` | S-06: an EPS that, as filed, is within 5% of 100 times the same filing's net income over weighted shares (probably cents or pence tagged as the main unit: Rio Tinto 2016-19, Pearson, Vodafone). S-06b: where the three are about 1,000 or 1/100 apart, the one figure (EPS, net income or weighted shares) the company's other filings for the same period show to be off: no other filing agrees with it, all differ by a round scale, and their figure alone makes the EPS reconcile (Waters' 59.5 billion weighted shares, Barrett's EPS 1,570, Palatin's net income in thousands); nothing when no single substitution, or more than one, reconciles. Value kept as filed, never rescaled; left out of every derived use (payout, ratios, screens, marts, chat) like any status other than `ok`/`partial`; statement cells carry `quality_note` (S-06: on the EPS and the shares cell it was checked against; S-06b: on the figure off, in its direction, citing a filing it was compared with); statements show another filing's agreeing figure for the period where one exists. Set by `scripts/flag_eps_reconcile.py` and after each company ingest; a re-ingest keeps it. Ratios near 1,000 or 1/100 are not flagged: there the share count or net income is usually the figure off |
+| `misattributed` | D-08: another registrant's figure, soft-retracted. A combined 10-K or 10-Q (a parent with subsidiary co-registrants, a REIT with its operating partnership) is the default entity's (the cover's undimensioned dei:EntityCentralIndexKey); the SEC's company facts can list it under a co-registrant (NextEra's 2026 10-Qs under Florida Power & Light), whose copies are kept with this status, never deleted, and hidden from every read (`app/db/retraction.py`). The figure itself is stored under the default entity. Kept on a re-ingest. A subsidiary left with only its own older figures shows them with their own dates (one that files its own 10-K but combined 10-Qs shows its last annual year); its TTM blanks by the usual rules |
 | `invalid_source_value` | The SEC value could not be parsed as a number; `value` is `null` |
 | `suspicious_period` | The period cannot be right: it ends before EDGAR began (1993) or more than two years after the filing that reported it (a typo in a date context, a founding year). Stored from mapping 1.4.1; never the latest figure |
 | `stale` | Last successful SEC fetch is older than `FRESHNESS_STALE_AFTER_SECONDS` (freshness endpoint only) |
@@ -850,6 +851,17 @@ filed, `held_as` `shares` or `adr`, `ratio` 1 or null): for American depositary 
 number of shares one ADS represents is not on Form 13F, so `ratio` is null, and while ADR positions
 are counted `institutional_pct`, `pct_of_outstanding` and `shares_outstanding` are null and a note
 says why.
+
+## filing_entities (D-08)
+
+The registrant a combined filing's company facts belong to: `accession_number`, `read_cik` (the
+CIK in the cover report's undimensioned dei:EntityCentralIndexKey row, the first column where an
+older report gives each registrant a column), `default_cik` (that CIK when it is one of the
+filing's filers or a company we cover, else null: the facts stay where company facts put them),
+`read_at`. The facts loader credits each fact of such a filing to `default_cik` (`upsert_facts`);
+`ingest_company` reads the cover of a new combined filing through SecClient, the bulk loader uses
+the stored rows. Filled first by `scripts/d08_recredit_combined.py` (5,101 combined filings with
+facts on 2026-12-01; 177 covers unreadable, left as they were).
 
 ## cover_share_classes (P-01b)
 

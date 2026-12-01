@@ -329,6 +329,9 @@ an instrument first trading on a venue; the API never calls it an IPO.
 - SSRF protection validates at creation and re-resolves DNS immediately before each delivery,
   but the HTTP client still connects by hostname, leaving a small rebinding window.
 - Coverage is limited to companies that have been ingested; nothing is "complete".
+- Combined filings (a parent with subsidiary co-registrants) are credited to the registrant their
+  cover names (D-08); 177 older combined filings whose cover report could not be read stay
+  where the SEC's company facts put them, possibly under a co-registrant.
 - Listings: FIRDS first-trade dates are per instrument and venue, so secondary-venue admissions
   look like new listings; issuer names are instrument names until GLEIF enrichment runs (bounded
   to 50 lookups per run); Canadian rows have no ISIN and the Canadian adapters are off by

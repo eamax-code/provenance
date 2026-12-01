@@ -28,6 +28,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.models import Filing as FilingRow
+from app.db.retraction import MISATTRIBUTED
 from app.services import eps_reconcile, events, filing_conflicts, ipo_pipeline, notifications
 from app.services.fact_normalizer import (
     DIVIDEND_CONCEPTS,
@@ -562,17 +563,60 @@ def upsert_filings(
 
 
 # statuses set after ingest from the filing's own figures (S-06); a re-ingest keeps them
-KEPT = eps_reconcile.STATUSES
+# D-08: a fact soft-retracted as another registrant's figure stays retracted on a re-ingest
+KEPT = (*eps_reconcile.STATUSES, MISATTRIBUTED)
 
 
 def upsert_facts(
     db: Session, cik: str, facts: list[NormalizedFact], now: datetime, model=FinancialFact
 ) -> tuple[int, int]:
     """Insert new fact observations; never delete older ones. Returns (inserted, updated).
-    model: FinancialFact, or DividendFact for Q-04's dividends (the same columns)."""
+    model: FinancialFact, or DividendFact for Q-04's dividends (the same columns).
+
+    D-08: a fact from a combined filing is credited to that filing's default entity
+    (filing_entities), not to the company-facts file it came in: NextEra's 10-Qs come in Florida
+    Power & Light's file but are NextEra's figures. A default entity we do not cover keeps
+    them: they are not the file's company's either, so they are left out."""
     if not facts:
         return 0, 0
-    existing = {f.observation_key: f for f in db.scalars(select(model).where(model.cik == cik))}
+    owners = _filing_owners(db, cik, {nf.accession_number for nf in facts if nf.accession_number})
+    if owners:
+        mine = [nf for nf in facts if nf.accession_number not in owners]
+        theirs: dict[str, list[NormalizedFact]] = {}
+        for nf in facts:
+            if nf.accession_number in owners:
+                theirs.setdefault(owners[nf.accession_number], []).append(nf)
+        covered = set(db.scalars(select(Company.cik).where(Company.cik.in_(list(theirs)))))
+        inserted, updated = _upsert_facts(db, cik, mine, now, model)
+        for owner, fs in theirs.items():
+            if owner in covered:
+                i, u = _upsert_facts(db, owner, fs, now, model)
+                inserted, updated = inserted + i, updated + u
+        return inserted, updated
+    return _upsert_facts(db, cik, facts, now, model)
+
+
+def _filing_owners(db: Session, cik: str, accessions: set[str]) -> dict[str, str]:
+    """{accession: default entity} for the combined filings among the accessions whose default
+    entity is another CIK (filing_entities, read from each filing's cover)."""
+    if not accessions:
+        return {}
+    from app.db.models import FilingEntity
+
+    rows = db.execute(select(FilingEntity.accession_number, FilingEntity.default_cik)
+                      .where(FilingEntity.accession_number.in_(list(accessions)),
+                             FilingEntity.default_cik.is_not(None),
+                             FilingEntity.default_cik != cik)).all()  # fmt: skip
+    return dict(rows)
+
+
+def _upsert_facts(
+    db: Session, cik: str, facts: list[NormalizedFact], now: datetime, model=FinancialFact
+) -> tuple[int, int]:
+    if not facts:
+        return 0, 0
+    q = select(model).where(model.cik == cik).execution_options(include_misattributed=True)
+    existing = {f.observation_key: f for f in db.scalars(q)}
     inserted = updated = 0
     seen_keys: set[str] = set()
     for nf in facts:
@@ -816,6 +860,12 @@ def _ingest_company(
             facts_resp = client.fetch_company_facts(cik)
             facts = normalize_company_facts(facts_resp.data, cik, www_base,
                                             _statement_context(db, cik))  # fmt: skip
+            # D-08: whose figures a combined filing's facts are, read from its cover
+            from app.services import filing_entities
+
+            filing_entities.resolve(
+                db, client, cik, [nf.accession_number for nf in facts if nf.accession_number]
+            )
             fi, fu = upsert_facts(db, cik, facts, now)
             eps_reconcile.apply(db, [cik])  # S-06: EPS that does not add up, flagged as filed
             filing_conflicts.apply(db, [cik])  # M-01: IFRS beside US GAAP in one filing

@@ -577,6 +577,19 @@ class FtdFile(Base):
     loaded_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class FilingEntity(Base):
+    """D-08: the registrant a combined filing's company facts belong to: the CIK in the
+    undimensioned dei:EntityCentralIndexKey of its cover report (`read_cik`); `default_cik` is
+    that CIK when it is one of the filing's filers, else null (the facts stay where they are)."""
+
+    __tablename__ = "filing_entities"
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    default_cik: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    read_cik: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    read_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class CoverShareClasses(Base):
     """P-01b: the share classes on the cover of a company's latest 10-K or 10-Q, read from the
     filing's own cover report (R1, "Cover" / "Document and Entity Information"): each class of
@@ -2012,3 +2025,8 @@ class FormDFiling(Base):
     # D-15b: ok, or suspect_amount (an implausible self-reported amount, values kept as filed)
     quality_status: Mapped[str] = mapped_column(Text, nullable=False, default="ok")
     source: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+from app.db import retraction as _retraction  # noqa: E402  (D-08: hide misattributed facts)
+
+_retraction._install()
