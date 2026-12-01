@@ -56,6 +56,33 @@ class PlainFormatter(logging.Formatter):
         return base
 
 
+# P-01b (PM addition C): a price a reader types never reaches a log. The page keeps it in the
+# URL fragment, which browsers never send; a `price` query parameter sent anyway is cut from the
+# request line of any access log record before it is written.
+PRIVATE_QUERY = frozenset({"price"})
+
+
+class DropPrivateQuery(logging.Filter):
+    """Remove PRIVATE_QUERY parameters from uvicorn access records (args: client, method, path,
+    http version, status), whatever their case or percent-encoding."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        from urllib.parse import unquote_plus
+
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            path, sep, query = args[2].partition("?")
+            if sep:
+                kept = [
+                    p
+                    for p in query.split("&")
+                    if unquote_plus(p.split("=", 1)[0]).strip().lower() not in PRIVATE_QUERY
+                ]
+                record.args = (*args[:2], path + ("?" + "&".join(kept) if kept else ""),
+                               *args[3:])  # fmt: skip
+        return True
+
+
 def configure_logging(level: str = "INFO", json_output: bool = True) -> None:
     root = logging.getLogger()
     root.handlers.clear()
@@ -63,7 +90,10 @@ def configure_logging(level: str = "INFO", json_output: bool = True) -> None:
     handler.setFormatter(JsonFormatter() if json_output else PlainFormatter())
     root.addHandler(handler)
     root.setLevel(level.upper())
-    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    access = logging.getLogger("uvicorn.access")
+    access.setLevel(logging.WARNING)  # request lines are logged by app.http, without queries
+    if not any(isinstance(f, DropPrivateQuery) for f in access.filters):
+        access.addFilter(DropPrivateQuery())
 
 
 def log_event(logger: logging.Logger, level: int, msg: str, **fields) -> None:

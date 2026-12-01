@@ -51,6 +51,7 @@ from app.api import (
     routes_stats,
     routes_timeline,
     routes_type_watches,
+    routes_valuation,
     routes_watchlists,
 )
 from app.core import rate_limits
@@ -335,6 +336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_activists.router)
     app.include_router(routes_fails_to_deliver.router)
     app.include_router(routes_fund_holders.router)
+    app.include_router(routes_valuation.router)
     app.include_router(routes_sections.router)
     app.include_router(routes_managers.router)
     app.include_router(routes_watchlists.router)

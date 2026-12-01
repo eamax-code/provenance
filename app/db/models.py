@@ -577,6 +577,24 @@ class FtdFile(Base):
     loaded_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class CoverShareClasses(Base):
+    """P-01b: the share classes on the cover of a company's latest 10-K or 10-Q, read from the
+    filing's own cover report (R1, "Cover" / "Document and Entity Information"): each class of
+    stock member with its cover-page share count, and the count tagged without a class (some
+    filers give a total beside the classes). `classes` counts the members with a non-zero count."""
+
+    __tablename__ = "cover_share_classes"
+
+    cik: Mapped[str] = mapped_column(String(10), primary_key=True)
+    accession_number: Mapped[str] = mapped_column(String(25), nullable=False)
+    form_type: Mapped[str] = mapped_column(Text, nullable=False)
+    filing_date: Mapped[date] = mapped_column(Date, nullable=False)
+    classes: Mapped[int] = mapped_column(Integer, nullable=False)
+    class_counts: Mapped[str] = mapped_column(Text, nullable=False)  # JSON {member: count}
+    undimensioned: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    read_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class NportFund(Base):
     """Q-05: one Form N-PORT filing (NPORT-P or NPORT-P/A) from the SEC's quarterly N-PORT data
     sets: the fund series, its registrant, the report date and net assets. An NPORT-P/A replaces

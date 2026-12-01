@@ -851,6 +851,25 @@ number of shares one ADS represents is not on Form 13F, so `ratio` is null, and 
 are counted `institutional_pct`, `pct_of_outstanding` and `shares_outstanding` are null and a note
 says why.
 
+## cover_share_classes (P-01b)
+
+The share classes on the cover of each company's latest 10-K or 10-Q (filed in the last 15
+months), read from the filing's own cover report (R1.htm, "Cover" or "Document and Entity
+Information"; FilingSummary.xml names it when R1 is not): `classes` (common class-of-stock members
+with a non-zero cover count; Class C and D at zero do not count, nor do preferred stock, depositary
+shares, notes, warrants or rights listed on the cover, nor a co-registrant's count on
+LegalEntityAxis or ConsolidatedEntitiesAxis; classes are read on any class axis (ClassOfStock,
+IFRS ClassesOfShareCapital, CapitalUnitsByClass, LimitedPartnersCapitalAccountByClass,
+EquityComponents) and from a class named in the row label (Excelerate's "Common Class A" beside its
+own name on OwnershipAxis); a member whose label sub-members add up to it is their total, not a
+class), `class_counts` (JSON, member to count as
+the report shows it: possibly scaled, so never used as a share count), `undimensioned` (a count
+tagged without a class, which some filers give beside the classes), `accession_number`,
+`form_type`, `filing_date`. The SEC's company facts drop dimensioned cover facts, so this is how
+share_basis sees several classes: two or more make it `multi_class`, even beside an undimensioned
+total (Elite Express). Loaded by `scripts/load_cover_classes.py`; the daily connections job reads
+the covers of new 10-Ks and 10-Qs (400 a day).
+
 ## nport_funds, nport_holdings, nport_files (Q-05)
 
 The SEC's quarterly Form N-PORT data sets (registered funds and ETFs other than money market

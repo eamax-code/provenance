@@ -40,6 +40,9 @@ def load_new_datasets(db: Session, settings: Settings, sec: SecClient) -> list[d
     return out
 
 
+COVER_CLASSES_PER_DAY = 400  # new 10-Ks and 10-Qs a day; the backlog catches up over days
+
+
 def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
     from app.api.routes_graph import refresh_sources
     from app.services.public import showcase_ciks
@@ -65,6 +68,14 @@ def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
             out["errors"] += 1
             log_event(logger, logging.WARNING, "fails-to-deliver files unavailable",
                       error=str(exc))  # fmt: skip
+        try:  # P-01b: the share classes on the cover of each new 10-K or 10-Q (share_basis)
+            from app.services import cover_classes
+
+            out["cover_classes"] = cover_classes.refresh(db, sec, limit=COVER_CLASSES_PER_DAY)
+        except SecClientError as exc:
+            db.rollback()
+            out["errors"] += 1
+            log_event(logger, logging.WARNING, "cover reports unavailable", error=str(exc))
         for cik in showcase_ciks(db, settings)[0]:
             res = refresh_sources(db, sec, cik)
             out["companies"] += 1
@@ -74,7 +85,8 @@ def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
             sec.close()
     log_event(logger, logging.INFO, "connections daily", **{k: v for k, v in out.items()
                                                             if k not in ("datasets",
-                                                                         "fails_to_deliver")},
+                                                                         "fails_to_deliver",
+                                                                         "cover_classes")},
               datasets=len(out["datasets"]),
               ftd_files=(out.get("fails_to_deliver") or {}).get("files_to_load"))  # fmt: skip
     return out

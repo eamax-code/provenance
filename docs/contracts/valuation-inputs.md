@@ -93,9 +93,23 @@ combined or converted.
 ### `share_basis` (PM, 1 Dec)
 
 - `single`: one class of common stock (a single cover-page share count).
-- `multi_class`: the company reports shares per class. Read from the cover: the company files 10-Ks
-  or 10-Qs but its cover-page count is given per class only (none undimensioned in 15 months), or
-  more than one common-class CUSIP is mapped to it. Alphabet, Meta and Berkshire are `multi_class`.
+- `multi_class`: the company reports shares per class. Read from the cover of its latest 10-K or
+  10-Q (the filing's own cover report, `cover_share_classes`): two or more common classes with a
+  non-zero count (preferred stock, depositary shares and notes on the cover are not classes),
+  even when the filer also tags a total (reason "the cover lists N classes"). Where that cover
+  has not been read, the fallbacks: more than one common-class CUSIP with a real 13F
+  following (holders at least max(5, 10% of the largest class's) in the latest 13F quarter), or a
+  periodic filer whose cover count is given per class only. Alphabet, Meta and Berkshire are
+  `multi_class`; a cover listing one class is `single`, whatever 13F shows.
+
+  A cover makes a company `single` only when it shows that there is one class: it names the
+  class and gives the other classes at zero (Class A outstanding, Class B 0), or its one count is
+  plain common stock. A cover with only one total, or with a count for one lettered class alone,
+  does not decide: some filers tag only that while the printed cover lists more classes (Hartman
+  vREIT XXI tags one total and prints Class A, S, I and T; Longeveron tags Class B and prints Class
+  A beside it). Those companies follow the rules above, which may leave them `multi_class`: the
+  safe side, since a per-share figure is never shown for `multi_class`. Any class with a non-zero
+  count is a class, however small (IREN's 2 Class B shares).
 - `foreign_issuer`: the latest annual report is a 20-F or 40-F.
 
 `share_basis_reason` says which (developer text). Erring toward `multi_class` is deliberate: a
