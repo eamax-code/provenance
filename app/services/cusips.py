@@ -26,7 +26,14 @@ from statistics import median
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models import CompanyLei, Holding13F, IssuerCusip, ListedInstrument, utcnow
+from app.db.models import (
+    CompanyLei,
+    Holding13F,
+    IssuerCusip,
+    IssuerCusipReject,
+    ListedInstrument,
+    utcnow,
+)
 from app.services.insiders import _local, safe_xml
 from app.services.sec_client import normalize_cik
 
@@ -65,9 +72,17 @@ def check_digit(first8: str) -> int:
     return (10 - total % 10) % 10
 
 
+def is_placeholder(cusip: str | None) -> bool:
+    """A box filled to say "none": one character repeated (000000000, 999999999) or the issuer
+    number 000000. 000000000 passes the check digit, and a 13D/G that gave it mapped every 13F
+    line carrying it to one company (Stellus, 2026-12-01)."""
+    c = (cusip or "").strip().upper()
+    return len(set(c)) == 1 or c[:6] == "000000"
+
+
 def valid(cusip: str | None) -> bool:
     c = (cusip or "").strip().upper()
-    return bool(_SHAPE.match(c)) and check_digit(c[:8]) == int(c[8])
+    return bool(_SHAPE.match(c)) and check_digit(c[:8]) == int(c[8]) and not is_placeholder(c)
 
 
 def from_isin(isin: str | None) -> str | None:
@@ -115,7 +130,7 @@ def record(
 ) -> bool:
     """Add or update one mapping; True when stored. See the module doc for precedence."""
     cusip = cusip.strip().upper()
-    if not valid(cusip):
+    if not valid(cusip) or db.get(IssuerCusipReject, (cusip, cik)) is not None:
         return False
     row = db.get(IssuerCusip, cusip)
     if row is not None:
@@ -134,6 +149,26 @@ def record(
     row.updated_at = utcnow()
     db.flush()  # so the next lookup of this CUSIP in the session finds it
     return True
+
+
+def retract(db: Session, cusip: str, reason: str) -> bool:
+    """Move a link from issuer_cusips to issuer_cusip_rejects with the reason (a soft
+    correction: the row is kept as it was). True when a link was moved."""
+    row = db.get(IssuerCusip, cusip)
+    if row is None:
+        return False
+    db.merge(IssuerCusipReject(cusip=row.cusip, cik=row.cik, class_title=row.class_title,
+                               method=row.method, accession_number=row.accession_number,
+                               filing_date=row.filing_date, reason=reason,
+                               rejected_at=utcnow()))  # fmt: skip
+    db.delete(row)
+    db.flush()
+    return True
+
+
+def placeholders(db: Session) -> list[IssuerCusip]:
+    """Stored links whose CUSIP is a placeholder (to retract)."""
+    return [r for r in db.scalars(select(IssuerCusip)) if is_placeholder(r.cusip)]
 
 
 def record_schedule(db: Session, text: str, accession_number: str, filing_date: date) -> int:

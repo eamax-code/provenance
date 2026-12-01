@@ -48,8 +48,10 @@ funds and ETFs by series, monthly.
 - **Measured (2026 Q3, 441 MB ZIP):** 32 files, 1.55 GB unzipped. `FUND_REPORTED_HOLDING` is
   908 MB, `IDENTIFIERS` 257 MB, `DEBT_SECURITY` 131 MB and the rest under 105 MB each. There are
   14,066 filings (13,938 NPORT-P and 128 NPORT-P/A) and **5,627,083 holdings**, of which **1,898,370
-  are equities** (asset category EC or EP). **1,410,236 equities, 74%, match a company here**
-  (1,409,268 by CUSIP, 968 by issuer LEI only), at **5,042 companies** in 8,249 filings.
+  are equities** (asset category EC or EP). ~~1,410,236 equities, 74%, match a company here~~
+  **Corrected 2026-12-01: 61% (1,160,175).** The 25 Nov count took 327,424 holdings whose CUSIP
+  box held the placeholder `000000000`, which `issuer_cusips` then mapped to one company (from a
+  13D/G); that link is now retracted (`issuer_cusip_rejects`) and no source may map a placeholder.
 
 ## What we would store
 

@@ -114,6 +114,40 @@ def test_cusip_rules():
     assert s["class_title"].startswith("Common Stock")
 
 
+def test_a_placeholder_cusip_is_never_mapped_from_any_source(db, ingested_aapl):
+    """2026-12-01: a 13D/G gave 000000000 (it passes the check digit), which mapped every 13F
+    line carrying it to one company. No source may map a placeholder."""
+    for c in ("000000000", "999999999", "111111111", "000000AB1"):
+        assert cusips.is_placeholder(c) and not cusips.valid(c)
+    assert not cusips.is_placeholder(AAPL) and cusips.valid(AAPL)
+    text = (FIXTURES / "schedule13g.xml").read_text().replace(AAPL, "000000000")
+    assert "000000000" in text
+    assert cusips.from_schedule(text)["cusips"] == []
+    assert cusips.record_schedule(db, text, "0000000000-26-000009", date(2026, 2, 1)) == 0
+    assert not cusips.record(db, "0000320193", "000000000", "schedule_13dg")
+    assert cusips.from_isin("US0000000000") is None
+    assert db.get(IssuerCusip, "000000000") is None
+
+
+def test_a_retracted_link_is_kept_with_its_reason_and_never_mapped_again(db, ingested_aapl):
+    from app.db.models import IssuerCusipReject
+
+    assert cusips.record(db, "0000320193", AAPL, "schedule_13dg", "Common Stock",
+                         "0000000000-26-000001", date(2026, 2, 1))  # fmt: skip
+    db.add(IssuerCusip(cusip="000000000", cik="0000320193", method="schedule_13dg"))  # as stored
+    db.commit()
+    assert [r.cusip for r in cusips.placeholders(db)] == ["000000000"]
+    assert cusips.retract(db, "000000000", "placeholder") and not cusips.retract(db, "X", "none")
+    db.commit()
+    gone = db.get(IssuerCusipReject, ("000000000", "0000320193"))
+    assert gone.reason == "placeholder" and gone.method == "schedule_13dg"
+    assert db.get(IssuerCusip, "000000000") is None and cusips.placeholders(db) == []
+    # a rejected pair is never mapped again, whatever the source
+    assert cusips.retract(db, AAPL, "test")
+    assert not cusips.record(db, "0000320193", AAPL, "schedule_13dg", filing_date=date(2027, 1, 1))
+    assert db.get(IssuerCusip, AAPL) is None
+
+
 def test_values_quarters_and_completeness():
     assert thirteenf.dollars(Decimal(5), date(2022, 11, 10)) == 5000
     assert thirteenf.dollars(Decimal(5), date(2023, 1, 3)) == 5

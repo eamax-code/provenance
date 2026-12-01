@@ -526,6 +526,23 @@ class IssuerCusip(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class IssuerCusipReject(Base):
+    """A CUSIP-to-company link taken out of issuer_cusips, kept with why (never hard-deleted):
+    the row as it was, the reason and when. cusips.record never maps a rejected pair again.
+    Internal only, like issuer_cusips."""
+
+    __tablename__ = "issuer_cusip_rejects"
+
+    cusip: Mapped[str] = mapped_column(String(9), primary_key=True)
+    cik: Mapped[str] = mapped_column(String(10), primary_key=True)
+    class_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    method: Mapped[str] = mapped_column(Text, nullable=False)
+    accession_number: Mapped[str | None] = mapped_column(String(25), nullable=True)
+    filing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    rejected_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class FailsToDeliver(Base):
     """Q-06: the SEC's fails-to-deliver, one row per CUSIP and settlement date, for CUSIPs mapped
     to a company here (issuer_cusips; the CUSIP is never returned). quantity: the aggregate net

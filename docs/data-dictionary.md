@@ -802,6 +802,14 @@ rows (investment discretion, other managers): `shares`, `value_usd`, `title_of_c
 only: amounts in principal (PRN) and put or call options are left out. Values are dollars;
 filings made before 2023-01-03 reported thousands and are multiplied by 1,000.
 
+**issuer_cusip_rejects** (internal): links taken out of issuer_cusips, kept as they were with
+`reason` and `rejected_at` (a soft correction, never a hard delete); `cusips.record` never maps a
+rejected (CUSIP, CIK) pair again. First row (2026-12-01): the placeholder `000000000`, which a
+13D/G gave and which mapped 530 13F lines (filed as "0", "N/A", "NONE") to Stellus Private Credit
+BDC. A placeholder (one character repeated, or issuer number 000000) is never valid from any
+source (`cusips.is_placeholder`); `scripts/retract_cusips.py` moves any stored one and rebuilds
+the managers' 13F statistics.
+
 **issuer_cusips** (internal; never in a response): which company a CUSIP belongs to.
 `method` is `schedule_13dg` (issuer CIK and CUSIP on a structured Schedule 13D or 13G), `isin`
 (a US or CA ISIN of a listing whose LEI is linked to the CIK) or `issuer_prefix` (another share
