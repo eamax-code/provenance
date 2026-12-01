@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import zipfile
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models import (
@@ -157,3 +159,134 @@ def test_an_lei_held_by_two_companies_or_overridden_away_matches_nothing(db, tmp
     db.add(medium)
     db.commit()
     assert "5493009999999999XX99" not in nport.Matcher(db).leis  # medium confidence: not used
+
+
+# --- GET /v1/companies/{cik}/fund-holders (docs/contracts/fund-holders.md) ---------------------
+
+APPLE = "0000320193"
+
+
+def _fund(db, acc, series, report, filed, form="NPORT-P", file="2026q3_nport.zip"):
+    db.add(NportFund(accession_number=acc, form=form, filing_date=filed, report_date=report,
+                     registrant_cik="0000036405", registrant_name="Example Funds",
+                     series_id=series, series_name=f"Fund {series}",
+                     net_assets=Decimal("1000000"), source_file=file))  # fmt: skip
+
+
+def _hold(db, acc, hid, shares, value, pct, payoff="Long", cik=APPLE, by="cusip"):
+    db.add(NportHolding(accession_number=acc, holding_id=hid, cik=cik, matched_by=by,
+                        cusip="037833100", issuer_name="Apple Inc", title="Apple Inc",
+                        balance=Decimal(str(shares)), unit="NS", currency_code="USD",
+                        value_usd=Decimal(str(value)), percentage=Decimal(str(pct)),
+                        payoff_profile=payoff, asset_cat="EC"))  # fmt: skip
+
+
+@pytest.fixture
+def holders(db, ingested_aapl):
+    d = date
+    for name, published in (
+        ("2026q3_nport.zip", d(2026, 7, 25)),
+        ("2026q4_nport.zip", d(2026, 8, 10)),
+    ):
+        db.add(NportFile(name=name, published=published, filings=9, holdings=9, equities=9,
+                         matched=9))  # fmt: skip
+    _fund(db, "0000000002-26-000001", "S1", d(2026, 6, 30), d(2026, 7, 20))
+    _hold(db, "0000000002-26-000001", 1, 100, 1000, 0.1)
+    _fund(
+        db,
+        "0000000002-26-000002",
+        "S1",
+        d(2026, 6, 30),
+        d(2026, 8, 5),
+        form="NPORT-P/A",
+        file="2026q4_nport.zip",
+    )
+    _hold(db, "0000000002-26-000002", 2, 110, 1100, 0.11)  # the amendment replaces it
+    _fund(db, "0000000002-26-000003", "S1", d(2026, 3, 31), d(2026, 4, 20))  # older report
+    _hold(db, "0000000002-26-000003", 3, 90, 900, 0.09)
+    _fund(db, "0000000002-26-000004", "S2", d(2026, 4, 30), d(2026, 5, 20))  # sold out since:
+    _hold(db, "0000000002-26-000004", 4, 50, 500, 0.05)
+    _fund(db, "0000000002-26-000005", "S2", d(2026, 5, 31), d(2026, 6, 20))  # no Apple here
+    _fund(db, "0000000002-26-000006", "S3", d(2026, 6, 30), d(2026, 7, 21))
+    _hold(db, "0000000002-26-000006", 6, 400, 5000, 0.5, payoff="Short")  # filed positive
+    for i in range(12):  # enough for the demo key's 10-row page
+        acc = f"0000000002-26-0001{i:02d}"
+        _fund(db, acc, f"T{i}", d(2026, 6, 30), d(2026, 7, 22))
+        _hold(db, acc, 100 + i, 10 + i, 100 + i, 0.01, by="lei" if i == 0 else "cusip")
+    db.commit()
+
+
+def test_fund_holders_latest_report_per_series_as_filed(client, auth, holders):
+    body = client.get(f"/v1/companies/{APPLE}/fund-holders", headers=auth).json()
+    assert (body["since"], body["until"]) == ("2026-03-30", "2026-06-30")
+    accs = [r["filing"]["accession_number"] for r in body["data"]]
+    assert "0000000002-26-000002" in accs and "0000000002-26-000001" not in accs
+    assert "0000000002-26-000003" not in accs  # S1's latest report is June's
+    assert "0000000002-26-000004" not in accs  # S2's latest report holds no Apple
+    assert body["total"] == 14
+    s1 = next(r for r in body["data"] if r["fund"]["series_id"] == "S1")
+    assert s1["filing"]["amends"] == "0000000002-26-000001"
+    assert s1["filing"]["source_url"] == (
+        "https://www.sec.gov/Archives/edgar/data/36405/"
+        "000000000226000002/0000000002-26-000002-index.htm"
+    )
+    assert (s1["shares"], s1["unit"], s1["value_usd"], s1["pct_of_fund"], s1["payoff"]) == (
+        110.0, "shares", 1100.0, 0.11, "long")  # fmt: skip
+    assert s1["source"] == {"file": "2026q4_nport.zip", "dataset": "2026 Q4"}
+    assert s1["asset_category"] == "common" and s1["identified_by"] == "security"
+    assert {r["identified_by"] for r in body["data"]} == {"security", "issuer"}
+    # largest value first; a short filed with a positive value never ranks among the largest
+    vals = [(r["value_usd"], r["payoff"]) for r in body["data"]]
+    assert vals[0] == (1100.0, "long") and vals[-1] == (5000.0, "short")
+    pct = client.get(f"/v1/companies/{APPLE}/fund-holders?sort=pct_of_fund", headers=auth).json()
+    assert pct["data"][-1]["payoff"] == "short"
+    assert body["coverage"]["latest_dataset"] == "2026 Q4"
+    text = json.dumps(body)
+    for banned in ("037833100", "published", "data.sec.gov", "fetched_at", "first_detected_at"):
+        assert banned not in text, banned
+    assert [d["audience"] for d in body["notes_detail"]][:3] == ["reader"] * 3
+
+
+def test_fund_holders_point_in_time_window_errors_and_empty(client, auth, holders, db):
+    early = client.get(f"/v1/companies/{APPLE}/fund-holders?as_of=2026-07-31", headers=auth).json()
+    s1 = next(r for r in early["data"] if r["fund"]["series_id"] == "S1")
+    assert s1["filing"]["accession_number"] == "0000000002-26-000001"  # before the amendment
+    assert s1["filing"]["amends"] is None
+    none = client.get(f"/v1/companies/{APPLE}/fund-holders?as_of=2026-07-24", headers=auth).json()
+    assert none["total"] == 0  # the data set was not yet published
+    q1 = client.get(f"/v1/companies/{APPLE}/fund-holders?since=2026-01-01&until=2026-04-30",
+                    headers=auth).json()  # fmt: skip
+    assert {r["filing"]["accession_number"] for r in q1["data"]} == {
+        "0000000002-26-000003",
+        "0000000002-26-000004",
+    }
+    bad = client.get(f"/v1/companies/{APPLE}/fund-holders?since=2026-06-01&until=2026-01-01",
+                     headers=auth)  # fmt: skip
+    assert bad.status_code == 422
+    assert client.get(f"/v1/companies/{APPLE}/fund-holders?sort=cusip",
+                      headers=auth).status_code == 422  # fmt: skip
+    page = client.get(f"/v1/companies/{APPLE}/fund-holders?limit=5&offset=10",
+                      headers=auth).json()  # fmt: skip
+    assert len(page["data"]) == 4 and page["meta"] == {
+        "limit": 5,
+        "offset": 10,
+        "has_more": False,
+        "next_offset": None,
+    }
+    now = datetime.now(UTC)
+    db.add(Company(cik="0000000944", legal_name="NO FUNDS CO", source_url="https://www.sec.gov/",
+                   first_detected_at=now, last_processed_at=now))  # fmt: skip
+    db.commit()
+    empty = client.get("/v1/companies/944/fund-holders", headers=auth)
+    assert empty.status_code == 200 and empty.json()["total"] == 0
+    assert any("No fund holdings" in n for n in empty.json()["notes"])
+
+
+def test_fund_holders_demo_key_gets_ten_and_no_more_pages(client, holders):
+    from app.api import dependencies
+
+    dependencies.demo_minute_limiter.reset()
+    body = client.get("/v1/companies/320193/fund-holders?limit=10",
+                      headers={"X-API-Key": "demo"}).json()  # fmt: skip
+    assert len(body["data"]) == 10 and body["total"] == 14
+    assert body["meta"]["has_more"] is False and body["meta"]["next_offset"] is None

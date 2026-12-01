@@ -1,8 +1,9 @@
 # Q-05 Fund holders (Form N-PORT, per company)
 
-Status: **contract** (2026-12-01), for ui. Not built yet: the endpoint ships after Q-02c (the
-review of CUSIP-to-company links N-PORT matches through), and ui starts when the PM says so.
-Fields marked *provisional* may still be renamed before the build.
+Status: **built** (2026-12-01), for ui (contract approved by the PM the same day). Fields marked
+*provisional* may still be renamed. Sorting: a short is sorted by minus its absolute value, so it
+never ranks among the largest holdings (7 of 60,370 short holdings are filed with a positive value
+or percentage); the figures are returned exactly as filed.
 
 Which registered funds and ETFs reported holding this company's shares on Form N-PORT, how many,
 what they were worth and what share of each fund they were. It sits beside 13F (managers) and
