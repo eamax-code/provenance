@@ -136,14 +136,16 @@
       try { navigator.clipboard.writeText(u).then(function () { copy.textContent = 'Link copied'; setTimeout(function () { copy.textContent = 'Copy link with this price'; }, 1600); }); } catch (e) {}
     });
     // one typed price fits one share basis: several classes or a foreign issuer's ADSs leave every output blank (spec §4)
-    var nb = b.share_basis === 'multi_class' ? 'has more than one share class.' : b.share_basis === 'foreign_issuer' ? 'files as a foreign issuer; its shares may trade as ADSs.' : '';
+    // a company reporting in another currency has its figures blank with not_usd (pv 79dafb1): the same, in PM words
+    var nu = Object.keys(I).map(function (k) { return I[k]; }).filter(function (x) { return x && x.reason === 'not_usd'; })[0], cu = nu ? nu.currency || b.currency || 'another currency' : '';
+    var nb = b.share_basis === 'multi_class' ? 'Not supported yet: ' + (o.name || 'this company') + ' has more than one share class.' : b.share_basis === 'foreign_issuer' ? 'Not supported yet: ' + (o.name || 'this company') + ' files as a foreign issuer; its shares may trade as ADSs.' : nu ? 'Figures reported in ' + cu + '; entering a price in ' + cu + ' is not supported yet.' : '';
     var so = I.shares_outstanding && (I.shares_outstanding.period || {}).end, nf = newer(I.shares_outstanding) ? I.shares_outstanding.filing : null;
     // the API's reader notes, less the disclaimer the page already states and the debt note shown under enterprise value
     var rn = (b.notes_detail || []).filter(function (n) { return n.audience === 'reader' && !/Not market data|^Debt here/.test(n.text); }).map(function (n) { return n.text; });
     host.hidden = false;
     host.replaceChildren(hd,
       el('div', { class: 'val-in' }, [
-        el('label', { for: id, text: 'Price per share (' + c + ')' }),
+        el('label', { for: id, text: 'Price per share (' + (nu ? 'USD' : c) + ')' }),
         el('div', { class: 'val-f' }, [field, copy]), err,
         el('p', { class: 'val-say', id: id + '-n', text: 'Calculated in your browser from the price you entered and figures from the filings. Not market data. Not investment advice.' }),
         nb || !nf ? null : el('p', { class: 'val-say val-new' }, ['A newer filing (', ARCHIVE.test(nf.source_url || '') ? el('a', { href: nf.source_url, target: '_blank', rel: 'noopener', text: (nf.form || 'filing') + ', filed ' + day(nf.filed_date || '') }) : (nf.form || 'filing') + ', filed ' + day(nf.filed_date || ''), ') gives a later share count than the one we hold; see its cover.']),
@@ -151,7 +153,7 @@
         nb || !rn.length ? null : el('p', { class: 'val-say val-ttm', text: rn.join(' ') }),
         say
       ]), list);
-    if (nb) { field.disabled = true; list.remove(); host.classList.add('val-off'); err.replaceWith(el('p', { class: 'val-no', id: id + '-x', text: 'Not supported yet: ' + (o.name || 'this company') + ' ' + nb })); field.setAttribute('aria-describedby', id + '-x ' + id + '-n'); return; }
+    if (nb) { field.disabled = true; list.remove(); host.classList.add('val-off'); err.replaceWith(el('p', { class: 'val-no', id: id + '-x', text: nb })); field.setAttribute('aria-describedby', id + '-x ' + id + '-n'); return; }
     var p0 = fromHash(o.hash) || mem[o.cik] || null;
     if (p0) { field.value = String(p0); draw(p0, true); }
   }
