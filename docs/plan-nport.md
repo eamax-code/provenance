@@ -1,6 +1,27 @@
-# Q-05 N-PORT: size and storage plan (no load yet)
+# Q-05 N-PORT: size, storage and load
 
 Status: **plan, measured** (2026-11-25). One quarter (2026 Q3) was downloaded into the cache and counted, with no database writes (PM go for the measurement only). Retention: the last four quarters; scope: equity holdings matched to our companies, plus fund metadata (PM). The load waits on the owner's hosting choice (database size).
+
+**Loaded 2026-12-01** (owner go 26 Nov and 1 Dec): the last four quarters (2025 Q4 to 2026 Q3),
+`scripts/load_nport.py`. 54,958 filings (575 NPORT-P/A); 22.0M holdings read, 7.47M equities,
+**4,530,975 stored** (4,228,260 by CUSIP, 287,092 by issuer LEI, 15,623 by ISIN) at about 5,600
+companies a quarter; `nport_holdings` 1.08 GB with its indexes, `nport_funds` 15 MB. Dump first
+(`provenance-2026-12-01T0909Z.dump`). The files are read in place from the ZIPs (nothing unzipped).
+
+- **Correction to the measurement below:** the 1,410,236 matched equities of 2026 Q3 included
+  327,424 holdings whose CUSIP box held the all-zero placeholder `000000000`, which
+  `issuer_cusips` maps (wrongly) to one company. The loader never matches it; 2026 Q3 stores
+  1,160,175 (61% of equities).
+- **Gate (pre-write, on the rows the load would store):** 30 random holdings against their
+  filing's XML on EDGAR Archives (series, report date, issuer, title, balance, units, currency,
+  USD value, percentage, payoff, asset category): 29 right, 0 wrong; one filing's
+  `primary_doc.xml` is truncated on EDGAR itself (0000940400-26-033042) and could not be read.
+  The data set keeps percentages to 12 decimal places (the XML may carry more): equal at 12.
+  LEI matches (the riskier path): 30 random (company, filed issuer) pairs, 30 the same issuer
+  (renames such as Eletrobras to AXIA Energia included; an iShares ETF goes to its trust's CIK).
+  ISIN matches: 10 of 10. Three unmatched holdings (Medtronic plc, Kuaishou, Kakaku.com) are
+  absent, not stored as zero. After the write the 30 are stored as checked.
+  Records: `apps/provenance-review/2026-12-01/q05_gate.json`, `q05_write.json`.
 
 ## What it is
 

@@ -833,6 +833,24 @@ number of shares one ADS represents is not on Form 13F, so `ratio` is null, and 
 are counted `institutional_pct`, `pct_of_outstanding` and `shares_outstanding` are null and a note
 says why.
 
+## nport_funds, nport_holdings, nport_files (Q-05)
+
+The SEC's quarterly Form N-PORT data sets (registered funds and ETFs other than money market
+funds; tab-delimited, as filed, amendments included), the last four quarters
+(docs/plan-nport.md). `nport_funds`: one row per NPORT-P or NPORT-P/A filing: `form`,
+`filing_date` (`as_of` filters on it), `report_date` (the date the holdings are as of),
+`registrant_cik`, `registrant_name`, `series_id`, `series_name`, `net_assets`, `source_file` (the
+data set ZIP, named as text, never linked). An NPORT-P/A replaces its original for the same series
+and report date when shown; both are kept. `nport_holdings`: the filing's equity holdings (asset
+category EC common or EP preferred) whose security maps to a company here, as filed: `balance`
+and `unit` (NS shares), `currency_code`, `value_usd` (the form's value in US dollars, Item C.2.c),
+`percentage` (of the fund's net assets, C.2.d, 12 decimal places), `payoff_profile` (Long or
+Short), `asset_cat`, `issuer_name`, `title`. `matched_by`: `cusip` (issuer_cusips), `isin` (a US
+or CA ISIN's CUSIP) or `lei` (the issuer's LEI in company_lei at high confidence and held by one
+CIK only; lei_overrides win). `cusip` is internal only and never returned; the all-zero
+placeholder never matches. Unmatched holdings are not stored. `nport_files`: each data set loaded
+with `published` (its Last-Modified at the SEC) and its counts. Loaded by `scripts/load_nport.py`.
+
 ## fails_to_deliver, ftd_files (Q-06)
 
 The SEC's fails-to-deliver half-month files (`cnsfails{YYYYMM}{a|b}.zip`, from July 2009), for CUSIPs

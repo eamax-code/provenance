@@ -560,6 +560,67 @@ class FtdFile(Base):
     loaded_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class NportFund(Base):
+    """Q-05: one Form N-PORT filing (NPORT-P or NPORT-P/A) from the SEC's quarterly N-PORT data
+    sets: the fund series, its registrant, the report date and net assets. An NPORT-P/A replaces
+    its original for the same series and report date when shown; both are kept."""
+
+    __tablename__ = "nport_funds"
+    __table_args__ = (Index("ix_nport_funds_series_date", "series_id", "report_date"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    form: Mapped[str] = mapped_column(Text, nullable=False)  # NPORT-P | NPORT-P/A
+    filing_date: Mapped[date] = mapped_column(Date, nullable=False)
+    report_date: Mapped[date] = mapped_column(Date, nullable=False)  # as of which it reports
+    registrant_cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    registrant_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    series_id: Mapped[str | None] = mapped_column(Text, nullable=True)  # S000073785
+    series_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    net_assets: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)  # 2026q3_nport.zip
+
+
+class NportHolding(Base):
+    """Q-05: an equity holding (asset category EC or EP) on a Form N-PORT whose security maps to
+    a company here: by CUSIP (issuer_cusips), by a US or CA ISIN's CUSIP, or by the issuer's LEI
+    (company_lei, high confidence, one CIK). Unmatched holdings are not stored. The CUSIP is
+    internal only and never returned (owner rule). Values as filed: value_usd is the form's value
+    in US dollars (Item C.2.c), percentage the value against the fund's net assets (C.2.d)."""
+
+    __tablename__ = "nport_holdings"
+    __table_args__ = (Index("ix_nport_holdings_cik", "cik"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    holding_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    matched_by: Mapped[str] = mapped_column(Text, nullable=False)  # cusip | isin | lei
+    cusip: Mapped[str | None] = mapped_column(String(9), nullable=True)  # internal only
+    issuer_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    balance: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    unit: Mapped[str | None] = mapped_column(Text, nullable=True)  # NS shares, PA principal, OU
+    currency_code: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    value_usd: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    percentage: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    payoff_profile: Mapped[str | None] = mapped_column(Text, nullable=True)  # Long | Short
+    asset_cat: Mapped[str] = mapped_column(Text, nullable=False)  # EC common, EP preferred
+
+
+class NportFile(Base):
+    """Q-05: each quarterly N-PORT data set loaded: its publication date (the ZIP's Last-Modified
+    at the SEC), the filings and holdings read, and the equity holdings matched and stored."""
+
+    __tablename__ = "nport_files"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)  # 2026q3_nport.zip
+    published: Mapped[date] = mapped_column(Date, nullable=False)
+    filings: Mapped[int] = mapped_column(Integer, nullable=False)
+    holdings: Mapped[int] = mapped_column(Integer, nullable=False)
+    equities: Mapped[int] = mapped_column(Integer, nullable=False)
+    matched: Mapped[int] = mapped_column(Integer, nullable=False)
+    loaded_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class Filing13F(Base):
     """One Form 13F filing by an institutional investment manager (E-1), from the SEC's Form
     13F data sets or EDGAR. The manager's address is not stored."""
