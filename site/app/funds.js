@@ -38,7 +38,7 @@
     var cls = x.class_label && (x.asset_category !== 'common' || x.identified_by === 'issuer') ? el('span', { class: 'fh-c', text: 'Issue as filed: ' + x.class_label }) : null;
     return el('tr', {}, [
       el('td', {}, [el('span', { class: 'fh-f', text: nm(f.series_name || f.registrant_name || '') || 'Fund not named in the filing' }), x.payoff === 'short' ? el('a', { class: 'fh-tag', href: '/docs/flags/#fund-short', title: 'The fund reported a short position (a short sale), not a holding', text: 'Short' }) : null,
-        f.series_name && f.registrant_name ? el('span', { class: 'fh-r', text: nm(f.registrant_name) }) : null, cls]),
+        f.series_name && f.registrant_name && f.registrant_name.toLowerCase() !== f.series_name.toLowerCase() ? el('span', { class: 'fh-r', text: nm(f.registrant_name) }) : null, cls]),
       el('td', { 'data-l': 'As of', text: dmy(x.report_date) }),
       el('td', { class: 'n', 'data-l': x.unit === 'other' ? 'Balance' : 'Shares', text: qty(x.shares) + (x.unit === 'other' ? ' (other units)' : '') }),
       el('td', { class: 'n', 'data-l': 'Value', text: usd(x.value_usd) }),

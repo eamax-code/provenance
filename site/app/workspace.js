@@ -6,6 +6,8 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var actLink = location.hash === '#activists', ftdLink = location.hash === '#ftd'; // the URL sync drops the hash before the section draws: remembered here, used once
+  // P-01b: a shared link's price (#price=, never the query string) belongs to the company it was opened with
+  var priceHash = /^#price=/.test(location.hash) ? location.hash : '', priceCik = new URLSearchParams(location.search).get('c');
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -92,7 +94,8 @@
     if (S.tab === 'filings') { if (S.acc) q.set('acc', S.acc); if (S.chs === 'mdna') q.set('chs', 'mdna'); if (S.cho) q.set('cho', String(S.cho)); }
     if (S.tab === 'connections' && S.ta) q.set('ta', '1');
     if (S.as_of) q.set('as_of', S.as_of);
-    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (location.hash || '');
+    if (priceHash && S.cik !== priceCik) priceHash = '';
+    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (/^#price=/.test(location.hash) && !priceHash ? '' : location.hash || '');
     if (url === location.pathname + location.search + location.hash) return;
     try { history[push ? 'pushState' : 'replaceState']({ ws: 1 }, '', url); } catch (e) {}
   }
@@ -312,6 +315,9 @@
       el('p', { class: 'muted small ov-foot', text: 'In ' + cur + ', as reported. Click any figure for its filing, tag and mapping. Growth only between positive years; green and red only on flows.' }),
       ovDiv
     ]);
+    // P-01b: value it at the reader's price, from filed figures; nothing typed is sent
+    var val = el('section', { class: 'ov-val val', hidden: 'hidden' }), vCik = S.cik;
+    lz('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(vCik, { asOf: S.as_of }).then(function (r) { if (S.cik === vCik && val.isConnected) V.mount(val, r, { cik: vCik, level: 'h3', asOf: S.as_of, hash: priceHash, name: (d.company || {}).display_name || orgName((d.company || {}).legal_name || '') }); }); }).catch(function () {});
     // events: the API's own labels (a Form 25 says what it is), information, not signals
     var evs = (d.events || []).slice(0, 7);
     var events = el('section', { class: 'ov-ev', 'aria-labelledby': 'ov-ev-h' }, [
@@ -351,7 +357,7 @@
     var band = window.ProvenanceNew ? window.ProvenanceNew.band({ cik: cikN, asOf: S.as_of || '', keyed: X.hasKey(), has: apiHas, go: function (t) { if (S.cik === cikN) go(t); },
       why: window.ProvenancePeople && window.ProvenancePeople.why ? window.ProvenancePeople.why(d, nmN, true) : null,
       load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cikN ? r : null; }); } }) : null;
-    $('pane-overview').replaceChildren.apply($('pane-overview'), [band, el('div', { class: 'ov-grid' }, [figs, events, ownership, ch, seg, peersSection(d)])].filter(Boolean));
+    $('pane-overview').replaceChildren.apply($('pane-overview'), [band, el('div', { class: 'ov-grid' }, [figs, events, ownership, val, ch, seg, peersSection(d)])].filter(Boolean));
     drawChart(host, { series: [series('revenue'), series('operating_margin')].filter(Boolean), kinds: ['bar', 'line'], height: 200, compact: true });
   }
   /* ---- X-19 peers: same industry and nearest in size (the API's rule, in its own words); tick up to four, one click into Compare ---- */

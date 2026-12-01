@@ -179,6 +179,9 @@
   // dividends (Q-04): a shared module, loaded only when the page shows them; a deep link below the block re-anchors once it is drawn
   var dvP; function dv() { return dvP || (dvP = new Promise(function (ok, no) { if (window.prvDividends) return ok(window.prvDividends); var sc = document.createElement('script'); sc.src = '/app/dividends.js'; sc.onload = function () { window.prvDividends ? ok(window.prvDividends) : no(); }; sc.onerror = function () { dvP = null; no(); }; document.head.appendChild(sc); })); }
   /* ---- financial statements ---- */
+  // P-01b: value it at the reader's price, a shared module; the price stays in the browser (a shared link carries #price=)
+  function value(d) { var h = $('value'); lzs('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(P.cik, { asOf: d.as_of }).then(function (r) { if (data === d) V.mount(h, r, { cik: P.cik, level: 'h2', asOf: d.as_of, hash: location.hash, name: d.company.display_name }); }); }).catch(function () {}); }
+
   // Q-05 fund holders (Form N-PORT): a shared module, loaded when the section nears the screen
   function funds(d) {
     var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () {}); };
@@ -326,7 +329,7 @@
 
   function render(d) {
     P.cur = (d.company && d.company.reporting_currency) || 'USD';
-    header(d); story(d); statements(d); events(d); filings(d); renderLower(d); funds(d);
+    header(d); story(d); value(d); statements(d); events(d); filings(d); renderLower(d); funds(d);
     $('asof').value = d.as_of || '';
     var picks = $('asof-picks'); picks.textContent = '';
     var ends = d.years.map(function (y) { return y; }).filter(function (y) { return y.period_end; });

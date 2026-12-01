@@ -69,6 +69,8 @@ BUDGETS = {
                    "app/activists.js"], 14_000),
     # Q-06 fails-to-deliver (25 Nov, PM-approved): the Explorer's lazy module, 4.4 KB gzipped
     "fails module": (["app/ftd.js"], 5_000),
+    # P-01b value it at your price (1 Dec, PM-approved): the shared lazy module, 6.9 KB gzipped at launch
+    "valuation module": (["app/valuation.js"], 7_600),
     # Q-05 fund holders (1 Dec, PM-approved): the shared lazy module, 4.0 KB gzipped at launch
     "fund holders module": (["app/funds.js"], 4_500),
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),

@@ -268,6 +268,12 @@ async function view(page, theme, width) {
     listeners.push({ session: sessionId, method: 'Log.entryAdded', fn: (p) => { if (p.entry.level !== 'error') return; const t = (/Content Security Policy/.test(p.entry.text) ? 'CSP: ' : 'console: ') + p.entry.text.slice(0, 200) + (p.entry.source === 'network' && p.entry.url ? ' [' + p.entry.url.replace(/^https?:\/\/[^/]+/, '') + ']' : ''); errors.push(t); if (p.entry.source === 'network') netErr.set(t, { url: p.entry.url || '', id: p.entry.networkRequestId }); } });
     listeners.push({ session: sessionId, method: 'Runtime.consoleAPICalled', fn: (p) => { if (p.type === 'error') errors.push('console.error: ' + p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)); } });
     listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; } });
+    // privacy (P-01b): every request the page makes, with the headers actually sent (Referer included), from the first one
+    const reqs = [];
+    if (page.privacy) {
+      listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => reqs.push({ id: p.requestId, t: Date.now(), url: p.request.url, ref: p.request.headers.Referer || '', body: p.request.postData || '' }) });
+      listeners.push({ session: sessionId, method: 'Network.requestWillBeSentExtraInfo', fn: (p) => { const h = p.headers || {}; reqs.push({ id: p.requestId, t: Date.now(), extra: true, url: '', ref: h.Referer || h.referer || '', body: '' }); } });
+    }
     for (const d of ['Page', 'Runtime', 'Log', 'Network']) await send(d + '.enable', {}, sessionId);
     const mobile = width < 600;
     await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile }, sessionId);
@@ -326,6 +332,29 @@ async function view(page, theme, width) {
       if (rules.some((a) => a.code === code)) excused.add(line);
     }
     res.fail.push(...[...new Set(errors)].filter((e) => !excused.has(e) && !(want === 404 && /404/.test(e)) && !allowed.some((re) => re.test(e))));
+    // privacy: type into the field as a reader would (real key input), then no request may follow, and no request since
+    // the first (load included, for a price opened from a link) may carry the value in its URL, Referer or body; nor may
+    // browser storage, cookies or the address bar
+    if (page.privacy) {
+      const P = page.privacy, needles = P.needles || [P.value];
+      if (P.input) {
+        const f = await send('Runtime.evaluate', { returnByValue: true, expression: `(()=>{const i=document.querySelector(${JSON.stringify(P.input)});if(!i)return false;i.scrollIntoView({block:'center'});i.focus();return document.activeElement===i})()` }, sessionId);
+        if (!(f.result && f.result.value)) res.fail.push('privacy: no field ' + P.input);
+        await sleep(1500);
+        const before = reqs.filter((q) => !q.extra).length, at = Date.now();
+        for (const ch of String(P.value)) { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch }, sessionId); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }, sessionId); await sleep(60); }
+        await sleep(2500);
+        const after = reqs.filter((q) => !q.extra && q.t >= at);
+        if (after.length) res.fail.push(`privacy: ${after.length} request(s) after typing: ` + after.slice(0, 3).map((q) => q.url.replace(/^https?:\/\/[^/]+/, '')).join(', '));
+        if (reqs.filter((q) => !q.extra).length < before) res.fail.push('privacy: request log broken');
+        if (P.expect) { const r3 = await send('Runtime.evaluate', { returnByValue: true, expression: P.expect }, sessionId); if (!(r3.result && r3.result.value)) res.fail.push('privacy: the typed value did not take effect'); }
+      }
+      const leaks = reqs.filter((q) => needles.some((n) => (q.url + ' ' + q.ref + ' ' + q.body).includes(n)));
+      if (leaks.length) res.fail.push(`privacy: ${leaks.length} request(s) carry the value: ` + leaks.slice(0, 3).map((q) => (q.url || '(headers of ' + q.id + ')').replace(/^https?:\/\/[^/]+/, '') + (q.ref ? ' referer ' + q.ref.replace(/^https?:\/\/[^/]+/, '') : '')).join(', '));
+      const st = await send('Runtime.evaluate', { returnByValue: true, expression: `(()=>{let o='';try{for(const s of [localStorage,sessionStorage])for(let i=0;i<s.length;i++)o+=s.key(i)+'='+s.getItem(s.key(i))+';'}catch(e){}return o+document.cookie+' '+(${P.input ? 'location.href' : "''"})})()` }, sessionId);
+      const kept = (st.result && st.result.value) || '';
+      if (needles.some((n) => kept.includes(n))) res.fail.push('privacy: the value is in storage, a cookie or the address bar');
+    }
     // a mark that explains itself must land on its entry: /docs/flags/#x with x an id on that page
     const fl = await send('Runtime.evaluate', { expression: `[...document.querySelectorAll('a[href^="/docs/flags/#"]')].map((a) => a.getAttribute('href').slice(13))`, returnByValue: true }, sessionId).catch(() => null);
     for (const id of new Set((fl && fl.result && fl.result.value) || [])) if (!flagIds.has(id)) res.fail.push('link to /docs/flags/#' + id + ': no such entry');
