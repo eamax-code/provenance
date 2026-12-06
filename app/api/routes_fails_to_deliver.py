@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.errors import APIError
+from app.schemas import documented
 from app.services import fails_to_deliver
 from app.services.notes import with_detail
 
@@ -20,7 +21,7 @@ MAX_DAYS = 366
 
 @router.get(
     "/v1/companies/{cik}/fails-to-deliver",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.FailsToDeliverResponse}},
     summary="The SEC's fails-to-deliver for the company's shares, by settlement date",
     description="One sub-table per symbol and share class, never summed across classes: the "
     "balance of shares that had failed to settle and were still outstanding on each settlement "

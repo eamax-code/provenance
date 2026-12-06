@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.errors import APIError
+from app.schemas import documented
 from app.services import form_d
 
 router = APIRouter(tags=["companies"])
@@ -30,7 +31,9 @@ def _offset(cursor: str | None) -> int:
         raise APIError(422, "invalid_parameter", "cursor is not valid.") from exc
 
 
-@router.get("/v1/private-raises", responses=_ERRORS,
+@router.get("/v1/private-raises",
+            responses={**_ERRORS,
+                       200: {"model": documented.PrivateRaisesResponse}},
             summary="Form D private raises, newest first, filtered by industry, state, amount, "
             "date and exemption")  # fmt: skip
 def list_private_raises(
@@ -66,7 +69,9 @@ def list_private_raises(
     return _body(items, more, limit, offset)
 
 
-@router.get("/v1/companies/{cik}/private-raises", responses=_ERRORS,
+@router.get("/v1/companies/{cik}/private-raises",
+            responses={**_ERRORS,
+                       200: {"model": documented.CompanyPrivateRaisesResponse}},
             summary="One issuer's Form D offerings")  # fmt: skip
 def company_private_raises(
     cik: str = Path(max_length=13),

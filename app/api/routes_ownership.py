@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.errors import APIError
+from app.schemas import documented
 from app.schemas.common import PageMeta
 from app.schemas.ownership import OwnershipOut
 from app.services import segments, thirteenf
@@ -49,7 +50,7 @@ def get_ownership(
 
 @router.get(
     "/{cik}/segments",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.SegmentsResponse}},
     summary="Revenue and profit by business segment, geography and product, from the annual report",
 )
 def get_segments(

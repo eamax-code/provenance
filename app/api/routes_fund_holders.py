@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.errors import APIError
+from app.schemas import documented
 from app.services import nport
 from app.services.notes import with_detail
 
@@ -22,7 +23,7 @@ DEMO_ROWS = 10
 
 @router.get(
     "/v1/companies/{cik}/fund-holders",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.FundHoldersResponse}},
     summary="Registered funds and ETFs that reported holding the company on Form N-PORT",
     description="Each fund series' latest report (an NPORT-P/A replaces its original) with a "
     "report date in the window, and its holdings of this company as filed: shares, value in US "

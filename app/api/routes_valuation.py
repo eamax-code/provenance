@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
+from app.schemas import documented
 from app.services import valuation_inputs
 from app.services.notes import with_detail
 
@@ -18,7 +19,7 @@ router = APIRouter(tags=["companies"])
 
 @router.get(
     "/v1/companies/{cik}/valuation-inputs",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.ValuationInputsResponse}},
     summary="Filed figures for valuing the company at a price you supply",
     description="Only figures from the company's filings, each with its concept, period and "
     "filing: cover-page shares, TTM revenue, net income, operating cash flow, capex, D&A and "

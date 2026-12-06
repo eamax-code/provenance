@@ -26,14 +26,18 @@ renamed before it is built, and ui is told when it is.
 | [public.md](public.md) | `/v1/public/companies` trend fields, `/v1/public/coverage` | PM 6 Dec |
 | [nonprofits.md](nonprofits.md) | `/v1/nonprofits*`, `/v1/charities*` (behind `NONPROFITS_ENABLED`) | NP-4 |
 
-Typed responses (DX-4, from 6 Dec): an endpoint whose 200 response is documented in the
-OpenAPI by a model (`app/schemas/fundamentals.py` for earnings, shares and splits so far)
-returns exactly that shape. `tests/integration/test_response_models.py` validates real
-responses against it; the models forbid undeclared keys, and a CSV takes its header from
-the model, so an empty table keeps its columns. Every documented route has at least one real
-response checked there (the test walks the routes and fails on one without a sample), and an
-OpenAPI example is only ever a real response that validates against its schema, never a
-synthetic one.
+Typed responses (DX-4, from 6 Dec): an endpoint whose 200 response is documented in the OpenAPI
+by a model (`app/schemas/fundamentals.py`, `app/schemas/documented.py`) returns that shape.
+- The models forbid undeclared keys. Every response a test gets from such a route is validated
+  against its model (`tests/integration/_documented_check.py`), and
+  `test_zz_documented_coverage.py` fails when a documented route was never validated against a
+  real response.
+- In the drafted models (`documented.py`, drafted from real responses then reviewed), a key that
+  is always present is required, but any scalar value may be null: a value seen only filled in
+  is not promised non-null.
+- A CSV takes its header from the model, so an empty table keeps its columns.
+- An OpenAPI example is only ever a real response that validates against its schema, never a
+  synthetic one.
 
 Common to all, as for the Explorer endpoints (`docs/api-contracts-explorer.md`):
 - `X-API-Key` is required. One request is one metered unit. The demo key works on the showcase

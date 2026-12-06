@@ -12,6 +12,7 @@ from app.api.dependencies import db_session, require_reader, settings_dep
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.config import Settings
 from app.core.errors import APIError
+from app.schemas import documented
 from app.services import activists
 from app.services.public import showcase_ciks
 
@@ -23,7 +24,7 @@ DEMO_ROWS = 10
 
 @router.get(
     "/v1/companies/{cik}/activists",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.CompanyActivistsResponse}},
     summary="The company's Schedule 13D filers: stake, group, stated purpose and amendments",
     description="One entry per filer chain (a 13D and its 13D/As): the group's percent and shares "
     "as filed, the change at each amendment, a switch from a 13G, and Item 4 (Purpose of "
@@ -46,7 +47,7 @@ def company_activists(
 
 @router.get(
     "/v1/activists",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.ActivistsResponse}},
     summary="Schedule 13D filings across companies: new, increased, decreased, exited, switched",
     description="One row per 13D or 13D/A filed in the window (at most 366 days; the last 30 by "
     "default), newest first, its kind read from the filer's chain. kind=new lists every "

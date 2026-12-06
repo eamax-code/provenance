@@ -119,6 +119,9 @@ def test_changes_endpoints(client, auth, db, ingested_aapl):
     assert body["risk_factors"]["counts"]["added"] == 1 and body["method"]["threshold"] == 0.6
     assert body["mdna"]["counts"]["unchanged"] == 3
     assert "fetched_at" not in str(body)
+    # the filing route gives the same diff for that 10-K
+    by_filing = client.get(f"/v1/filings/{now.accession_number}/changes", headers=auth)
+    assert by_filing.status_code == 200 and by_filing.json()["risk_factors"] == body["risk_factors"]
     db.add(Filing(cik=CIK, accession_number="0000320193-19-900200", form_type="20-F",
                   filing_date=date(2019, 3, 1), source_url="https://www.sec.gov/",
                   first_detected_at=datetime.now(UTC), quality_status="ok"))  # fmt: skip

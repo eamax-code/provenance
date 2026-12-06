@@ -14,6 +14,7 @@ from app.api.routes_companies import _ERRORS, _parse_cik_param
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.db.models import Company, InsiderFiling
+from app.schemas import documented
 from app.services import insider_screener as scr
 from app.services import insiders
 from app.services.notes import detail, dev
@@ -27,7 +28,7 @@ DEMO_ROWS = 10
 
 @router.get(
     "/v1/insider-transactions",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.InsiderScreenerResponse}},
     summary="Open-market insider buys and sales across companies (Form 4 codes P and S)",
     description="One row per Form 4, code and security class, lines added up (weighted "
     "average price). Amendments (4/A) never make a row; originals list them in amended_by, "

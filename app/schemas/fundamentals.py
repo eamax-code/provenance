@@ -19,6 +19,17 @@ class NoteDetail(BaseModel):
     audience: Literal["reader", "developer"]
 
 
+class Resolved(BaseModel):
+    """Added by the identifier middleware when {cik} was a ticker, ISIN or LEI (AV-1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    input: str
+    cik: str
+    name: str | None
+    matched_by: str
+
+
 class _Documented(BaseModel):
     """A documented response: the conformance test fails on a key not declared here."""
 
@@ -93,6 +104,7 @@ class EarningsResponse(_Documented):
     labels: EarningsLabels
     notes: list[str]
     notes_detail: list[NoteDetail]
+    resolved: Resolved | None = None
 
 
 # ---- /v1/companies/{cik}/shares (AV-6) ----------------------------------------------------
@@ -162,6 +174,7 @@ class SharesResponse(_Documented):
     splits: list[SplitRef]
     notes: list[str]
     notes_detail: list[NoteDetail]
+    resolved: Resolved | None = None
 
 
 # ---- /v1/companies/{cik}/splits (AV-7) ----------------------------------------------------
@@ -192,6 +205,7 @@ class SplitsResponse(_Documented):
     data: list[Split]
     notes: list[str]
     notes_detail: list[NoteDetail]
+    resolved: Resolved | None = None
 
 
 # ---- /v1/companies/{cik}/overview?view=compact (AV-8) -------------------------------------
@@ -240,3 +254,4 @@ class CompactOverviewResponse(BaseModel):
     not_provided_reason: str
     notes: list[str]
     notes_detail: list[NoteDetail]
+    resolved: Resolved | None = None

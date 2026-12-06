@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
+from app.schemas import documented
 from app.services import executive_pay, insider_plans
 
 router = APIRouter(prefix="/v1/companies", tags=["companies"])
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/v1/companies", tags=["companies"])
 
 @router.get(
     "/{cik}/executive-pay",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.ExecutivePayResponse}},
     summary="Pay versus performance as disclosed in the proxy: PEO and average of the other "
     "named executives, TSR, peer TSR, net income and the company-selected measure",
 )
@@ -37,7 +38,7 @@ def get_executive_pay(
 
 @router.get(
     "/{cik}/insider-plans",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.InsiderPlansResponse}},
     summary="Rule 10b5-1 and other trading plans (Item 408(a)) and Form 144 proposed sales, "
     "each joined to the Form 4 that followed",
 )
@@ -57,7 +58,7 @@ def get_insider_plans(
 
 @router.get(
     "/{cik}/corporate-tree",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.CorporateTreeResponse}},
     summary="GLEIF parents or reporting exceptions, GLEIF children, and exhibit 21 subsidiaries "
     "with their LEIs",
 )
@@ -79,7 +80,7 @@ def get_corporate_tree(
 
 @router.get(
     "/{cik}/comment-letters",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.CommentLettersResponse}},
     summary="SEC comment letters and the company's responses, grouped by review, with topics",
 )
 def get_comment_letters(

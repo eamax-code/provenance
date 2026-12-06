@@ -14,6 +14,7 @@ from app.api.routes_companies import _ERRORS, _parse_cik_param
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.db.models import Filing13F
+from app.schemas import documented
 from app.services import fund_managers as fm
 from app.services import thirteenf
 from app.services.notes import with_detail
@@ -41,7 +42,9 @@ def _demo(request: Request, db: Session, settings: Settings) -> set[str] | None:
     return set(showcase_ciks(db, settings)[0]) if getattr(request.state, "demo", False) else None
 
 
-@router.get("/v1/managers", responses=_ERRORS,
+@router.get("/v1/managers",
+            responses={**_ERRORS,
+                       200: {"model": documented.ManagersResponse}},
             summary="Form 13F managers by name or CIK")  # fmt: skip
 def search_managers(
     request: Request,
@@ -60,7 +63,9 @@ def search_managers(
                         "value_basis": "usd", "reporting_lag": fm.LAG, "notes": notes})  # fmt: skip
 
 
-@router.get("/v1/managers/activity", responses=_ERRORS,
+@router.get("/v1/managers/activity",
+            responses={**_ERRORS,
+                       200: {"model": documented.ManagerActivityResponse}},
             summary="Most bought or sold by funds in a quarter (Form 13F)")  # fmt: skip
 def fund_activity(
     request: Request,
@@ -97,7 +102,9 @@ def fund_activity(
             "labels": {"disclaimer": fm.DISCLAIMER}, "notes": notes})  # fmt: skip
 
 
-@router.get("/v1/managers/{cik}", responses=_ERRORS,
+@router.get("/v1/managers/{cik}",
+            responses={**_ERRORS,
+                       200: {"model": documented.ManagerPortfolioResponse}},
             summary="A Form 13F manager's portfolio for a quarter, with changes")  # fmt: skip
 def manager_portfolio(
     request: Request,

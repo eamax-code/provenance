@@ -13,6 +13,7 @@ from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS, _parse_cik_param, _require_company
 from app.core.errors import APIError
 from app.db.models import Filing
+from app.schemas import documented
 from app.services import tenk_sections
 
 router = APIRouter(tags=["companies"])
@@ -29,7 +30,7 @@ def _answer(db: Session, f: Filing) -> dict:
 
 @router.get(
     "/v1/filings/{accession}/changes",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.ChangesResponse}},
     summary="Risk factors and MD&A headings added, removed and reworded against the previous "
     "annual report",
 )
@@ -46,7 +47,7 @@ def get_filing_changes(
 
 @router.get(
     "/v1/companies/{cik}/changes",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.ChangesResponse}},
     summary="What changed in the latest annual report's risk factors and MD&A",
 )
 def get_company_changes(

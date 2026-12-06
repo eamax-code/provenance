@@ -16,7 +16,7 @@ from app.core.errors import APIError
 from app.db.models import Company, Filing, FinancialFact, utcnow
 from app.db.retraction import MISATTRIBUTED
 from app.db.session import session_factory
-from app.schemas import fundamentals
+from app.schemas import documented, fundamentals
 from app.schemas.common import ErrorEnvelope, PageMeta
 from app.schemas.companies import (
     CompanyList,
@@ -1099,7 +1099,7 @@ def statement(
 
 @router.get(
     "/{cik}/overview",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.OVERVIEW_200}},
     summary="Everything known about a company, for one page (keyed; any company)",
     description="The public overview's payload and as_of rules for any company: identity, key "
     "figures with TTM, ten fiscal years, statements, cover, filings, leadership, events, "
@@ -1224,7 +1224,7 @@ def splits(
 
 @router.get(
     "/{cik}/dividends",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.DividendsResponse}},
     summary="Dividends declared per share by period, each with its filing; payout ratio, "
     "possibly special dividends, split-adjusted history",
     dependencies=[Depends(strict_query)],

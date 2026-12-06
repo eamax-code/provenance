@@ -16,6 +16,7 @@ from app.api.routes_watchlists import _public_id
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.db.models import ApiKey
+from app.schemas import documented
 from app.services import company_calendar as cal
 from app.services.sec_client import normalize_cik
 
@@ -47,7 +48,7 @@ def _body(start, end, data, **extra) -> dict:
 
 @router.get(
     "/v1/companies/{cik}/calendar",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.CompanyCalendarResponse}},
     summary="Filing deadlines (derived), late notices, IPO dates and Form 144 windows",
 )
 def company_calendar(
@@ -64,7 +65,10 @@ def company_calendar(
     return _body(start, end, cal.for_company(db, company, start, end, wanted), cik=cik)
 
 
-@router.get("/v1/watchlists/{wid}/calendar", responses=_ERRORS, tags=["watches"],
+@router.get("/v1/watchlists/{wid}/calendar",
+            responses={**_ERRORS,
+                       200: {"model": documented.WatchlistCalendarResponse}},
+            tags=["watches"],
             summary="The calendar of every company in one of your watchlists")  # fmt: skip
 def watchlist_calendar(
     wid: str = Path(max_length=40),
@@ -83,7 +87,7 @@ def watchlist_calendar(
 
 @router.get(
     "/v1/calendar",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.CalendarResponse}},
     summary="The calendar of up to 50 companies (a watchlist kept in the browser)",
 )
 def calendar_for_ciks(

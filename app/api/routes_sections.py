@@ -10,6 +10,7 @@ from app.api.dependencies import db_session, require_reader
 from app.api.routes_companies import _ERRORS
 from app.core.errors import APIError
 from app.db.models import Filing
+from app.schemas import documented
 from app.services import sections
 from app.services.notes import with_detail
 
@@ -26,7 +27,7 @@ def _filing(db: Session, accession: str) -> Filing:
 
 @router.get(
     "/v1/filings/{accession}/sections",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.FilingSectionsResponse}},
     summary="The 10-K items held for one filing",
     description="Items 1A (Risk Factors) and 7 (MD&A) of the latest two 10-Ks for the companies "
     "read; other items are not read yet. coverage says so on every response.",
@@ -39,7 +40,7 @@ def filing_sections(
 
 @router.get(
     "/v1/filings/{accession}/sections/{item}",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.FilingSectionResponse}},
     summary="A 10-K item's text as filed, with its heading, document link and offsets",
     description="The item as filed (never summarised): its heading, the text, subheadings as "
     "offsets, the primary document on EDGAR Archives and where the text sits in the document's "
