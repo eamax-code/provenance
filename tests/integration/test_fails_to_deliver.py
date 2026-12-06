@@ -61,6 +61,14 @@ def _seed(db):
     db.commit()
 
 
+def _keys(v) -> set[str]:
+    if isinstance(v, dict):
+        return set(v) | {k for x in v.values() for k in _keys(x)}
+    if isinstance(v, list):
+        return {k for x in v for k in _keys(x)}
+    return set()
+
+
 def test_one_table_per_class_never_a_cusip_and_as_of_on_publication(client, auth, db):
     _seed(db)
     r = client.get(f"/v1/companies/{CIK}/fails-to-deliver?since=2026-09-01&until=2026-10-31",
@@ -76,7 +84,10 @@ def test_one_table_per_class_never_a_cusip_and_as_of_on_publication(client, auth
     assert [x["quantity"] for x in a["rows"]] == [182345, 7000]
     assert a["rows"][0]["value"] == {"value": 2262901.45, "derived": True,
                                      "basis": "quantity x price"}  # fmt: skip
-    assert a["rows"][0]["source"] == {"file": "cnsfails202610a.zip", "published": "2026-10-31"}
+    # the file and the period it covers; never the SEC's publication date (PM 6 Dec)
+    assert a["rows"][0]["source"] == {"file": "cnsfails202610a.zip",
+                                      "dataset": "October 2026, first half"}  # fmt: skip
+    assert "published" not in _keys(body)
     c = by["ABCDC"]["rows"][0]
     assert c["price"] is None and c["value"] is None
     assert any("running balance" in n for n in body["notes"])

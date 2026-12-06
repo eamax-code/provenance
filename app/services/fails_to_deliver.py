@@ -27,6 +27,22 @@ from app.services.notes import dev
 PAGE = "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data"
 BASE = "https://www.sec.gov"
 NAME = re.compile(r"cnsfails(\d{6})([ab]?)\.zip$")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December")  # fmt: skip
+
+
+def dataset(name: str) -> str:
+    """The period a file covers, from its name (cnsfails202605a.zip -> "May 2026, first half"):
+    the citation shows the data set, never the SEC's publication date (PM 6 Dec, as fund holders
+    do)."""
+    m = NAME.search(name)
+    if not m:
+        return name
+    month = f"{MONTHS[int(m.group(1)[4:]) - 1]} {m.group(1)[:4]}"
+    half = {"a": ", first half", "b": ", second half"}.get(m.group(2), "")
+    return month + half
+
+
 START = "200907"  # the half-month files (PM, 2026-11-25)
 NOTES = [
     "Information, not signals. Not investment advice.",
@@ -128,14 +144,13 @@ def build(db: Session, cik: str, since: date | None = None, until: date | None =
         g = groups.setdefault(r.cusip, {"symbol": r.symbol, "class_label": classes.get(r.cusip),
                                         "description": r.description})  # fmt: skip
         g["symbol"], g["description"] = r.symbol or g["symbol"], r.description or g["description"]
-        f = files[r.source_file]
         price = float(r.price) if r.price is not None else None
         rows_by[r.cusip].append({
             "settlement_date": r.settlement_date.isoformat(), "quantity": r.quantity,
             "price": price,
             "value": None if price is None else {"value": round(r.quantity * price, 2),
                                                   "derived": True, "basis": "quantity x price"},
-            "source": {"file": r.source_file, "published": f.published.isoformat()},
+            "source": {"file": r.source_file, "dataset": dataset(r.source_file)},
         })  # fmt: skip
     data = [{**groups[c], "rows": rows_by[c]}
             for c in sorted(groups, key=lambda c: (groups[c]["symbol"] or "", c))]  # fmt: skip

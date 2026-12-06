@@ -1667,7 +1667,9 @@ class FailsToDeliverResponseDataRowValue(_Documented):
 
 class FailsToDeliverResponseDataRowSource(_Documented):
     file: str | None
-    published: str | None
+    dataset: str | None = Field(
+        description='The period the file covers, e.g. "May 2026, first half"'
+    )
 
 
 class FailsToDeliverResponseDataRow(_Documented):

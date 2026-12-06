@@ -44,7 +44,7 @@ necessarily the result of short selling, and are not evidence of abusive short s
       "rows": [
         {"settlement_date": "2026-10-14", "quantity": 182345, "price": 12.41,
          "value": {"value": 2262901.45, "derived": true, "basis": "quantity x price"},
-         "source": {"file": "cnsfails202610a.zip", "published": "2026-10-31"}}
+         "source": {"file": "cnsfails202610a.zip", "dataset": "October 2026, first half"}}
       ]
     }
   ],
@@ -90,9 +90,14 @@ necessarily the result of short selling, and are not evidence of abusive short s
   as titled where the CUSIP is mapped (`issuer_cusips.class_title`), else `null`. `description` is
   the file's company name, as filed.
 - **`source.file`** names the SEC file as text, with no link: it is not an EDGAR Archives document.
-  `source.published` is the file's publication date: its Last-Modified date at the SEC (the date we
-  first read it when the SEC gives none). `as_of` filters on it, so a settlement date is known only
-  from its file's publication.
+  `source.dataset` is the period the file covers, from its name ("October 2026, first half"; an
+  older monthly file gives the month alone), as fund holders give theirs. The SEC's publication
+  date is never returned. `as_of` still filters on it internally (the file's Last-Modified date at
+  the SEC, or the date we first read it), so a settlement date is known only from its file's
+  publication, but no response carries that date.
+- **Changed 2026-12-06 (PM):** `source.published` was replaced by `source.dataset`. A client that
+  read `published` should read `dataset`, which is a label, not a date. No source object in the API
+  carries a publication or read timestamp, and a suite-wide test checks every source object.
 
 ## Errors and access
 
