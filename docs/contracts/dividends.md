@@ -2,7 +2,7 @@
 
 Status: **built** (2026-11-25; see "Build notes" at the end for what the gates settled).
 
-`GET /v1/companies/{cik}/dividends?period=&periods=&as_of=&basis=`
+`GET /v1/companies/{cik}/dividends?period=&periods=&as_of=`
 
 Dividends declared on common stock, per share, as each company reports them in its 10-K and
 10-Q XBRL, each value with the filing it comes from. Information about what companies reported,
@@ -30,7 +30,9 @@ not signals. **No yield** until end-of-day prices exist (P-01).
 | `period` | `annual` or `quarterly` | `annual` |
 | `periods` | 1-20 annual, 1-80 quarterly (ui asks 12 annual, 20 quarterly, as the statements) | 10 annual, 20 quarterly |
 | `as_of` | ISO date: only filings made by then | none |
-| `basis` | `as_reported` or `split_adjusted` (which value fills `value`; both are always given) | `as_reported` |
+
+`basis` (as reported or split-adjusted in `value`) was planned but not built; the route
+refuses it (422 unknown_parameter, AV-2). Values are as reported.
 
 ## Response
 
