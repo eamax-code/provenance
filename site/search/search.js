@@ -131,6 +131,7 @@
         $('fs-cov').textContent = (b.notes || []).filter(function (n) { return !/not every filing on EDGAR/.test(n); }).join(' ');
         var api = $('fs-api'); api.hidden = false;
         api.replaceChildren('The same search from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + '/v1/search/filings?' + query(0).toString() + '"' }));
+        $('fs-csv').replaceChildren.apply($('fs-csv'), shown && window.prvCsv ? [prvCsv('search', '/v1/search/filings?' + query(0).toString() + '&limit=' + LIMIT, b.notes)] : []);
       })
       .catch(function () { if (my === seq) say('The search could not run. Check the connection and try again.'); });
   }

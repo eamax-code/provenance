@@ -76,11 +76,13 @@ BUDGETS = {
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),
+    # the Download CSV helper (P1-14, 6 Dec), loaded by search, ipos, managers and activists: 1.1 KB
+    "csv helper": (["csv.js"], 1_300),
 }
 
 
 # lines every page loads, counted once on their own (B-G1)
-SHARED = ("shell", "public.css")
+SHARED = ("shell", "public.css", "csv helper")
 
 
 def _first_load(page: str) -> set[str]:

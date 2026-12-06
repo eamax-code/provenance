@@ -68,6 +68,8 @@
       var notes = (b.notes || []).slice(), scope = !hasKey() ? 'Without a key, this list covers the showcase companies only, at most 10 rows. ' : '';
       $('ac-notes').replaceChildren.apply($('ac-notes'), [scope, scope ? el('a', { href: '/account/', text: 'A free key shows every company' }) : null, scope ? '. ' : null, notes.join(' ')].filter(Boolean));
       var api = $('ac-api'); api.hidden = false; api.replaceChildren('The same list from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + p.api + '"' }));
+      // P1-14: the rows on screen as CSV, only when there are rows (an empty list has nothing to download)
+      $('ac-csv').replaceChildren.apply($('ac-csv'), rows.length && window.prvCsv ? [prvCsv('activists', p.api + '&limit=50', b.notes)] : []);
     });
   }
   // tabs: click, and arrow keys move between them (roving tabindex)

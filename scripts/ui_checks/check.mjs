@@ -265,6 +265,8 @@ function audit() {
 async function view(page, theme, width) {
     // every page view gets its own browser context, so storage set by one check never leaks into the next
     const { browserContextId } = await send('Target.createBrowserContext', {});
+    // a page's downloads (Download CSV) never reach the disk: the checks read what was saved from the page itself
+    await send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }).catch(() => {});
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const errors = [], netErr = new Map(); let status = 0; // netErr: a resource-load error line -> its request (url, id)
@@ -302,8 +304,9 @@ async function view(page, theme, width) {
             if (stub.transform) payload = new Function('b', stub.transform)(payload);
           } catch { send('Fetch.continueRequest', { requestId: ev.requestId }, sessionId).catch(() => {}); return; }
         }
-        const body = Buffer.from(JSON.stringify(payload)).toString('base64');
-        send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: stub.status || (late ? ev.responseStatusCode : 200), responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body }, sessionId).catch(() => {});
+        // text: a raw body (a CSV file) with its own type, instead of JSON
+        const body = Buffer.from(stub.text != null ? stub.text : JSON.stringify(payload)).toString('base64');
+        send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: stub.status || (late ? ev.responseStatusCode : 200), responseHeaders: [{ name: 'Content-Type', value: stub.text != null ? stub.type || 'text/csv' : 'application/json' }], body }, sessionId).catch(() => {});
       } });
     }
     const loaded = new Promise((r) => listeners.push({ session: sessionId, method: 'Page.loadEventFired', fn: r }));
@@ -367,10 +370,7 @@ async function view(page, theme, width) {
     // meta descriptions and select options included. Exempt, sentence by sentence (PM, 6 Dec):
     //   site/legal/terms/index.html:106 "listing events in Canada, the UK and the EU": the owner's terms text, raised with them
     //   site/legal/data-sources/index.html:114 "Exchange directories (TMX, CSE and others) are not used": says they are not used
-    //   and, until pv drops them (asked 6 Dec), the API's own markets notes, shown as data in the playground's response:
-    //   app/api/routes_markets.py:39 and app/services/public.py:329
-    const EXEMPT = ({ '/legal/terms/': ['listing events in Canada, the UK and the EU'], '/legal/data-sources/': ['Exchange directories (TMX, CSE and others) are not used'] }[page.path.replace(/[?#].*$/, '')] || [])
-      .concat(['not affiliated with ESMA, the FCA, the CSA, TMX or any exchange', 'affiliated with ESMA, the FCA, GLEIF, the CSA, TMX, the CSE or any exchange']);
+    const EXEMPT = { '/legal/terms/': ['listing events in Canada, the UK and the EU'], '/legal/data-sources/': ['Exchange directories (TMX, CSE and others) are not used'] }[page.path.replace(/[?#].*$/, '')] || [];
     {
       const cl = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
         const t = [], w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);

@@ -53,7 +53,8 @@
   function activity() {
     syncUrl(); tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-dir') === st.dir)); });
     var my = ++seq, tbl = $('mg-act-table'); $('mg-sum').textContent = 'Loading…'; tbl.textContent = '';
-    get('/v1/managers/activity?direction=' + st.dir + '&min_holders=' + st.min + (st.quarter ? '&quarter=' + st.quarter : '') + '&limit=50').then(function (r) {
+    var url = '/v1/managers/activity?direction=' + st.dir + '&min_holders=' + st.min + (st.quarter ? '&quarter=' + st.quarter : '') + '&limit=50';
+    get(url).then(function (r) {
       if (my !== seq) return;
       if (!r.ok) { $('mg-sum').textContent = why(r, 'The fund activity'); return; }
       var b = r.b, d = b.data || [];
@@ -71,6 +72,8 @@
         })));
       $('mg-notes').textContent = (b.notes_detail ? b.notes_detail.filter(function (n) { return n.audience === 'reader'; }).map(function (n) { return n.text; }) : b.notes || []).join(' '); // reader notes (N-01)
       var api = $('mg-api'); api.hidden = false; api.replaceChildren('The same list from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + '/v1/managers/activity?direction=' + st.dir + '&min_holders=' + st.min + '&quarter=' + b.quarter + '"' }));
+      // P1-14: the same query as CSV; activity aggregates many 13F-HRs, so it says so instead of a source column (PM)
+      if (d.length && window.prvCsv) $('mg-csv').replaceChildren(prvCsv('managers-activity', url, b.notes), el('span', { class: 'muted small', text: ' Counts aggregated from each manager\u2019s 13F-HR; open a manager for the filing.' })); else $('mg-csv').textContent = '';
     });
   }
   search(); activity();

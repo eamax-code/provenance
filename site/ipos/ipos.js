@@ -160,8 +160,11 @@
   function markChosen() { document.querySelectorAll('#pipe-table tr[data-cik]').forEach(function (tr) { tr.classList.toggle('is-chosen', tr.getAttribute('data-cik') === chosen); }); }
   function load() {
     var lock = $('lockups').checked;
-    return json('/v1/public/ipos/pipeline' + (lock ? '?lockup_within_days=90' : '')).then(function (d) {
+    var url = '/v1/public/ipos/pipeline' + (lock ? '?lockup_within_days=90' : '');
+    return json(url).then(function (d) {
       rows = d.data || []; window_ = d.window || null;
+      // P1-14: the pipeline as CSV (a public endpoint: no key), each milestone with its filing
+      $('pipe-csv').replaceChildren.apply($('pipe-csv'), rows.length && window.prvCsv ? [prvCsv('ipos', url, null, true)] : []);
       if (!lock) stages(d.counts || {});
       table();
       return d;
