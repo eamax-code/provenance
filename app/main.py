@@ -58,6 +58,7 @@ from app.api import (
     routes_valuation,
     routes_watchlists,
 )
+from app.api.csv_format import CsvFormatMiddleware
 from app.api.dependencies import strict_query
 from app.api.identifier_middleware import CompanyIdentifierMiddleware
 from app.core import rate_limits
@@ -335,6 +336,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # AV-1: a ticker, ISIN or LEI becomes the CIK before routing and the demo-scope check
     app.add_middleware(CompanyIdentifierMiddleware)
     app.add_middleware(RequestContextMiddleware)
+    # AV-3: format=csv / Accept: text/csv, after the demo row cap and before compression
+    app.add_middleware(CsvFormatMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)  # never compresses event streams
     origins = [o.strip() for o in settings.cors_allow_origins.split(",") if o.strip()]
     if origins:
@@ -450,6 +453,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             "resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)"
                             + (", comma-separated" if param["name"] == "ciks" else "")
                         )
+                names = {p.get("name") for p in method.get("parameters", [])}
+                if (
+                    path.startswith("/v1/")
+                    and "format" not in names
+                    and method is methods.get("get")
+                ):
+                    method.setdefault("parameters", []).append({
+                        "name": "format", "in": "query", "required": False,
+                        "schema": {"type": "string", "enum": ["json", "csv"], "default": "json"},
+                        "description": "csv: the response's table as CSV with its citation "
+                        "columns (statements one row per cell); also Accept: text/csv (AV-3)",
+                    })  # fmt: skip
                 if path.startswith("/v1/"):
                     if path in ("/v1/stats", "/v1/developer/key-requests") or path.startswith(
                         ("/v1/public/", "/v1/account")

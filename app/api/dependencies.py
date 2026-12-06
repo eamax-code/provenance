@@ -259,7 +259,10 @@ def require_reader(
     return DemoPrincipal()
 
 
-ALWAYS_ACCEPTED = {"api_key"}  # the demo key in a browser URL (require_reader reads it)
+ALWAYS_ACCEPTED = {
+    "api_key",  # the demo key in a browser URL (require_reader reads it)
+    "format",  # json | csv on any table (AV-3; app/api/csv_format.py checks the value)
+}
 
 
 def strict_query(request: Request) -> None:
