@@ -247,6 +247,12 @@ tr:last-child td { border-bottom: 0; } td.wrap { white-space: normal; }
 /* without a key the graph can't load: no empty stage or idle controls under the note (the corporate tree above still shows) */
 .ws-keyneeded ~ .g-controls, .ws-keyneeded ~ .g-stage { display: none; }
 .company .tabs { overflow-x: auto; scrollbar-width: none; } .company .tab { white-space: nowrap; }
+/* P2-7: tab groups in one row, each led by its small label, a rule between groups; the row scrolls on phones */
+.ws-groups { gap: 0; align-items: center; }
+.tab-g { display: flex; align-items: center; gap: 2px; flex: none; }
+.tab-g + .tab-g { border-left: 1px solid var(--line); margin-left: 10px; padding-left: 10px; }
+.tab-g > .tab-gl { font-size: 12px; color: var(--muted); padding-right: 2px; white-space: nowrap; }
+.tab-g .tab { padding: 10px 6px; } .tab-g + .tab-g { margin-left: 4px; padding-left: 4px; }
 .tag { display: inline-block; margin-left: 6px; font: 600 .75rem var(--font-body); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
 .linkish { border: 0; background: none; color: var(--accent-text); font: inherit; font-size: .85rem; cursor: pointer; padding: 0; } .linkish:hover { text-decoration: underline; }
 

@@ -174,7 +174,7 @@
     ]));
     var acts = el('div', { class: 'ws-acts' }, [
       el('a', { class: 'btn small', href: chatLink('Tell me about ' + (c.display_name || '')), text: 'Ask about ' + (c.ticker || 'this company') }),
-      el('button', { type: 'button', class: 'btn small', text: '+ Watchlist', title: 'Add to your watchlist', on: { click: function () { if (window.ProvenanceWatchlists) window.ProvenanceWatchlists.add(c.cik); } } }),
+      el('button', { type: 'button', class: 'btn small', text: '+ Watchlist', title: 'Add to your watchlist', on: { click: function () { X.need(['/app/calendar.js', '/app/watchlists.js']).then(function () { window.ProvenanceWatchlists.add(c.cik); }); } } }),
       el('a', { class: 'btn small', href: '/companies/' + parseInt(c.cik, 10) + (S.as_of ? '?as_of=' + S.as_of : ''), text: 'Company page' })
     ]);
     var strip = null;
@@ -809,8 +809,9 @@
   /* ---- X-15 calendar: the shared calendar (calendar.js) on this company ---- */
   var CAL = '/v1/companies/{cik}/calendar';
   function calendarTab() {
-    var pane = $('pane-calendar'), C = window.ProvenanceCalendar, cik = S.cik;
-    if (!C) return;
+    var pane = $('pane-calendar'), cik = S.cik;
+    if (!window.ProvenanceCalendar) { X.need(['/app/calendar.js']).then(function () { if (S.tab === 'calendar' && S.cik === cik) calendarTab(); }); return; }
+    var C = window.ProvenanceCalendar;
     C.available(CAL).then(function (yes) {
       if (S.tab !== 'calendar' || S.cik !== cik) return;
       if (!yes) { pane.replaceChildren(el('p', { class: 'muted', text: 'The calendar is not on this server yet.' })); return; }
@@ -840,7 +841,7 @@
     var pr = $('pr-host') || el('section', { id: 'pr-host', class: 'ws-sec pr', 'aria-labelledby': 'pr-h', hidden: 'hidden' });
     cl.after(pr);
     if (S.sec === 'letters' || S.sec === 'raises') { var tgt = S.sec === 'letters' ? cl : pr; setTimeout(function () { if (!tgt.hidden) { tgt.scrollIntoView({ block: 'start' }); } }, 1200); }
-    if (window.ProvenanceRaises) apiHas('/v1/companies/{cik}/private-raises').then(function (y) { pr.hidden = !y; if (y && S.cik === cik) window.ProvenanceRaises.company(pr, { cik: cik, keyed: X.hasKey(), load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cik ? r : null; }); } }); });
+    apiHas('/v1/companies/{cik}/private-raises').then(function (y) { pr.hidden = !y; return y && S.cik === cik && X.need(['/app/raises.js']).then(function () { return S.cik === cik; }); }).then(function (y) { if (y) window.ProvenanceRaises.company(pr, { cik: cik, keyed: X.hasKey(), load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cik ? r : null; }); } }); });
     if (R) apiHas('/v1/companies/{cik}/comment-letters').then(function (y) { cl.hidden = !y; if (y && S.cik === cik) R.letters(cl, { cik: cik, keyed: X.hasKey(), load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cik ? r : null; }); } }); });
   }
   /* X-18: the corporate tree at the top of Connections */
@@ -1217,7 +1218,7 @@
     var k = $('ws-k'); if (k) k.addEventListener('click', palette);
     document.querySelectorAll('#ws-tabs .tab').forEach(function (b) { b.addEventListener('click', function () { go(b.getAttribute('data-tab')); }); });
     // X-15: the Calendar tab shows once this server has the endpoint
-    if (window.ProvenanceCalendar) window.ProvenanceCalendar.available(CAL).then(function (y) { var b = document.querySelector('#ws-tabs .tab[data-tab="calendar"]'); if (b) b.hidden = !y; });
+    apiHas(CAL).then(function (y) { var b = document.querySelector('#ws-tabs .tab[data-tab="calendar"]'); if (b) b.hidden = !y; });
     var asof = $('ws-asof'), clear = $('ws-asof-clear'), btn = $('ws-asof-btn'), pop = $('ws-asof-pop');
     if (asof) {
       asof.max = new Date().toISOString().slice(0, 10);

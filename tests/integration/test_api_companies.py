@@ -301,9 +301,10 @@ def test_explorer_app_is_served(client):
 
 def test_console_module_is_served(client):
     html = client.get("/app/").text
-    assert "/app/console.js" in html and 'id="watch-form"' in html
+    # P2-6: the console loads on first use; app.js's loader names it, and the file is still served
+    assert "'/app/console.js'" in client.get("/app/app.js").text and 'id="watch-form"' in html
     js = client.get("/app/console.js")
-    assert js.status_code == 200
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
     for route in (
         "/v1/developer/usage",
         "/v1/developer/api-keys",
@@ -316,9 +317,10 @@ def test_console_module_is_served(client):
 
 def test_listings_view_is_served(client):
     html = client.get("/app/").text
-    assert "/app/listings.js" in html and 'data-view="listings"' in html and 'id="l-form"' in html
+    # P2-6: the listings view loads on first use; app.js's loader names it, and the file is still served
+    assert "'/app/listings.js'" in client.get("/app/app.js").text and 'data-view="listings"' in html and 'id="l-form"' in html
     js = client.get("/app/listings.js")
-    assert js.status_code == 200
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
     for route in ("/v1/markets/instruments", "/v1/markets/events", "/v1/markets/issuers/"):
         assert route in js.text
     assert "source_url" not in js.text  # only source names, never register file links

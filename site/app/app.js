@@ -60,7 +60,13 @@
   }
 
   /* Shared with the connections graph (graph.js), which opens companies in this Explorer. */
+  // P2-6: the views load on first use, each script once and in order (graph.js does the same for Connections)
+  var got = {};
+  function need(srcs) { return srcs.reduce(function (p, src) { return p.then(function () { return got[src] || (got[src] = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { delete got[src]; no(); }; document.body.appendChild(s); })); }); }, Promise.resolve()); }
+  var VIEWS = { console: [['/app/console.js'], function () { window.ProvenanceConsole.load(api, toast); }], listings: [['/app/listings.js'], function () { window.ProvenanceListings.load(api, toast); }],
+    screener: [['/app/raises.js', '/app/screener.js'], function () { window.ProvenanceScreener.load(); }], watchlists: [['/app/calendar.js', '/app/watchlists.js'], function () { window.ProvenanceWatchlists.load(); }] };
   window.ProvenanceExplorer = {
+    need: need,
     api: function (p, o) { return api(p, o); },
     open: function (cik) { openCompany(cik); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} },
     toast: function (m, k) { toast(m, k); },
@@ -156,10 +162,7 @@
       if (!note._listings) note._listings = [document.createTextNode('Listings from the ESMA and FCA FIRDS registers, issuer identity from GLEIF. Provenance is independent and not affiliated with ESMA, the FCA or GLEIF. Not investment advice. '), el('a', { href: '/legal/data-sources/', text: 'Data sources' })];
       note.replaceChildren.apply(note, name === 'listings' ? note._listings : note._sec);
     }
-    if (name === 'console' && window.ProvenanceConsole) window.ProvenanceConsole.load(api, toast);
-    if (name === 'listings' && window.ProvenanceListings) window.ProvenanceListings.load(api, toast);
-    if (name === 'screener' && window.ProvenanceScreener) window.ProvenanceScreener.load();
-    if (name === 'watchlists' && window.ProvenanceWatchlists) window.ProvenanceWatchlists.load();
+    if (VIEWS[name]) need(VIEWS[name][0]).then(function () { if (state.view === name) VIEWS[name][1](); }).catch(function () { toast('This view could not load. Check the connection and try again.', 'err'); });
     if (name === 'explore' && window.Workspace) window.Workspace.landing();
     try { location.hash = name; } catch (e) {}
   }

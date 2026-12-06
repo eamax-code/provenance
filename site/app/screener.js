@@ -138,6 +138,5 @@
   }
   function go() { write(); $('scr-ctl').replaceChildren(controls()); load(); }
   window.ProvenanceScreener = { load: function () { var sv = new URLSearchParams(location.search); read(); go(); if (window.ProvenanceRaises) window.ProvenanceRaises.mode(sv); } };
-  // opened straight from a link (#screener) before this file loaded
-  if (!$('screener').hidden) window.ProvenanceScreener.load();
+  // loaded on first use (P2-6): app.js calls load() once this file is in
 })();

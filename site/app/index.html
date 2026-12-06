@@ -142,20 +142,12 @@
 
     <section id="company" class="company" hidden>
       <header class="ws-head" id="ws-head"></header>
-      <nav class="tabs" id="ws-tabs" aria-label="Company sections">
-        <button type="button" class="tab" data-tab="overview" aria-pressed="true">Overview</button>
-        <button type="button" class="tab" data-tab="statements" aria-pressed="false">Statements</button>
-        <button type="button" class="tab" data-tab="chart" aria-pressed="false">Chart</button>
-        <button type="button" class="tab" data-tab="timeline" aria-pressed="false">Timeline</button>
-        <button type="button" class="tab" data-tab="calendar" aria-pressed="false" hidden>Calendar</button>
-        <button type="button" class="tab" data-tab="ownership" aria-pressed="false">Ownership</button>
-        <button type="button" class="tab" data-tab="people" aria-pressed="false">People</button>
-        <button type="button" class="tab" data-tab="segments" aria-pressed="false">Segments</button>
-        <button type="button" class="tab" data-tab="compare" aria-pressed="false">Compare</button>
-        <button type="button" class="tab" data-tab="filings" aria-pressed="false">Filings</button>
-        <button type="button" class="tab" data-tab="connections" aria-pressed="false">Connections</button>
-        <button type="button" class="tab" data-tab="freshness" aria-pressed="false">Freshness</button>
-        <button type="button" class="tab" data-tab="facts" aria-pressed="false">Observations</button>
+      <nav class="tabs ws-groups" id="ws-tabs" aria-label="Company sections">
+        <!-- P2-7: the 13 tabs in four labelled groups; each tab keeps its data-tab, so ?tab= links still open it -->
+        <div class="tab-g" role="group" aria-labelledby="tg-fin"><span class="tab-gl" id="tg-fin">Financials</span><button type="button" class="tab" data-tab="overview" aria-pressed="true">Overview</button><button type="button" class="tab" data-tab="statements" aria-pressed="false">Statements</button><button type="button" class="tab" data-tab="chart" aria-pressed="false">Chart</button><button type="button" class="tab" data-tab="segments" aria-pressed="false">Segments</button><button type="button" class="tab" data-tab="compare" aria-pressed="false">Compare</button></div>
+        <div class="tab-g" role="group" aria-labelledby="tg-own"><span class="tab-gl" id="tg-own">Ownership &amp; people</span><button type="button" class="tab" data-tab="ownership" aria-pressed="false">Ownership</button><button type="button" class="tab" data-tab="people" aria-pressed="false">People</button><button type="button" class="tab" data-tab="connections" aria-pressed="false">Connections</button></div>
+        <div class="tab-g" role="group" aria-labelledby="tg-fil"><span class="tab-gl" id="tg-fil">Filings &amp; events</span><button type="button" class="tab" data-tab="filings" aria-pressed="false">Filings</button><button type="button" class="tab" data-tab="timeline" aria-pressed="false">Timeline</button><button type="button" class="tab" data-tab="calendar" aria-pressed="false" hidden>Calendar</button></div>
+        <div class="tab-g" role="group" aria-labelledby="tg-data"><span class="tab-gl" id="tg-data">Data</span><button type="button" class="tab" data-tab="freshness" aria-pressed="false">Freshness</button><button type="button" class="tab" data-tab="facts" aria-pressed="false">Observations</button></div>
       </nav>
       <section class="tabpane" id="pane-overview"></section>
       <section class="tabpane" id="pane-statements" hidden></section>
@@ -360,19 +352,13 @@
   <p class="site-credits">Photographs: <a href="https://commons.wikimedia.org/w/index.php?curid=153582891">Inside a card catalog at the Indiana State Library</a> by TBurmeister (WMF), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; <a href="https://commons.wikimedia.org/w/index.php?curid=44413813">The first card written west of Cambridge</a> by David Fulmer, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; both via Wikimedia Commons. Typefaces: Schibsted Grotesk, IBM Plex Sans and Mono, and Newsreader, served from this site under the <a href="/legal/data-sources/#type-h">SIL Open Font License</a>.</p>
 </footer>
 <!-- /shell:footer -->
-<script src="/app/console.js"></script>
-<script src="/app/listings.js"></script>
 <script src="/app/app.js"></script>
 <script src="/prov-card.js"></script>
-<script src="/app/calendar.js"></script>
 <script src="/app/people.js"></script>
 <script src="/app/changes.js"></script>
 <script src="/app/records.js"></script>
 <script src="/app/whatsnew.js"></script>
 <script src="/shell/seal.js"></script>
 <script src="/app/workspace.js"></script>
-<script src="/app/raises.js"></script>
-<script src="/app/screener.js"></script>
-<script src="/app/watchlists.js"></script>
 </body>
 </html>
