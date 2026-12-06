@@ -1,21 +1,13 @@
-/* Web fonts, served from this site (Latin subsets, SIL Open Font License; licences in /fonts/).
-   A face downloads only when a page uses it; text shows in the fallback until it arrives. */
+/* Web fonts from this site (Latin subsets, SIL OFL; licences in /fonts/). */
 @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 800; font-display: swap; src: url('/fonts/schibsted-grotesk-latin-var.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/ibm-plex-mono-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/ibm-plex-mono-latin-500.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url('/fonts/ibm-plex-sans-latin-var.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Newsreader'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/newsreader-latin-600.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
-/* The site shell (GH #11, #12): one set of tokens, the header and the footer, shared by every page.
-   Dark is the site's theme. Chat and the Explorer may set data-theme on <html> to the reader's
-   choice (light, ledger, terminal); public pages never do. Page stylesheets read these tokens and
-   define no colours of their own.
-   Brand (Trace, 24 Nov 2026; guide in docs/brand.md): --accent is the marker yellow as a fill behind
-   ink (buttons); --accent-hi is the accent as a line (the marker on dark grounds, marker deep olive on
-   light ones); --accent-text is link text: ink with a marker underline (--link-line) on dark grounds,
-   olive on light ones; --data-hi marks a data point (never yellow); --marker/--marker-ink are the highlight
-   on a figure's provenance moment only, never a figure's own colour; --mark is the logo (--side-mark on the always-dark side panel). Yellow never
-   means up or down, and --warn is orange so it never meets the marker. */
+/* The site shell (GH #11, #12): tokens, header and footer for every page. Dark is the site's theme; chat and the
+   Explorer may set data-theme (light, ledger, terminal), public pages never do; pages define no colours of their own.
+   What each token means and the brand's rules (Trace): docs/brand.md. */
 :root {
   --bg: #141719; --bg-2: #191c1f; --surface: #1b1f23; --surface-2: #2a3037; --paper: #20252a;
   --line: #2f363d; --line-soft: #252b31;
@@ -29,9 +21,8 @@
   --code-bg: #0e1113; --code-ink: #e3e8ec;
   --side: #0f1214; --side-mark: #f3e04c; --side-ink: #ffffff;
   --scrim: rgba(5, 7, 9, 0.6); --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
-  --on-image: #ffffff;
   --face: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif; --display: var(--face); --display-weight: 800;
-  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; --num: var(--face);
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -79,18 +70,14 @@
   --side: #090c10; --side-mark: #f3e04c; --side-ink: #d6dde6;
   --scrim: rgba(0, 0, 0, 0.6); --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6);
   --face: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --display: var(--face); --display-weight: 600;
-  --num: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   color-scheme: dark;
 }
-/* Names the older stylesheets use, kept as aliases so every page reads one palette. */
+/* aliases the older stylesheets use, and the shared steps */
 :root, :root[data-theme] {
   --panel: var(--paper); --fg: var(--ink); --muted: var(--soft);
-  --data-hi: var(--ink); /* the marked data point (latest bar, end dot, own row): a neutral, never the marker */
-  /* --cat-1…8: the categorical palette for charts with 2+ series (validated with the dataviz method: adjacent slots and
-     all pairs of the first three apart under normal, protan, deutan and tritan vision, 3:1 on every chart ground; no
-     marker yellow, no --good or --bad). Slots follow the entity, in a fixed order; a ninth series folds into Other. */
+  --data-hi: var(--ink);
   --cat-other: color-mix(in srgb, var(--soft) 70%, var(--panel));
-  --brand: var(--slate); --brand-deep: var(--slate-deep); --accent-2: var(--slate-deep);
+  --brand: var(--slate); --accent-2: var(--slate-deep);
   --font-display: var(--display); --font-body: var(--face); --font-mono: var(--mono); --code: var(--mono);
   --step-small: clamp(0.875rem, 0.85rem + 0.1vw, 0.9375rem);
   --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
