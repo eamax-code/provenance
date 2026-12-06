@@ -263,7 +263,14 @@ def app(settings, engine, sec_client):
     chat_day_limiter.reset()
     ip_limiter.reset()
     email_limiter.reset()
-    from app.api.dependencies import demo_all_limiter, demo_day_limiter, demo_minute_limiter
+    from app.api.dependencies import (
+        admin_fail_limiter,
+        demo_all_limiter,
+        demo_day_limiter,
+        demo_minute_limiter,
+    )
+
+    admin_fail_limiter.reset()
     from app.services import showcase_cache
 
     for demo_limiter in (demo_all_limiter, demo_minute_limiter, demo_day_limiter):
@@ -378,3 +385,4 @@ def items_aapl(db, sec_client, fake_sec, submissions_aapl):
     from app.services.ingestion import ingest_company
 
     return ingest_company(db, sec_client, "320193")
+

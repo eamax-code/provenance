@@ -31,8 +31,8 @@ universe of 5,000 companies at 400 requests per 5-minute pass completes a full r
 
 ## Configuration
 
-See `.env.example`. `GET /readyz` returns 503 with a list of configuration problems (never
-secret values) when:
+See `.env.example`. `GET /readyz` returns 503 when not ready; with `X-Admin-Token` it lists
+the configuration problems (never secret values), when:
 
 - `SEC_USER_AGENT` lacks `contact=`;
 - `API_KEY_PEPPER` / `WEBHOOK_SIGNING_SECRET` are missing or shorter than 16 chars;

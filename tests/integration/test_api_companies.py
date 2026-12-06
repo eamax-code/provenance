@@ -14,9 +14,13 @@ def test_health_endpoints(client):
 
 def test_readyz_flags_placeholder_contact_without_leaking_secrets(client, settings, monkeypatch):
     monkeypatch.setattr(settings, "sec_user_agent", "X/1 contact=ops@example.com")
-    r = client.get("/readyz")
+    r = client.get("/readyz")  # public: the status only (SEC-01 L-5)
+    assert r.status_code == 503 and r.json() == {"status": "not_ready"}
+    r = client.get("/readyz", headers={"X-Admin-Token": settings.admin_token})
     assert r.status_code == 503 and r.json()["status"] == "not_ready"
     assert any("placeholder" in p for p in r.json()["configuration"])
+    wrong = client.get("/readyz", headers={"X-Admin-Token": "wrong"})
+    assert wrong.json() == {"status": "not_ready"}  # a wrong token is a public caller
     assert settings.api_key_pepper not in r.text
 
 

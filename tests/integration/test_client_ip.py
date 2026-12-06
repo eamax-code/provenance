@@ -9,6 +9,8 @@ from starlette.requests import Request
 
 from app.api.dependencies import client_ip
 
+ADMIN = "a" * 32  # production refuses a shorter admin token (SEC-01 L-4)
+
 
 def _request(xff: list[str], hops: int, peer: str = "10.0.0.9") -> Request:
     app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(trusted_proxy_hops=hops)))
@@ -78,7 +80,8 @@ def test_production_refuses_to_start_without_an_https_public_base_url(settings):
 
     for bad in ("", "http://provenance.example"):
         prod = settings.model_copy(update={"app_env": "production", "public_base_url": bad,
-                                           "stats_refresh_seconds": 0})  # fmt: skip
+                                           "stats_refresh_seconds": 0,
+                                           "admin_token": ADMIN})  # fmt: skip
         with pytest.raises(RuntimeError, match="PUBLIC_BASE_URL"):
             create_app(prod)
 
@@ -90,7 +93,8 @@ def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
     monkeypatch.setattr(main.logger, "warning", lambda msg, *a, **k: said.append(msg % a))
     prod = settings.model_copy(update={"app_env": "production", "trusted_proxy_hops": 2,
                                        "public_base_url": "https://provenance.example",
-                                       "stats_refresh_seconds": 0})  # fmt: skip
+                                       "stats_refresh_seconds": 0,
+                                       "admin_token": ADMIN})  # fmt: skip
     main.create_app(prod)
     text = " ".join(said)
     assert "TRUSTED_PROXY_HOPS=2" in text and "0 when the app is reached directly" in text
@@ -113,7 +117,7 @@ def test_a_forged_host_never_reaches_a_production_link(client, settings, monkeyp
                         lambda s, to, link, minutes: sent.append(link))  # fmt: skip
     site = "https://provenance.example"
     prod = settings.model_copy(update={"app_env": "production", "stats_refresh_seconds": 0,
-                                       "public_base_url": site})  # fmt: skip
+                                       "public_base_url": site, "admin_token": ADMIN})  # fmt: skip
     evil = {"Host": "evil.example", "Origin": "http://evil.example"}
     with TestClient(create_app(prod)) as c:
         r = c.post("/v1/account/sign-in", json={"email": "victim@example.com"}, headers=evil)

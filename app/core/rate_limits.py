@@ -76,6 +76,29 @@ class FixedWindowRateLimiter:
                 _warn_outage(exc)
         return self._check_memory(key, limit, window_start, retry_after)
 
+    def peek(self, key: str, now: float | None = None) -> int:
+        """This window's count for a key, without adding to it (SEC-01 L-4: block an address
+        that has failed too often before even comparing what it sent)."""
+        current = now if now is not None else time.time()
+        window_start = int(current // self.window_seconds) * self.window_seconds
+        engine = _engine()
+        if engine is not None:
+            try:
+                from sqlalchemy import select
+
+                from app.db.models import RateLimitCounter
+
+                with engine.connect() as conn:
+                    found = conn.execute(select(RateLimitCounter.count).where(
+                        RateLimitCounter.key == f"{self.name}:{key}",
+                        RateLimitCounter.window_start == window_start)).scalar()  # fmt: skip
+                return int(found or 0)
+            except SQLAlchemyError as exc:
+                _warn_outage(exc)
+        with self._lock:
+            start, count = self._counters.get(key, (window_start, 0))
+            return count if start == window_start else 0
+
     def _count_in_db(self, engine, key: str, window_start: int, current: float) -> int:
         from sqlalchemy import delete
 

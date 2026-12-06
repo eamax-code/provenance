@@ -24,7 +24,10 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
 ## API
 - **Keys:** stored as peppered hashes, shown once, revocable, never logged (AGENTS.md §7.5).
   Admin routes need `X-Admin-Token`, compared in constant time, and return 503 when no token is
-  set.
+  set. Ten wrong tokens from one address in an hour block that address from every admin check
+  for the rest of the hour (even the right token); production refuses to start with a token
+  under 32 characters. `/readyz` tells the public only `ready` or `not_ready`; its database,
+  schema and configuration details need the admin token. An MCP batch holds at most 20 messages.
 - **Limits:** per-key and per-plan rate limits and monthly quotas. Per-address limits for the
   demo key and the public endpoints. Chat allows 10 questions a minute and the plan's questions a
   day per key; the demo key, counted per address, never gets more than the free plan (20 a day)
@@ -61,8 +64,10 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
 - History sent by a client only affects that client's own answer.
 
 ## Dependencies
-- `pip-audit` found no known vulnerabilities in the 45 pinned packages (2026-11-15), and it now
-  runs in CI. Chart.js is vendored at 4.4.7 under `site/vendor/` and served from this site.
+- `pip-audit` found no known vulnerabilities in the 45 pinned packages (2026-11-15). It runs in
+  CI pinned at 2.10.1, the same pin as the dev extra. Chart.js is vendored at 4.4.7 under
+  `site/vendor/` and served from this site; a test pins its version and SHA-256 and fails if
+  the file changes or a page loads it from anywhere else.
 
 ## Before launch (owner)
 - Generate new `API_KEY_PEPPER`, `WEBHOOK_SIGNING_SECRET` and `ADMIN_TOKEN` for production;

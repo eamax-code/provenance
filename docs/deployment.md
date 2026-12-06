@@ -85,7 +85,8 @@ Settings to fill in:
 
 ## After the first deploy
 
-1. `GET /readyz` must return `ready`; it lists any configuration problem (never secret values).
+1. `GET /readyz` must return `ready`; with `X-Admin-Token` it lists any configuration problem
+   (never secret values). Without the token it says only `ready` or `not_ready`.
 2. Issue the first key, seed a universe, run `scripts/bulk_ingest.py` until `--status` shows
    `due_now: 0`, then let the poller keep it fresh.
 3. Create a watch with a real HTTPS receiver and confirm a signed delivery (`GET /v1/watches/{id}/deliveries`).

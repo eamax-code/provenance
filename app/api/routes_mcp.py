@@ -966,6 +966,7 @@ async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
 
 
 MAX_BODY = 256 * 1024  # a JSON-RPC message is small; refuse anything larger before reading it
+MAX_BATCH = 20  # SEC-01 L-2: each call replays an API request; a batch is not a bulk channel
 
 
 @router.post("/mcp")
@@ -983,6 +984,9 @@ async def mcp(request: Request):
     except ValueError:
         return JSONResponse(_rpc_error(None, -32700, "Parse error"), status_code=400)
     if isinstance(payload, list):
+        if not payload or len(payload) > MAX_BATCH:
+            message = f"A batch holds 1 to {MAX_BATCH} messages; send more in separate requests."
+            return JSONResponse(_rpc_error(None, -32600, message), status_code=400)
         answers = [a for a in [await handle(request, m) for m in payload] if a is not None]
         return JSONResponse(answers) if answers else Response(status_code=202)
     answer = await handle(request, payload)

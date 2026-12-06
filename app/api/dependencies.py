@@ -81,7 +81,12 @@ def require_api_key(
     return key
 
 
+admin_fail_limiter = FixedWindowRateLimiter(window_seconds=3600, name="admin-fail")
+ADMIN_FAILURES_PER_HOUR = 10  # SEC-01 L-4: wrong admin tokens from one address
+
+
 def require_admin(
+    request: Request,
     token: str | None = Depends(admin_token_header),
     settings: Settings = Depends(settings_dep),
 ) -> str:
@@ -92,9 +97,28 @@ def require_admin(
             "Admin operations are disabled: ADMIN_TOKEN is not configured. "
             "Use scripts/create_api_key.py instead.",
         )
-    if not token or not constant_time_equals(token, settings.admin_token):
+    verdict = admin_token_verdict(request, token, settings)
+    if verdict == "blocked":
+        raise APIError(429, "rate_limited", "Too many failed admin attempts from this address.",
+                       headers={"Retry-After": "3600"})  # fmt: skip
+    if verdict != "ok":
         raise APIError(403, "forbidden", "A valid X-Admin-Token header is required.")
     return "admin"
+
+
+def admin_token_verdict(request: Request, token: str | None, settings: Settings) -> str:
+    """Returns "ok", "wrong" (counted against the address) or "blocked" (too many wrong from this
+    address this hour: even the right token is not compared). Every admin check uses this, so
+    no endpoint becomes an unlimited oracle for the token (SEC-01 L-4)."""
+    if not settings.admin_token:
+        return "wrong"
+    who = "admin-fail:" + ip_key(request)
+    if admin_fail_limiter.peek(who) >= ADMIN_FAILURES_PER_HOUR:
+        return "blocked"
+    if token and constant_time_equals(token, settings.admin_token):
+        return "ok"
+    admin_fail_limiter.check(who, ADMIN_FAILURES_PER_HOUR)  # counts this failure
+    return "wrong"
 
 
 def client_ip(request: Request) -> str:

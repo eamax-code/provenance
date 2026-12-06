@@ -230,6 +230,8 @@ class Settings(BaseSettings):
             problems.append(
                 "PUBLIC_BASE_URL must be set to the site's https:// origin in production"
             )
+        if self.is_production and self.admin_token and len(self.admin_token) < 32:
+            problems.append("ADMIN_TOKEN must be at least 32 characters in production")  # L-4
         return problems
 
     def validate_for_runtime(self) -> list[str]:

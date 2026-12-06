@@ -391,6 +391,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/readyz", tags=["operations"], summary="Configuration and database readiness")
     def readyz(request: Request):
+        """Public: {"status": "ready" | "not_ready"} only (200 or 503). With X-Admin-Token, the
+        database, schema, configuration and email details too (SEC-01 L-5)."""
+        from app.api.dependencies import admin_token_verdict
+
+        token = request.headers.get("x-admin-token")
+        detailed = bool(token) and admin_token_verdict(request, token, settings) == "ok"
         problems = settings.validate_for_runtime()
         db_ok = True
         try:
@@ -411,6 +417,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "configuration": "ok" if not problems else problems,
             "email_notifications": "configured" if settings.email_configured else "not_configured",
         }
+        if not detailed:
+            body = {"status": body["status"]}
         return JSONResponse(status_code=200 if ready else 503, content=body)
 
     def custom_openapi():

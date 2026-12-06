@@ -23,6 +23,7 @@ dev = [
     "respx>=0.21",
     "httpx2>=2.9,<3",  # Starlette's TestClient runs on it; httpx there is deprecated
     "time-machine>=2.15",  # pytest --clock: the suite with the clock moved forward
+    "pip-audit==2.10.1",  # dependency audit, pinned (SEC-01 L-7); CI pins the same
 ]
 
 [tool.pytest.ini_options]

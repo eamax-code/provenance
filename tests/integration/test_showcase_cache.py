@@ -23,6 +23,15 @@ def _fresh():
 
 
 def test_repeat_views_are_cached_and_not_counted(client, ingested_aapl, settings, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from app.core import rate_limits
+
+    # the limiter's clock held a second into a minute window, so the count never straddles one
+    start = int(time.time()) // 60 * 60 + 1
+    monkeypatch.setattr(rate_limits, "time",
+                        SimpleNamespace(time=lambda: start, monotonic=time.monotonic))  # fmt: skip
     monkeypatch.setattr(settings, "demo_rate_limit_per_minute", 2)
     first = client.get(OVERVIEW, headers=DEMO)
     assert first.status_code == 200 and first.headers["X-Cache"] == "miss"

@@ -51,13 +51,15 @@ def test_a_job_refuses_to_start_once_with_a_clear_message(tmp_path):
     assert "run alembic upgrade head" in r.stderr
 
 
-def test_readyz_reports_a_schema_behind_the_code(client, engine):
+def test_readyz_reports_a_schema_behind_the_code(client, engine, settings):
+    admin = {"X-Admin-Token": settings.admin_token}  # the details are the operator's (SEC-01 L-5)
     with engine.begin() as c:
         c.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
         c.execute(text("INSERT INTO alembic_version VALUES ('a9d3f1b7c5e2')"))
-    r = client.get("/readyz")
+    r = client.get("/readyz", headers=admin)
     assert r.status_code == 503 and r.json()["schema"].startswith("schema behind code")
+    assert client.get("/readyz").json() == {"status": "not_ready"}
     with engine.begin() as c:
         c.execute(text("UPDATE alembic_version SET version_num = :h"),
                   {"h": schema_guard.code_head()})  # fmt: skip
-    assert client.get("/readyz").json()["schema"] == "ok"
+    assert client.get("/readyz", headers=admin).json()["schema"] == "ok"

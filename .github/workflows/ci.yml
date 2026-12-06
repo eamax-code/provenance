@@ -47,7 +47,7 @@ jobs:
           console.log('site scripts ok');"
       - name: Dependency audit
         run: |
-          pip install pip-audit
+          pip install "pip-audit==2.10.1"  # pinned (SEC-01 L-7); the same pin as the dev extra
           pip-audit --skip-editable --progress-spinner off
       - name: Site shell in sync
         run: python scripts/sync_site_shell.py --check

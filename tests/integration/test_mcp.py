@@ -111,6 +111,19 @@ def test_batch_and_get(client):
     assert client.get("/mcp").status_code == 405
 
 
+def test_a_batch_holds_at_most_twenty_messages(client):
+    # SEC-01 L-2: each call replays an API request, so a batch is capped
+    pings = [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(21)]
+    r = client.post("/mcp", json=pings[:20])
+    assert r.status_code == 200 and len(r.json()) == 20
+    for too in (pings, []):
+        r = client.post("/mcp", json=too)
+        err = r.json()["error"]
+        assert (
+            r.status_code == 400 and err["code"] == -32600 and "1 to 20 messages" in err["message"]
+        )
+
+
 def test_mcp_is_documented(client):
     assert "/mcp" in client.get("/llms.txt").text
     html = client.get("/developers/").text
