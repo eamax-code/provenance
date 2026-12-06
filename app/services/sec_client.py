@@ -154,8 +154,9 @@ def ticker_exchange_url(base: str = "https://www.sec.gov") -> str:
 
 
 def company_filings_url(cik: str, base: str = "https://www.sec.gov") -> str:
-    """The EDGAR page that lists a company's filings."""
-    return f"{base}/cgi-bin/browse-edgar?action=getcompany&CIK={normalize_cik(cik)}"
+    """The company's folder in the EDGAR archive, which lists every filing (UXA-1: links go to
+    sec.gov/Archives only, not the EDGAR search pages)."""
+    return f"{base}/Archives/edgar/data/{int(normalize_cik(cik))}/"
 
 
 def filing_index_url(cik: str, accession_number: str, base: str = "https://www.sec.gov") -> str:

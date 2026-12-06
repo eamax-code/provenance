@@ -182,8 +182,9 @@ manager's change against the quarter before.
 
 - Only managers that filed holdings for both quarters count for `added`, `reduced` and
   `exited`; `new` counts managers holding it now and not before.
-- `net_managers` is (new + added) − (reduced + exited). `bought` ranks by it, highest first;
-  `sold` lowest first; ties by `shares_change_pct`. A reviewed split between the quarters is
+- `net_managers` is (new + added) − (reduced + exited). `bought` lists only companies with
+  `net_managers` above 0, highest first; `sold` only those below 0, lowest first (UXA-1: a net
+  seller is never "most bought"; net 0 is in neither); ties by `shares_change_pct`. A reviewed split between the quarters is
   adjusted for (the row says `split_adjusted: true`); a possible unreviewed split leaves the
   security out, with a note counting them.
 - `shares` and `shares_previous` are the sums over all managers holding it; they are 13F

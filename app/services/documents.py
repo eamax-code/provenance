@@ -193,15 +193,32 @@ def build_profile(db: Session, cik: str, today: date | None = None) -> Profile |
             end = date.fromisoformat(rev["period_end"])
             amount = _money(rev["value"], rev.get("unit"))
             s = f"{name} reported revenue of {amount} for the fiscal year ended {human_date(end)}"
-            if len(history) > 1 and history[1]["value"]:
-                change = (
-                    (history[0]["value"] - history[1]["value"]) / abs(history[1]["value"]) * 100
-                )
-                way = "up" if change > 0 else "down"
-                before = _money(history[1]["value"], history[1].get("unit"))
-                s += f", {way} {abs(change):.1f}% from {before}"
+            prior = history[1] if len(history) > 1 else None
+            if (
+                prior
+                and prior["value"]
+                and history[0]["period_end"] == rev["period_end"]
+                and 330 <= (end - date.fromisoformat(prior["period_end"])).days <= 400
+            ):
+                # UXA-1: only against the fiscal year before it, and "about flat" under 0.05%
+                change = (history[0]["value"] - prior["value"]) / abs(prior["value"]) * 100
+                before = _money(prior["value"], prior.get("unit"))
+                if abs(change) < 0.05:
+                    s += f", about flat from {before}"
+                else:
+                    s += f", {'up' if change > 0 else 'down'} {abs(change):.1f}% from {before}"
             sentences.append(s + f" [{n}].")
-        rest = [(label.lower(), latest[m]) for m, label in PROFILE_METRICS[1:] if latest.get(m)][:2]
+        # UXA-1: the other figures in the narrative are the same fiscal year as its lead (a
+        # metric last reported years earlier stays in the table above, with its own year)
+        lead = date.fromisoformat(rev["period_end"]) if rev else max(
+            (date.fromisoformat(latest[m]["period_end"]) for m, _ in PROFILE_METRICS
+             if latest.get(m)), default=None)  # fmt: skip
+
+        def same_year(v) -> bool:
+            return lead is not None and abs((date.fromisoformat(v["period_end"]) - lead).days) <= 7
+
+        rest = [(label.lower(), latest[m]) for m, label in PROFILE_METRICS[1:]
+                if latest.get(m) and same_year(latest[m])][:2]  # fmt: skip
         if rest:
             parts = []
             for label, v in rest:

@@ -164,9 +164,10 @@ def test_activity_ranks_net_managers_and_leaves_out_jumps(client, auth, db, fund
     body = _get(client, auth, "/v1/managers/activity", quarter="2024-06-30",
                 min_holders=1).json()  # fmt: skip
     rows = {r["issuer"]["cik"]: r for r in body["data"]}
-    # Apple: four holders, steady shares: ranked. NVIDIA: shares x10 even after the split?
-    # No: split-adjusted totals moved 1,100 x10 = 11,000 -> 10,550 (comparable): ranked.
-    assert "0000320193" in rows and rows["0001045810"]["split_adjusted"] is True
+    # Apple: four holders, steady shares, as many managers arriving as leaving (net 0): in
+    # neither list (UXA-1). NVIDIA: shares x10 even after the split? No: split-adjusted totals
+    # moved 1,100 x10 = 11,000 -> 10,550 (comparable): ranked.
+    assert "0000320193" not in rows and rows["0001045810"]["split_adjusted"] is True
     # Coca-Cola: every holder left (shares fell by more than half): left out, with a note
     assert "0000021344" not in rows and any("left out" in n for n in body["notes"])
     assert any("Coca Cola Co (no longer held)" in n for n in body["notes"]), body["notes"]
@@ -174,6 +175,10 @@ def test_activity_ranks_net_managers_and_leaves_out_jumps(client, auth, db, fund
                 min_holders=1).json()["data"]  # fmt: skip
     nets = [r["net_managers"] for r in sold]
     assert nets == sorted(nets)
+    # UXA-1: bought lists net buyers only and sold net sellers only (Apple -694 was "bought")
+    assert all(r["net_managers"] > 0 for r in body["data"]) and all(n < 0 for n in nets)
+    assert not {r["issuer"]["cik"] for r in body["data"]} & {r["issuer"]["cik"] for r in sold}
+    assert "0000320193" not in {r["issuer"]["cik"] for r in sold}
 
 
 def test_search_errors_and_notices(client, auth, db, funds):

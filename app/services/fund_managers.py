@@ -830,6 +830,9 @@ def activity(db: Session, quarter: date, direction: str, min_holders: int, limit
         return (r.shares - r.shares_previous) / r.shares_previous * 100 if r.shares_previous else 0
 
     sign = -1 if direction == "bought" else 1
+    # UXA-1: "most bought" lists net buyers only (more managers buying than selling), "most
+    # sold" net sellers only; a company with as many leaving as arriving is in neither
+    rows = [r for r in rows if sign * r.net_managers < 0]
     rows.sort(key=lambda r: (sign * r.net_managers, sign * pct(r), r.issuer_cik, r.class_label))
     rows = rows[:limit]
     from app.services.intel import display_name

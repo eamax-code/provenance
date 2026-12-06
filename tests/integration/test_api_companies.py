@@ -78,7 +78,7 @@ def test_company_profile_and_not_found(client, auth, ingested_aapl, settings):
     body = r.json()
     assert body["cik"] == "0000320193" and body["filings_count"] == 6 and body["facts_count"] > 0
     assert body["ingestion_status"] == "complete" and body["filings_url"] == (
-        "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193"
+        "https://www.sec.gov/Archives/edgar/data/320193/"  # UXA-1: the Archives folder
     )
     for hidden in ("source_url", "source_updated_at", "first_detected_at"):
         assert hidden not in body

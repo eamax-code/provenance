@@ -59,7 +59,7 @@ def test_changelog_states_the_versioning_policy(client):
     assert html.count('<li><time datetime="') >= 5
 
 
-def test_browsers_get_the_404_page_and_the_api_keeps_json(client):
+def test_browsers_get_the_404_page_and_the_api_keeps_json(client, site_companies):
     r = client.get("/no-such-page/", headers=HTML)
     assert r.status_code == 404 and r.headers["content-type"].startswith("text/html")
     assert "This page is not here" in r.text and 'class="site-bar"' in r.text

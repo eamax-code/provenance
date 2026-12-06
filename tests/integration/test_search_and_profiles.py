@@ -110,7 +110,7 @@ def test_search_endpoint_finds_companies_and_passages(client, db, stored_s1, aut
     assert hit["company"] == "Lumen Example Labs, Inc." and hit["snippet"]
     names = client.get("/v1/search", params={"q": "Lumen Example"}, headers=auth).json()
     assert names["companies"][0]["cik"] == CIK
-    assert names["companies"][0]["filings_url"].startswith("https://www.sec.gov/cgi-bin/")
+    assert names["companies"][0]["filings_url"] == "https://www.sec.gov/Archives/edgar/data/2999001/"
     assert "source_url" not in names["companies"][0]
 
 
@@ -155,3 +155,39 @@ def test_a_former_ticker_still_finds_the_company(db, client, auth):
     assert [a.alias for a in db.query(CompanyAlias).filter_by(kind="former_ticker")] == ["FB"]
     r = client.get("/v1/companies/search?q=FB", headers=auth).json()["data"]
     assert r[0]["cik"] == "0001326801" and r[0]["match_type"] == "former_ticker"
+
+
+def test_the_narrative_compares_one_fiscal_year_only(db, sec_client):
+    """UXA-1 (Berkshire): a figure last reported in FY2012 never sits beside FY2025 revenue in
+    the narrative, and a change under 0.05% reads "about flat", never "up 0.0%"."""
+    import json
+
+    from app.db.models import MartCompany
+
+    _msft(db, sec_client)
+    marts.build_company_marts(db, ["0000789019"])
+    mart = db.get(MartCompany, "0000789019")
+    url = "https://www.sec.gov/Archives/edgar/data/789019/000095017025000001/x-index.html"
+
+    def fig(value, end, filed="2025-07-30"):
+        return {"value": value, "unit": "USD", "period_end": end, "form_type": "10-K",
+                "filed_date": filed, "accession": "0000950170-25-000001", "url": url}  # fmt: skip
+
+    mart.latest_annual = json.dumps({
+        "revenue": fig(371444000000, "2025-06-30"),
+        "operating_income": fig(21763000000, "2012-06-30", "2012-07-26"),  # last reported then
+        "total_assets": fig(512163000000, "2025-06-30")})  # fmt: skip
+    mart.revenue_history = json.dumps([fig(371444000000, "2025-06-30"),
+                                       fig(371433000000, "2024-06-30")])  # fmt: skip
+    db.commit()
+    p = documents.build_profile(db, "0000789019")
+    assert "about flat from $371.4 billion" in p.summary and "0.0%" not in p.summary
+    assert "$21.8 billion" not in p.summary and "operating income" not in p.summary.lower()
+    assert "Total assets were $512.2 billion" in p.summary  # the same year as the revenue
+    assert "| Operating income |" in p.markdown and "FY2012" in p.markdown  # the table keeps it
+    # a real change still reads up or down, and only against the year before
+    mart.revenue_history = json.dumps([fig(371444000000, "2025-06-30"),
+                                       fig(300000000000, "2023-06-30")])  # fmt: skip
+    db.commit()
+    p = documents.build_profile(db, "0000789019")
+    assert "from $300.0 billion" not in p.summary  # two years back: no comparison

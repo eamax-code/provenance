@@ -184,7 +184,7 @@ def test_public_endpoints_not_metered_and_in_openapi(client, auth, ingested_aapl
     assert "/v1/public/companies" in client.get("/llms.txt").text
 
 
-def test_public_pages_are_served(client):
+def test_public_pages_are_served(client, site_companies):
     for path in ("/companies/", "/status/", "/companies/0000320193"):
         r = client.get(path)
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html"), path

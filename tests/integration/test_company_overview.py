@@ -119,14 +119,12 @@ def _layout(r):
     # the layout picker left the page (the merged page is the default); the script tells them apart
     if "/companies/page/company.js" in r.text:
         return "Snapshot"
-    return (
-        "Dossier"
-        if "dossier" in r.text.split("<title>")[1].split("</title>")[0].lower()
-        else "Report"
-    )
+    # the layout nav marks the current one (the <title> names the company once it is stored)
+    current = 'data-layout="dossier" href="?layout=dossier" aria-current'
+    return "Dossier" if current in r.text else "Report"
 
 
-def test_company_page_layouts(client):
+def test_company_page_layouts(client, site_companies):
     # Snapshot is the page; Report and Dossier are layouts a reader picks, and the pick is kept.
     r = client.get("/companies/0000320193")
     assert r.status_code == 200 and _layout(r) == "Snapshot" and "/companies/page/page.js" in r.text
@@ -144,7 +142,7 @@ def test_company_page_layouts(client):
     client.cookies.clear()
 
 
-def test_figure_view_is_wired_into_every_layout(client):
+def test_figure_view_is_wired_into_every_layout(client, site_companies):
     js = client.get("/companies/page/page.js").text
     assert "/v1/public/companies/" in js and "/overview" in js
     # the view itself loads on first open (figure-view.js), out of the first load
@@ -161,7 +159,7 @@ def test_figure_view_is_wired_into_every_layout(client):
     client.cookies.clear()
 
 
-def test_every_layout_links_the_others_and_marks_predecessor_years(client):
+def test_every_layout_links_the_others_and_marks_predecessor_years(client, site_companies):
     # PM 24 Nov: a remembered layout always has a way back; Report and Dossier mark predecessor years as Snapshot does
     caption = "Paler bars were reported by the predecessor registrant."
     for layout in ("snapshot", "report", "dossier"):
@@ -212,5 +210,5 @@ def test_company_page_head_is_rendered_from_stored_data(client, db, ingested_aap
     assert org["@type"] == "Corporation" and org["identifier"][0]["value"] == "0000320193"
     assert dataset["@type"] == "Dataset" and "Revenue" in dataset["variableMeasured"]
     assert "data.sec.gov" not in page and "detected" not in page.lower()
-    other = client.get("/companies/789019").text  # not on the public pages
-    assert '<meta name="robots" content="noindex">' in other
+    other = client.get("/companies/789019", headers={"Accept": "text/html"})  # not stored here
+    assert other.status_code == 404 and '<meta name="robots" content="noindex">' in other.text

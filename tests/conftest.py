@@ -386,3 +386,20 @@ def items_aapl(db, sec_client, fake_sec, submissions_aapl):
 
     return ingest_company(db, sec_client, "320193")
 
+
+@pytest.fixture
+def site_companies(db):
+    """Apple and Microsoft as stored companies, for page tests that open /companies/{cik}: a CIK
+    no company has is a 404 page (UXA-1)."""
+    from datetime import UTC, datetime
+
+    from app.db.models import Company
+
+    now = datetime.now(UTC)
+    for cik, name, ticker in (("0000320193", "Apple Inc.", "AAPL"),
+                              ("0000789019", "MICROSOFT CORP", "MSFT")):  # fmt: skip
+        if not db.query(Company).filter_by(cik=cik).first():
+            db.add(Company(cik=cik, legal_name=name, ticker=ticker,
+                           source_url="https://www.sec.gov/", first_detected_at=now,
+                           last_processed_at=now, quality_status="ok"))  # fmt: skip
+    db.commit()

@@ -14,7 +14,8 @@ from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.convertors import Convertor, register_url_convertor
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -466,19 +467,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             remembered = request.cookies.get(COMPANY_LAYOUT_COOKIE)
             name = chosen or (remembered if remembered in COMPANY_LAYOUTS else COMPANY_LAYOUTS[0])
             page = (layout_dir / f"{name}.html").read_text(encoding="utf-8")
-            try:  # a server-rendered head from stored data, for search and link previews
-                from app.api.routes_site import origin as site_origin
-                from app.services import seo
-                from app.services.sec_client import normalize_cik as _norm
+            from app.db.models import Company
+            from app.services.sec_client import normalize_cik as _norm
 
-                db = session_factory()()
+            db = session_factory()()
+            try:
+                # UXA-1: a CIK no company here has is a real 404 (the not-found page, with its
+                # search), and a database that cannot answer is a real 503, never a 200 page
                 try:
+                    known = db.scalar(select(Company.cik).where(Company.cik == _norm(cik)))
+                except SQLAlchemyError:
+                    logger.exception("company page lookup failed")
+                    raise StarletteHTTPException(status_code=503) from None
+                if known is None:
+                    raise StarletteHTTPException(status_code=404)
+                try:  # a server-rendered head from stored data, for search and link previews
+                    from app.api.routes_site import origin as site_origin
+                    from app.services import seo
+
                     head = seo.head_for(db, settings, _norm(cik), site_origin(request, settings))
-                finally:
-                    db.close()
-                page = seo.render(page, head)
-            except Exception:  # noqa: BLE001 - the page still works with its generic head
-                logger.exception("company page head failed")
+                    page = seo.render(page, head)
+                except Exception:  # noqa: BLE001 - the page still works with its generic head
+                    logger.exception("company page head failed")
+            finally:
+                db.close()
             response = HTMLResponse(page)
             response.headers["Vary"] = "Cookie"
             if chosen:

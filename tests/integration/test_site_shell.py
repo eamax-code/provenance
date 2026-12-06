@@ -22,7 +22,7 @@ def test_every_page_carries_the_current_shell():
         assert html.index("/shell/shell.css") < html.index("</head>"), page
 
 
-def test_public_pages_share_the_header_and_footer_and_stay_dark(client):
+def test_public_pages_share_the_header_and_footer_and_stay_dark(client, site_companies):
     for path in (*PUBLIC, "/app/"):
         html = client.get(path).text
         assert 'class="site-bar"' in html and 'class="site-foot"' in html, path
