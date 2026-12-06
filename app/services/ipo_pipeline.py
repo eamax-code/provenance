@@ -77,10 +77,18 @@ def _ref(f: Filing) -> dict:
 
 
 def companies(
-    db: Session, since: date, stage: str | None = None, until: date | None = None
+    db: Session,
+    since: date,
+    stage: str | None = None,
+    until: date | None = None,
+    cik: str | None = None,
 ) -> list[dict]:
-    """First-time registrants with a milestone filed since `since`, newest activity first."""
+    """First-time registrants with a milestone filed since `since`, newest activity first.
+    With cik, that company only: each company's track uses its own filings alone, so the item is
+    the one the full list holds (P1-13: the deal card without building the whole list)."""
     recent = select(Filing.cik).where(Filing.form_type.in_(FORMS), Filing.filing_date >= since)
+    if cik:
+        recent = recent.where(Filing.cik == cik)
     if until:
         recent = recent.where(Filing.filing_date <= until)
     ciks = set(db.scalars(recent.distinct()))

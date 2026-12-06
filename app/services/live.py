@@ -232,7 +232,7 @@ def public_events(db: Session, limit: int = MAX_LIMIT, today: date | None = None
     return cached(f"live_events:{limit}:{today}", build)
 
 
-PIPELINE_MAX = 200
+PIPELINE_MAX = 200  # rows per page at most (P1-13: the window pages)
 LOOKBACK_DAYS = 730
 # Keyless covers the active pipeline only; the full IPO history needs a key (no free export).
 ACTIVE_DAYS = 120
@@ -275,19 +275,46 @@ def public_pipeline(
             })  # fmt: skip
         window = ({"lockups_ending_within_days": lockup_within_days} if lockup_within_days
                   else {"activity_days": days, "from": since.isoformat()})  # fmt: skip
-        return {"data": rows[:PIPELINE_MAX], "counts": counts, "total": min(len(rows),
-                PIPELINE_MAX), "window": window, "as_of": _now_iso(),
-                "notes": [IPO_NOTE, TERMS_NOTE, WINDOW_NOTE]}  # fmt: skip
+        return {"data": rows, "counts": counts, "total": len(rows), "window": window,
+                "as_of": _now_iso(), "notes": [IPO_NOTE, TERMS_NOTE, WINDOW_NOTE]}  # fmt: skip
 
     return cached(f"pipeline:{days}:{kind}:{lockup_within_days}:{today}", build)
+
+
+def featured_cik(rows: list[dict]) -> str | None:
+    """P1-13: the deal the IPO page opens on: the largest priced deal in the window by gross
+    proceeds, blank-check companies aside (the page's own rule, now made once on the server)."""
+    priced = [r for r in rows if r["stage"] == "priced" and not r["blank_check"]
+              and (r["terms"] or {}).get("price_final") is not None]  # fmt: skip
+    if not priced:
+        return None
+    return max(priced, key=lambda r: ((r["terms"] or {}).get("gross_proceeds") or 0, r["cik"]))[
+        "cik"]  # fmt: skip
+
+
+def pipeline_page(body: dict, stage: str | None, blank_check: bool | None, limit: int,
+                  offset: int) -> dict:  # fmt: skip
+    """P1-13: one page of the pipeline. counts stay the whole window's, total and meta are the
+    filtered list's; the first page (offset 0) adds featured, the cik of the opening deal."""
+    rows = body["data"]
+    if offset == 0:
+        body["featured_cik"] = featured_cik(rows)
+    if stage:
+        rows = [r for r in rows if r["stage"] == stage]
+    if blank_check is not None:
+        rows = [r for r in rows if bool(r["blank_check"]) == blank_check]
+    body["data"] = rows[offset : offset + limit]
+    body["total"] = len(rows)
+    body["meta"] = {"limit": limit, "offset": offset, "has_more": offset + limit < len(rows)}
+    return body
 
 
 def public_ipo(db: Session, cik: str, today: date | None = None) -> dict | None:
     today = today or date.today()
 
     def build():
-        items = [i for i in ipo_pipeline.companies(db, since=today - timedelta(days=LOOKBACK_DAYS))
-                 if i["cik"] == cik]  # fmt: skip
+        items = [i for i in ipo_pipeline.companies(db, since=today - timedelta(days=LOOKBACK_DAYS),
+                                                   cik=cik) if i["cik"] == cik]  # fmt: skip
         if not items:
             return None
         terms = ipo_terms.terms_by_cik(db, [cik]).get(cik)

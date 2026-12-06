@@ -290,21 +290,41 @@ def live_ipos(
     responses={**_ERRORS, 200: {"model": documented.PublicIpoPipelineResponse}},
     summary="Companies going public by stage, with deal terms (public)",
     description="Stored data only, never calls the SEC. The active pipeline only: activity in "
-    "the last 120 days (or lock-ups ending within 180 days with lockup_within_days), at most 200 "
-    "companies and no paging; the full history is on /v1/ipos with a key.",
+    "the last 120 days (or lock-ups ending within 180 days with lockup_within_days); the full "
+    "history is on /v1/ipos with a key. Paged (limit at most 200, offset; P1-13): counts are "
+    "the whole window's, total and meta the filtered list's. The first page includes featured, "
+    "the opening deal with its evidence (as /v1/public/ipos/{cik}).",
 )
 def ipo_pipeline_public(
     request: Request,
     response: Response,
     days: int = Query(live.ACTIVE_DAYS, ge=1, le=live.ACTIVE_DAYS),
     lockup_within_days: int | None = Query(None, ge=1, le=live.LOCKUP_WINDOW_DAYS),
+    stage: Literal[
+        "confidential", "filed", "amended", "effective", "listing", "priced", "withdrawn"
+    ]
+    | None = Query(None, description="One stage"),  # fmt: skip
+    blank_check: bool | None = Query(None, description="false leaves blank-check companies out"),
+    limit: int = Query(live.PIPELINE_MAX, ge=1, le=live.PIPELINE_MAX),
+    offset: int = Query(0, ge=0, le=10_000),
     db: Session = Depends(db_session),
 ):
     _guard(request, response)
-    return _cached(
-        ("pipeline", days, lockup_within_days),
-        lambda: live.public_pipeline(db, days, "ipo", lockup_within_days),
+    body = live.pipeline_page(
+        _cached(
+            ("pipeline", days, lockup_within_days),
+            lambda: live.public_pipeline(db, days, "ipo", lockup_within_days),
+        ),
+        stage,
+        blank_check,
+        limit,
+        offset,
     )
+    cik = body.pop("featured_cik", None)
+    if offset == 0:
+        featured = copy.deepcopy(live.public_ipo(db, cik)) if cik else None
+        body["featured"] = None if not featured or featured.get("outside_window") else featured
+    return body
 
 
 @router.get(

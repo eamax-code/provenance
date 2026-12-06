@@ -215,3 +215,57 @@ def test_funds_and_form_10s_are_not_company_ipos(client, db):
     assert ipo_pipeline.tag_all_priced(db) == 0  # no fund pricing is an IPO pricing
     rows = client.get("/v1/public/ipos/pipeline").json()["data"]
     assert [(r["name"], r["stage"]) for r in rows] == [("Pacaso Inc.", "confidential")]
+
+
+def test_the_pipeline_pages_filters_and_carries_its_featured_deal(client, db):
+    """P1-13: a page of the active pipeline (top 25 and the rest on demand), counts for the whole
+    window, and the opening deal with its evidence in the same response."""
+    import json
+
+    from app.db.models import IpoTerms
+
+    public_service.reset_cache()
+
+    def priced(cik, name, gross, sic=None):
+        _company(db, cik, name, sic=sic)
+        _filing(db, cik, f"{cik}-26-000001", "S-1", 30)
+        _filing(db, cik, f"{cik}-26-000002", "424B4", 5)
+        db.add(IpoTerms(
+            cik=cik, accession_number=f"{cik}-26-000002", form_type="424B4",
+            filing_date=TODAY - timedelta(days=5), source_url="https://www.sec.gov/Archives/x.htm",
+            extractor_version="ipo-terms-1", terms=json.dumps({
+                "price_final": {"value": 20.0, "evidence": f"{name} prices at $20.",
+                                "derived": False},
+                "gross_proceeds": {"value": gross, "evidence": "Gross proceeds.", "derived": False},
+            })))  # fmt: skip
+
+    priced("0000000101", "Big Deal Inc", 500e6)
+    priced("0000000102", "Small Deal Inc", 100e6)
+    priced("0000000103", "Blank Check Acquisition Corp", 900e6, sic="6770")  # largest, a SPAC
+    for i in range(30):
+        cik = f"00000002{i:02d}"
+        _company(db, cik, f"Filer {i}")
+        _filing(db, cik, f"{cik}-26-000001", "S-1", 10 + i)
+    db.commit()
+    url = "/v1/public/ipos/pipeline"
+    full = client.get(url)
+    page = client.get(url, params={"limit": 25})
+    assert page.status_code == 200, page.text
+    b = page.json()
+    assert len(b["data"]) == 25 and b["total"] == 33 and sum(b["counts"].values()) == 33
+    assert b["meta"] == {"limit": 25, "offset": 0, "has_more": True}
+    assert len(page.content) < len(full.content)
+    assert b["featured"]["cik"] == "0000000101"  # the largest priced deal, blank checks aside
+    assert b["featured"]["terms"]["price_final"]["evidence"] == "Big Deal Inc prices at $20."
+    assert b["featured"] == client.get("/v1/public/ipos/101").json()  # as the deal endpoint
+    rest = client.get(url, params={"limit": 25, "offset": 25}).json()
+    assert len(rest["data"]) == 8 and rest["meta"]["has_more"] is False
+    assert "featured" not in rest and rest["counts"] == b["counts"]
+    assert {r["cik"] for r in b["data"]} | {r["cik"] for r in rest["data"]} == {
+        r["cik"] for r in full.json()["data"]}  # every company reachable  # fmt: skip
+    only = client.get(url, params={"stage": "priced", "blank_check": "false"}).json()
+    assert sorted(r["cik"] for r in only["data"]) == ["0000000101", "0000000102"]
+    assert only["total"] == 2 and only["counts"] == b["counts"]
+    assert client.get(url, params={"stage": "priced"}).json()["total"] == 3
+    assert client.get(url, params={"limit": 201}).status_code == 422
+    assert client.get(url, params={"stage": "rumoured"}).status_code == 422

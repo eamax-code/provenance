@@ -2497,23 +2497,27 @@ export interface OverviewResponseIpoTermItem {
   source_url: string | null;
 }
 
+/** Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence. */
 export interface OverviewResponseIpoTerms {
-  price_final?: OverviewResponseIpoTermItem | null;
-  shares_offered?: OverviewResponseIpoTermItem | null;
   gross_proceeds?: OverviewResponseIpoTermItem | null;
-  underwriting_discount_per_share?: OverviewResponseIpoTermItem | null;
-  underwriting_discount_total?: OverviewResponseIpoTermItem | null;
-  closing_date?: OverviewResponseIpoTermItem | null;
-  underwriters?: OverviewResponseIpoTermItem | null;
-  lead_underwriters?: OverviewResponseIpoTermItem | null;
-  lockup_days?: OverviewResponseIpoTermItem | null;
-  lockup_expiry?: OverviewResponseIpoTermItem | null;
-  quiet_period_end?: OverviewResponseIpoTermItem | null;
-  currency?: OverviewResponseIpoTermItem | null;
+  price_final?: OverviewResponseIpoTermItem | null;
   price_low?: OverviewResponseIpoTermItem | null;
   price_high?: OverviewResponseIpoTermItem | null;
+  currency?: OverviewResponseIpoTermItem | null;
+  shares_offered?: OverviewResponseIpoTermItem | null;
+  shares_primary?: OverviewResponseIpoTermItem | null;
+  shares_secondary?: OverviewResponseIpoTermItem | null;
+  underwriting_discount_per_share?: OverviewResponseIpoTermItem | null;
+  underwriting_discount_total?: OverviewResponseIpoTermItem | null;
+  underwriters?: OverviewResponseIpoTermItem | null;
+  lead_underwriters?: OverviewResponseIpoTermItem | null;
   exchange?: OverviewResponseIpoTermItem | null;
   ticker?: OverviewResponseIpoTermItem | null;
+  closing_date?: OverviewResponseIpoTermItem | null;
+  quiet_period_end?: OverviewResponseIpoTermItem | null;
+  lockup_days?: OverviewResponseIpoTermItem | null;
+  lockup_days_max?: OverviewResponseIpoTermItem | null;
+  lockup_expiry?: OverviewResponseIpoTermItem | null;
 }
 
 export interface OverviewResponseKeyFigure {
@@ -3189,6 +3193,8 @@ export interface PublicIpoPipelineResponse {
   data: Array<PublicIpoPipelineResponseData>;
   counts: PublicIpoPipelineResponseCounts;
   total: number | null;
+  meta: PublicIpoPipelineResponseMeta;
+  featured?: PublicIpoResponse | null;
   window: PublicIpoPipelineResponseWindow;
   as_of: string | null;
   notes: Array<string>;
@@ -3257,6 +3263,12 @@ export interface PublicIpoPipelineResponseDataTerms {
   lockup_expiry?: string | null;
 }
 
+export interface PublicIpoPipelineResponseMeta {
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
 export interface PublicIpoPipelineResponseWindow {
   activity_days?: number | null;
   from?: string | null;
@@ -3280,11 +3292,12 @@ export interface PublicIpoResponse {
 
 export interface PublicIpoResponseMilestones {
   confidential?: PublicIpoPipelineResponseDataMilestoneItem | null;
-  filed: PublicIpoPipelineResponseDataMilestoneItem;
+  filed?: PublicIpoPipelineResponseDataMilestoneItem | null;
   amended?: PublicIpoPipelineResponseDataMilestoneItem | null;
   listing?: PublicIpoPipelineResponseDataMilestoneItem | null;
   effective?: PublicIpoPipelineResponseDataMilestoneItem | null;
   priced?: PublicIpoPipelineResponseDataMilestoneItem | null;
+  withdrawn?: PublicIpoPipelineResponseDataMilestoneItem | null;
 }
 
 export interface PublicIpoResponseTermItem {
@@ -3296,14 +3309,26 @@ export interface PublicIpoResponseTermItem {
   source_url: string | null;
 }
 
+/** Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence. */
 export interface PublicIpoResponseTerms {
   gross_proceeds?: PublicIpoResponseTermItem | null;
   price_final?: PublicIpoResponseTermItem | null;
+  price_low?: PublicIpoResponseTermItem | null;
+  price_high?: PublicIpoResponseTermItem | null;
+  currency?: PublicIpoResponseTermItem | null;
+  shares_offered?: PublicIpoResponseTermItem | null;
+  shares_primary?: PublicIpoResponseTermItem | null;
+  shares_secondary?: PublicIpoResponseTermItem | null;
   underwriting_discount_per_share?: PublicIpoResponseTermItem | null;
   underwriting_discount_total?: PublicIpoResponseTermItem | null;
-  quiet_period_end?: PublicIpoResponseTermItem | null;
-  currency?: PublicIpoResponseTermItem | null;
   underwriters?: PublicIpoResponseTermItem | null;
+  lead_underwriters?: PublicIpoResponseTermItem | null;
+  exchange?: PublicIpoResponseTermItem | null;
+  ticker?: PublicIpoResponseTermItem | null;
+  closing_date?: PublicIpoResponseTermItem | null;
+  quiet_period_end?: PublicIpoResponseTermItem | null;
+  lockup_days?: PublicIpoResponseTermItem | null;
+  lockup_days_max?: PublicIpoResponseTermItem | null;
   lockup_expiry?: PublicIpoResponseTermItem | null;
 }
 
@@ -4754,7 +4779,7 @@ export class ProvenanceClient {
   }
 
   /** Companies going public by stage, with deal terms (public) (GET /v1/public/ipos/pipeline) */
-  publicIpoPipeline(query: { days?: number; lockup_within_days?: number | null } = {}): Promise<PublicIpoPipelineResponse> {
+  publicIpoPipeline(query: { days?: number; lockup_within_days?: number | null; stage?: "confidential" | "filed" | "amended" | "effective" | "listing" | "priced" | "withdrawn" | null; blank_check?: boolean | null; limit?: number; offset?: number } = {}): Promise<PublicIpoPipelineResponse> {
     return this.request("GET", `/v1/public/ipos/pipeline`, query, undefined, "json") as Promise<PublicIpoPipelineResponse>;
   }
 

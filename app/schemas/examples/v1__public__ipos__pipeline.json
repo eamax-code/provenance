@@ -42,16 +42,230 @@
    "effective": 38,
    "listing": 42,
    "priced": 47,
-   "withdrawn": 11
+   "withdrawn": 12
   },
-  "total": 200,
+  "total": 293,
   "window": {
    "activity_days": 120,
-   "from": "2026-08-08"
+   "from": "2026-08-09"
   },
-  "as_of": "2026-12-06T15:40:28.918250Z",
+  "as_of": "2026-12-06T19:53:27.628377Z",
   "notes": [
    "Stages come from EDGAR filings: a final prospectus (424B4) means the offering priced, not that shares trade. Information, not investment advice."
-  ]
+  ],
+  "meta": {
+   "limit": 200,
+   "offset": 0,
+   "has_more": true
+  },
+  "featured": {
+   "cik": "0002130357",
+   "name": "Anthropic, PBC",
+   "ticker": "ANT",
+   "exchange": "Nasdaq",
+   "kind": "ipo",
+   "stage": "priced",
+   "blank_check": false,
+   "last_activity": "2026-11-19",
+   "milestones": {
+    "confidential": {
+     "form_type": "DRS",
+     "accession_number": "0002130357-26-000005",
+     "filing_date": "2026-06-01",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000213035726000005/0002130357-26-000005-index.html"
+    },
+    "filed": {
+     "form_type": "S-1",
+     "accession_number": "0001628280-26-067168",
+     "filing_date": "2026-10-26",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026067168/0001628280-26-067168-index.html"
+    },
+    "amended": {
+     "form_type": "S-1MEF",
+     "accession_number": "0001628280-26-074904",
+     "filing_date": "2026-11-18",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074904/0001628280-26-074904-index.html"
+    },
+    "listing": {
+     "form_type": "8-A12B",
+     "accession_number": "0001628280-26-074342",
+     "filing_date": "2026-11-17",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074342/0001628280-26-074342-index.html"
+    },
+    "effective": {
+     "form_type": "EFFECT",
+     "accession_number": "9999999995-26-003574",
+     "filing_date": "2026-11-18",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/999999999526003574/9999999995-26-003574-index.html"
+    },
+    "priced": {
+     "form_type": "424B4",
+     "accession_number": "0001628280-26-074944",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/0001628280-26-074944-index.html"
+    }
+   },
+   "terms": {
+    "price_final": {
+     "value": 83.0,
+     "evidence": "The initial public offering price per share is $83.00 .",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "shares_primary": {
+     "value": 956351354.0,
+     "evidence": "Anthropic, PBC This is an initial public offering of shares of Class A common stock of Anthropic, PBC. We are selling 956,351,354 shares of Class A common stock and the selling stockholders identified in this prospectus are selling an addit…",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "shares_secondary": {
+     "value": 23648646.0,
+     "evidence": "We are selling 956,351,354 shares of Class A common stock and the selling stockholders identified in this prospectus are selling an additional 23,648,646 shares of Class A common stock.",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "shares_offered": {
+     "value": 980000000.0,
+     "evidence": "Class A Common Stock | 980,000,000 Shares | Anthropic, PBC",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "gross_proceeds": {
+     "value": 81340000000.0,
+     "evidence": "Initial public offering price | $ 83.00 | $ 81,340,000,000",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "underwriting_discount_per_share": {
+     "value": 0.56122,
+     "evidence": "Underwriting discount (1) | $ 0.56122 | $ 550,000,000",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "underwriting_discount_total": {
+     "value": 550000000.0,
+     "evidence": "Underwriting discount (1) | $ 0.56122 | $ 550,000,000",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "exchange": {
+     "value": "Nasdaq Global Select Market",
+     "evidence": "We have been approved to list our Class A common stock on the Nasdaq Global Select Market under the symbol “ANT.",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "ticker": {
+     "value": "ANT",
+     "evidence": "We have been approved to list our Class A common stock on the Nasdaq Global Select Market under the symbol “ANT.",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "closing_date": {
+     "value": "2026-11-20",
+     "evidence": "The underwriters expect to deliver the shares against payment in New York, New York, on or about November 20, 2026.",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "underwriters": {
+     "value": [
+      "Goldman Sachs & Co. LLC"
+     ],
+     "evidence": "Underwriting table: Goldman Sachs & Co. LLC; Morgan Stanley & Co. LLC; J.P. Morgan Securities LLC; Citigroup Global Markets Inc.; Barclays Capital Inc. and Barclays Bank PLC; Wells Fargo Securities, LLC; BofA Securities, Inc.; Deutsche Bank…",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "lead_underwriters": {
+     "value": [
+      "Goldman Sachs & Co. LLC"
+     ],
+     "evidence": "Goldman Sachs & Co. LLC and Morgan Stanley & Co. LLC are the representatives of the underwriters",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "lockup_days": {
+     "value": 180,
+     "evidence": "Our directors, officers, and the holders of substantially all of our capital stock and securities convertible into or exchangeable for our capital stock, representing an aggregate of approximately 15.5 billion shares of our Class A common s…",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "lockup_days_max": {
+     "value": 365,
+     "evidence": "Our directors, officers, and the holders of substantially all of our capital stock and securities convertible into or exchangeable for our capital stock, representing an aggregate of approximately 15.5 billion shares of our Class A common s…",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "lockup_expiry": {
+     "value": "2027-05-18",
+     "evidence": "Derived: prospectus dated 2026-11-19 plus 180 days",
+     "derived": true,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "quiet_period_end": {
+     "value": "2026-12-14",
+     "evidence": "Derived: prospectus dated 2026-11-19 plus 25 days (FINRA Rule 2241 research quiet period)",
+     "derived": true,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "currency": {
+     "value": "USD",
+     "evidence": "The initial public offering price per share is $83.00 .",
+     "derived": false,
+     "form_type": "424B4",
+     "filing_date": "2026-11-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm"
+    },
+    "price_low": {
+     "value": 70.0,
+     "evidence": "It is currently estimated that the initial public offering price per share will be between $70.00 and $78.00 .",
+     "derived": false,
+     "form_type": "S-1/A",
+     "filing_date": "2026-11-17",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074338/anthropicpbc-sx1ax3.htm"
+    },
+    "price_high": {
+     "value": 78.0,
+     "evidence": "It is currently estimated that the initial public offering price per share will be between $70.00 and $78.00 .",
+     "derived": false,
+     "form_type": "S-1/A",
+     "filing_date": "2026-11-17",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074338/anthropicpbc-sx1ax3.htm"
+    }
+   },
+   "notes": [
+    "Stages come from EDGAR filings: a final prospectus (424B4) means the offering priced, not that shares trade. Information, not investment advice."
+   ]
+  }
  }
 }

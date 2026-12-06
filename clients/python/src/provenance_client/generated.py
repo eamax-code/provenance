@@ -2457,22 +2457,26 @@ class OverviewResponseIpoTermItem(TypedDict, total=False):
 
 
 class OverviewResponseIpoTerms(TypedDict, total=False):
-    price_final: OverviewResponseIpoTermItem | None
-    shares_offered: OverviewResponseIpoTermItem | None
+    """Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence."""
     gross_proceeds: OverviewResponseIpoTermItem | None
-    underwriting_discount_per_share: OverviewResponseIpoTermItem | None
-    underwriting_discount_total: OverviewResponseIpoTermItem | None
-    closing_date: OverviewResponseIpoTermItem | None
-    underwriters: OverviewResponseIpoTermItem | None
-    lead_underwriters: OverviewResponseIpoTermItem | None
-    lockup_days: OverviewResponseIpoTermItem | None
-    lockup_expiry: OverviewResponseIpoTermItem | None
-    quiet_period_end: OverviewResponseIpoTermItem | None
-    currency: OverviewResponseIpoTermItem | None
+    price_final: OverviewResponseIpoTermItem | None
     price_low: OverviewResponseIpoTermItem | None
     price_high: OverviewResponseIpoTermItem | None
+    currency: OverviewResponseIpoTermItem | None
+    shares_offered: OverviewResponseIpoTermItem | None
+    shares_primary: OverviewResponseIpoTermItem | None
+    shares_secondary: OverviewResponseIpoTermItem | None
+    underwriting_discount_per_share: OverviewResponseIpoTermItem | None
+    underwriting_discount_total: OverviewResponseIpoTermItem | None
+    underwriters: OverviewResponseIpoTermItem | None
+    lead_underwriters: OverviewResponseIpoTermItem | None
     exchange: OverviewResponseIpoTermItem | None
     ticker: OverviewResponseIpoTermItem | None
+    closing_date: OverviewResponseIpoTermItem | None
+    quiet_period_end: OverviewResponseIpoTermItem | None
+    lockup_days: OverviewResponseIpoTermItem | None
+    lockup_days_max: OverviewResponseIpoTermItem | None
+    lockup_expiry: OverviewResponseIpoTermItem | None
 
 
 class OverviewResponseKeyFigure(TypedDict, total=False):
@@ -3148,6 +3152,8 @@ class PublicIpoPipelineResponse(TypedDict, total=False):
     data: list[PublicIpoPipelineResponseData]
     counts: PublicIpoPipelineResponseCounts
     total: int | None
+    meta: PublicIpoPipelineResponseMeta
+    featured: PublicIpoResponse | None
     window: PublicIpoPipelineResponseWindow
     as_of: str | None
     notes: list[str]
@@ -3216,6 +3222,12 @@ class PublicIpoPipelineResponseDataTerms(TypedDict, total=False):
     lockup_expiry: str | None
 
 
+class PublicIpoPipelineResponseMeta(TypedDict, total=False):
+    limit: int
+    offset: int
+    has_more: bool
+
+
 PublicIpoPipelineResponseWindow = TypedDict("PublicIpoPipelineResponseWindow", {"activity_days": "int | None", "from": "str | None", "lockups_ending_within_days": "int | None"}, total=False)
 
 
@@ -3236,11 +3248,12 @@ class PublicIpoResponse(TypedDict, total=False):
 
 class PublicIpoResponseMilestones(TypedDict, total=False):
     confidential: PublicIpoPipelineResponseDataMilestoneItem | None
-    filed: PublicIpoPipelineResponseDataMilestoneItem
+    filed: PublicIpoPipelineResponseDataMilestoneItem | None
     amended: PublicIpoPipelineResponseDataMilestoneItem | None
     listing: PublicIpoPipelineResponseDataMilestoneItem | None
     effective: PublicIpoPipelineResponseDataMilestoneItem | None
     priced: PublicIpoPipelineResponseDataMilestoneItem | None
+    withdrawn: PublicIpoPipelineResponseDataMilestoneItem | None
 
 
 class PublicIpoResponseTermItem(TypedDict, total=False):
@@ -3253,13 +3266,25 @@ class PublicIpoResponseTermItem(TypedDict, total=False):
 
 
 class PublicIpoResponseTerms(TypedDict, total=False):
+    """Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence."""
     gross_proceeds: PublicIpoResponseTermItem | None
     price_final: PublicIpoResponseTermItem | None
+    price_low: PublicIpoResponseTermItem | None
+    price_high: PublicIpoResponseTermItem | None
+    currency: PublicIpoResponseTermItem | None
+    shares_offered: PublicIpoResponseTermItem | None
+    shares_primary: PublicIpoResponseTermItem | None
+    shares_secondary: PublicIpoResponseTermItem | None
     underwriting_discount_per_share: PublicIpoResponseTermItem | None
     underwriting_discount_total: PublicIpoResponseTermItem | None
-    quiet_period_end: PublicIpoResponseTermItem | None
-    currency: PublicIpoResponseTermItem | None
     underwriters: PublicIpoResponseTermItem | None
+    lead_underwriters: PublicIpoResponseTermItem | None
+    exchange: PublicIpoResponseTermItem | None
+    ticker: PublicIpoResponseTermItem | None
+    closing_date: PublicIpoResponseTermItem | None
+    quiet_period_end: PublicIpoResponseTermItem | None
+    lockup_days: PublicIpoResponseTermItem | None
+    lockup_days_max: PublicIpoResponseTermItem | None
     lockup_expiry: PublicIpoResponseTermItem | None
 
 
@@ -5061,11 +5086,15 @@ class Operations:
         *,
         days: int | None = None,
         lockup_within_days: int | None = None,
+        stage: Literal["confidential", "filed", "amended", "effective", "listing", "priced", "withdrawn"] | None = None,
+        blank_check: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
     ) -> PublicIpoPipelineResponse:
         """Companies going public by stage, with deal terms (public)
 
         GET /v1/public/ipos/pipeline"""
-        return self._call("GET", "/v1/public/ipos/pipeline", {"days": days, "lockup_within_days": lockup_within_days})
+        return self._call("GET", "/v1/public/ipos/pipeline", {"days": days, "lockup_within_days": lockup_within_days, "stage": stage, "blank_check": blank_check, "limit": limit, "offset": offset})
 
     def public_listing_events(self) -> PublicListingEventsResponse:
         """Recent new listings, delistings and suspensions on covered venues (public)

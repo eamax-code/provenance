@@ -874,11 +874,15 @@ Parameters:
 
 Companies going public by stage, with deal terms (public)
 
-Stored data only, never calls the SEC. The active pipeline only: activity in the last 120 days (or lock-ups ending within 180 days with lockup_within_days), at most 200 companies and no paging; the full history is on /v1/ipos with a key.
+Stored data only, never calls the SEC. The active pipeline only: activity in the last 120 days (or lock-ups ending within 180 days with lockup_within_days); the full history is on /v1/ipos with a key. Paged (limit at most 200, offset; P1-13): counts are the whole window's, total and meta the filtered list's. The first page includes featured, the opening deal with its evidence (as /v1/public/ipos/{cik}).
 
 Parameters:
 - `days` (query, optional; integer, min 1, max 120, default 120)
 - `lockup_within_days` (query, optional; integer, min 1, max 180)
+- `stage` (query, optional; string, one of confidential|filed|amended|effective|listing|priced|withdrawn): One stage
+- `blank_check` (query, optional; boolean): false leaves blank-check companies out
+- `limit` (query, optional; integer, min 1, max 200, default 200)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/public/ipos/{cik}

@@ -468,22 +468,27 @@ class OverviewResponseIpoTermItem(_Documented):
 
 
 class OverviewResponseIpoTerms(_Documented):
-    price_final: OverviewResponseIpoTermItem | None = None
-    shares_offered: OverviewResponseIpoTermItem | None = None
+    """Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence."""
+
     gross_proceeds: OverviewResponseIpoTermItem | None = None
-    underwriting_discount_per_share: OverviewResponseIpoTermItem | None = None
-    underwriting_discount_total: OverviewResponseIpoTermItem | None = None
-    closing_date: OverviewResponseIpoTermItem | None = None
-    underwriters: OverviewResponseIpoTermItem | None = None
-    lead_underwriters: OverviewResponseIpoTermItem | None = None
-    lockup_days: OverviewResponseIpoTermItem | None = None
-    lockup_expiry: OverviewResponseIpoTermItem | None = None
-    quiet_period_end: OverviewResponseIpoTermItem | None = None
-    currency: OverviewResponseIpoTermItem | None = None
+    price_final: OverviewResponseIpoTermItem | None = None
     price_low: OverviewResponseIpoTermItem | None = None
     price_high: OverviewResponseIpoTermItem | None = None
+    currency: OverviewResponseIpoTermItem | None = None
+    shares_offered: OverviewResponseIpoTermItem | None = None
+    shares_primary: OverviewResponseIpoTermItem | None = None
+    shares_secondary: OverviewResponseIpoTermItem | None = None
+    underwriting_discount_per_share: OverviewResponseIpoTermItem | None = None
+    underwriting_discount_total: OverviewResponseIpoTermItem | None = None
+    underwriters: OverviewResponseIpoTermItem | None = None
+    lead_underwriters: OverviewResponseIpoTermItem | None = None
     exchange: OverviewResponseIpoTermItem | None = None
     ticker: OverviewResponseIpoTermItem | None = None
+    closing_date: OverviewResponseIpoTermItem | None = None
+    quiet_period_end: OverviewResponseIpoTermItem | None = None
+    lockup_days: OverviewResponseIpoTermItem | None = None
+    lockup_days_max: OverviewResponseIpoTermItem | None = None
+    lockup_expiry: OverviewResponseIpoTermItem | None = None
 
 
 class OverviewResponseInsiderActivityOwner(_Documented):
@@ -2344,10 +2349,20 @@ class PublicIpoPipelineResponseWindow(_Documented):
     lockups_ending_within_days: int | None = None
 
 
+class PublicIpoPipelineResponseMeta(_Documented):
+    limit: int
+    offset: int
+    has_more: bool
+
+
 class PublicIpoPipelineResponse(_Documented):
     data: list[PublicIpoPipelineResponseData]
     counts: PublicIpoPipelineResponseCounts
     total: int | None
+    meta: PublicIpoPipelineResponseMeta
+    featured: PublicIpoResponse | None = Field(
+        None, description="First page only: the opening deal with its evidence"
+    )
     window: PublicIpoPipelineResponseWindow
     as_of: str | None
     notes: list[str]
@@ -2355,11 +2370,12 @@ class PublicIpoPipelineResponse(_Documented):
 
 class PublicIpoResponseMilestones(_Documented):
     confidential: PublicIpoPipelineResponseDataMilestoneItem | None = None
-    filed: PublicIpoPipelineResponseDataMilestoneItem
+    filed: PublicIpoPipelineResponseDataMilestoneItem | None = None
     amended: PublicIpoPipelineResponseDataMilestoneItem | None = None
     listing: PublicIpoPipelineResponseDataMilestoneItem | None = None
     effective: PublicIpoPipelineResponseDataMilestoneItem | None = None
     priced: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    withdrawn: PublicIpoPipelineResponseDataMilestoneItem | None = None
 
 
 class PublicIpoResponseTermItem(_Documented):
@@ -2372,13 +2388,26 @@ class PublicIpoResponseTermItem(_Documented):
 
 
 class PublicIpoResponseTerms(_Documented):
+    """Every term the prospectus rules read (app/services/ipo_terms.py), each with its evidence."""
+
     gross_proceeds: PublicIpoResponseTermItem | None = None
     price_final: PublicIpoResponseTermItem | None = None
+    price_low: PublicIpoResponseTermItem | None = None
+    price_high: PublicIpoResponseTermItem | None = None
+    currency: PublicIpoResponseTermItem | None = None
+    shares_offered: PublicIpoResponseTermItem | None = None
+    shares_primary: PublicIpoResponseTermItem | None = None
+    shares_secondary: PublicIpoResponseTermItem | None = None
     underwriting_discount_per_share: PublicIpoResponseTermItem | None = None
     underwriting_discount_total: PublicIpoResponseTermItem | None = None
-    quiet_period_end: PublicIpoResponseTermItem | None = None
-    currency: PublicIpoResponseTermItem | None = None
     underwriters: PublicIpoResponseTermItem | None = None
+    lead_underwriters: PublicIpoResponseTermItem | None = None
+    exchange: PublicIpoResponseTermItem | None = None
+    ticker: PublicIpoResponseTermItem | None = None
+    closing_date: PublicIpoResponseTermItem | None = None
+    quiet_period_end: PublicIpoResponseTermItem | None = None
+    lockup_days: PublicIpoResponseTermItem | None = None
+    lockup_days_max: PublicIpoResponseTermItem | None = None
     lockup_expiry: PublicIpoResponseTermItem | None = None
 
 
