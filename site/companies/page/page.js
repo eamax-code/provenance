@@ -1,31 +1,11 @@
-/* The company page and its layouts (issues #9, #10): data, formatting and small SVG charts.
+/* The company page (issues #9, #10; one layout since P2-1): data, formatting and small SVG charts.
    Every figure comes from /v1/public/companies/{cik}/overview and links to its filing. */
 (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
   var P = window.CompanyPage = {};
   P.cik = (location.pathname.match(/companies\/(\d{1,10})/) || [])[1] || '1018724';
-  /* one address per company whatever the layout (GH #21) */
-  (function () {
-    var href = location.origin + '/companies/' + ('0000000000' + P.cik).slice(-10);
-    var link = document.createElement('link');
-    link.rel = 'canonical';
-    link.href = href;
-    document.head.appendChild(link);
-    var og = document.querySelector('meta[property="og:url"]') || document.createElement('meta');
-    og.setAttribute('property', 'og:url');
-    og.setAttribute('content', href);
-    document.head.appendChild(og);
-  })();
-  P.load = function () {
-    return fetch('/v1/public/companies/' + P.cik + '/overview', { headers: { Accept: 'application/json' } })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
-  };
   P.$ = function (id) { return document.getElementById(id); };
-  // the layout line: each link keeps the page's other parameters (as_of) and sets layout, which the server remembers
-  [].forEach.call(document.querySelectorAll('.co-layout a[data-layout]'), function (a) {
-    var u = new URLSearchParams(location.search); u.set('layout', a.getAttribute('data-layout')); a.href = location.pathname + '?' + u.toString();
-  });
   P.el = function (tag, attrs, kids) {
     var n = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) { if (k === 'text') n.textContent = attrs[k]; else if (attrs[k] != null) n.setAttribute(k, attrs[k]); });
@@ -48,7 +28,7 @@
   P.pct = function (v, sign) { return v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%'; };
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   P.date = function (iso) { if (!iso) return '—'; var p = iso.slice(0, 10).split('-'); return parseInt(p[2], 10) + ' ' + MON[parseInt(p[1], 10) - 1] + ' ' + p[0]; };
-  /* ISO dates inside service-written text read as "26 Sep 2026" on every layout */
+  /* ISO dates inside service-written text read as "26 Sep 2026" */
   P.humanDates = function (s) { return String(s || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m) { return P.date(m); }); };
   P.phone = function (p) { if (!p) return null; var d = p.replace(/\D/g, ''); return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : p; };
   P.title = function (s) { return s ? s.toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }) : s; };
@@ -90,11 +70,10 @@
     return P.el('a', { href: url, target: '_blank', rel: 'noopener', text: text, class: cls });
   };
   /* D-01: a registrant with no 10-K, 10-Q, 20-F or 40-F of its own in 18 months, said plainly and quietly (approved
-     copy), with the company its own filings name as its successor (D-01b succeeded_by; K-05's reviewed successor, which
-     comes first, only where the layout has no line of its own for it). At a point in time only when it held then. */
-  P.successorOf = function (c, k05) {
-    var k = k05 && c.successor, s = c.succeeded_by, L = { acquired: 'Acquired by', merged: 'Merged into', succeeded: 'Succeeded by' };
-    if (k) return { cik: k.cik, name: k.display_name || k.name, label: 'Succeeded by', quote: k.quote, form: (k.evidence || {}).form_type, date: null, url: k.quote_url || (k.evidence || {}).source_url };
+     copy), with the company its own filings name as its successor (D-01b succeeded_by; K-05's reviewed successor has its
+     own line on the page). At a point in time only when it held then. */
+  P.successorOf = function (c) {
+    var s = c.succeeded_by, L = { acquired: 'Acquired by', merged: 'Merged into', succeeded: 'Succeeded by' };
     if (s && (s.display_name || s.name || s.name_as_filed)) return { cik: s.cik, name: s.display_name || s.name || s.name_as_filed, label: L[s.kind] || 'Succeeded by', quote: s.quote, form: s.form, date: s.filed_date, url: s.document_url || s.filing_url };
     return null;
   };
@@ -103,14 +82,14 @@
     if (c.periodic_active !== false) return true;
     return !!(asOf && lp && (lp.filed_date > asOf || (Date.parse(asOf) - Date.parse(lp.filed_date)) / 864e5 <= 548));
   };
-  P.inactive = function (c, asOf, k05, href) {
+  P.inactive = function (c, asOf) {
     if (P.stillFiling(c, asOf)) return null;
-    var lp = c.last_periodic_report, s = P.successorOf(c, k05);
+    var lp = c.last_periodic_report, s = P.successorOf(c);
     var t = lp ? 'No periodic report since ' + lp.form + ' filed ' + P.date(lp.filed_date) : 'Files no periodic reports of its own (offerings only)';
     var kids = [P.el('a', { href: '/docs/flags/#' + (lp ? 'no-periodic' : 'offerings-only'), 'aria-label': t + ': what this means', text: t })]; // the mark explains itself
     if (s) {
       var why = (s.quote ? '“' + s.quote + '” ' : '') + [s.form, s.date && 'filed ' + P.date(s.date)].filter(Boolean).join(' ');
-      kids.push(' · ' + s.label + ' ', s.cik ? P.el('a', { href: (href || function (k) { return '/companies/' + k; })(parseInt(s.cik, 10)), title: why, text: P.orgName(s.name) }) : P.el('span', { title: why, text: P.orgName(s.name) }));
+      kids.push(' · ' + s.label + ' ', s.cik ? P.el('a', { href: '/companies/' + parseInt(s.cik, 10), title: why, text: P.orgName(s.name) }) : P.el('span', { title: why, text: P.orgName(s.name) }));
       if (s.url && s.url.indexOf('https://www.sec.gov/Archives/') === 0) kids.push(' ', P.el('a', { href: s.url, target: '_blank', rel: 'noopener', title: why, text: (s.form || 'Filing') + ' ↗' }));
     }
     return P.el('p', { class: 'co-inactive', id: 'co-inactive' }, kids);

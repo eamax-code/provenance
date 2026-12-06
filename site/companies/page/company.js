@@ -22,10 +22,11 @@
   var archive = function (u) { return u && u.indexOf('https://www.sec.gov/Archives/') === 0; };
   var srcLink = function (text, url, title) {
     if (!archive(url)) return el('span', { text: text, title: title });
-    return el('a', { href: url, target: '_blank', rel: 'noopener', text: text, title: title });
+    return pf(el('a', { href: url, target: '_blank', rel: 'noopener', text: text, title: title }));
   };
-  /* ISO dates written by the summary service read as "26 Sep 2026" on the page */
-  var humanDates = function (s) { return String(s || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m) { return P.date(m); }); };
+  // P2-1: a printed figure shows its filing's short form
+  function pf(a) { var m = /\S+ filed \d+ \w+ \d{4}/.exec(a.title); if (m && a.textContent.indexOf(m[0]) < 0) a.setAttribute('data-pf', m[0]); return a; }
+  var humanDates = P.humanDates;
 
   /* plain names for the forms people meet most */
   var FORMS = {
@@ -94,7 +95,7 @@
       succ.appendChild(srcLink(c.successor.evidence ? c.successor.evidence.form_type : '8-K12B', c.successor.evidence && c.successor.evidence.source_url, 'The filing that named the successor registrant'));
       succ.append('. New filings and figures are on its page.');
     }
-    var ia = $('co-inactive'); if (ia) ia.remove(); ia = P.inactive(c, d.as_of, false); if (ia) $('meta').after(ia);
+    var ia = $('co-inactive'); if (ia) ia.remove(); ia = P.inactive(c, d.as_of); if (ia) $('meta').after(ia);
     $('meta').textContent = [c.sic_description, P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) && 'incorporated in ' + P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation), c.fiscal_year_end_month && 'fiscal year ends ' + c.fiscal_year_end_month, addr && addr[addr.length - 1] !== P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) ? addr[addr.length - 1] : null, 'CIK ' + c.cik].filter(Boolean).join(DOT);
     $('ask').href = P.chatUrl(d);
     $('edgar').href = c.filings_url;
@@ -353,6 +354,16 @@
     $('state').hidden = true; $('page').hidden = false;
   }
 
+  // P2-1: print is the report; the brief (lazy) exports what the page holds
+  function brief() { if (data) (mods.brief = mods.brief || lazy('/companies/page/brief.js')).then(function () { window.prvBrief(data); }); }
+  $('print-btn').onclick = function () { print(); }; $('brief-btn').onclick = brief;
+  function head() { $('print-head').textContent = 'As filed, from SEC EDGAR. Printed ' + P.date(new Date().toLocaleDateString('en-CA')) + ' from ' + location.origin + '/companies/' + P.cik + (data && data.as_of ? ', as of ' + P.date(data.as_of) : '') + '.';
+    [].forEach.call(document.querySelectorAll('td a[title], a.ks-v[title]'), pf); }
+  addEventListener('beforeprint', head);
+  var NOTE = { '#print': ['Print this page for the report.', 'Print', function () { print(); }], '#brief': ['One HTML file: the key figures and latest events, each linked to its filing.', 'Download brief', brief] };
+  function note() { var n = NOTE[location.hash], h = $('co-note'), b; h.hidden = !n; if (n) { b = el('button', { type: 'button', class: 'btn primary', text: n[1] }); b.onclick = n[2]; h.replaceChildren(n[0], b); } }
+  addEventListener('hashchange', note);
+
   var first = new URLSearchParams(location.search).get('as_of');
-  loadAt(/^\d{4}-\d{2}-\d{2}$/.test(first || '') ? first : null).then(function () { if (data) P.openFromHash(data); });
+  loadAt(/^\d{4}-\d{2}-\d{2}$/.test(first || '') ? first : null).then(function () { if (data) { P.openFromHash(data); head(); note(); } });
 })();

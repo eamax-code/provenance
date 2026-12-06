@@ -219,12 +219,14 @@ table.seg tr.total th, table.seg tr.total td { font-weight: 800; border-top: 2px
 <main id="main">
 <p class="state" id="state">Loading the company…</p>
 <div class="co" id="page" hidden>
+  <p class="print-only" id="print-head"></p>
   <header class="co-head">
+    <p class="co-note" id="co-note" role="status" hidden></p>
     <div class="co-title">
       <h1 id="name"></h1>
       <p class="co-chips" id="chips"></p>
       <p class="co-meta" id="meta"></p>
-      <nav class="co-layout" aria-label="Page layout">Layout: <a data-layout="snapshot" href="?layout=snapshot" aria-current="page">Snapshot</a> · <a data-layout="report" href="?layout=report">Report</a> · <a data-layout="dossier" href="?layout=dossier">Dossier</a></nav>
+      <p class="co-out"><button type="button" class="linkish" id="print-btn">Print this page</button> · <button type="button" class="linkish" id="brief-btn">Download brief</button></p>
       <p class="succession" id="succession" hidden></p>
     </div>
     <div class="co-actions">

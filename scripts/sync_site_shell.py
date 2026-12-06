@@ -28,8 +28,6 @@ PAGES = (
     "index.html",
     "companies/index.html",
     "companies/page/snapshot.html",
-    "companies/page/report.html",
-    "companies/page/dossier.html",
     "listings/index.html",
     "status/index.html",
     "playground/index.html",
@@ -60,8 +58,8 @@ PAGES = (
 )
 
 
-# The address each page is published at, for its canonical link (GH #21). Company layouts share
-# one address per company (page.js sets theirs); the 404 and error pages are never indexed.
+# The address each page is published at, for its canonical link (GH #21). The company page's is
+# set by the server, one per company; the 404 and error pages are never indexed.
 CANONICAL = {
     "index.html": "/",
     "companies/index.html": "/companies/",

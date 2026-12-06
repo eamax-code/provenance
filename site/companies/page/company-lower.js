@@ -175,7 +175,8 @@
     var box = $('peers'); box.textContent = '';
     if (!d.peers || !d.peers.companies.length) { $('peer-card').hidden = true; return; }
     $('peer-card').hidden = false;
-    $('peer-basis').textContent = 'Same industry: ' + d.peers.basis + '; companies that filed an annual report in the last two years, closest by revenue.';
+    var pb = String(d.peers.basis || '').trim(); // a sentence from the API stands alone, as in the Explorer
+    $('peer-basis').textContent = /\.$/.test(pb) ? pb : 'Same industry: ' + pb + '; companies that filed an annual report in the last two years, closest by revenue.';
     var rev = d.key_figures.filter(function (k) { return k.metric === 'revenue'; })[0];
     // ranked by size only within the company's own reporting currency; peers in another currency
     // (ranked: false) follow without a bar, never converted

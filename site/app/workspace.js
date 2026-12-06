@@ -564,7 +564,8 @@
   function bulkFetch(key) {
     bulk[key] = null;
     var again = function () { if (S.tab === 'statements' && S.d) statementsTab(); };
-    apiHas('/v1/companies/{cik}/statements/{statement}').then(function (has) { return has ? keyedOrDemo('/v1/companies/' + S.cik + '/statements/' + S.st + '?period=' + S.p + '&periods=' + (S.p === 'quarterly' ? 20 : 12) + (S.as_of ? '&as_of=' + S.as_of : '')) : { ok: false, status: 0 }; }).then(function (r) {
+    // a core route (X-02), never gated on the spec: waiting for /openapi.json put it after the overview
+    keyedOrDemo('/v1/companies/' + S.cik + '/statements/' + S.st + '?period=' + S.p + '&periods=' + (S.p === 'quarterly' ? 20 : 12) + (S.as_of ? '&as_of=' + S.as_of : '')).then(function (r) {
       bulk[key] = r.ok && r.body && r.body.rows ? r.body : (r.status === 404 && r.body && r.body.error && r.body.error.code === 'no_statement_data' ? { empty: true } : false);
       again();
     }).catch(function () { bulk[key] = false; again(); });

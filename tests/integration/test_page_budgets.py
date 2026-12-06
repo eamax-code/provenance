@@ -79,6 +79,8 @@ BUDGETS = {
     "key statistics module": (["companies/page/keystats.js"], 2_600),
     # Earnings, and Shares and splits on the company page (UI-C, AV-5..7), loaded only when shown: 3.1 KB
     "company history module": (["companies/page/history.js"], 3_200),
+    # the brief (P2-1, in place of the Dossier layout), loaded only when someone downloads it: 2.5 KB
+    "company brief (loaded on click)": (["companies/page/brief.js"], 2_800),
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),

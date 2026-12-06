@@ -145,7 +145,8 @@ def test_every_indexable_page_has_canonical_and_preview_tags():
         if page in sync_site_shell.CANONICAL:
             assert f'<link rel="canonical" href="{sync_site_shell.origin()}' in html, page
     assert (SITE / "img" / "og.png").stat().st_size > 10_000
-    assert "rel = 'canonical'" in (SITE / "companies" / "page" / "page.js").read_text()
+    # the company page's canonical comes from the server's head (test_company_overview checks it), never from page.js (P2-1)
+    assert "canonical" not in (SITE / "companies" / "page" / "page.js").read_text()
 
 
 def test_static_files_are_cached_and_pages_revalidated(client):

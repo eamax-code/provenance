@@ -426,13 +426,16 @@ async function view(page, theme, width) {
     // holdMs: wait this long before the expectations (a check on what a page does over time, e.g. polling)
     if (page.holdMs) await sleep(page.holdMs);
     // page-specific expectations: each a JS expression that must be true once the page has settled
+    // an expectation with "media" (P2-1: "print") is checked under that emulated media, then the screen comes back
     for (const ex of page.expect || []) {
       let okEx = false;
+      if (ex.media) await send('Emulation.setEmulatedMedia', { media: ex.media }, sessionId);
       for (let t = 0; t < 20 && !okEx; t++) {
         const r1 = await send('Runtime.evaluate', { expression: ex.js, returnByValue: true }, sessionId).catch(() => null);
         okEx = !!(r1 && r1.result && r1.result.value);
         if (!okEx) await sleep(250);
       }
+      if (ex.media) await send('Emulation.setEmulatedMedia', { media: '' }, sessionId);
       if (!okEx) res.fail.push('expectation failed: ' + ex.label);
     }
     // every in-site link resolves (P0-2): its page answers below 400, and an anchor (#x) names an element id on
