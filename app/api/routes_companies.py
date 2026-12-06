@@ -16,6 +16,7 @@ from app.core.errors import APIError
 from app.db.models import Company, Filing, FinancialFact, utcnow
 from app.db.retraction import MISATTRIBUTED
 from app.db.session import session_factory
+from app.schemas import fundamentals
 from app.schemas.common import ErrorEnvelope, PageMeta
 from app.schemas.companies import (
     CompanyList,
@@ -1155,7 +1156,7 @@ def keyed_overview(
 
 @router.get(
     "/{cik}/earnings",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": fundamentals.EarningsResponse}},  # DX-4: documented
     summary="Reported earnings by period: diluted EPS, revenue and the 8-K 2.02 release",
     description="Reported figures only, never an estimate or surprise: each period's diluted EPS "
     "and revenue as filed in the 10-Q or 10-K, and the 8-K Item 2.02 earnings release that first "
@@ -1179,7 +1180,7 @@ def earnings(
 
 @router.get(
     "/{cik}/shares",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": fundamentals.SharesResponse}},  # DX-4: documented
     summary="Share counts over time: cover counts, weighted basic and diluted, classes",
     description="Each 10-K and 10-Q cover count (at its cover date) and each period's weighted "
     "average basic and diluted shares, as first filed with their filings, each marked current or "
@@ -1203,7 +1204,7 @@ def shares(
 
 @router.get(
     "/{cik}/splits",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": fundamentals.SplitsResponse}},  # DX-4: documented
     summary="Stock splits: ratio, forward or reverse, effective date and the filing",
     description="Each split as the company's own filing states it, quoted, with that filing. "
     "Contract: docs/contracts/splits.md.",

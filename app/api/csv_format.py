@@ -118,6 +118,8 @@ def declared_columns(route, body: dict) -> list[str]:
     if route.path in COLUMNS:
         return COLUMNS[route.path]
     model = getattr(route, "response_model", None)
+    if model is None:  # DX-4: a documented 200 (responses={200: {"model": ...}})
+        model = ((getattr(route, "responses", None) or {}).get(200) or {}).get("model")
     if not (isinstance(model, type) and issubclass(model, BaseModel)):
         return []
     for key in TABLE_KEYS:

@@ -19,6 +19,21 @@ renamed before it is built, and ui is told when it is.
 | [activists.md](activists.md) | `GET /v1/companies/{cik}/activists`, `GET /v1/activists` | Q-07 |
 | [fund-holders.md](fund-holders.md) | `GET /v1/companies/{cik}/fund-holders` | Q-05 |
 | [valuation-inputs.md](valuation-inputs.md) | `GET /v1/companies/{cik}/valuation-inputs` (contract) | P-01b |
+| [earnings.md](earnings.md) | `GET /v1/companies/{cik}/earnings` | AV-5 |
+| [shares.md](shares.md) | `GET /v1/companies/{cik}/shares` | AV-6 |
+| [splits.md](splits.md) | `GET /v1/companies/{cik}/splits` | AV-7 |
+| [overview-compact.md](overview-compact.md) | `GET /v1/companies/{cik}/overview?view=compact` | AV-8 |
+| [public.md](public.md) | `/v1/public/companies` trend fields, `/v1/public/coverage` | PM 6 Dec |
+| [nonprofits.md](nonprofits.md) | `/v1/nonprofits*`, `/v1/charities*` (behind `NONPROFITS_ENABLED`) | NP-4 |
+
+Typed responses (DX-4, from 6 Dec): an endpoint whose 200 response is documented in the
+OpenAPI by a model (`app/schemas/fundamentals.py` for earnings, shares and splits so far)
+returns exactly that shape. `tests/integration/test_response_models.py` validates real
+responses against it; the models forbid undeclared keys, and a CSV takes its header from
+the model, so an empty table keeps its columns. Every documented route has at least one real
+response checked there (the test walks the routes and fails on one without a sample), and an
+OpenAPI example is only ever a real response that validates against its schema, never a
+synthetic one.
 
 Common to all, as for the Explorer endpoints (`docs/api-contracts-explorer.md`):
 - `X-API-Key` is required. One request is one metered unit. The demo key works on the showcase
