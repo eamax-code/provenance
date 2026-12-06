@@ -1,0 +1,53 @@
+{
+ "path": "/v1/public/calendar/market",
+ "example": {
+  "from": "2026-11-30",
+  "to": "2027-01-06",
+  "kinds": [
+   "earnings"
+  ],
+  "counts": {
+   "earnings": 280,
+   "filing_deadline": 38,
+   "late_notice": 8,
+   "ipo": 4,
+   "split": 0
+  },
+  "data": [
+   {
+    "date": "2026-11-30",
+    "kind": "earnings",
+    "title": "Earnings release (8-K Item 2.02)",
+    "derived": false,
+    "expected": false,
+    "time_of_day": "during-market",
+    "source": {
+     "accession_number": "0001193125-26-481441",
+     "form": "8-K",
+     "filed_date": "2026-11-30",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1920453/000119312526481441/0001193125-26-481441-index.html"
+    },
+    "company": {
+     "cik": "0001920453",
+     "name": "Fidelity Private Credit Fund",
+     "ticker": null
+    }
+   }
+  ],
+  "notes": [
+   "Dated items come from the filings; derived items (filing deadlines, expected earnings dates, lock-up ends) from rules and each company's own filings, and say so."
+  ],
+  "meta": {
+   "limit": 50,
+   "offset": 0,
+   "has_more": true,
+   "total": 330
+  },
+  "notes_detail": [
+   {
+    "text": "Dated items come from the filings; derived items (filing deadlines, expected earnings dates, lock-up ends) from rules and each company's own filings, and say so.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

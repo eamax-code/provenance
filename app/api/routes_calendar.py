@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import db_session, require_api_key, require_reader, settings_dep
@@ -183,6 +183,20 @@ ICS_LIMIT_PER_MINUTE = 30  # per address: a calendar app polls, people do not
 ICS_BACK, ICS_AHEAD = 7, 30  # the keyless window, in days around today
 
 
+def _keyless_range(from_: date | None, to: date | None, kinds: str | None,
+                   today: date) -> tuple[date, date, tuple[str, ...]]:  # fmt: skip
+    """The keyless window (the .ics feed and /v1/public/calendar/market): 7 days back to 30
+    ahead; other ranges are on /v1/calendar/market with a key."""
+    start, end, wanted = _market_range(from_, to, kinds, today)
+    if start < today - timedelta(days=ICS_BACK) or end > today + timedelta(days=ICS_AHEAD):
+        raise APIError(422, "invalid_parameter",
+                       f"Without a key the calendar covers {ICS_BACK} days back to {ICS_AHEAD} "
+                       "ahead; other ranges are on /v1/calendar/market with a key.",
+                       details={"param": "from" if start < today - timedelta(days=ICS_BACK)
+                                else "to"})  # fmt: skip
+    return start, end, wanted
+
+
 @router.get(
     "/v1/calendar/market.ics",
     tags=["events"],
@@ -222,13 +236,7 @@ def market_calendar_ics(
     enforce_ip_limit(ip_limiter, "ics:" + ip_key(request), ICS_LIMIT_PER_MINUTE,
                      "Too many calendar requests from this address.")  # fmt: skip
     today = date.today()
-    start, end, wanted = _market_range(from_, to, kinds, today)
-    if start < today - timedelta(days=ICS_BACK) or end > today + timedelta(days=ICS_AHEAD):
-        raise APIError(422, "invalid_parameter",
-                       f"The calendar feed covers {ICS_BACK} days back to {ICS_AHEAD} ahead; "
-                       "other ranges are on /v1/calendar/market with a key.",
-                       details={"param": "from" if start < today - timedelta(days=ICS_BACK)
-                                else "to"})  # fmt: skip
+    start, end, wanted = _keyless_range(from_, to, kinds, today)
     body = mc.cached_build(db, start, end, wanted, today)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     return Response(
@@ -239,3 +247,43 @@ def market_calendar_ics(
             "Cache-Control": f"public, max-age={mc.CACHE_SECONDS}",
         },
     )
+
+
+@router.get(
+    "/v1/public/calendar/market",
+    tags=["public"],
+    responses={**_ERRORS, 200: {"model": fundamentals.MarketCalendarResponse}},
+    summary="The market calendar without a key, 7 days back to 30 ahead (public)",
+    description="The same items, counts and notes as /v1/calendar/market, for the keyless window "
+    "only (as the .ics feed); other ranges, and CSV, are on /v1/calendar/market with a key. "
+    "Per-address public limit; kept 10 minutes.",
+)
+def market_calendar_public(
+    request: Request,
+    response: Response,
+    from_: date | None = Query(None, alias="from", description="From 7 days ago at the earliest"),
+    to: date | None = Query(None, description="30 days ahead at the latest"),
+    kinds: str | None = Query(None, max_length=200, description=MARKET_DOC),
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0, le=100_000),
+    db: Session = Depends(db_session),
+) -> dict:
+    from app.api.csv_format import wants_csv
+    from app.api.routes_public import _guard
+    from app.services import market_calendar as mc
+    from app.services.notes import with_detail
+
+    _guard(request, response)
+    if wants_csv(request.scope) == "csv":  # CSV stays keyed (PM 6 Dec)
+        raise APIError(422, "invalid_parameter",
+                       "CSV of the calendar is on /v1/calendar/market with a key.",
+                       details={"param": "format"})  # fmt: skip
+    response.headers["Cache-Control"] = f"public, max-age={mc.CACHE_SECONDS}"
+    today = date.today()
+    start, end, wanted = _keyless_range(from_, to, kinds, today)
+    body = mc.cached_build(db, start, end, wanted, today)
+    total = len(body["data"])
+    body["data"] = body["data"][offset : offset + limit]
+    body["meta"] = {"limit": limit, "offset": offset, "has_more": offset + limit < total,
+                    "total": total}  # fmt: skip
+    return with_detail(body)

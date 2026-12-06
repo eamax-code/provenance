@@ -164,6 +164,29 @@ def _intl(db: Session, q: str, limit: int, exchange: str | None) -> list[dict]:
     return out[: limit + 5]
 
 
+PUBLIC_FIELDS = ("id", "name", "type", "region", "ticker", "exchange", "symbol", "mic", "isin",
+                 "lei", "cik", "match_type", "match_score", "matched_name", "source",
+                 "listings")  # fmt: skip
+PUBLIC_MIN_Q = 2
+
+
+def public_search(db: Session, settings, q: str, scope: str = "all") -> dict:
+    """The keyless compact view (PM 6 Dec): identity fields only (never has_financials or a
+    figure), at most 10 hits, is_public_page on the US hits."""
+    from app.services import public as public_service
+
+    body = search(db, q, scope, 10)
+    showcase, _ = public_service.showcase_ciks(db, settings)
+    data = []
+    for h in body["data"]:
+        hit = {k: h[k] for k in PUBLIC_FIELDS if k in h}
+        if h.get("cik"):
+            hit["is_public_page"] = h["cik"] in showcase
+        data.append(hit)
+    body["data"] = data
+    return body
+
+
 def search(db: Session, q: str, scope: str = "all", limit: int = 10, type_: str | None = None,
            exchange: str | None = None) -> dict:  # fmt: skip
     us = _us(db, q, limit, type_, exchange) if scope in ("us", "all") else []

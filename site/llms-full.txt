@@ -773,6 +773,20 @@ Parameters:
 - `cursor` (query, optional; string, max length 100)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/public/calendar/market
+
+The market calendar without a key, 7 days back to 30 ahead (public)
+
+The same items, counts and notes as /v1/calendar/market, for the keyless window only (as the .ics feed); other ranges, and CSV, are on /v1/calendar/market with a key. Per-address public limit; kept 10 minutes.
+
+Parameters:
+- `from` (query, optional; string): From 7 days ago at the earliest
+- `to` (query, optional; string): 30 days ahead at the latest
+- `kinds` (query, optional; string, max length 200): Comma-separated: earnings, filing_deadline, late_notice, ipo, split (all when omitted)
+- `limit` (query, optional; integer, min 1, max 1000, default 200)
+- `offset` (query, optional; integer, min 0, max 100000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/public/companies
 
 Showcase companies this deployment has ingested (public)
@@ -784,10 +798,12 @@ Parameters:
 
 Find a company by name, ticker, former name or CIK (public, at most 10)
 
-Stored data only, never calls the SEC. is_public_page says whether the company has a public page.
+Stored data only, never calls the SEC. is_public_page says whether the company has a public page. view=compact (PM 6 Dec): the ranked hits of /v1/companies/search?view=compact with the EU and UK listings, identity fields only; q of 2 characters or more; its own per-address limit of 60 a minute for autocompletes.
 
 Parameters:
 - `q` (query, required; string, max length 100)
+- `view` (query, optional; string, one of full|compact, default full): compact: ranked, with listings
+- `scope` (query, optional; string, one of us|intl|all): view=compact only
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/public/companies/{cik}

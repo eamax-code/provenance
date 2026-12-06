@@ -41,6 +41,17 @@ records as before. `scope`, `type` and `exchange` only go with `view=compact` (o
 - **Filters:** `type` takes operating, fund, spac or other; listings count as operating. `exchange` takes a US exchange or a listing's MIC.
 - **CSV:** `format=csv` gives the compact columns. Model: `CompactSearchResponse`, documented with the full view as one union.
 
+## Public compact view (PM 6 Dec)
+
+`GET /v1/public/companies/search?q=&view=compact&scope=us|intl|all` is for the keyless pickers:
+the /companies/ finder, the 404 page and the /search/ company filter. It needs no key.
+- **Hits:** the same ranked hits as the keyed compact view, identity fields only: `id`, `name`, `type`, `region`, `ticker`, `exchange`, `cik`, `isin`, `lei`, `mic`, `listings`, `source`, `match_type`, `match_score` and `matched_name`. There is no `has_financials` and never a figure.
+- **US hits** carry `is_public_page`.
+- **`q`** needs at least 2 characters (otherwise 422 with `param: q`). You get at most 10 hits, and each (`q`, `scope`) answer is kept 90 seconds (`Cache-Control: public, max-age=90`).
+- **Rate limit:** this view has its own per-address limit of 60 a minute, separate from the other `/v1/public` routes, so an autocomplete can't use up a page's budget. 429 comes with `Retry-After`. ui debounces at about 200 ms.
+- **Without `view=compact`** the route is unchanged (`q` from 1 character, the public list with `is_public_page`), and `scope` there is 422 with `param: view`.
+- **Listing hits** have no keyless page yet. The per-ISIN route is the keyed `/v1/markets/instruments/{isin}`.
+
 ## Gate (2026-12-06)
 
 - **Golden set:** 100 queries (scripts/data/search_golden.json), written from knowledge before any run: 30 US tickers, 25 names, 10 typos, 7 former names or tickers, 28 international (names, ISINs, an LEI). Each expected issuer was checked to exist.

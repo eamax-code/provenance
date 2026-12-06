@@ -105,6 +105,7 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/stats": ("/v1/stats", {}),
         "/v1/event-types": ("/v1/event-types", {}),
         "/v1/calendar/market": ("/v1/calendar/market", {"limit": 50}),
+        "/v1/public/calendar/market": ("/v1/public/calendar/market", {"limit": 50}),
         "/v1/companies/search": ("/v1/companies/search",
                                  {"q": "tesco", "view": "compact", "scope": "all"}),
     }

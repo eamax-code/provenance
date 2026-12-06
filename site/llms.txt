@@ -153,6 +153,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/markets/instruments/{isin}  One instrument's listings across venues and its issuer
 - GET /v1/markets/issuers/{lei}  An issuer by LEI, with its listed instruments
 - GET /v1/private-raises  Form D private raises, newest first, filtered by industry, state, amount, date and exemption
+- GET /v1/public/calendar/market  The market calendar without a key, 7 days back to 30 ahead (public)
 - GET /v1/public/companies  Showcase companies this deployment has ingested (public)
 - GET /v1/public/companies/search  Find a company by name, ticker, former name or CIK (public, at most 10)
 - GET /v1/public/companies/{cik}  Public company page bundle: profile, filings, annual facts, freshness

@@ -188,3 +188,43 @@ def test_the_ics_feed_is_keyless_and_refuses_a_key_in_its_url(client, auth, db, 
     finally:
         routes_calendar.ICS_LIMIT_PER_MINUTE = old
         routes_public.ip_limiter.reset()
+
+
+def test_the_public_twin_is_the_keyed_calendar_inside_the_keyless_window(client, auth, db,
+                                                                          settings):  # fmt: skip
+    """ui and PM 6 Dec: /v1/public/calendar/market serves signed-out readers the same items,
+    counts and notes as the keyed JSON, for the .ics window only, without the demo cap."""
+    from app.api import routes_public
+
+    today = date.today()
+    _co(db, "0000999201", "LATE CO")
+    for i in range(12):  # more than the demo key's 10 rows
+        _f(db, "0000999201", f"0000999201-26-0000{i:02d}", "NT 10-Q", today - timedelta(days=2))
+    db.commit()
+    mc.reset_cache()
+    routes_public.ip_limiter.reset()
+    r = client.get("/v1/public/calendar/market", params={"limit": 1000})
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "public, max-age=600"
+    pub = r.json()
+    keyed = client.get("/v1/calendar/market", params={"limit": 1000}, headers=auth).json()
+    assert pub["data"] == keyed["data"] and pub["counts"] == keyed["counts"]
+    assert pub["notes"] == keyed["notes"] and pub["meta"] == keyed["meta"]
+    assert pub["meta"]["total"] >= 12 and len(pub["data"]) == pub["meta"]["total"]
+    for bad, param in (({"to": (today + timedelta(days=31)).isoformat()}, "to"),
+                       ({"from": (today - timedelta(days=8)).isoformat()}, "from"),
+                       ({"kinds": "weather"}, "kinds"), ({"limit": 1001}, "limit")):  # fmt: skip
+        e = client.get("/v1/public/calendar/market", params=bad)
+        assert e.status_code == 422, bad
+        if param != "limit":
+            assert e.json()["error"]["param"] == param, bad
+    csv = client.get("/v1/public/calendar/market", params={"format": "csv"})
+    assert csv.status_code == 422 and csv.json()["error"]["param"] == "format"  # CSV stays keyed
+    routes_public.ip_limiter.reset()
+    settings.public_rate_limit_per_minute = 2
+    try:
+        codes = [client.get("/v1/public/calendar/market").status_code for _ in range(3)]
+        assert codes == [200, 200, 429]
+    finally:
+        settings.public_rate_limit_per_minute = 0
+        routes_public.ip_limiter.reset()

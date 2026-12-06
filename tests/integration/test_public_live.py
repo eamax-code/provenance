@@ -163,7 +163,11 @@ def test_public_pipeline_company_and_lockups(client, db, auth):
         }),
     ))  # fmt: skip
     db.commit()
+    # the clock around the request, not TODAY (taken at import): a run that crosses midnight
+    # must not fail on the window's from date
+    before = date.today()
     body = client.get("/v1/public/ipos/pipeline").json()
+    after = date.today()
     assert body["counts"]["priced"] == 1 and body["counts"]["filed"] == 1
     ant = next(r for r in body["data"] if r["cik"] == "0002130357")
     assert ant["terms"]["price_final"] == 83.0 and ant["derived_terms"] == ["lockup_expiry"]
@@ -172,9 +176,10 @@ def test_public_pipeline_company_and_lockups(client, db, auth):
     assert one["terms"]["price_final"]["evidence"] == "The price is $83.00."
     assert one["milestones"]["priced"]["form_type"] == "424B4"
     assert client.get("/v1/public/ipos/320193").status_code == 404
-    assert body["window"] == {
-        "activity_days": 120, "from": (TODAY - timedelta(days=120)).isoformat()
-    }  # fmt: skip
+    assert body["window"]["activity_days"] == 120
+    froms = {(d - timedelta(days=120)).isoformat() for d in (before, after)}
+    assert body["window"]["from"] in froms
+    assert set(body["window"]) == {"activity_days", "from"}
     assert client.get("/v1/public/ipos/pipeline?days=365").status_code == 422  # active only
     assert client.get("/v1/public/ipos/pipeline?lockup_within_days=365").status_code == 422
     soon_list = client.get("/v1/public/ipos/pipeline?lockup_within_days=90").json()["data"]

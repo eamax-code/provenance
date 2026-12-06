@@ -35,6 +35,7 @@ SITEMAP_PAGES = (
     "/changelog/",
     "/contact/",
     "/ipos/",
+    "/calendar/",
     "/legal/terms/",
     "/legal/privacy/",
     "/legal/acceptable-use/",

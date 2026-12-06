@@ -119,3 +119,42 @@ def test_filters_scope_and_the_full_view_unchanged(client, auth, db):
     csv = client.get(URL, params={"q": "tesco", "view": "compact", "scope": "all",
                                   "format": "csv"}, headers=auth)  # fmt: skip
     assert {"id", "name", "match_score", "region"} <= set(csv.text.splitlines()[0].split(","))
+
+
+def test_the_public_compact_view_is_identity_only_with_its_own_limit(client, db, settings):
+    """PM 6 Dec: /v1/public/companies/search?view=compact gives the same ranked hits without a
+    key: identity fields only (never has_financials or a figure), is_public_page on US hits,
+    q of 2 characters or more, at most 10, its own per-address limit for autocompletes."""
+    from app.api import routes_public
+
+    _seed(db)
+    routes_public.reset_public_cache()
+    routes_public.search_limiter.reset()
+    routes_public.ip_limiter.reset()
+    pub = "/v1/public/companies/search"
+    r = client.get(pub, params={"q": "tesco", "view": "compact"})
+    assert r.status_code == 200, r.text
+    hits = r.json()["data"]
+    assert [h["id"] for h in hits[:2]] == ["isin:GB00BLGZ9862", "cik:0000999301"]
+    assert all("has_financials" not in h for h in hits)
+    assert hits[1]["is_public_page"] is False and "is_public_page" not in hits[0]
+    assert r.headers["cache-control"] == "public, max-age=90"
+    assert client.get(pub, params={"q": "eni", "view": "compact", "scope": "us"}).json()[
+        "data"][0]["cik"] == "0000999302"  # fmt: skip
+    short = client.get(pub, params={"q": "e", "view": "compact"})
+    assert short.status_code == 422 and short.json()["error"]["param"] == "q"
+    assert client.get(pub, params={"q": "e"}).status_code == 200  # the full view is unchanged
+    bad = client.get(pub, params={"q": "eni", "scope": "all"})
+    assert bad.status_code == 422 and bad.json()["error"]["param"] == "view"
+    old = routes_public.SEARCH_RATE_LIMIT_PER_MINUTE
+    routes_public.SEARCH_RATE_LIMIT_PER_MINUTE = 2
+    routes_public.search_limiter.reset()
+    try:
+        codes = [client.get(pub, params={"q": "tesco", "view": "compact"}).status_code
+                 for _ in range(3)]  # fmt: skip
+        assert codes == [200, 200, 429]
+        assert client.get("/v1/public/plans").status_code == 200  # the page budget is separate
+    finally:
+        routes_public.SEARCH_RATE_LIMIT_PER_MINUTE = old
+        routes_public.search_limiter.reset()
+        routes_public.ip_limiter.reset()

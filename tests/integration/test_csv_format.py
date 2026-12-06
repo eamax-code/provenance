@@ -12,6 +12,8 @@ from tests.integration.test_activists import seeded  # noqa: F401
 from tests.integration.test_strict_parameters import _routes, _url
 
 DEMO = {"X-API-Key": "demo"}
+# keyless twins whose CSV stays on the keyed route (PM 6 Dec): refused with param format
+CSV_ON_KEYED_ROUTE = {"/v1/public/calendar/market"}
 
 
 def _rows(text: str) -> list[dict]:
@@ -29,6 +31,9 @@ def test_every_table_comes_as_csv_with_the_same_rows(client, auth, ingested_aapl
         want = csv_format.table(body) if isinstance(body, dict) else None
         c = client.get(url, params={"format": "csv"}, headers=auth)
         if c.status_code == 429:  # a route with its own tight per-minute limit
+            continue
+        if route.path in CSV_ON_KEYED_ROUTE:
+            assert c.status_code == 422 and c.json()["error"]["param"] == "format", url
             continue
         if want is None:
             assert c.status_code == 422 and c.json()["error"]["code"] == "csv_not_available", url

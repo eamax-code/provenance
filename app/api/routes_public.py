@@ -4,6 +4,7 @@ import copy
 import threading
 import time
 from datetime import date
+from typing import Literal, Union
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy.orm import Session
@@ -12,7 +13,7 @@ from app.api.dependencies import db_session, enforce_ip_limit, ip_key, settings_
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.core.rate_limits import FixedWindowRateLimiter
-from app.schemas import documented
+from app.schemas import documented, fundamentals
 from app.schemas.common import ErrorEnvelope
 from app.schemas.public import CompanyStub, PublicCompanyBundle, PublicPlans, ShowcaseList
 from app.services import company_overview as company_overview_service
@@ -94,22 +95,56 @@ def companies(
     return public_service.public_companies(db, settings)
 
 
+# the keyless list, or its compact view (PM 6 Dec)
+PUBLIC_SEARCH_200 = Union[documented.PublicCompanySearchResponse,  # noqa: UP007
+                          fundamentals.PublicCompactSearchResponse]  # fmt: skip
+SEARCH_RATE_LIMIT_PER_MINUTE = 60  # the compact view, per address: an autocomplete's budget
+search_limiter = FixedWindowRateLimiter(window_seconds=60, name="public-search-minute")
+
+
 @router.get(
     "/companies/search",
-    responses={**_ERRORS, 200: {"model": documented.PublicCompanySearchResponse}},
+    responses={**_ERRORS, 200: {"model": PUBLIC_SEARCH_200}},
     summary="Find a company by name, ticker, former name or CIK (public, at most 10)",
     description="Stored data only, never calls the SEC. is_public_page says whether the "
-    "company has a public page.",
+    "company has a public page. view=compact (PM 6 Dec): the ranked hits of "
+    "/v1/companies/search?view=compact with the EU and UK listings, identity fields only; q of "
+    "2 characters or more; its own per-address limit of 60 a minute for autocompletes.",
 )
 def company_search(
     request: Request,
     response: Response,
     q: str = Query(min_length=1, max_length=100),
+    view: Literal["full", "compact"] = Query("full", description="compact: ranked, with listings"),
+    scope: Literal["us", "intl", "all"] | None = Query(None, description="view=compact only"),
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
 ):
-    _guard(request, response)
-    return live.public_company_search(db, settings, q)
+    if view == "full":
+        if scope is not None:
+            raise APIError(422, "invalid_parameter", "scope goes with view=compact.",
+                           details={"param": "view"})  # fmt: skip
+        _guard(request, response)
+        return live.public_company_search(db, settings, q)
+    from app.services import search_v2
+    from app.services.notes import with_detail
+
+    enforce_ip_limit(search_limiter, "public-search:" + ip_key(request),
+                     SEARCH_RATE_LIMIT_PER_MINUTE,
+                     "Too many search requests from this address.")  # fmt: skip
+    response.headers["Cache-Control"] = f"public, max-age={PUBLIC_CACHE_SECONDS}"
+    key = q.strip()
+    if len(key) < search_v2.PUBLIC_MIN_Q:
+        raise APIError(422, "invalid_parameter",
+                       f"q needs at least {search_v2.PUBLIC_MIN_Q} characters.",
+                       details={"param": "q"})  # fmt: skip
+    scope = scope or "all"
+    return with_detail(
+        _cached(
+            ("search_compact", key, scope),
+            lambda: search_v2.public_search(db, settings, key, scope),
+        )
+    )
 
 
 @router.get(

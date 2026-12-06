@@ -68,6 +68,16 @@ Every item with a company has `company` {cik, name, ticker}. Every item with a f
   - A private feed for one user, such as a watchlist's calendar, would need its own revocable
     feed token, never the API key (backlog AV-13).
 
+## Public twin (ui and PM, 6 Dec)
+
+`GET /v1/public/calendar/market?from=&to=&kinds=&limit=&offset=` is for signed-out readers of
+/calendar/. It needs no key.
+- Same JSON as `/v1/calendar/market`: the same items, counts, meta, notes and `notes_detail`.
+- Range: only the keyless window, the same as the `.ics` (7 days back to 30 ahead). Outside it you get 422 with `param` `from` or `to`.
+- `limit` is 1–1000 (default 200). There is no demo cap, so `limit=1000` gives the whole default window.
+- Limits and cache: the per-address public limit (60 a minute, shared with the other `/v1/public` routes; 429 with `Retry-After`) and the same 10-minute cache, with `Cache-Control: public, max-age=600`.
+- CSV stays keyed: `format=csv` (or `Accept: text/csv`) here is 422 with `param: format`.
+
 ## Errors and limits
 
 - 422 `invalid_parameter` (`param`) for a range over 92 days (`to`), `from` after `to` (`from`), or an unknown kind (`kinds`).
