@@ -29,6 +29,7 @@
 .lead3 .lead-health b i { width: .5em; height: .5em; border-radius: 50%; background: var(--soft); flex: none; }
 .lead3 .lead-health b.is-ok i { background: var(--good); }
 .lead3 .lead-health b.is-warn i { background: var(--warn); }
+.lead3 .lead-health b.is-bad i { background: var(--bad); }
 .lead3 .lead-health b span { color: inherit; font-size: inherit; }
 /* a headline tile whose value is words ("Not measured yet") stays quiet: display size is for figures */
 .lead3 b.is-na, .cov-nums b.is-na { font-size: clamp(1.1rem, 1.6vw, 1.35rem); font-weight: 600; letter-spacing: -0.01em; color: var(--soft); line-height: 1.25; }

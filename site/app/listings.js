@@ -1,4 +1,4 @@
-/* Explorer: Canada, Europe and UK listings. Search by ISIN, issuer name or LEI; an instrument
+/* Explorer: Europe and UK listings. Search by ISIN, issuer name or LEI; an instrument
    view shows every venue, the issuer's identity and the event history. Loaded by app.js. */
 (function () {
   'use strict';

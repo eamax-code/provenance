@@ -377,7 +377,8 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 #live-value { display: inline-block; background: var(--marker); color: var(--marker-ink); padding: 2px 8px; border-radius: 4px; }
 .hero-live .record.is-loading { opacity: 0.55; }
 .ui-chip.is-note { background: var(--surface-2); color: var(--ink); }
-.same-call { display: grid; gap: 6px; min-width: 0; }
+.same-call { display: grid; gap: 6px; min-width: 0; position: relative; }
+.same-call .copybtn { top: -6px; right: 0; }
 .same-call p { font-size: var(--step-small); color: var(--soft); }
 .same-call pre { margin: 0; padding: 12px 14px; background: var(--bg); border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1000px) { .hero-copy, .hero-live { grid-column: 1 / -1; } }
@@ -443,14 +444,14 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
           <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms from the prospectus</span></a></li>
           <li><a href="/coverage/"><b>Coverage</b><span>Companies, metrics, forms and freshness, counted from the data</span></a></li>
           <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh it is</span></a></li>
-          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in Canada, the UK and the EU</span></a></li>
+          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
         </ul>
       </div>
       <div class="site-group">
         <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-dev">Developers</button>
         <p class="site-group-name" aria-hidden="true">Developers</p>
         <ul class="site-menu" id="site-nav-dev">
-          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in ten minutes</span></a></li>
+          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in one minute</span></a></li>
           <li><a href="/docs"><b>API reference</b><span>Endpoints, parameters and errors</span></a></li>
           <li><a href="/docs/flags/"><b>Reading the flags</b><span>What each mark next to a figure means</span></a></li>
           <li><a href="/playground/"><b>Playground</b><span>Run calls without signing up</span></a></li>
@@ -498,10 +499,10 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
           <div class="rec-row" data-field="tag"><dt>XBRL tag</dt><dd>us&#8209;gaap:<wbr>Revenue<wbr>From<wbr>Contract<wbr>With<wbr>Customer<wbr>Excluding<wbr>Assessed<wbr>Tax</dd></div>
           <div class="rec-row" data-field="period"><dt>Fiscal period</dt><dd>FY2026, 1 Jul 2025 to 30 Jun 2026</dd></div>
           <div class="rec-row" data-field="derived"><dt>Status</dt><dd>Reported as filed, derived: false</dd></div>
-          <div class="rec-row" data-field="mapping"><dt>Mapping</dt><dd>version 1.1.0</dd></div>
+          <div class="rec-row" data-field="mapping"><dt>Mapping</dt><dd>version <span data-mapping>1.6.1</span></dd></div>
         </dl>
       </article>
-      <div class="same-call"><p>The same figure from the API:</p><pre class="ui-code"><code id="live-call" data-origin>curl "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;limit=1" -H "X-API-Key: demo"</code></pre></div>
+      <div class="same-call"><p>The same figure from the API:</p><button class="copybtn" type="button" data-copy="live-call" aria-label="Copy the curl command">Copy</button><pre class="ui-code"><code id="live-call" data-origin>curl "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;limit=1" -H "X-API-Key: demo"</code></pre></div>
     </figure>
   </div>
 </section>
@@ -584,7 +585,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
               <tr><td>4</td><td class="nw">2026-10-22</td><td class="nw"><a href="https://www.sec.gov/Archives/edgar/data/320193/000114036126040540/0001140361-26-040540-index.html" target="_blank" rel="noopener">0001140361-26-040540</a></td></tr>
             </tbody>
           </table>
-          <p class="ui-muted" id="sheet-foot">Mapping version 1.1.0</p>
+          <p class="ui-muted" id="sheet-foot">Live from /v1/public/companies</p>
         </article>
         <p class="fine" id="live-data-state" hidden></p>
       </div>
@@ -622,7 +623,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     <span class="k">"quality_status"</span>: <span class="s">"ok"</span>,
     <span class="k">"derived"</span>: <span class="n">false</span>
   }],
-  <span class="k">"mapping_version"</span>: <span class="s">"1.1.0"</span>
+  <span class="k">"mapping_version"</span>: <span class="s">"<span data-mapping>1.6.1</span>"</span>
 }</pre>
         <p class="stage-label" id="api-note">Values as built into the page; loading the live record from /v1/public/companies.</p>
       </div>
@@ -756,7 +757,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     </article>
 
   </div>
-  <p class="also" data-reveal>Also in the API: <a href="/status/">freshness per company</a>, signed webhooks for new filings, CSV and JSON exports capped per request, an event feed, and <a href="/listings/">Canada, UK and EU listings</a>.</p>
+  <p class="also" data-reveal>Also in the API: <a href="/status/">freshness per company</a>, signed webhooks for new filings, CSV and JSON exports capped per request, an event feed, and <a href="/listings/">UK and EU listings</a>.</p>
 </section>
 
 <section class="section wrap" id="build" aria-labelledby="build-title">
@@ -786,14 +787,13 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <section class="section wrap" id="markets" aria-labelledby="markets-title">
   <div class="markets-head grid12">
     <h2 id="markets-title" data-reveal>Covered today</h2>
-    <p data-reveal style="--i:1">US public companies in full; listings and issuer identity for Canada, the UK and the EU. Nothing on this table is a promise.</p>
+    <p data-reveal style="--i:1">US public companies in full; listings and issuer identity for the UK and the EU. Nothing on this table is a promise.</p>
   </div>
   <table class="markets" data-reveal>
     <caption class="vh">Coverage by market</caption>
     <thead><tr><th scope="col">Market</th><th scope="col">Status</th><th scope="col">What you get</th></tr></thead>
     <tbody>
       <tr><th scope="row">United States</th><td><span class="mstatus now">Available now</span></td><td>SEC filings, financial statements, company identity, 8-K events, leadership changes and IPOs, through the API, the chat and the explorer.</td></tr>
-      <tr><th scope="row">Canada</th><td><span class="mstatus">Listings today</span></td><td>Listed instruments from the TMX and CSE lists. Filings and financials are not covered.</td></tr>
       <tr><th scope="row">United Kingdom</th><td><span class="mstatus">Listings today</span></td><td>Listings and issuer identity from FCA FIRDS and GLEIF. Filings and financials are planned.</td></tr>
       <tr><th scope="row">Europe and other markets</th><td><span class="mstatus">Listings today</span></td><td>Listings from ESMA FIRDS and GLEIF for the venues covered. More exchanges and filings later.</td></tr>
           </tbody>
@@ -1034,7 +1034,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   function fillApi(fact, mapping) {
     if (!fact || !isSec(fact.source_url)) return;
     var rows = FIELDS.filter(function (k) { return k in fact; }).map(function (k) { return jsonLine(k, fact[k], '    '); });
-    $('api-response').innerHTML = '{\n  <span class="k">"data"</span>: [{\n' + rows.join(',\n') + '\n  }]' + (mapping ? ',\n' + jsonLine('mapping_version', mapping, '  ') : '') + '\n}';
+    $('api-response').innerHTML = '{\n  <span class="k">"data"</span>: [{\n' + rows.join(',\n') + '\n  }]' + (mapping ? ',\n  <span class="k">"mapping_version"</span>: <span class="s">"<span data-mapping>' + esc(((window.Shell && Shell.last) || {}).mapping_version || mapping) + '</span>"</span>' : '') + '\n}';
   }
 
   /* Explorer tab: the live company view */
@@ -1075,7 +1075,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       var form = f.form_type + (f.items && f.items.length ? ' · items ' + f.items.join(', ') : '');
       return '<tr><td>' + esc(form) + '</td><td class="nw">' + esc(f.filing_date) + '</td><td class="nw">' + secLink(f.source_url, f.accession_number) + '</td></tr>';
     }).join('') || '<tr><td class="ui-muted" colspan="3">No filings yet.</td></tr>';
-    $('sheet-foot').textContent = 'Mapping version ' + b.mapping_version + ' · live from /v1/public/companies/' + parseInt(c.cik, 10) + ' · ' + b.generated_at.replace('T', ' ').slice(0, 16) + ' UTC';
+    $('sheet-foot').textContent = 'Live from /v1/public/companies/' + parseInt(c.cik, 10) + ' · ' + b.generated_at.replace('T', ' ').slice(0, 16) + ' UTC';
     if (sheetShown && !reduce) {
       var sh = $('sheet');
       cascade([sh.querySelector('.ui-row')].concat(Array.prototype.slice.call(sh.querySelectorAll('#sheet-id, #sheet-metrics tr, #sheet-filings tr'))), sheetDir, 'X');

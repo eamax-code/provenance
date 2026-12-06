@@ -9,7 +9,7 @@
     ["search", "Search", "Companies and passages from filing sections."],
     ["events", "Event feed", "New filings, officer changes and listing events, in order."],
     ["watches", "Watches", "Webhook and email alerts for a company or a market."],
-    ["markets", "Listings", "Instruments, events and issuers in Canada, the UK and the EU."],
+    ["markets", "Listings", "Instruments, events and issuers in the UK and the EU."],
     ["exports", "Exports", "Bounded CSV and JSON downloads."],
     ["chat", "Chat", "Questions answered from the data, with citations."],
     ["developer", "Keys and usage", "Usage, keys, profile and key requests, with your API key."],

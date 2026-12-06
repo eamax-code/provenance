@@ -68,15 +68,19 @@
       var ql = d.quality_snapshot && d.quality_snapshot.latency, p50 = ql && ql.accept_to_detect_p50_seconds;
       setLead('lead-latency', p50 == null ? 'Not measured yet' : p50 < 90 ? p50 + ' s' : p50 < 5400 ? Math.round(p50 / 60) + ' min' : p50 < 172800 ? (p50 / 3600).toFixed(1) + ' hours' : Math.round(p50 / 86400) + ' days');
       // health leads (Jakob: a status page opens with the state), from fields /v1/stats already returns
-      var hb = $('lead-health'), hn = $('lead-health-note');
-      if (hb) { hb.lastChild.textContent = 'US filings: ' + (d.service.health || 'unknown'); hb.className = d.service.health === 'ok' ? 'is-ok' : 'is-warn'; }
-      // read as a time: "last fetch 05:30 UTC" today, with the day before it otherwise
-      var lf = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(d.freshness.last_successful_fetch_at || '');
-      if (hn) hn.textContent = lf ? 'last fetch ' + (lf[1] === new Date().toISOString().slice(0, 10) ? '' : humanDay(lf[1]) + ', ') + lf[2] + ' UTC' : 'no successful fetch yet';
+      // P0-4: the state is the service's health and the age of the last successful SEC fetch, never green on stale data:
+      // amber after 36 hours, red after 72 hours or with no fetch at all
+      var hb = $('lead-health'), hn = $('lead-health-note'), at = d.freshness.last_successful_fetch_at, age = at ? (Date.now() - Date.parse(at)) / 36e5 : Infinity;
+      var lvl = age > 72 ? 'bad' : age > 36 || d.service.health !== 'ok' ? 'warn' : 'ok';
+      var word = lvl === 'bad' ? 'stale' : age > 36 ? 'behind' : d.service.health || 'unknown';
+      if (hb) { hb.lastChild.textContent = 'US filings: ' + word; hb.className = 'is-' + lvl; }
+      // read as a time: "last fetch 05:30 UTC" today, with the day before it otherwise, and how long ago once it is old
+      var lf = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(at || '');
+      if (hn) hn.textContent = lf ? 'last fetch ' + (lf[1] === new Date().toISOString().slice(0, 10) ? '' : humanDay(lf[1]) + ', ') + lf[2] + ' UTC' + (age > 36 ? ', ' + (age < 72 ? Math.round(age) + ' hours' : Math.floor(age / 24) + ' days') + ' ago' : '') : 'no successful fetch yet';
       setLead('lead-latest', d.filings.latest_filing_date ? humanDay(d.filings.latest_filing_date) : 'None yet');
       setLead('lead-companies', fmtInt(d.companies.ingested));
       var kv = function (k, v) { grid.appendChild(el('div', { class: 'kv' }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: v })])); };
-      kv('US filings health', d.service.health); kv('Version', d.service.version);
+      kv('US filings health', word + (word !== d.service.health ? ' (service reports ' + d.service.health + ')' : '')); kv('Version', d.service.version);
       kv('Companies', fmtInt(d.companies.ingested) + ' ingested / ' + fmtInt(d.companies.known) + ' known'); kv('Filings', fmtInt(d.filings.total) + ' (' + fmtInt(d.filings.with_acceptance_timestamp) + ' with SEC acceptance time)');
       kv('Facts', fmtInt(d.facts.total)); kv('Facts by quality', Object.keys(d.facts.by_quality).sort().map(function (k) { return k.replace(/_/g, ' ') + ' ' + fmtInt(d.facts.by_quality[k]); }).join(' · ') || '—');
       kv('Last successful SEC fetch', fmtTs(d.freshness.last_successful_fetch_at)); kv('Poll interval', d.freshness.poll_interval_seconds + ' s');
@@ -94,7 +98,7 @@
         qkv('Facts with full provenance', q.facts.with_provenance_pct == null ? 'none (no facts)' : q.facts.with_provenance_pct + '%'); qkv('Ambiguous mappings', fmtInt(q.facts.by_quality.ambiguous_mapping)); qkv('Invalid source values', fmtInt(q.facts.by_quality.invalid_source_value));
         qkv('Oldest pending delivery', q.notifications.oldest_pending_age_seconds == null ? 'none' : q.notifications.oldest_pending_age_seconds + ' s'); qkv('Universe', fmtInt(q.universe.active) + ' active · ' + fmtInt(q.universe.due) + ' due · ' + fmtInt(q.universe.disabled) + ' disabled');
       }
-      var g = $('status-generated'); if (g) g.textContent = 'generated ' + fmtTs(d.generated_at) + ' · cached ' + d.cache_ttl_seconds + ' s';
+      var g = $('status-generated'); if (g) g.textContent = 'Figures counted ' + fmtTs(d.generated_at);
       var L = d.listings || {}, lgrid = $('listings-kv');
       if (lgrid) {
         lgrid.innerHTML = '';
@@ -144,7 +148,7 @@
     var lines = [
       ['metric', '"revenue"', 's'], ['value', String(r.value), 'n'], ['unit', JSON.stringify(r.unit), 's'], ['period_start', JSON.stringify(r.period_start), 's'], ['period_end', JSON.stringify(r.period_end), 's'],
       ['period_class', '"annual"', 's'], ['form_type', JSON.stringify(r.form_type), 's'], ['accession_number', JSON.stringify(r.accession_number), 's'], ['source_tag', JSON.stringify(r.source_tag), 's'], ['source_url', JSON.stringify(r.source_url), 's'],
-      ['mapping_version', '"1.1.0"', 's'], ['quality_status', JSON.stringify(r.quality_status), 's'], ['derived', 'false', 'n']
+      ['mapping_version', JSON.stringify(r.mapping_version || ''), 's'], ['quality_status', JSON.stringify(r.quality_status), 's'], ['derived', 'false', 'n']
     ];
     pre.innerHTML = ''; pre.appendChild(document.createTextNode('{\n'));
     lines.forEach(function (l, i) { pre.appendChild(document.createTextNode('  ')); pre.appendChild(span('k', '"' + l[0] + '"')); pre.appendChild(document.createTextNode(': ')); pre.appendChild(span(l[2], l[1])); pre.appendChild(document.createTextNode(i < lines.length - 1 ? ',\n' : '\n')); });

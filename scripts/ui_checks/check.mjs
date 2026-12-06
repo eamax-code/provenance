@@ -17,6 +17,9 @@
 // yellow (it may only sit behind a figure as the highlight), chart series too alike to tell apart (normal or
 // colour-blind vision) or under 3:1 against the chart, a link to /docs/flags/#x with no such entry on that page, and, for an entry with sweepAt, light text under
 // the marker while the provenance highlight sweeps (pixels read from a PNG of the figure at that moment).
+// Also FAIL: a market named as covered that has no live source (Canadian listings, the TMX or CSE lists; two legal
+// sentences exempt by name), and an in-site link whose page fails or whose #anchor is not on that page.
+// And a mapping version other than /v1/stats' (the changelog: no entry for it).
 // A page's documented API errors (a 403 demo scope, a 404 not read) are excused only by allowHttp [{status, url, code}]:
 // the failed request's status, URL and JSON error.code must all match; every other failed request fails.
 // WARN: skipped heading levels, touch targets under 24px, text under 12px.
@@ -358,6 +361,43 @@ async function view(page, theme, width) {
     // a mark that explains itself must land on its entry: /docs/flags/#x with x an id on that page
     const fl = await send('Runtime.evaluate', { expression: `[...document.querySelectorAll('a[href^="/docs/flags/#"]')].map((a) => a.getAttribute('href').slice(13))`, returnByValue: true }, sessionId).catch(() => null);
     for (const id of new Set((fl && fl.result && fl.result.value) || [])) if (!flagIds.has(id)) res.fail.push('link to /docs/flags/#' + id + ': no such entry');
+    // only live markets are claimed (P0-1): Canadian listings come from no source (the TMX and CSE lists are
+    // not used), so no page may name Canada as a listings market or the TMX or CSE, hidden text (menus, other views),
+    // meta descriptions and select options included. Exempt, sentence by sentence (PM, 6 Dec):
+    //   site/legal/terms/index.html:106 "listing events in Canada, the UK and the EU": the owner's terms text, raised with them
+    //   site/legal/data-sources/index.html:114 "Exchange directories (TMX, CSE and others) are not used": says they are not used
+    const EXEMPT = { '/legal/terms/': ['listing events in Canada, the UK and the EU'], '/legal/data-sources/': ['Exchange directories (TMX, CSE and others) are not used'] }[page.path.replace(/[?#].*$/, '')] || [];
+    {
+      const cl = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const t = [], w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) if (!/^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.parentNode.nodeName)) t.push(n.nodeValue);
+        document.querySelectorAll('meta[content]').forEach((m) => t.push(m.content));
+        document.querySelectorAll('option').forEach((o) => t.push('option ' + o.value));
+        const s = ${JSON.stringify(EXEMPT)}.reduce((x, e) => x.split(e).join(' '), t.join(' ').replace(/\\s+/g, ' ')), hits = [];
+        for (const re of [/\\b(TMX|CSE)\\b[^.]{0,30}/g, /Canad(a|ian)[^.]{0,40}\\b(listings?|venues?)\\b/gi, /\\blistings?\\b[^.]{0,40}Canad(a|ian)/gi, /option canada\\b/g]) for (const m of s.matchAll(re)) hits.push(m[0]);
+        return hits.slice(0, 3); })()` }, sessionId).catch(() => null);
+      for (const h of (cl && cl.result && cl.result.value) || []) res.fail.push('claims a market not live: "' + h.trim() + '"');
+    }
+    // one mapping version (P0-3): every [data-mapping] and every "mapping version X" in the page's prose says what
+    // /v1/stats says, and the changelog has its entry. A live API response (playground, docs) shows each fact's stored
+    // version as data, and a figure's own rules read "version X (this figure)"; neither is checked against it
+    if (statsMapping) {
+      const mv = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const t = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) if (!/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)) t.push(n.nodeValue);
+        const s = t.join(''), out = [...document.querySelectorAll('[data-mapping]')].map((e) => e.textContent);
+        for (const m of s.matchAll(/mapping version (\\d+\\.\\d+\\.\\d+)/gi)) out.push(m[1]);
+        return { out, log: [...document.querySelectorAll('#mapping time')].map((e) => e.textContent.split(' ')[0]) }; })()` }, sessionId).catch(() => null);
+      const v = (mv && mv.result && mv.result.value) || { out: [], log: [] };
+      // a sample hard-coded in the page as served (not a live response) must not name its own version either
+      const pu = new URL(base + page.path), pk = pu.pathname + pu.search;
+      if (!linkCache.has(pk)) linkCache.set(pk, fetch(base + pk, { headers: { Accept: 'text/html' } }).then(async (r) => ({ status: r.status, html: r.ok ? await r.text() : '' })).catch(() => ({ status: 0, html: '' })));
+      for (const m of ((await linkCache.get(pk)).html || '').matchAll(/mapping_version"?(?:<\/span>)?\s*:\s*(?:<span[^>]*>)?"(\d+\.\d+\.\d+)"/g)) v.out.push(m[1]);
+      if (/^\/changelog\//.test(page.path)) { if (!v.log.includes(statsMapping)) res.fail.push(`changelog: no entry for mapping ${statsMapping} (from /v1/stats)`); }
+      else for (const x of new Set(v.out)) if (x !== statsMapping) res.fail.push(`mapping version ${x || '(empty)'} on the page, ${statsMapping} in /v1/stats`);
+    }
+    // holdMs: wait this long before the expectations (a check on what a page does over time, e.g. polling)
+    if (page.holdMs) await sleep(page.holdMs);
     // page-specific expectations: each a JS expression that must be true once the page has settled
     for (const ex of page.expect || []) {
       let okEx = false;
@@ -367,6 +407,27 @@ async function view(page, theme, width) {
         if (!okEx) await sleep(250);
       }
       if (!okEx) res.fail.push('expectation failed: ' + ex.label);
+    }
+    // every in-site link resolves (P0-2): its page answers below 400, and an anchor (#x) names an element id on
+    // that page (this page's live DOM, or another page's HTML as served). After the expectations, so links an
+    // expectation reveals (an error state's way out) are checked too. Fragments that carry state (#price=, #/x, #id:run)
+    // and the script-routed pages' fragments (/app/, /chat/, /playground/) are not anchors. API paths are not pages.
+    const lk = await send('Runtime.evaluate', { returnByValue: true, expression: `[...document.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => h.startsWith(location.origin + '/'))` }, sessionId).catch(() => null);
+    for (const href of new Set((lk && lk.result && lk.result.value) || [])) {
+      const u = new URL(href), key = u.pathname + u.search;
+      if (/^\/(v1|mcp)(\/|$)/.test(u.pathname)) continue;
+      if (!linkCache.has(key)) linkCache.set(key, fetch(base + key, { headers: { Accept: 'text/html' } }).then(async (r) => ({ status: r.status, html: r.ok ? await r.text() : '' })).catch(() => ({ status: 0, html: '' })));
+      const got = await linkCache.get(key);
+      const self = key === new URL(base + page.path).pathname + new URL(base + page.path).search;
+      // a not-found page may link to its own address (it is the page being shown): that 404 is the one expected
+      if (got.status === 0 || got.status >= 400) { if (!(self && want === 404 && got.status === 404)) res.fail.push(`link to ${key}: HTTP ${got.status}`); continue; }
+      const id = decodeURIComponent(u.hash.slice(1));
+      if (!id || /[=/:]/.test(id) || /^\/(app|chat|playground)\//.test(u.pathname)) continue;
+      const here = u.pathname + u.search === new URL(base + page.path).pathname + new URL(base + page.path).search;
+      let found;
+      if (here) { const q = await send('Runtime.evaluate', { returnByValue: true, expression: `!!(document.getElementById(${JSON.stringify(id)}) || document.getElementsByName(${JSON.stringify(id)}).length)` }, sessionId).catch(() => null); found = !!(q && q.result && q.result.value); }
+      else found = new RegExp(`\\b(id|name)=["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(got.html);
+      if (!found) res.fail.push(`link to ${key}#${id}: no such anchor on that page`);
     }
     // sweepAt (brand B-4): open the first figure's provenance card, hold every animation at that many ms, and
     // read the figure's pixels: in the columns the marker already covers, no pixel may be light text (blue > 150)
@@ -425,6 +486,10 @@ function decodePng(b) {
 }
 // ---- run ----
 // the anchors /docs/flags/ offers (its element ids), read once: every link to /docs/flags/#x on any view must name one
+// the mapping version the service states, read once: every page must show that one
+const statsMapping = await fetch(base + '/v1/stats').then((r) => r.json()).then((d) => d.mapping_version || null).catch(() => null);
+// each in-site link target, fetched once per run (path and query): its status and HTML
+const linkCache = new Map();
 const flagIds = await fetch(base + '/docs/flags/').then((r) => (r.ok ? r.text() : '')).then((t) => new Set([...t.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))).catch(() => new Set());
 const results = [];
 let failures = 0;

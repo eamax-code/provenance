@@ -7,6 +7,7 @@
   var DEMO = 'demo';
   var state = { key: DEMO, connected: false, sessionId: null, cik: null, busy: false, controller: null, context: null, history: [] };
 
+  var KEY = 'prv_api_key'; // the site's one key store, shared with the Explorer, the playground and the data pages
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function sstore(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } }
@@ -916,7 +917,7 @@
   function connect(key) {
     return fetch('/v1/chat/sessions?limit=1', { headers: { 'X-API-Key': key } }).then(function (r) {
       if (!r.ok) throw new Error(r.status === 401 ? 'That key was not accepted.' : 'Could not check the key (HTTP ' + r.status + ').');
-      state.key = key; state.connected = true; store('prov_key', key); setAccount(); loadSessions();
+      state.key = key; state.connected = true; store(KEY, key); setAccount(); loadSessions();
       window.Shell.syncTheme(key).then(function (p) { state.profile = p; });
     });
   }
@@ -933,7 +934,7 @@
   $('cx-account').onclick = showProfile;
   $('cx-profile-close').onclick = function () { $('cx-key-modal').close(); };
   $('cx-disconnect').onclick = function () {
-    state.key = DEMO; state.connected = false; state.profile = null; store('prov_key', null); setAccount(); loadSessions(); newChat(); showProfile();
+    state.key = DEMO; state.connected = false; state.profile = null; store(KEY, null); setAccount(); loadSessions(); newChat(); showProfile();
   };
   $('cx-key-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -983,12 +984,15 @@
 
   // ---- start ----
   setAccount();
-  var saved = load('prov_key');
+  // one key store for the whole site (P1-2): chat used prov_key, everything else prv_api_key. Read both once,
+  // keep the key under prv_api_key only
+  var saved = load(KEY) || load('prov_key');
+  if (load('prov_key') != null) { if (saved) store(KEY, saved); store('prov_key', null); }
   var hashId = (/^#s=([0-9a-f-]{36})$/.exec(location.hash) || [])[1];
   var qs0 = new URLSearchParams(location.search), q0 = qs0.get('q');
   if (/^\d{1,10}$/.test(qs0.get('cik') || '')) state.cik = qs0.get('cik');
   var a0 = qs0.get('as_of'); if (/^\d{4}-\d{2}-\d{2}$/.test(a0 || '') && $('cx-asof')) { $('cx-asof').value = a0; try { $('cx-asof').dispatchEvent(new Event('change')); } catch (e) {} }
-  var ready = saved && saved !== DEMO ? connect(saved).catch(function () { store('prov_key', null); }) : Promise.resolve();
+  var ready = saved && saved !== DEMO ? connect(saved).catch(function (e) { if (/not accepted/.test(e.message)) store(KEY, null); }) : Promise.resolve();
   ready.then(function () {
     loadSessions();
     if (hashId && state.connected) openSession(hashId);

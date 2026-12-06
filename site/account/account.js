@@ -91,7 +91,7 @@
       if (res.ok) { say('signin-msg', res.body.message, 'ok'); return; }
       if (res.status === 503) {
         say('signin-msg', 'Sign-in by email opens soon. Until then, request a key and we will send it to you.', 'err');
-        var a = document.createElement('a'); a.href = '/#contact'; a.textContent = ' Request a key';
+        var a = document.createElement('a'); a.href = '/contact/'; a.textContent = ' Request a key';
         $('signin-msg').appendChild(a);
         return;
       }

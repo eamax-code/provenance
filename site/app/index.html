@@ -62,14 +62,14 @@
           <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms from the prospectus</span></a></li>
           <li><a href="/coverage/"><b>Coverage</b><span>Companies, metrics, forms and freshness, counted from the data</span></a></li>
           <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh it is</span></a></li>
-          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in Canada, the UK and the EU</span></a></li>
+          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
         </ul>
       </div>
       <div class="site-group">
         <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-dev">Developers</button>
         <p class="site-group-name" aria-hidden="true">Developers</p>
         <ul class="site-menu" id="site-nav-dev">
-          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in ten minutes</span></a></li>
+          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in one minute</span></a></li>
           <li><a href="/docs"><b>API reference</b><span>Endpoints, parameters and errors</span></a></li>
           <li><a href="/docs/flags/"><b>Reading the flags</b><span>What each mark next to a figure means</span></a></li>
           <li><a href="/playground/"><b>Playground</b><span>Run calls without signing up</span></a></li>
@@ -249,7 +249,7 @@
 
   <section id="listings" class="view" hidden>
     <section class="panel">
-      <h2>Canada, Europe and UK listings</h2>
+      <h2>Europe and UK listings</h2>
       <p class="muted">Shares admitted to the venues covered here, from the ESMA and FCA FIRDS registers, with issuer identity from GLEIF. Search by ISIN, LEI or part of the issuer name.</p>
       <form id="l-form" class="row">
         <label for="lq" class="sr-only">Search listings</label>
@@ -298,7 +298,7 @@
     </section>
     <section class="panel">
       <h2>Listing watches</h2>
-      <p class="muted small">New listings, delistings and suspensions on Canadian, European and UK venues. Venues are listed at <code>GET /v1/markets/</code>; regions are canada, europe and uk.</p>
+      <p class="muted small">New listings, delistings and suspensions on European and UK venues. Venues are listed at <code>GET /v1/markets/</code>; regions are europe and uk.</p>
       <form id="lwatch-form" class="controls">
         <label>Scope <select id="lw-scope"><option value="mic">Venue (MIC)</option><option value="country">Country</option><option value="region">Region</option></select></label>
         <label>Value <input id="lw-value" required placeholder="XPAR, FR or europe" size="10"></label>

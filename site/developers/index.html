@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#141719">
 <title>Provenance Developer Docs</title>
-<meta name="description" content="Make your first Provenance request in ten minutes: get a key, call the API in curl, Python or JavaScript, and cite the SEC filing behind every value. Guides for point-in-time queries, the event feed, webhooks, listings, errors and limits.">
+<meta name="description" content="Make your first Provenance request in one minute: get a key, call the API in curl, Python or JavaScript, and cite the SEC filing behind every value. Guides for point-in-time queries, the event feed, webhooks, listings, errors and limits.">
 <!-- shell:meta -->
 <link rel="canonical" href="/developers/">
 <meta property="og:url" content="/developers/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Provenance">
 <meta property="og:title" content="Provenance Developer Docs">
-<meta property="og:description" content="Make your first Provenance request in ten minutes: get a key, call the API in curl, Python or JavaScript, and cite the SEC filing behind every value. Guides for point-in-time queries, the event feed, webhooks, listings, errors and limits.">
+<meta property="og:description" content="Make your first Provenance request in one minute: get a key, call the API in curl, Python or JavaScript, and cite the SEC filing behind every value. Guides for point-in-time queries, the event feed, webhooks, listings, errors and limits.">
 <meta property="og:image" content="/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -60,14 +60,14 @@
           <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms from the prospectus</span></a></li>
           <li><a href="/coverage/"><b>Coverage</b><span>Companies, metrics, forms and freshness, counted from the data</span></a></li>
           <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh it is</span></a></li>
-          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in Canada, the UK and the EU</span></a></li>
+          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
         </ul>
       </div>
       <div class="site-group">
         <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-dev">Developers</button>
         <p class="site-group-name" aria-hidden="true">Developers</p>
         <ul class="site-menu" id="site-nav-dev">
-          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in ten minutes</span></a></li>
+          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in one minute</span></a></li>
           <li><a href="/docs"><b>API reference</b><span>Endpoints, parameters and errors</span></a></li>
           <li><a href="/docs/flags/"><b>Reading the flags</b><span>What each mark next to a figure means</span></a></li>
           <li><a href="/playground/"><b>Playground</b><span>Run calls without signing up</span></a></li>
@@ -84,7 +84,7 @@
 <!-- /shell:header -->
 <main class="app" id="main">
   <div class="pub-head">
-    <h1>Your first cited figure in ten minutes</h1>
+    <h1>Your first cited figure in one minute</h1>
     <p class="muted">Every value Provenance returns carries the SEC filing it came from. The first call below works as pasted, with the demo key and no sign-up.</p>
   </div>
   <div class="doc">
@@ -200,7 +200,7 @@ curl -s "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;period=annual&amp
   "accession_number": "0000320193-25-000079",
   "source_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
   "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html",
-  "mapping_version": "1.1.0",
+  "mapping_version": "<span data-mapping>1.6.1</span>",
   "quality_status": "ok",
   "derived": false
 }</code></pre></div>
@@ -244,7 +244,7 @@ curl -s "{{BASE}}/v1/facts/screen?metric=total_assets&amp;year=2024&amp;as_of=20
  "accession_number": "0000320193-26-000026",
  "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html",
  "source_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
- "mapping_version": "1.5.0",
+ "mapping_version": "<span data-mapping>1.6.1</span>",
  "quality_status": "ok",
  "ttm": {
   "value": 478834000000,
@@ -276,7 +276,7 @@ curl -s "{{BASE}}/v1/facts/screen?metric=total_assets&amp;year=2024&amp;as_of=20
  "period": "annual",
  "as_of": null,
  "reporting_currency": "USD",
- "mapping_version": "1.5.0",
+ "mapping_version": "<span data-mapping>1.6.1</span>",
  "columns": [
   {
    "key": "FY2024",
@@ -981,7 +981,7 @@ export function verified(secret, timestamp, signature, rawBody) {
       </section>
 
       <section id="listings" aria-labelledby="listings-h">
-        <h2 id="listings-h">Listings in Canada, the UK and the EU</h2>
+        <h2 id="listings-h">Listings in the UK and the EU</h2>
         <p>New listings, delistings and suspensions on covered venues, from the ESMA and FCA instrument registers, with issuers identified through GLEIF. A <code>new_listing</code> means an instrument first traded on a venue; it is not an IPO determination. <code>issuer_requested: true</code> marks a likely primary listing.</p>
         <div class="code"><pre><code>curl -s "{{BASE}}/v1/markets/events?event_type=new_listing&amp;region=uk" -H "X-API-Key: $PROVENANCE_API_KEY"
 curl -s "{{BASE}}/v1/markets/instruments?q=Exosens&amp;region=europe" -H "X-API-Key: $PROVENANCE_API_KEY"</code></pre></div>

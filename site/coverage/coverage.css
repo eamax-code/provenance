@@ -5,6 +5,8 @@
 .cov-head h1 { font-size: clamp(2.5rem, 5vw, 4.75rem); font-weight: 800; letter-spacing: -0.045em; line-height: .95; }
 .cov-head p { font-size: var(--step-body); max-width: 56ch; }
 .cov-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 1001px) { .cov-nums:has(> [hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cov-nums > div[hidden] { display: none; }
 .cov-nums > div { background: var(--surface); border-radius: 4px; padding: 18px 20px; display: grid; gap: 6px; }
 .cov-nums b { font-size: clamp(1.75rem, 3vw, 2.75rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
 .cov-nums span { color: var(--soft); font-size: 15px; }

@@ -69,7 +69,8 @@
       row('tag', 'XBRL tag', tagWords((f.source_taxonomy ? f.source_taxonomy + ':' : '') + (f.source_tag || ''))),
       row('period', 'Fiscal period', [label + ', ' + day(f.period_start) + ' to ' + day(f.period_end)]),
       row('derived', 'Status', [f.derived ? 'Derived by Provenance, not filed as such' : 'Reported as filed']),
-      row('mapping', 'Mapping', ['version ' + (f.mapping_version || bundle.mapping_version || '')])
+      // the rules this figure was read with, which can be older than the current version (the footer's, from /v1/stats)
+      row('mapping', 'Mapping', ['version ' + (f.mapping_version || bundle.mapping_version || '') + ' (this figure)'])
     );
     var cik = String(parseInt(c.cik || bundle.cik, 10));
     $('live-call').textContent = 'curl "' + location.origin + '/v1/companies/' + cik + '/facts?metric=revenue&limit=1" -H "X-API-Key: demo"';
@@ -91,7 +92,7 @@
   /* ---- live from EDGAR ---- */
   function entry(r, what) {
     var name = r.company_name || ('CIK ' + r.cik);
-    var who = node('span', { class: 'who' }, [node('a', { href: '/companies/' + parseInt(r.cik, 10), text: name }), r.ticker ? node('small', { text: r.ticker }) : null]);
+    var who = node('span', { class: 'who' }, [node('a', { href: '/app/?c=' + parseInt(r.cik, 10), text: name }), r.ticker ? node('small', { text: r.ticker }) : null]);
     var when = node('span', { class: 'when' }, [ARCHIVE.test(r.filing_url || '') ? node('a', { href: r.filing_url, target: '_blank', rel: 'noopener', text: r.form_type + ', ' + day(r.date, false) }) : r.form_type + ', ' + day(r.date, false)]);
     return node('li', {}, [who, node('span', { class: 'what', text: what }), when]);
   }

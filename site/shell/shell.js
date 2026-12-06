@@ -178,11 +178,15 @@
           show('status-empty', !d.companies.ingested); show('status-error', false);
           var note = document.getElementById('live-note');
           if (note) note.textContent = 'Live from /v1/stats, ' + d.generated_at.replace('T', ' ').slice(0, 16) + ' UTC. Latest filing ' + (d.filings.latest_filing_date || 'none') + '.';
+          // one mapping version on every page: each [data-mapping] says what /v1/stats says
+          Shell.last = d; document.querySelectorAll('[data-mapping]').forEach(function (e) { e.textContent = d.mapping_version; });
           document.dispatchEvent(new CustomEvent('shell:stats', { detail: d }));
         })
         .catch(function () { show('status-error', true); document.dispatchEvent(new CustomEvent('shell:stats', { detail: null })); });
     }
-    load(); setInterval(load, 30000);
+    // once on every page (the mapping version, the shell:stats listeners); again every 30 s only while the figures
+    // show and the tab is in view (P1-7)
+    load(); setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 30000);
   }
 
   /* Samples marked data-origin show this deployment's address instead of {{BASE}}. */

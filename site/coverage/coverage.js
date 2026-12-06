@@ -10,7 +10,9 @@
     return n;
   };
   var int = function (n) { return n == null ? '—' : Number(n).toLocaleString('en-US'); };
-  var dur = function (s) { return s == null ? 'not measured yet' : s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' hours' : Math.round(s / 86400) + ' days'; };
+  var dur = function (s) { return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' hours' : Math.round(s / 86400) + ' days'; };
+  // a figure we do not have is not a headline (P0-5): the latency tile shows only once it is measured
+  var lat = function (s) { var b = document.querySelector('[data-cov="latency"]'); if (b) b.parentNode.hidden = s == null; if (s != null) set('latency', dur(s)); };
   var set = function (k, v) { document.querySelectorAll('[data-cov="' + k + '"]').forEach(function (n) { n.textContent = v; if (n.tagName === 'B') n.classList.toggle('is-na', !/\d/.test(v)); }); };
   var GROUPS = [
     ['Income statement', ['revenue', 'cost_of_revenue', 'gross_profit', 'r_and_d', 'sga', 'operating_income', 'interest_expense', 'net_interest_income', 'pretax_income', 'income_tax', 'net_income', 'eps_basic', 'eps_diluted', 'shares_basic_weighted', 'shares_diluted_weighted', 'd_and_a']],
@@ -63,7 +65,7 @@
   function fromCoverage(c) {
     var u = c.universe || {}, f = c.freshness || {};
     set('filers', int(u.filers)); set('with_facts', int(u.with_facts)); set('facts', int(c.facts_total));
-    set('latency', dur(f.acceptance_to_here_median_seconds));
+    lat(f.acceptance_to_here_median_seconds);
     set('venues', int(c.listings && c.listings.venues)); set('instruments', int(c.listings && c.listings.instruments));
     var box = $('cov-metrics'); box.textContent = '';
     var mn = $('cov-metrics-note'); if (mn) { mn.textContent = c.metrics_note || ''; mn.hidden = !c.metrics_note; }
@@ -100,16 +102,17 @@
       }));
       var th = document.querySelector('#cov-forms-head'); if (th) th.replaceChildren(el('tr', {}, [el('th', { scope: 'col', text: 'Forms' }), el('th', { scope: 'col', class: 'n', text: 'Filings loaded' }), el('th', { scope: 'col', text: 'What comes out' })]));
     }
-    $('cov-note').textContent = humanDates((c.notes || []).join(' ') + ' Mapping version ' + (c.mapping_version || '') + ', counted ' + String(c.generated_at || '').slice(0, 10) + '.');
+    // the mapping version from /v1/stats, as on every page (the shell fills [data-mapping] when it loads)
+    $('cov-note').replaceChildren(humanDates((c.notes || []).join(' ') + ' Mapping version '), el('span', { 'data-mapping': '', text: ((window.Shell && Shell.last) || {}).mapping_version || c.mapping_version || '' }), ', counted ' + humanDates(String(c.generated_at || '').slice(0, 10)) + '.');
   }
   fetch('/v1/public/coverage', { headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (c) { clearTimeout(slow); fromCoverage(c); })
     .catch(function () {
       // until the coverage endpoint is on this server: the live stats
       fetch('/v1/stats', { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {
-        var q = d.quality_snapshot, lat = q && q.latency;
+        var q = d.quality_snapshot;
         set('filers', int(d.companies.known)); set('with_facts', '—'); set('facts', int(d.facts.total));
-        set('latency', dur(lat && lat.accept_to_detect_p50_seconds));
+        lat(q && q.latency && q.latency.accept_to_detect_p50_seconds);
         set('venues', int(d.listings && d.listings.venues)); set('instruments', int(d.listings && d.listings.instruments));
         clearTimeout(slow); metrics(d.facts.by_metric || {});
         $('cov-note').textContent = 'Counts from the live service statistics, mapping version ' + (d.mapping_version || '') + '. Data from SEC EDGAR, ESMA and FCA FIRDS and GLEIF; Provenance is independent and not affiliated with them. Not investment advice.';
