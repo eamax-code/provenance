@@ -924,7 +924,8 @@
         : demoSpent(r) ? demoNote('Insider transactions', demoSpent(r)) : el('p', { class: 'muted', text: r.ok ? 'No insider transactions in the filings loaded.' : 'Insider transactions are unavailable right now.' }),
         allIns, !X.hasKey() && rows.length ? el('p', { class: 'muted small', text: 'The ten most recent; a free key shows more.' }) : null].filter(Boolean));
     });
-    keyedOrDemo('/v1/companies/' + cik + '/holders?limit=' + (X.hasKey() ? 25 : 10) + asq).then(function (r) {
+    // /holders takes as_of and below only (AV-2 refuses any other parameter); the demo cap is the server's
+    keyedOrDemo('/v1/companies/' + cik + '/holders' + (S.as_of ? '?as_of=' + S.as_of : '')).then(function (r) {
       if (S.tab !== 'ownership' || S.cik !== cik) return;
       var rows = r.ok && r.body && r.body.data || [];
       if (r.ok && !((r.body || {}).meta || {}).has_more) navCount('above5', rows.length);

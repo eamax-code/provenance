@@ -367,7 +367,10 @@ async function view(page, theme, width) {
     // meta descriptions and select options included. Exempt, sentence by sentence (PM, 6 Dec):
     //   site/legal/terms/index.html:106 "listing events in Canada, the UK and the EU": the owner's terms text, raised with them
     //   site/legal/data-sources/index.html:114 "Exchange directories (TMX, CSE and others) are not used": says they are not used
-    const EXEMPT = { '/legal/terms/': ['listing events in Canada, the UK and the EU'], '/legal/data-sources/': ['Exchange directories (TMX, CSE and others) are not used'] }[page.path.replace(/[?#].*$/, '')] || [];
+    //   and, until pv drops them (asked 6 Dec), the API's own markets notes, shown as data in the playground's response:
+    //   app/api/routes_markets.py:39 and app/services/public.py:329
+    const EXEMPT = ({ '/legal/terms/': ['listing events in Canada, the UK and the EU'], '/legal/data-sources/': ['Exchange directories (TMX, CSE and others) are not used'] }[page.path.replace(/[?#].*$/, '')] || [])
+      .concat(['not affiliated with ESMA, the FCA, the CSA, TMX or any exchange', 'affiliated with ESMA, the FCA, GLEIF, the CSA, TMX, the CSE or any exchange']);
     {
       const cl = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
         const t = [], w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);

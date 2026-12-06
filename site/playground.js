@@ -11,7 +11,8 @@
   };
   var METRICS = ['revenue', 'operating_income', 'net_income', 'total_assets', 'operating_cash_flow'];
   var EVENT_TYPES = ['', 'new_listing', 'ipo', 'delisting', 'suspended', 'reinstated', 'modified'];
-  var DEFAULTS = { cik: '320193', isin: '', lei: '' };
+  // AV-1: a company is a ticker, CIK, ISIN or LEI. The ISIN and LEI are a pair the demo key reads (JPMorgan, CIK 19617, pv)
+  var DEFAULTS = { cik: 'AAPL', isin: 'GB00BMTS0Z37', lei: '8I5DZWZKVSZI1NUHU748' };
 
   /* Catalog: every read-only endpoint, with parameters and sensible defaults. */
   var CATALOG = [
@@ -51,7 +52,7 @@
     { group: 'Company research', id: 'company-calendar', path: '/v1/companies/{cik}/calendar', desc: 'Filing deadlines (derived, with their basis), late notices, lock-up and quiet-period ends.',
       params: [{ name: 'cik', loc: 'path', req: true, def: '@cik' }, { name: 'from', type: 'date', def: '' }, { name: 'to', type: 'date', def: '' }, { name: 'kinds', def: '', help: 'e.g. filing_deadline,late_notice' }] },
     { group: 'Company research', id: 'calendar-ciks', path: '/v1/calendar', desc: 'The calendar for up to 50 companies at once.',
-      params: [{ name: 'ciks', req: true, def: '320193,789019', help: 'Comma list of CIKs' }, { name: 'from', type: 'date', def: '' }, { name: 'to', type: 'date', def: '' }] },
+      params: [{ name: 'ciks', req: true, def: 'AAPL,MSFT', help: 'Comma list of tickers or CIKs' }, { name: 'from', type: 'date', def: '' }, { name: 'to', type: 'date', def: '' }] },
     { group: 'Company research', id: 'comment-letters', path: '/v1/companies/{cik}/comment-letters', desc: 'SEC comment letters and the company’s replies, threaded by file number, with topics from a reviewed keyword list.',
       params: [{ name: 'cik', loc: 'path', req: true, def: '@cik' }, { name: 'topic', def: '', help: 'e.g. segments, non_gaap' }, { name: 'limit', def: '5' }] },
     { group: 'Company research', id: 'corporate-tree', path: '/v1/companies/{cik}/corporate-tree', desc: 'GLEIF Level 2 parents or the reporting exception, GLEIF children and exhibit 21 subsidiaries.',
@@ -107,7 +108,8 @@
       }
       input.addEventListener('input', renderCode); input.addEventListener('change', renderCode);
       var label = el('label', { for: id }, [p.name, p.req ? el('span', { class: 'req', text: ' *' }) : '', el('span', { class: 'loc', text: ' ' + (p.loc || 'query') })]);
-      box.appendChild(el('div', { class: 'pg-field', id: id + '-field' }, [label, input].concat(p.help ? [el('small', { text: p.help })] : [])));
+      var help = p.help || (p.name === 'cik' ? 'Ticker, CIK, ISIN or LEI, e.g. AAPL' : '');
+      box.appendChild(el('div', { class: 'pg-field', id: id + '-field' }, [label, input].concat(help ? [el('small', { text: help })] : [])));
     });
     applyShowIf();
     if (current.periods) {
@@ -227,13 +229,31 @@
         $('pg-meta').textContent = meta.join(' · ');
         renderJson(body); $('pg-copy-resp').disabled = false;
         $('pg-upsell').hidden = !(key === 'demo' && (r.status === 401 || r.status === 403 || r.status === 429));
-        showCitation(body);
+        showCitation(body); resolved(body);
       });
     }).catch(function () {
       $('pg-status').textContent = 'network error'; $('pg-status').className = 'badge s5';
       $('pg-response').textContent = 'The request did not reach the API. It may be offline.';
     }).then(function () { $('pg-send').disabled = false; });
   });
+
+  /* What a ticker, ISIN or LEI resolved to (AV-1 "resolved"); on 409 the candidates, on 404 the suggestions, each one
+     click away. The page never picks a company for the reader. */
+  var BY = { cik: 'CIK', ticker: 'ticker', former_ticker: 'former ticker', isin: 'ISIN', lei: 'LEI' };
+  function resolved(body) {
+    var box = $('pg-resolved'), r = body && body.resolved, e = body && body.error, f = $('pg-p-cik');
+    box.textContent = ''; box.hidden = true;
+    if (r && r.cik) { box.hidden = false; box.textContent = (r.input ? r.input + ' → ' : '') + (r.name || 'a company') + ', CIK ' + parseInt(r.cik, 10) + ' (by ' + (BY[r.matched_by] || r.matched_by) + ')'; return; }
+    var list = e && (e.code === 'ambiguous_company' ? e.candidates : e.code === 'company_not_found' ? e.suggestions : null);
+    if (!list || !list.length || !f) return;
+    box.hidden = false;
+    box.appendChild(document.createTextNode(e.code === 'ambiguous_company' ? 'More than one company matches. Choose one: ' : 'No exact match. Did you mean: '));
+    list.forEach(function (c) {
+      var b = el('button', { type: 'button', class: 'btn small', text: [c.ticker, c.name, 'CIK ' + parseInt(c.cik, 10)].filter(Boolean).join(' · ') + (c.active === false ? ' (no longer active)' : '') });
+      b.addEventListener('click', function () { f.value = String(parseInt(c.cik, 10)); renderCode(); $('pg-form').requestSubmit(); });
+      box.append(b, ' ');
+    });
+  }
 
   /* The filing behind the first row, so the citation is the first thing read. sec.gov Archives links only. */
   var ARCHIVE = /^https:\/\/www\.sec\.gov\/Archives\//;
@@ -275,23 +295,12 @@
   $('pg-copy-code').addEventListener('click', function () { copy($('pg-code').textContent, $('pg-copy-code')); });
   $('pg-copy-resp').addEventListener('click', function () { if (lastBody) copy(lastBody, $('pg-copy-resp')); });
 
-  /* ---- defaults from live data: first showcase CIK, latest listing ISIN and LEI ---- */
+  /* ---- defaults: Apple when it is a showcase company here, else the first one ---- */
   function loadDefaults() {
-    var a = fetch('/v1/public/companies').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    return fetch('/v1/public/companies').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       var ciks = d && d.data ? d.data.map(function (c) { return String(parseInt(c.cik, 10)); }) : [];
-      if (ciks.length && ciks.indexOf(DEFAULTS.cik) === -1) DEFAULTS.cik = ciks[0];
+      if (ciks.length && ciks.indexOf('320193') === -1) DEFAULTS.cik = ciks[0];
     }).catch(function () {});
-    var b = fetch('/v1/public/listings/events').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      var withIsin = d && d.data ? d.data.filter(function (e) { return e.isin; })[0] : null;
-      if (withIsin) DEFAULTS.isin = withIsin.isin;
-    }).catch(function () {});
-    return Promise.all([a, b]).then(function () {
-      if (!DEFAULTS.isin) return;
-      return fetch('/v1/markets/instruments/' + DEFAULTS.isin, { headers: { 'X-API-Key': 'demo' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-        var lei = d && (d.issuer && d.issuer.lei || (d.listings || []).map(function (l) { return l.issuer_lei; }).filter(Boolean)[0]);
-        if (lei) DEFAULTS.lei = lei;
-      }).catch(function () {});
-    });
   }
 
   renderCatalog(); keyNote();
