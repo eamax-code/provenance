@@ -7,6 +7,7 @@
     ["ipos", "Going public", "Companies registering, effective, listing and pricing, each step with its filing."],
     ["facts", "Facts across companies", "Rank companies by a metric, optionally as of a date."],
     ["search", "Search", "Companies and passages from filing sections."],
+    ["filings", "Filings", "One 10-K's risk factors and MD&A as filed, and what changed since the previous 10-K."],
     ["events", "Event feed", "New filings, officer changes and listing events, in order."],
     ["watches", "Watches", "Webhook and email alerts for a company or a market."],
     ["markets", "Listings", "Instruments, events and issuers in the UK and the EU."],

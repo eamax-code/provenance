@@ -30,6 +30,7 @@ def _answer(db: Session, f: Filing) -> dict:
 
 @router.get(
     "/v1/filings/{accession}/changes",
+    tags=["filings"],
     responses={**_ERRORS, 200: {"model": documented.ChangesResponse}},
     summary="Risk factors and MD&A headings added, removed and reworded against the previous "
     "annual report",

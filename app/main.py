@@ -102,6 +102,11 @@ OPENAPI_TAGS = [
         "trees.",
     },
     {
+        "name": "filings",
+        "description": "One filing: its 10-K items (risk factors, MD&A) as filed, and what "
+        "changed in them since the previous 10-K.",
+    },
+    {
         "name": "events",
         "description": "What just happened: the event feed (poll or stream) and "
         "the event types it carries.",
@@ -135,6 +140,63 @@ OPENAPI_TAGS = [
     {"name": "developer", "description": "Your API keys, usage and account."},
     {"name": "operations", "description": "Liveness, readiness and service statistics."},
 ]
+# DX-4 phase 5: explicit operationIds, "<first tag>_<function name>", four made readable; the old
+# generated id stays in each operation's x-legacy-operation-id, so an old /docs anchor still lands
+OPERATION_ID_OVERRIDES = {  # after the clean-up below; names that still read oddly
+    "companies_list_companies": "companies_list",
+    "companies_keyed_overview": "companies_overview",
+    "ipos_list_ipos": "ipos_list",
+    "events_list_events": "events_list",
+    "chat_chat": "chat_ask",
+    "markets_markets": "markets_list",
+    "search_search": "search_all",
+    "watches_create": "watches_create_watchlist",
+    "watches_list": "watches_list_watchlists",
+    "watches_read": "watches_get_watchlist",
+    "watches_update": "watches_update_watchlist",
+    "watches_remove": "watches_delete_watchlist",
+    "watches_rows": "watches_watchlist_rows",
+    "watches_events": "watches_watchlist_events",
+    "watches_watch": "watches_watch_watchlist",
+}
+
+
+def operation_id(route) -> str:
+    """<tag>_<function name>, without a leading get_, a trailing _public or a repeated company_
+    or filing_ (companies_get_timeline -> companies_timeline, public_ipo_public -> public_ipo)."""
+    tag = route.tags[-1] if route.tags else "api"  # the route's own tag after its router's
+    fn = route.name.rstrip("_").removeprefix("get_").removesuffix("_public")
+    if tag in ("companies", "connections"):
+        fn = fn.removeprefix("company_")
+    if tag == "filings":
+        fn = fn.removeprefix("filing_")
+    name = f"{tag}_{fn}"
+    return OPERATION_ID_OVERRIDES.get(name, name)
+
+
+def _legacy_operation_ids(app, schema: dict) -> None:
+    """Each operation's former generated id (FastAPI's default), as x-legacy-operation-id."""
+    from fastapi.routing import APIRoute
+    from fastapi.utils import generate_unique_id
+
+    def walk(routes):  # included routers hold their routes in original_router
+        for r in routes:
+            sub = getattr(r, "original_router", None) or getattr(r, "app", None)
+            if isinstance(r, APIRoute):
+                yield r
+            elif sub is not None and hasattr(sub, "routes"):
+                yield from walk(sub.routes)
+
+    for r in walk(app.routes):
+        if not r.include_in_schema:
+            continue
+        legacy = generate_unique_id(r)
+        for method in r.methods:
+            op = schema.get("paths", {}).get(r.path_format, {}).get(method.lower())
+            if op is not None:
+                op["x-legacy-operation-id"] = legacy
+
+
 # documented allowed values the runtime checks itself (the route's own 422 message is kept)
 _PATTERN_ENUM = re.compile(r"^\^\(([\w|-]+)\)\$$")
 
@@ -455,6 +517,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # AV-2: every API route refuses query parameters it does not take (422 with the
         # accepted list), so a typo or an unsupported format=csv never returns other data
         dependencies=[Depends(strict_query)],
+        generate_unique_id_function=operation_id,  # DX-4 phase 5: companies_facts, ...
     )
     app.state.settings = settings
     for warning in settings.startup_warnings():  # SEC-01 H-1: the proxy hop count, etc.
@@ -580,6 +643,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tags=OPENAPI_TAGS,
         )
         _document_enums_and_examples(schema)
+        _legacy_operation_ids(app, schema)
+        for item in schema.get("paths", {}).values():  # each operation under its own tag only
+            for op in item.values():
+                if len(op.get("tags", [])) > 1:
+                    op["tags"] = op["tags"][-1:]
         components = schema.setdefault("components", {}).setdefault("securitySchemes", {})
         components["ApiKeyAuth"] = {"type": "apiKey", "in": "header", "name": "X-API-Key"}
         components["AdminToken"] = {"type": "apiKey", "in": "header", "name": "X-Admin-Token"}

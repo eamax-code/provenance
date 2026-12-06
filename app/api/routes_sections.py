@@ -27,6 +27,7 @@ def _filing(db: Session, accession: str) -> Filing:
 
 @router.get(
     "/v1/filings/{accession}/sections",
+    tags=["filings"],
     responses={**_ERRORS, 200: {"model": documented.FilingSectionsResponse}},
     summary="The 10-K items held for one filing",
     description="Items 1A (Risk Factors) and 7 (MD&A) of the latest two 10-Ks for the companies "
@@ -40,6 +41,7 @@ def filing_sections(
 
 @router.get(
     "/v1/filings/{accession}/sections/{item}",
+    tags=["filings"],
     responses={**_ERRORS, 200: {"model": documented.FilingSectionResponse}},
     summary="A 10-K item's text as filed, with its heading, document link and offsets",
     description="The item as filed (never summarised): its heading, the text, subheadings as "

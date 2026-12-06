@@ -50,6 +50,7 @@ def get_ownership(
 
 @router.get(
     "/{cik}/segments",
+    tags=["companies"],
     responses={**_ERRORS, 200: {"model": documented.SegmentsResponse}},
     summary="Revenue and profit by business segment, geography and product, from the annual report",
 )
