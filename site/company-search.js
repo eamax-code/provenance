@@ -39,4 +39,25 @@
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 220); });
     form.addEventListener('submit', function (e) { e.preventDefault(); if (first) location.href = first; else search(); });
   });
+  // pick mode (P1-5): an input[data-company-pick] fills itself with the chosen company's ticker (or CIK) and fires change,
+  // for filters that take a company; the list of choices is the next [data-results] after it
+  document.querySelectorAll('input[data-company-pick]').forEach(function (input) {
+    var list = input.closest('label').nextElementSibling, timer = null, seq = 0;
+    if (!list || !list.hasAttribute('data-results')) return;
+    var pick = function (r) { input.value = r.ticker || String(parseInt(r.cik, 10)); list.replaceChildren(); input.dispatchEvent(new Event('change')); };
+    input.addEventListener('input', function () {
+      clearTimeout(timer); var q = input.value.trim(), mine = ++seq;
+      if (q.length < 2 || /^\d+$/.test(q)) { list.replaceChildren(); return; }
+      timer = setTimeout(function () {
+        fetch('/v1/public/companies/search?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : { data: [] }; }).then(function (d) {
+          if (mine !== seq) return;
+          list.replaceChildren.apply(list, (d.data || []).slice(0, 6).map(function (r) {
+            var b = el('button', { type: 'button', class: 'cs-pick' }, [el('b', { text: r.display_name }), el('span', { class: 'cs-meta', text: ' ' + [r.ticker, 'CIK ' + parseInt(r.cik, 10)].filter(Boolean).join(' · ') })]);
+            b.addEventListener('click', function () { pick(r); });
+            return el('li', {}, [b]);
+          }));
+        }).catch(function () {});
+      }, 220);
+    });
+  });
 })();

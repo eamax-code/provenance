@@ -109,7 +109,8 @@
           <label class="fs-date">To, as known on <input type="date" id="fs-to"></label>
         </fieldset>
         <fieldset><legend>Company</legend>
-          <label class="fs-co"><span class="sr-only">Company CIK</span><input id="fs-cik" inputmode="numeric" placeholder="CIK, e.g. 320193"></label>
+          <label class="fs-co"><span class="sr-only">Company: ticker, name or CIK</span><input id="fs-cik" data-company-pick autocomplete="off" placeholder="Ticker, name or CIK"></label>
+          <ul class="cs-results" data-results aria-live="polite"></ul>
         </fieldset>
         <fieldset><legend>Sort</legend>
           <label><input type="radio" name="fs-sort" value="date" checked> Newest filing first</label>
@@ -162,6 +163,7 @@
 </footer>
 <!-- /shell:footer -->
 <script src="/csv.js" defer></script>
+<script src="/company-search.js" defer></script>
 <script src="/search/search.js" defer></script>
 </body>
 </html>

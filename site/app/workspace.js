@@ -119,6 +119,9 @@
     var my = ++seq, cik = S.cik;
     $('explore').hidden = false; $('company').hidden = false; $('ws-empty').hidden = true;
     $('ws-head').replaceChildren(el('p', { class: 'muted', text: 'Loading CIK ' + cik + '…' }));
+    // P1-20: the linked tab is current at once, and its own data (Statements) starts now, not after the overview
+    showPanes(S.tab);
+    if (S.tab === 'statements' && S.st !== 'ratios' && bulk[bulkKey()] === undefined) bulkFetch(bulkKey());
     var qs = S.as_of ? '?as_of=' + S.as_of : '';
     var keyed = X.hasKey();
     var path = (keyed ? '/v1/companies/' : '/v1/public/companies/') + cik + '/overview' + qs;
@@ -235,7 +238,7 @@
     if (!S.d) return;
     showPanes(S.tab);
     var kn = $('pane-' + S.tab) && $('pane-' + S.tab).querySelector('.ws-keyneeded'); if (kn && X.hasKey()) kn.remove(); // a key was connected since
-    if (KEYED[S.tab] && !X.hasKey()) { var p = $('pane-' + S.tab); keyNeeded(p); if (S.tab === 'filings') changesSection(); if (S.tab === 'connections') treeSection(); return; }
+    if (KEYED[S.tab] && !X.hasKey()) { var p = $('pane-' + S.tab); if (S.tab === 'filings') publicFilings(p); else keyNeeded(p); if (S.tab === 'filings') changesSection(); if (S.tab === 'connections') treeSection(); return; }
     if (S.tab === 'filings') changesSection(); if (S.tab === 'connections') treeSection();
     if (S.tab === 'overview') overview(); else if (S.tab === 'chart') chartTab(); else if (S.tab === 'statements') statementsTab(); else if (S.tab === 'timeline') timelineTab(); else if (S.tab === 'calendar') calendarTab(); else if (S.tab === 'people') peopleTab(); else if (S.tab === 'ownership') ownershipTab(); else if (S.tab === 'segments') segmentsTab(); else if (S.tab === 'compare') compareTab();
   }
@@ -244,6 +247,17 @@
   var lzP = {}; function lz(src, g) { return lzP[src] || (lzP[src] = new Promise(function (ok, no) { if (window[g]) return ok(window[g]); var sc = document.createElement('script'); sc.src = src; sc.onload = function () { window[g] ? ok(window[g]) : no(); }; sc.onerror = function () { delete lzP[src]; no(); }; document.head.appendChild(sc); })); }
   var acP; function ac() { return acP || (acP = new Promise(function (ok, no) { if (window.prvActivists) return ok(window.prvActivists); var sc = document.createElement('script'); sc.src = '/app/activists.js'; sc.onload = function () { window.prvActivists ? ok(window.prvActivists) : no(); }; sc.onerror = function () { acP = null; no(); }; document.head.appendChild(sc); })); }
   var dvP; function dv() { return dvP || (dvP = new Promise(function (ok, no) { if (window.prvDividends) return ok(window.prvDividends); var sc = document.createElement('script'); sc.src = '/app/dividends.js'; sc.onload = function () { window.prvDividends ? ok(window.prvDividends) : no(); }; sc.onerror = function () { dvP = null; no(); }; document.head.appendChild(sc); })); }
+  // P1-22: signed out, Filings lists the overview's latest filings (each on sec.gov/Archives) instead of an empty keyed
+  // table; the keyed table, its filters and Load more stay for a key
+  function publicFilings(p) {
+    if (!p) return; var fs = (S.d && S.d.filings) || [], box = p.querySelector('.pub-filings') || el('section', { class: 'pub-filings', 'aria-labelledby': 'pubf-h' });
+    [p.querySelector('.controls'), $('filings-table') && $('filings-table').closest('.table-wrap'), $('fl-more') && $('fl-more').parentNode].forEach(function (n) { if (n) n.hidden = true; });
+    var arc = function (f) { return /^https:\/\/www\.sec\.gov\/Archives\//.test(f.source_url || '') ? el('a', { href: f.source_url, target: '_blank', rel: 'noopener', text: f.accession_number + ' ↗' }) : f.accession_number; };
+    box.replaceChildren(el('h3', { id: 'pubf-h', text: 'Latest filings' }), fs.length ? el('div', { class: 'tw' }, [el('table', { class: 'ov-table' }, [el('thead', {}, [el('tr', {}, ['Filed', 'Form', 'Filing'].map(function (h) { return el('th', { scope: 'col', text: h }); }))]),
+      el('tbody', {}, fs.map(function (f) { return el('tr', {}, [el('td', { class: 'nw', text: day(f.filing_date) }), el('td', { text: f.form_label || f.form_type }), el('td', {}, [arc(f)])]); }))])]) : el('p', { class: 'muted', text: 'No filings in the overview.' }),
+      el('p', { class: 'muted small' }, ['The ' + fs.length + ' most recent. A free key lists every filing, filtered by form and date; connect it above.']));
+    if (!box.parentNode) p.prepend(box);
+  }
   function keyNeeded(p) {
     if (!p) return; var n = p.querySelector('.ws-keyneeded');
     if (!n) p.prepend(el('p', { class: 'ws-keyneeded muted', text: 'This tab reads the keyed API. Connect a free key above to use it.' }));
@@ -545,16 +559,20 @@
 
   /* ---- X-02 statements: the bulk endpoint (one request per statement); the overview's five years otherwise ---- */
   var bulk = {};
+  var bulkKey = function () { return [S.cik, S.st, S.p, S.as_of || '', X.hasKey() ? 'k' : 'd'].join('|'); };
+  // P1-20: load() starts this beside the overview when the link opens Statements; the tab draws once both are in
+  function bulkFetch(key) {
+    bulk[key] = null;
+    var again = function () { if (S.tab === 'statements' && S.d) statementsTab(); };
+    apiHas('/v1/companies/{cik}/statements/{statement}').then(function (has) { return has ? keyedOrDemo('/v1/companies/' + S.cik + '/statements/' + S.st + '?period=' + S.p + '&periods=' + (S.p === 'quarterly' ? 20 : 12) + (S.as_of ? '&as_of=' + S.as_of : '')) : { ok: false, status: 0 }; }).then(function (r) {
+      bulk[key] = r.ok && r.body && r.body.rows ? r.body : (r.status === 404 && r.body && r.body.error && r.body.error.code === 'no_statement_data' ? { empty: true } : false);
+      again();
+    }).catch(function () { bulk[key] = false; again(); });
+  }
   function statementsTab() {
     if (S.st === 'ratios') return statementsFallback();
-    var key = [S.cik, S.st, S.p, S.as_of || '', X.hasKey() ? 'k' : 'd'].join('|');
-    if (bulk[key] === undefined) {
-      bulk[key] = null;
-      apiHas('/v1/companies/{cik}/statements/{statement}').then(function (has) { return has ? keyedOrDemo('/v1/companies/' + S.cik + '/statements/' + S.st + '?period=' + S.p + '&periods=' + (S.p === 'quarterly' ? 20 : 12) + (S.as_of ? '&as_of=' + S.as_of : '')) : { ok: false, status: 0 }; }).then(function (r) {
-        bulk[key] = r.ok && r.body && r.body.rows ? r.body : (r.status === 404 && r.body && r.body.error && r.body.error.code === 'no_statement_data' ? { empty: true } : false);
-        if (S.tab === 'statements') statementsTab();
-      }).catch(function () { bulk[key] = false; if (S.tab === 'statements') statementsTab(); });
-    }
+    var key = bulkKey();
+    if (bulk[key] === undefined) bulkFetch(key);
     var b = bulk[key];
     if (b === null) { $('pane-statements').replaceChildren(el('p', { class: 'muted', text: 'Loading the statement…' })); return; }
     if (b === false) return statementsFallback();
@@ -1107,21 +1125,14 @@
       el('section', { 'aria-labelledby': 'land-sc' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'land-sc', text: 'Showcase companies' }), el('span', { class: 'muted small', text: X.hasKey() ? '' : 'Open with no key' })]), cards]),
       rec.length ? el('section', { 'aria-labelledby': 'land-rec' }, [el('h3', { id: 'land-rec', text: 'Recent' }), el('p', { class: 'land-rec' }, rec.map(function (r) { return el('a', { class: 'chip', href: '/app/?c=' + r.cik, text: r.name, on: { click: function (e) { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); window.Workspace.open(r.cik); } } } }); }))]) : null,
       el('section', { 'aria-labelledby': 'land-top', class: 'land-top' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'land-top', text: 'Largest by revenue, ' + (new Date().getFullYear() - 1) }), el('a', { class: 'linkish', href: '/app/?sm=revenue&sy=' + (new Date().getFullYear() - 1) + '#screener', text: 'Open the screener' })]), el('p', { class: 'muted', text: 'Loading…' })])].filter(Boolean));
-    X.raw('/v1/public/companies').then(function (r) {
-      var cos = r.ok && r.body && r.body.data || [];
+    // P1-10: the cards come from the showcase list alone (it carries each company's latest annual revenue with its
+    // filing), one request shared with app.js; no /overview per card
+    (window.prvPubCos || (window.prvPubCos = X.raw('/v1/public/companies').then(function (r) { return r.ok ? r.body : null; }))).then(function (b) {
+      var cos = b && b.data || [];
       cos.slice(0, 8).forEach(function (c) {
-        var cik = String(parseInt(c.cik, 10)), li = el('li', {}, [el('a', { class: 'land-card', href: '/app/?c=' + cik, on: { click: function (e) { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); window.Workspace.open(cik); } } } }, [el('b', { text: c.display_name || orgName(c.legal_name) }), el('span', { class: 'muted small', text: [c.ticker, c.exchange].filter(Boolean).join(' · ') })])]);
-        cards.appendChild(li);
-        X.raw('/v1/public/companies/' + cik + '/overview').then(function (o) {
-          if (!o.ok) return; var d = o.body, nx = d.company.successor;
-          // a former registrant whose successor is also a card would show the same company twice
-          if (nx && cos.slice(0, 8).some(function (x) { return parseInt(x.cik, 10) === parseInt(nx.cik, 10); })) { li.remove(); return; }
-          if (d.company.display_name) li.querySelector('b').textContent = d.company.display_name; var y = (d.years || []).filter(function (x) { return x.revenue != null; }), last = y[y.length - 1], prev = y[y.length - 2], cur = d.company.reporting_currency || 'USD';
-          if (!last) return;
-          var yoy = prev && prev.revenue > 0 ? 100 * (last.revenue - prev.revenue) / prev.revenue : null;
-          li.appendChild(el('p', { class: 'land-fig' }, [el('span', { class: 'muted small', text: 'Revenue ' + last.fiscal_label }), el('b', { text: money(last.revenue, cur) }), el('span', { class: 'small ' + tone('revenue', yoy), text: pct(yoy, true) }), last.operating_margin_pct != null ? el('span', { class: 'muted small', text: 'Op. margin ' + pct(last.operating_margin_pct) }) : null]));
-          var sp = spark(y.map(function (x) { return x.revenue; })); if (sp) li.appendChild(sp);
-        });
+        var cik = String(parseInt(c.cik, 10)), rev = c.latest_annual_revenue;
+        cards.appendChild(el('li', {}, [el('a', { class: 'land-card', href: '/app/?c=' + cik, on: { click: function (e) { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); window.Workspace.open(cik); } } } }, [el('b', { text: c.display_name || orgName(c.legal_name) }), el('span', { class: 'muted small', text: [c.ticker, c.exchange].filter(Boolean).join(' · ') })]),
+          rev && rev.value != null ? el('p', { class: 'land-fig' }, [el('span', { class: 'muted small', text: 'Revenue, year ended ' + day(rev.period_end) }), el('b', { text: money(rev.value, rev.currency || rev.unit) })]) : null]));
       });
     });
     X.raw('/v1/facts/screen?metric=revenue&year=' + (new Date().getFullYear() - 1) + '&limit=3', X.hasKey() ? null : 'demo').then(function (r) {

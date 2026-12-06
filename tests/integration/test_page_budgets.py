@@ -78,11 +78,13 @@ BUDGETS = {
     "public.css": (["public.css"], 2_000),
     # the Download CSV helper (P1-14, 6 Dec), loaded by search, ipos, managers and activists: 1.1 KB
     "csv helper": (["csv.js"], 1_300),
+    # find a company by ticker or name (P1-5, 6 Dec): /companies/ and the search filter (pick mode): 1.7 KB
+    "company search": (["company-search.js"], 1_900),
 }
 
 
 # lines every page loads, counted once on their own (B-G1)
-SHARED = ("shell", "public.css", "csv helper")
+SHARED = ("shell", "public.css", "csv helper", "company search")
 
 
 def _first_load(page: str) -> set[str]:

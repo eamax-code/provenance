@@ -129,7 +129,8 @@
   });
 
   /* ---- without a key: the keyless showcase companies ---- */
-  fetch('/v1/public/companies', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+  // one request for the showcase list, shared with the workspace landing (P1-10)
+  (window.prvPubCos = window.prvPubCos || fetch('/v1/public/companies', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (d) {
     var list = $('gate-cards'); if (!list) return; list.innerHTML = '';
     if (!d || !d.data.length) { list.appendChild(el('li', { class: 'muted', text: 'No showcase companies are loaded yet.' })); return; }
     d.data.forEach(function (c) {

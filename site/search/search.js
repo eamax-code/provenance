@@ -17,12 +17,11 @@
   }
   var key = function () { try { return localStorage.getItem('prv_api_key') || 'demo'; } catch (e) { return 'demo'; } };
 
-  // ---- state <-> URL ----
   var st = { q: '', cik: '', form: [], section: '', filed_from: '', filed_to: '', sort: 'date' };
   (function () {
     var u = new URLSearchParams(location.search);
     ['section', 'filed_from', 'filed_to'].forEach(function (k) { st[k] = u.get(k) || ''; });
-    st.q = (u.get('q') || '').slice(0, 200); st.cik = (u.get('cik') || '').replace(/\D/g, ''); st.form = (u.get('form') || '').split(',').filter(Boolean); st.sort = u.get('sort') === 'relevance' ? 'relevance' : 'date';
+    st.q = (u.get('q') || '').slice(0, 200); st.cik = (u.get('cik') || '').replace(/[^\w.-]/g, '').slice(0, 12); st.form = (u.get('form') || '').split(',').filter(Boolean); st.sort = u.get('sort') === 'relevance' ? 'relevance' : 'date';
   })();
   function query(offset) {
     var u = new URLSearchParams(); u.set('q', st.q);
@@ -31,7 +30,6 @@
   }
   function syncUrl() { var u = query(0); history.replaceState(null, '', st.q ? '/search/?' + u.toString() : '/search/'); }
 
-  // ---- the form ----
   var q = $('fs-q'); q.value = st.q;
   function facets(cov) {
     var secs = cov && cov.length ? cov.map(function (c) { return c.section; }) : Object.keys(SECTION);
@@ -55,7 +53,7 @@
   [].forEach.call(document.querySelectorAll('input[name=fs-sort]'), function (r) { r.checked = r.value === st.sort; r.addEventListener('change', function () { st.sort = r.value; run(); }); });
   $('fs-from').addEventListener('change', function () { st.filed_from = this.value; run(); });
   $('fs-to').addEventListener('change', function () { st.filed_to = this.value; run(); });
-  $('fs-cik').addEventListener('change', function () { st.cik = this.value.replace(/\D/g, ''); run(); });
+  $('fs-cik').addEventListener('change', function () { st.cik = this.value.replace(/[^\w.-]/g, '').slice(0, 12); run(); });
   if (window.matchMedia && matchMedia('(max-width: 760px)').matches) $('fs-sheet').open = false;
   function shaped() {
     var v = q.value.trim(), mode = (document.querySelector('input[name=fs-mode]:checked') || {}).value;
@@ -65,7 +63,6 @@
   }
   $('fs-form').addEventListener('submit', function (e) { e.preventDefault(); st.q = shaped().slice(0, 200); q.value = st.q; run(); });
 
-  // ---- results ----
   var hitsBox = $('fs-hits'), more = $('fs-more'), seq = 0, next = 0, shown = 0, lastAcc = null;
   function marked(snippet, hl) {
     var out = [], at = 0;
@@ -111,7 +108,7 @@
         if (my !== seq) return;
         if (!r.ok) {
           var e = (r.b && r.b.error) || {};
-          say(r.status === 422 ? (e.message || 'That search has no word to look for. Try a word or a quoted phrase.')
+          say(r.status === 422 || r.status === 404 || r.status === 409 ? (e.message || 'That search has no word to look for. Try a word or a quoted phrase.')
             : r.status === 403 && e.code === 'demo_scope' ? 'The demo key searches the showcase companies only. Connect a free key in the Explorer to search every company we hold.'
             : r.status === 403 ? (e.message || 'This key cannot run that search.')
             : r.status === 429 ? 'Too many searches this minute. Try again in a moment.' : 'The search could not run. Check the connection and try again.');
@@ -158,7 +155,7 @@
     $('fs-sum').after(box);
   }
   more.addEventListener('click', function () { run(true); });
-  // before a search, three to start from (PM, 24 Nov); "going concern" only with a key
+  // three to start from (PM, 24 Nov)
   function examples() {
     var keyed = key() !== 'demo', ex = [
       keyed ? ['“going concern”', { q: '"going concern"' }] : null,
