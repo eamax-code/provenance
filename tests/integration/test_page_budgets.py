@@ -81,6 +81,8 @@ BUDGETS = {
     "company history module": (["companies/page/history.js"], 3_200),
     # the brief (P2-1, in place of the Dossier layout), loaded only when someone downloads it: 2.5 KB
     "company brief (loaded on click)": (["companies/page/brief.js"], 2_800),
+    # the company stub page (P1-9), loaded only when the public overview says not found or not public: 2.2 KB
+    "company stub page (loaded when not public)": (["companies/page/stub.js"], 2_600),
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),

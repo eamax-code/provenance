@@ -322,11 +322,10 @@
     }).catch(function (e) {
       if (!data) {
         var st = $('state'); st.textContent = '';
-        // P0-6: only "not found" or "not public" says so; a limit or a failure says what happened and offers a retry
-        var gone = e.status === 404 || e.status === 403;
-        st.appendChild(el('h1', { class: 'state-title', text: gone ? 'This company is not on the public pages' : e.status === 429 ? 'Too many requests this minute' : 'This page could not load its figures' }));
-        if (gone) st.appendChild(el('p', {}, ['Public pages cover the showcase companies. With a free key, the ', el('a', { href: '/app/?c=' + parseInt(P.cik, 10), text: 'Explorer' }), ' and the ', el('a', { href: '/docs/', text: 'API' }), ' cover every company that files with the SEC.']));
-        else { var again = el('button', { type: 'button', class: 'btn small', text: 'Try again' }); again.addEventListener('click', function () { loadAt(asOf); }); st.appendChild(el('p', {}, [e.status === 429 ? 'Wait a moment, then try again. ' : 'The service did not answer just now. ', again])); }
+        // P1-9: not on the public pages, its stub page (lazy); P0-6: a limit or a failure says so and offers a retry
+        if (e.status === 404 || e.status === 403) return lazy('/companies/page/stub.js').then(function () { return window.prvStub(st, P.cik); }, function () { st.textContent = 'This page could not load. Reload to try again.'; });
+        var again = el('button', { type: 'button', class: 'btn small', text: 'Try again' }); again.addEventListener('click', function () { loadAt(asOf); });
+        st.append(el('h1', { class: 'state-title', text: e.status === 429 ? 'Too many requests this minute' : 'This page could not load its figures' }), el('p', {}, [e.status === 429 ? 'Wait a moment, then try again. ' : 'The service did not answer just now. ', again]));
         return;
       }
       $('asof-error').textContent = e.message;
