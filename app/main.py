@@ -8,11 +8,11 @@ import posixpath
 import secrets
 import time
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -76,9 +76,10 @@ from app.db.session import (
 from app.services import showcase_cache
 from app.services.usage import record_usage
 
-# The company page layouts; the first is the default.
-COMPANY_LAYOUTS = ("snapshot", "report", "dossier")
-COMPANY_LAYOUT_COOKIE = "company_layout"
+# P2-1: Snapshot is the only company page; the old layouts' links land on its parts (Report is
+# its print view, Dossier its downloadable brief), and the cookie that remembered them is cleared
+OLD_LAYOUT_TARGET = {"snapshot": "", "report": "#print", "dossier": "#brief"}
+OLD_LAYOUT_COOKIE = "company_layout"
 
 logger = logging.getLogger("app.http")
 MCP_CHANNEL_HEADER = "x-provenance-channel"
@@ -512,13 +513,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                  response_class=HTMLResponse)  # fmt: skip  # digits: files fall through
         def public_company_page(request: Request, cik: str, layout: str | None = None):
             # Shareable URL; the page script reads the CIK from the path and calls the API.
-            # Snapshot is the page; ?layout= picks Report or Dossier and is remembered.
             if not (cik.isdigit() and len(cik) <= 10):
                 raise StarletteHTTPException(status_code=404)  # browsers get the 404 page
-            chosen = layout if layout in COMPANY_LAYOUTS else None
-            remembered = request.cookies.get(COMPANY_LAYOUT_COOKIE)
-            name = chosen or (remembered if remembered in COMPANY_LAYOUTS else COMPANY_LAYOUTS[0])
-            page = (layout_dir / f"{name}.html").read_text(encoding="utf-8")
+            if layout in OLD_LAYOUT_TARGET:  # P2-1: an old ?layout= link, kept working
+                rest = urlencode([(k, v) for k, v in request.query_params.multi_items()
+                                  if k != "layout"])  # fmt: skip
+                target = f"/companies/{cik}" + (f"?{rest}" if rest else "")
+                response = RedirectResponse(target + OLD_LAYOUT_TARGET[layout], status_code=301)
+                if OLD_LAYOUT_COOKIE in request.cookies:
+                    response.delete_cookie(OLD_LAYOUT_COOKIE, path="/companies")
+                return response
+            page = (layout_dir / "snapshot.html").read_text(encoding="utf-8")
             from app.db.models import Company
             from app.services.sec_client import normalize_cik as _norm
 
@@ -544,16 +549,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             finally:
                 db.close()
             response = HTMLResponse(page)
-            response.headers["Vary"] = "Cookie"
-            if chosen:
-                response.set_cookie(
-                    COMPANY_LAYOUT_COOKIE,
-                    chosen,
-                    max_age=365 * 24 * 3600,
-                    path="/companies",
-                    samesite="lax",
-                    httponly=True,
-                )
+            if OLD_LAYOUT_COOKIE in request.cookies:  # a remembered Report or Dossier: forgotten
+                response.delete_cookie(OLD_LAYOUT_COOKIE, path="/companies")
             return response
 
         # 1-10 digits only, zero padding kept: /managers/manager.js and the page's other files

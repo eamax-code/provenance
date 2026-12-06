@@ -115,30 +115,28 @@ def test_overview_statements_ratios_cover_and_point_in_time(client, db, ingested
     assert future.status_code == 422
 
 
-def _layout(r):
-    # the layout picker left the page (the merged page is the default); the script tells them apart
-    if "/companies/page/company.js" in r.text:
-        return "Snapshot"
-    # the layout nav marks the current one (the <title> names the company once it is stored)
-    current = 'data-layout="dossier" href="?layout=dossier" aria-current'
-    return "Dossier" if current in r.text else "Report"
-
-
-def test_company_page_layouts(client, site_companies):
-    # Snapshot is the page; Report and Dossier are layouts a reader picks, and the pick is kept.
+def test_old_layout_links_land_on_the_one_page(client, site_companies):
+    """P2-1: Snapshot is the only company page. Old ?layout= links answer 301 to its print view
+    (Report), its brief (Dossier) or the page itself, keeping their other parameters; a
+    remembered layout cookie is cleared and never read."""
     r = client.get("/companies/0000320193")
-    assert r.status_code == 200 and _layout(r) == "Snapshot" and "/companies/page/page.js" in r.text
-    assert "not affiliated" in r.text.lower() and "Cookie" in r.headers["vary"]
-    assert "company_layout" not in r.headers.get("set-cookie", "")
-    r = client.get("/companies/0000320193?layout=report")
-    assert _layout(r) == "Report" and "company_layout=report" in r.headers["set-cookie"]
-    assert _layout(client.get("/companies/0000789019")) == "Report"  # remembered
-    assert _layout(client.get("/companies/0000789019?layout=dossier")) == "Dossier"
-    assert _layout(client.get("/companies/0000789019?layout=nope")) == "Dossier"
-    client.cookies.clear()
-    assert _layout(client.get("/companies/0000789019?layout=nope")) == "Snapshot"
-    client.cookies.set("company_layout", "../etc", path="/companies")
-    assert _layout(client.get("/companies/0000789019")) == "Snapshot"
+    assert r.status_code == 200 and "/companies/page/company.js" in r.text
+    assert "not affiliated" in r.text.lower() and "set-cookie" not in r.headers
+    for layout, target in (("report", "/companies/0000320193#print"),
+                           ("dossier", "/companies/0000320193#brief"),
+                           ("snapshot", "/companies/0000320193")):  # fmt: skip
+        r = client.get(f"/companies/0000320193?layout={layout}", follow_redirects=False)
+        assert (r.status_code, r.headers["location"]) == (301, target), layout
+    r = client.get("/companies/320193?as_of=2024-06-30&layout=report", follow_redirects=False)
+    assert r.headers["location"] == "/companies/320193?as_of=2024-06-30#print"
+    nope = client.get("/companies/0000320193?layout=nope", follow_redirects=False)
+    assert nope.status_code == 200 and "/companies/page/company.js" in nope.text
+    client.cookies.set("company_layout", "dossier", path="/companies")
+    r = client.get("/companies/0000789019")
+    assert r.status_code == 200 and "/companies/page/company.js" in r.text  # never read
+    cleared = r.headers["set-cookie"]
+    assert cleared.startswith("company_layout=") and "Max-Age=0" in cleared
+    assert "Path=/companies" in cleared
     client.cookies.clear()
 
 
@@ -150,31 +148,18 @@ def test_figure_view_is_wired_into_every_layout(client, site_companies):
     js += client.get("/companies/page/figure-view.js").text
     for hook in ("P.openFigure", "P.insights", "P.figureChart", "#figure=", "showModal"):
         assert hook in js, hook
-    for layout in ("report", "dossier"):
-        html = client.get(f"/companies/0000320193?layout={layout}").text
-        assert "P.figureButton(d," in html and "P.openFromHash(d)" in html, layout
-    # the default page wires the same view from its own script
+    # the page wires the view from its own script
     page = client.get("/companies/page/company.js").text
     assert "P.figureButton(d," in page and "P.openFromHash(data)" in page
     client.cookies.clear()
 
 
-def test_every_layout_links_the_others_and_marks_predecessor_years(client, site_companies):
-    # PM 24 Nov: a remembered layout always has a way back; Report and Dossier mark predecessor years as Snapshot does
-    caption = "Paler bars were reported by the predecessor registrant."
-    for layout in ("snapshot", "report", "dossier"):
-        html = client.get(f"/companies/0000320193?layout={layout}").text
-        nav = html.split('<nav class="co-layout"', 1)[1].split("</nav>", 1)[0]
-        assert "Layout: " in nav, layout
-        for other in ("snapshot", "report", "dossier"):
-            assert f'data-layout="{other}" href="?layout={other}"' in nav, (layout, other)
-        assert nav.count('aria-current="page"') == 1 and f'data-layout="{layout}" href="?layout={layout}" aria-current="page"' in nav
-        if layout != "snapshot":
-            assert caption in html, layout
-    assert caption.rstrip(".") in client.get("/companies/page/company.js").text
+def test_the_page_marks_predecessor_years(client, site_companies):
+    # PM 24 Nov: predecessor years are paler, with their caption
+    assert "Paler bars were reported by the predecessor registrant" in client.get(
+        "/companies/page/company.js").text  # fmt: skip
     css = client.get("/companies/page/page.css").text
     assert ".rev-chart .col.pred { fill-opacity: .4; }" in css
-    client.cookies.clear()
 
 
 def test_status_page_leads_with_health_from_existing_fields(client):
