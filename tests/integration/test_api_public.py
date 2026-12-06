@@ -426,3 +426,54 @@ def test_coverage_says_what_filing_search_can_find(client, stored_s1):  # noqa: 
     assert secs and {"section", "items", "forms", "sections", "companies"} <= set(secs[0])
     assert sum(s["companies"] for s in secs) >= 1
     filing_search.reset_section_map()
+
+
+def test_showcase_cards_carry_the_trend_with_filings(client, ingested_aapl):
+    """PM 6 Dec: the Explorer cards' YoY, margin and sparkline, filed figures only."""
+    _reset()
+    (c,) = client.get("/v1/public/companies").json()["data"]
+    assert c["latest_filing"]["form_label"]  # the overview's own plain name
+    hist = c["revenue_history"]
+    assert 1 <= len(hist) <= 5
+    assert [h["period_end"] for h in hist] == sorted(h["period_end"] for h in hist)
+    assert all(h["source_url"].startswith("https://www.sec.gov/Archives/") for h in hist)
+    latest = hist[-1]
+    assert latest["value"] == float(c["latest_annual_revenue"]["value"])  # the same year
+    prior = c["revenue_prior_year"]
+    assert prior == hist[-2]
+    assert c["revenue_yoy_pct"] == round((latest["value"] - prior["value"]) / prior["value"] * 100,
+                                         1)  # fmt: skip
+    m = c["operating_margin"]
+    assert m["formula"] == "Operating income / Revenue" and m["inputs"] and m["unit"] == "%"
+    assert m["fiscal_year"] == latest["fiscal_year"]
+
+
+def test_an_old_years_margin_is_not_on_the_card(client, ingested_aapl, monkeypatch):
+    """Berkshire: operating income last reported for FY2012; no margin beside FY2025 revenue."""
+    from app.services import key_stats
+
+    real = key_stats.build
+
+    def old(db, company, as_of=None, fields=None):
+        out = real(db, company, as_of=as_of, fields=fields)
+        for r in out["rows"]:
+            r["period_label"] = "FY2012"
+        return out
+
+    monkeypatch.setattr(key_stats, "build", old)
+    _reset()
+    (c,) = client.get("/v1/public/companies").json()["data"]
+    assert c["operating_margin"] is None and c["revenue_history"]
+
+
+def test_coverage_note_in_plain_words_for_readers(client):
+    from app.api import routes_public
+    from app.services.coverage import METRICS_NOTE_READER
+
+    _reset()
+    routes_public.reset_public_cache()
+    b = client.get("/v1/public/coverage").json()
+    detail = {(d["audience"], d["text"]) for d in b["notes_detail"]}
+    assert ("reader", METRICS_NOTE_READER) in detail
+    assert ("developer", b["metrics_note"]) in detail  # the field names stay, for developers
+    assert "_pct" not in METRICS_NOTE_READER

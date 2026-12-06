@@ -282,7 +282,13 @@ def coverage(
     # P1-5: what /v1/search/filings can find, before anyone searches (the same shape as its
     # own coverage: section, items, forms, sections, companies, first and last filed)
     body["search_sections"] = _cached(("search_sections",), lambda: filing_search.coverage(db))
-    return body
+    from app.services.notes import dev, with_detail
+
+    notes = list(body.get("notes") or [])
+    if body.get("metrics_note"):
+        notes += [coverage_service.METRICS_NOTE_READER, dev(body["metrics_note"])]
+    body["notes"] = notes
+    return with_detail(body)
 
 
 @router.get(

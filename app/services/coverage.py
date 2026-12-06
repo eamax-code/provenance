@@ -197,6 +197,16 @@ def compute(db: Session, settings: Settings, now: datetime | None = None) -> dic
     }
 
 
+# P1-16: metrics_note in plain words, for readers of the Coverage page (metrics_note itself
+# documents the fields and stays, as the developer note)
+METRICS_NOTE_READER = (
+    "Periods with a clear figure: for each company and period, whether a figure passed its "
+    "checks. Rows with a clear tag count every stored row, including alternate tags a filing "
+    "reports beside the preferred one; those are kept for audit and marked ambiguous, never "
+    "deleted."
+)
+
+
 def _d(value) -> str | None:
     return value.isoformat() if value else None
 

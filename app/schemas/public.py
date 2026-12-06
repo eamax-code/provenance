@@ -45,6 +45,8 @@ class PublicPlans(BaseModel):
 
 class LatestFilingCard(BaseModel):
     form_type: str
+    form_label: str | None = Field(None, description='Plain name, e.g. "Insider trade report '
+                                   '(Form 4)" (the overview\'s own helper)')  # fmt: skip
     filing_date: str | None
     accession_number: str
     source_url: str
@@ -72,6 +74,24 @@ class LatestRevenueCard(BaseModel):
         return int(n) if n == n.to_integral_value() else float(n)
 
 
+class FiscalYearFigure(BaseModel):
+    """A filed fiscal-year figure with its period and filing (the statements' fiscal years)."""
+
+    fiscal_year: str = Field(description='The company\'s own fiscal year label, e.g. "FY2025"')
+    period_end: str
+    value: float
+    unit: str | None
+    form: str | None
+    filed_date: str | None
+    accession_number: str | None
+    source_url: str | None
+
+
+class MarginFigure(FiscalYearFigure):
+    formula: str
+    inputs: list[str] = Field(description="Accession numbers of the inputs")
+
+
 class ShowcaseCompany(BaseModel):
     cik: str
     legal_name: str
@@ -83,6 +103,20 @@ class ShowcaseCompany(BaseModel):
     facts_count: int
     latest_filing: LatestFilingCard | None
     latest_annual_revenue: LatestRevenueCard | None
+    revenue_prior_year: FiscalYearFigure | None = Field(
+        None, description="Revenue for the fiscal year before the latest, when it is the year "
+        "just before (330-400 days earlier)")  # fmt: skip
+    revenue_yoy_pct: float | None = Field(
+        None, description="Latest fiscal year's revenue against revenue_prior_year, %"
+    )
+    operating_margin: MarginFigure | None = Field(
+        None,
+        description="Operating income / revenue for the latest fiscal year of revenue_history; "
+        "null when that year does not report both",
+    )
+    revenue_history: list[FiscalYearFigure] = Field(
+        default_factory=list, description="Up to five fiscal years of revenue, oldest first"
+    )
 
 
 class ShowcaseList(BaseModel):

@@ -28,6 +28,7 @@ from app.schemas.public import (
 from app.services import cover as cover_service
 from app.services.fact_normalizer import MAPPING_VERSION, reporting_unit
 from app.services.fact_normalizer import METRIC_LABELS as _ALL_LABELS
+from app.services.form_names import form_label
 from app.services.freshness import company_freshness
 from app.services.intel import ANNUAL_FORMS
 from app.services.sec_client import normalize_cik
@@ -194,6 +195,44 @@ def _revenue_card(db: Session, cik: str) -> LatestRevenueCard | None:
     )
 
 
+def _fy_figure(label: str, f, unit: str | None) -> dict:
+    return {"fiscal_year": label, "period_end": f.period_end.isoformat(), "value": float(f.value),
+            "unit": unit, "form": f.form_type,
+            "filed_date": f.filed_date.isoformat() if f.filed_date else None,
+            "accession_number": f.accession_number, "source_url": f.source_url}  # fmt: skip
+
+
+def _fiscal_year_cards(db: Session, company: Company) -> dict:
+    """The Explorer card's trend: the prior fiscal year's revenue and the change, the latest
+    operating margin and five years of revenue, from the statements' fiscal years (as the page
+    and the compact overview: key_stats)."""
+    from app.services import key_stats, statements
+
+    cells, units, ends = statements.annual_cells(db, company)
+    rev = cells.get("revenue") or {}
+    labs = sorted(rev, key=lambda lab: ends[lab])
+    out: dict = {"revenue_history": [_fy_figure(lab, rev[lab], units.get("revenue"))
+                                     for lab in labs[-5:]]}  # fmt: skip
+    if len(labs) >= 2 and 330 <= (ends[labs[-1]] - ends[labs[-2]]).days <= 400:
+        prior, latest = rev[labs[-2]], rev[labs[-1]]
+        out["revenue_prior_year"] = _fy_figure(labs[-2], prior, units.get("revenue"))
+        if float(prior.value) != 0:
+            out["revenue_yoy_pct"] = round(
+                (float(latest.value) - float(prior.value)) / abs(float(prior.value)) * 100, 1
+            )
+    ks = key_stats.build(db, company, fields=["operating_margin"])
+    m = next((r for r in ks["rows"] if r["field"] == "operating_margin"), None)
+    # only the latest fiscal year's (Berkshire's last is FY2012: not beside FY2025 revenue)
+    if m is not None and labs and m["period_label"] == labs[-1]:
+        out["operating_margin"] = {"fiscal_year": m["period_label"], "period_end": m["period_end"],
+                                   "value": m["value"], "unit": m["unit"], "form": m.get("form"),
+                                   "filed_date": m.get("filed_date"),
+                                   "accession_number": m.get("accession_number"),
+                                   "source_url": m.get("source_url"), "formula": m["formula"],
+                                   "inputs": m.get("inputs") or []}  # fmt: skip
+    return out
+
+
 def public_companies(db: Session, settings: Settings) -> ShowcaseList:
     def build():
         ciks, source = showcase_ciks(db, settings)
@@ -227,6 +266,7 @@ def public_companies(db: Session, settings: Settings) -> ShowcaseList:
                     ),
                     latest_filing=LatestFilingCard(
                         form_type=lf.form_type,
+                        form_label=form_label(lf.form_type),
                         filing_date=lf.filing_date.isoformat() if lf.filing_date else None,
                         accession_number=lf.accession_number,
                         source_url=lf.source_url,
@@ -234,6 +274,7 @@ def public_companies(db: Session, settings: Settings) -> ShowcaseList:
                     if lf
                     else None,
                     latest_annual_revenue=_revenue_card(db, cik),
+                    **_fiscal_year_cards(db, c),
                 )
             )
         return ShowcaseList(
