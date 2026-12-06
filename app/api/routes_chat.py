@@ -42,7 +42,7 @@ from app.services import (
     widgets,
 )
 from app.services import stats as stats_service
-from app.services.llm import LLMUnavailable, LocalLLM
+from app.services.llm import CappedLLM, LLMBusy, LLMUnavailable, LocalLLM, model_slots
 from app.services.sec_client import company_filings_url, normalize_cik
 
 router = APIRouter(prefix="/v1/chat", tags=["chat"])
@@ -284,9 +284,11 @@ def add_missing_citations(answer: str, context_lines: list[str]) -> tuple[str, i
     return "".join(out), added
 
 
-def get_llm(request: Request, settings: Settings) -> LocalLLM:
+def get_llm(request: Request, settings: Settings) -> CappedLLM:
+    """The model client; each call takes one of LLM_MAX_CONCURRENCY process-wide slots."""
     factory = getattr(request.app.state, "llm_factory", None)
-    return factory() if factory else LocalLLM(settings)
+    llm = factory() if factory else LocalLLM(settings)
+    return CappedLLM(llm, model_slots(settings.llm_max_concurrency))
 
 
 def _can_fetch(request: Request, settings: Settings, enabled: bool) -> bool:
@@ -463,7 +465,15 @@ def chat(
             raise APIError(403, "sessions_need_key", "Saved chats need your own API key.")
         session = chat_sessions.get_owned(db, saved, body.session_id)
     given = body.cik  # the cik the request carried, before any context fills it in
-    reply = _answer(body, request, db, settings)
+    try:
+        reply = _answer(body, request, db, settings)
+    except LLMBusy:  # SEC-01 M-2: every model slot is taken; ask again shortly
+        raise APIError(
+            503,
+            "model_busy",
+            "The model is answering other questions. Try again in a few seconds.",
+            headers={"Retry-After": str(MODEL_BUSY_RETRY_SECONDS)},
+        ) from None
     if not reply.blocks:  # every reply carries blocks (C-01); chips only where facts are known
         reply.blocks = _blocks(reply.answer, reply.citations, reply.widgets, [])
     _say_switch(db, given, reply)
@@ -485,15 +495,23 @@ def chat(
     return reply
 
 
+MODEL_BUSY_RETRY_SECONDS = 5
+
+
 def _chat_per_day(key, settings: Settings) -> int:
-    """Questions a day for the caller's plan (G-01); the demo key keeps the site-wide cap."""
+    """Questions a day for the caller's plan (G-01). The demo key (counted per address) never
+    gets more than the free plan (SEC-01 M-2)."""
     plan = PLANS.get(getattr(key, "plan", ""))
-    return plan.chat_questions_per_day if plan else settings.chat_requests_per_day
+    if plan:
+        return plan.chat_questions_per_day
+    return min(settings.chat_requests_per_day, PLANS["free"].chat_questions_per_day)
 
 
 def _forecasts_allowed(request: Request) -> bool:
+    """Forecasts run the reasoning model: a plan that includes them only, never the demo key
+    (SEC-01 M-2)."""
     plan = PLANS.get(getattr(request.state, "plan", None) or "")
-    return plan is None or plan.forecasts  # the demo key shows what forecasts look like
+    return plan is not None and plan.forecasts
 
 
 IPO_TERMS_NOTE = (

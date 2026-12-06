@@ -181,7 +181,10 @@ def test_forecast_uses_the_models_rates_and_computes_every_figure(
     assert body["notes"][0].startswith("Forecast: an estimate")
 
 
-def test_demo_forecast_never_fetches(app, client, settings, earnings_8k, fake_sec, sec_client):
+def test_a_demo_forecast_is_refused_and_never_fetches(
+    app, client, settings, earnings_8k, fake_sec, sec_client
+):
+    # SEC-01 M-2: forecasts run the reasoning model; the demo key gets the reported trend
     settings.news_enabled = True
     settings.public_showcase_ciks = "320193"
     llm, provider = ThinkingLLM(), FakeNews()
@@ -189,9 +192,9 @@ def test_demo_forecast_never_fetches(app, client, settings, earnings_8k, fake_se
     app.state.sec_client_factory = lambda: sec_client
     app.state.news_factory = lambda: provider
     body = _ask(client, {"X-API-Key": "demo"})
-    assert body["intent"] == "forecast"
+    assert body["intent"] == "trend" and llm.calls == []
+    assert any("Forecasts are on the Analyst plan" in n for n in body["notes"])
     assert earnings_8k.source_url not in fake_sec.calls and provider.queries == []
-    assert body["brief"]["coverage"]["news"]["company"] == 0
 
 
 def test_forecast_falls_back_to_the_trend_without_the_model(app, client, auth, items_aapl):

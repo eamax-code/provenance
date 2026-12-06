@@ -11,6 +11,7 @@ Forecasts use a larger reasoning model (LLM_REASONING_MODEL) that thinks before 
 from __future__ import annotations
 
 import re
+import threading
 import time
 from dataclasses import dataclass
 
@@ -31,6 +32,42 @@ def strip_reasoning(text: str) -> str:
 
 class LLMUnavailable(Exception):
     """The local model server is disabled, unreachable or returned an error."""
+
+
+class LLMBusy(Exception):
+    """SEC-01 M-2: every model slot in this process is in use; the caller answers 503."""
+
+
+_slots: tuple[int, threading.BoundedSemaphore] | None = None
+_slots_lock = threading.Lock()
+
+
+def model_slots(size: int) -> threading.BoundedSemaphore:
+    """The process-wide count of model calls in flight (LLM_MAX_CONCURRENCY)."""
+    global _slots
+    with _slots_lock:
+        if _slots is None or _slots[0] != size:
+            _slots = (size, threading.BoundedSemaphore(max(1, size)))
+        return _slots[1]
+
+
+class CappedLLM:
+    """A model client whose calls take a process-wide slot; with none free, LLMBusy at once
+    (never a queue: a waiting request would hold a worker thread)."""
+
+    def __init__(self, llm, slots: threading.BoundedSemaphore) -> None:
+        self.llm, self.slots = llm, slots
+
+    def chat(self, *args, **kwargs):
+        if not self.slots.acquire(blocking=False):
+            raise LLMBusy("The model is answering other questions.")
+        try:
+            return self.llm.chat(*args, **kwargs)
+        finally:
+            self.slots.release()
+
+    def __getattr__(self, name):
+        return getattr(self.llm, name)
 
 
 @dataclass

@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     # Forecasts: a reasoning model thinks over the figures, filings and news before answering.
     llm_reasoning_model: str = "qwen3:30b-a3b"
     llm_reasoning_timeout_seconds: float = 300.0
+    # SEC-01 M-2: model calls in flight at once in this process; over it, chat answers 503
+    llm_max_concurrency: int = Field(4, ge=1, le=64)
     llm_reasoning_tokens: int = 2500
     # Headlines for forecasts (Google News RSS; personal, non-commercial use only).
     news_enabled: bool = True

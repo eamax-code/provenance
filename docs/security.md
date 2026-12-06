@@ -25,8 +25,11 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   Admin routes need `X-Admin-Token`, compared in constant time, and return 503 when no token is
   set.
 - **Limits:** per-key and per-plan rate limits and monthly quotas. Per-address limits for the
-  demo key and the public endpoints. Chat allows 10 questions a minute and 200 a day per key
-  (per address for the demo key), because every answer can run a model. All demo-key callers
+  demo key and the public endpoints. Chat allows 10 questions a minute and the plan's questions a
+  day per key; the demo key, counted per address, never gets more than the free plan (20 a day)
+  and never runs a forecast (the reasoning model): it gets the reported trend. At most
+  `LLM_MAX_CONCURRENCY` model calls (default 4) run at once in a process; a question over it gets
+  503 `model_busy` with `Retry-After` instead of queueing (SEC-01 M-2). All demo-key callers
   together share one ceiling (`DEMO_REQUESTS_PER_MINUTE_ALL`, 1,200 a minute), so rotating
   addresses gains nothing. Repeat keyless views of the showcase pages (overview, statements,
   timeline, insiders, 5% holders, ownership, screener) are served from a server-side cache
