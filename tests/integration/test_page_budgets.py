@@ -73,6 +73,8 @@ BUDGETS = {
     "valuation module": (["app/valuation.js"], 7_600),
     # Q-05 fund holders (1 Dec, PM-approved): the shared lazy module, 4.0 KB gzipped at launch
     "fund holders module": (["app/funds.js"], 4_500),
+    # Key statistics on the company page (11b, AV-8), loaded only when shown: 2.1 KB
+    "key statistics module": (["companies/page/keystats.js"], 2_600),
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),

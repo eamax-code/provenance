@@ -10,7 +10,8 @@
     b.type = 'button'; b.className = 'btn small'; b.textContent = 'Download CSV';
     note.className = 'muted small';
     var cap = (/at most ([\d,]+) [a-z]+/.exec((notes || []).join(' ')) || [])[1];
-    if (!keyless && key() === 'demo') note.textContent = cap ? ' First ' + cap + ' rows on the demo key.' : ' The demo key’s rows only.';
+    // the note only when the response says the demo key capped it ("at most N …")
+    if (!keyless && key() === 'demo' && cap) note.textContent = ' First ' + cap + ' rows on the demo key.';
     b.addEventListener('click', function () {
       b.disabled = true; b.textContent = 'Preparing…';
       var h = { Accept: 'text/csv' }; if (!keyless) h['X-API-Key'] = key();

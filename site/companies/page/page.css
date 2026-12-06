@@ -49,13 +49,13 @@ tr:last-child td { border-bottom: 0; }
 .legend .l-rev { background: var(--cat-1); } .legend .l-m { height: 2px; background: var(--cat-2); vertical-align: 3px; }
 .state { padding: 48px clamp(16px, 2.5vw, 32px); color: var(--muted); }
 cite { font-style: normal; font-size: 12px; vertical-align: super; }
-.story sup a { padding: 6px 3px; } /* the narrative's citation markers: a 24 px hit area (P2-12; their 12 px is in the page) */
-/* P2-9: the sticky name column takes the page's ground, so a row reads as one band, with a hairline at its edge */
+.story sup a { padding: 6px 3px; } /* P2-12 */
+/* P2-9: one band per row */
 .co-sec table.fin .fin-name { background: var(--bg); box-shadow: 1px 0 0 var(--line); }
-/* P2-9: on desktop the dividends block's year columns sit under the statement's: the same fixed layout and first column */
+/* P2-9: dividends columns under the statement's */
 @media (min-width: 761px) { .co-sec table.fin, .co-sec .dv-table { table-layout: fixed; width: 100%; } .co-sec table.fin tr > :first-child, .co-sec .dv-table tr > :first-child { width: 34%; } } /* a 24 px hit area for the citation markers (P2-12) */
 cite a { text-decoration: none; }
-/* figures link to their filings quietly: ink with a pale underline; on hover the figure is marked, as a reader marks a 10-K (the marker is never a figure's own colour) */
+/* figures link quietly; on hover marked, never in the marker's colour */
 td a, .fig a, .quiet a, .kv dd a { color: inherit; text-decoration-color: var(--mist); }
 td a:hover, .fig a:hover, .kv dd a:hover { background: var(--marker); color: var(--marker-ink); text-decoration-color: currentColor; }
 .quiet a:hover { color: var(--accent-text); text-decoration-color: currentColor; }
@@ -122,3 +122,17 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
 .rail .co-layout { margin-bottom: 16px; }
 .gap-notes { list-style: none; margin: 6px 2px 0; padding: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; max-width: 90ch; } /* K-05d: where a blank year-figure is filed */
 .gap-notes li + li { margin-top: 2px; }
+
+/* 11b Key statistics */
+.ks-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.ks-h h2 { margin: 0; } .ks-h p { margin: 0; flex: 1 1 30ch; }
+.ks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 32px; }
+.ks-g h3 { margin: 0 0 4px; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.ks-g dl { margin: 0; }
+.ks-r { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.ks-r dt { font-size: .92rem; } .ks-d { font-size: 12px; color: var(--muted); }
+.ks-r dd { margin: 0; text-align: right; display: grid; justify-items: end; }
+.ks-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ks-y, .ks-p { font-size: 12px; color: var(--muted); }
+.ks-stale .ks-v { color: var(--muted); font-weight: 400; }
+.ks-np { margin: 0; }
