@@ -16,7 +16,7 @@ from __future__ import annotations
 import html
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -42,7 +42,7 @@ _FY = r"\bfiscal(?: year)? (?P<fy>(?:19|20)\d\d)\b"
 _END = r"\b(?:ended|ending|ends|end)(?: on)?"
 # a date followed by another is a list ("fiscal 2025 and fiscal 2024, which ended January 31,
 # 2026 and February 1, 2025"): which name goes with which date is not said
-_NOT_A_LIST = rf"(?!,? (?:and )?(?:{_MONTHS}))"
+_NOT_A_LIST = rf"(?!,? (?:and )?(?:{_MONTHS}|(?:19|20)\d\d\b))"  # or "..., 2025 and 2024" (DIH)
 
 
 def _overlapping(pattern: str) -> re.Pattern:
@@ -56,8 +56,10 @@ _PATTERNS = (
     # March 31, 2018"; "fiscal 2020 relate to the 52 weeks ended January 30, 2021"
     _overlapping(rf"{_FY}(?P<mid>[^.;]{{0,60}}?){_END} {_date('e')}{_NOT_A_LIST}"),
     # "fiscal 2017 began on January 30, 2016 and ended January 27, 2017"; "Fiscal 2026 ... ran
-    # from March 30, 2025 through March 28, 2026"
-    _overlapping(rf"{_FY}(?P<mid>[^.;]{{0,80}}?)\b(?:from|began|beginning|commenced)(?: on)? "
+    # from March 30, 2025 through March 28, 2026"; ""fiscal year 2025" means the period February
+    # 1, 2025 to January 31, 2026" (REX)
+    _overlapping(rf"{_FY}(?P<mid>[^.;]{{0,80}}?)\b(?:from|began|beginning|commenced|the period)"
+               rf"(?: on)? "
                rf"{_date('s')},? (?:through|to|and end(?:ed|ing|s)?(?: on)?) {_date('e')}"),
     # "the fiscal years ended January 28, 2017 ("Fiscal 2016")"; "the years ended March 2026
     # ("Fiscal 2026")"; "..., 2017, or fiscal 2016"
@@ -67,7 +69,69 @@ _PATTERNS = (
     _overlapping(rf"{_date('e')}\s*\(\s*\"?\s*{_FY}"),
     # a table: "Fiscal 2025 January 31, 2026 52" (weeks)
     _overlapping(rf"{_FY}\s*:?\s*{_date('e')}\s+\(?(?:52|53)\b"),
+    # S-05b: a list of names each followed by its date: "Fiscal year 2012 February 2, 2013 Fiscal
+    # year 2013 February 1, 2014 Fiscal year 2014 January 31, 2015" (Jos. A. Bank); the next
+    # name must follow, so a header row's date is never paired with the name before it
+    _overlapping(rf"{_FY} {_date('e')}(?= fiscal(?: year)? (?:19|20)\d\d (?:{_MONTHS}))"),
+    # S-05b: "Our 2025 year commenced on February 3, 2025 and ended on February 1, 2026" (PVH)
+    _overlapping(rf"\bour (?P<fy>(?:19|20)\d\d) (?:fiscal )?year(?P<mid>[^.;]{{0,40}}?)\b"
+               rf"(?:from|began|beginning|commenced)(?: on)? {_date('s')},? (?:through|to|and "
+               rf"end(?:ed|ing|s)?(?: on)?) {_date('e')}"),
+    # S-05b: "We refer to the fiscal year ended February 1, 2026 as "2025"" (lululemon)
+    _overlapping(rf"\brefer to (?:the|our) fiscal year end(?:ed|ing)(?: on)? {_date('e')} as "
+               rf"\"?(?P<fy>(?:19|20)\d\d)\b"),
+    # S-05b: "Our 2025 fiscal year ended February 1, 2026 and included 52 weeks" (Chewy), "The
+    # 2013 fiscal year ended on February 2, 2014" (PetSmart)
+    _overlapping(rf"\b(?:our|the) (?P<fy>(?:19|20)\d\d) fiscal year(?P<mid>[^.;]{{0,20}}?){_END} "
+               rf"{_date('e')}{_NOT_A_LIST}"),
+    # S-05b: a table's first row under its header, the year bare: "Fiscal Year Ended Number of
+    # Weeks 2025 January 31, 2026 52" (Kohl's), "Fiscal Year Ended Weeks 2025 ..." (Academy)
+    _overlapping(rf"\bfiscal years? ended(?: number of)?(?: weeks)? (?P<fy>(?:19|20)\d\d) "
+               rf"{_date('e')}\s+\(?(?:52|53)\b"),
 )  # fmt: skip
+# S-05b: the rule itself: "Fiscal years are identified according to the calendar year in which
+# they begin" (Torrid), "(e.g., "2025") refer to the calendar year in which the fiscal year
+# begins" (Designer Brands), "by the calendar year in which the fiscal year commences" (Victoria's
+# Secret); "... in which it ends" names the year by its end
+_CALENDAR_RULE = re.compile(
+    r"(?i)\bcalendar year in which (?:the fiscal year|our fiscal year|the year|it|they) "
+    r"(?P<which>begins?|began|commences?|starts?|ends?|ended)\b"
+)
+# S-05b: a list paired by "respectively" in one sentence: "references to years 2026, 2025, 2024
+# and 2023, which represent fiscal years ending or ended January 29, 2027, January 30, 2026,
+# January 31, 2025 and February 2, 2024, respectively" (Dollar General, Lowe's); "references to
+# 2025, 2024 and 2023 are to the fiscal years ended ..." (Kroger); quoted: "references to "fiscal
+# 2026," "fiscal 2025," ... and "fiscal 2023," relate to ... the years ended ..." (Dollar Tree),
+# "References to "2022" "2023," "2024," and "2025" relate to our fiscal years ended" (Academy)
+_Y = r"(?:19|20)\d\d"
+_ITEM = rf"\"?(?:fiscal )?{_Y}\"?"
+_YEAR_LIST = re.compile(rf"(?i)\b(?:(?:fiscal )?years?|references to) ({_ITEM}"
+                        rf"(?:,?\"? ?(?:and )?{_ITEM})+)\b(?![.,]?\d)")  # fmt: skip
+# quoted names need no lead-in: "As used herein, "2025" and "2024" refer to the fifty-two-week
+# periods ended January 31, 2026 and February 1, 2025, respectively" (Victoria's Secret)
+_QITEM = rf"\"(?:fiscal )?{_Y},?\""
+_QUOTED_LIST = re.compile(rf"(?i)({_QITEM}(?:,? ?(?:and )?{_QITEM})+)")
+# each name with "fiscal" needs no lead-in either: "Fiscal 2014 and Fiscal 2013, which ended January
+# 31, 2015 and February 2, 2014, respectively" (Pep Boys)
+_FITEM = rf"\"?fiscal (?:year )?{_Y},?\"?"
+_FISCAL_LIST = re.compile(rf"(?i)({_FITEM}(?:,? ?(?:and )?{_FITEM})+)")
+# dates first, names after: "Our fiscal years ended January 31, 2026, February 1, 2025, and
+# February 3, 2024 are referred to as fiscal 2025, fiscal 2024, and fiscal 2023" (Ross), "We refer
+# to our fiscal years ended ... as "fiscal 2025," "fiscal 2024" and "fiscal 2023,"" (DXL)
+_AS_LIST = re.compile(rf"(?i)\bas ({_ITEM}(?:,?\"? ?(?:and )?{_ITEM})+)\b(?![.,]?\d)")
+# a date, then bare years sharing its month and day: "January 31, 2012 and 2011" (Comverse)
+_LIST_DATE = re.compile(
+    rf"\b({_MONTHS})\.? (\d{{1,2}}),? ({_Y})\b((?:,? (?:and )?{_Y}\b(?![,.]?\d))*)", re.I
+)
+
+
+def _list_dates(s: str) -> list[tuple[str, int, int]]:
+    out = []
+    for month, day, year, more in _LIST_DATE.findall(s):
+        out += [(month, int(day), int(y)) for y in (year, *re.findall(_Y, more))]
+    return out
+
+
 # words between that make it a part of a year (a quarter's end would give a wrong mapping)
 _PART_OF_YEAR = re.compile(
     r"(?i)quarter|month|half|interim|transition|thirteen|fourteen|sixteen|twelve|twenty|thirty|"
@@ -108,12 +172,51 @@ def _plain(m: re.Match) -> bool:
         back = d["back"].lower()
         named = "(" in back or re.fullmatch(r"\W*or\W*", back) or re.search(r"\bas\b", back)
         return bool(named) and set(re.findall(r"[a-z]+", back)) <= _BACK_WORDS
-    mid = _REFERS.sub(" ", (d.get("mid") or "").replace(d["fy"], " "))
+    mid = (d.get("mid") or "").replace(d["fy"], " ")
+    # '"fiscal year 2025" or similar references refer to the fiscal year ended' (Torrid)
+    mid = re.sub(r"(?i)\bor similar references?\b", " ", mid)
+    mid = _REFERS.sub(" ", mid)
     mid = re.sub(r"(?i)\b5[23][- ]weeks?\b", " ", mid)  # "the 52 weeks ended", "52-week year"
+    # "Fiscal year 2016 ("2016") consisted of the 52 weeks ended January 28, 2017" (Staples),
+    # "Fiscal year 2012 contained 53 weeks and ended on February 2, 2013" (Saks)
+    mid = re.sub(r"(?i)\b(?:consist(?:s|ed)? of(?: the)?|contain(?:s|ed)?\s+and)\s*$", " ", mid)
     # no figure, table header or sentence between: "fiscal 2024: Fiscal Year Ended January 31,
     # 2026 January 25, 2025 ..." or "Fiscal 2025 We had net income of $1,305,722 for the year"
     return not (re.search(r"[\d:$]", mid) or len(re.findall(r"[a-z']+", mid, re.I)) > 8
                 or _PART_OF_YEAR.search(mid) or _SECOND_PERIOD.search(mid))  # fmt: skip
+
+
+def _respectively(t: str):
+    """(named year, month, day, year) pairs from "years A, B and C ... fiscal years ended D1, D2
+    and D3, respectively" (the listed years before the "ended", the dates after it) or "fiscal
+    years ended D1, D2 and D3 are referred to as A, B and C, respectively" (the dates between
+    the "ended" and the "as" list); the same count."""
+    for m in re.finditer(r"(?i)\brespectively\b", t):
+        start = max(t.rfind(". ", 0, m.start()), t.rfind("; ", 0, m.start())) + 1
+        sentence = t[start : m.start()]
+        cut = re.search(r"(?i)\b(?:ended|ending)\b", sentence)
+        if not cut or _PART_OF_YEAR.search(sentence[: cut.start()]):
+            continue
+        before, after = sentence[: cut.start()], sentence[cut.start() :]
+        # the names: a list right after "years" ("years 2026, 2025, 2024, and 2023") or quoted,
+        # not years inside dates or a table; and close to the "respectively"
+        found = (_YEAR_LIST, _QUOTED_LIST, _FISCAL_LIST)
+        lists = sorted([x for rx in found for x in rx.finditer(before)],
+                       key=lambda x: x.start())  # fmt: skip
+        names_after = _AS_LIST.search(after)
+        if lists and len(sentence) - lists[-1].start() <= 300:
+            names, dates = lists[-1].group(1), _list_dates(after)
+        elif names_after:
+            names, dates = names_after.group(1), _list_dates(after[: names_after.start()])
+        else:
+            continue
+        # a fiscal year, by the word or by quoted names
+        if not (re.search(r"(?i)\bfiscal\b", sentence) or names.count('"') >= 4):
+            continue
+        years = re.findall(_Y, names)
+        if len(years) >= 2 and len(years) == len(dates):
+            for y, (mo, d, ey) in zip(years, dates, strict=True):
+                yield int(y), mo, int(d), int(ey)
 
 
 def wording(doc: str, fiscal_year_end: str | None, own_end: date | None = None) -> Counter:
@@ -139,6 +242,19 @@ def wording(doc: str, fiscal_year_end: str | None, own_end: date | None = None) 
             # against the end-year rule, which already puts the first days of January in the
             # year before (Soho House's year ended January 1, 2023 is fiscal 2022)
             out[int(m.group("fy")) - periods.fiscal_year(ended, fiscal_year_end)] += 1
+    for fy, month, day, year in _respectively(t):
+        ended = date(year, _MONTH_NO[month.lower()], min(day, 28))
+        if own_end and abs((ended - own_end).days) > 10:
+            continue
+        if not own_end and not _near_year_end(month, fiscal_year_end):
+            continue
+        out[fy - periods.fiscal_year(ended, fiscal_year_end)] += 1
+    if own_end:  # the rule, applied to the year the filing reports (it began about a year
+        # before its end: a year ended January 31, 2026 began in 2025)
+        for m in _CALENDAR_RULE.finditer(t):
+            named = own_end.year if m.group("which").lower().startswith("end") else (
+                own_end - timedelta(days=364)).year  # fmt: skip
+            out[named - periods.fiscal_year(own_end, fiscal_year_end)] += 1
     return out
 
 

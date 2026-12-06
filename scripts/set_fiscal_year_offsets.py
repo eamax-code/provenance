@@ -2,7 +2,11 @@
 """S-05: set each company's fiscal-year naming convention from its latest 10-K's own wording.
 
 python scripts/set_fiscal_year_offsets.py --dry-run --fetch --out d.jsonl  # read, store nothing
-python scripts/set_fiscal_year_offsets.py --out d.jsonl                    # store (cache only)
+python scripts/set_fiscal_year_offsets.py --out d.jsonl --save before.json # store (cache only)
+python scripts/set_fiscal_year_offsets.py --restore before.json            # undo a write
+
+A write resets every offset before setting the ones read, so --save first records every current
+offset (company and value); --restore puts exactly those back.
 
 Candidates are the companies whose filings' DEI fiscal year most often differs from the end-year
 rule. For each, the primary document of its latest annual filing is read (from the SEC cache;
@@ -35,17 +39,45 @@ def latest_annual(db, cik: str) -> Filing | None:
                      .order_by(Filing.filing_date.desc()).limit(1))  # fmt: skip
 
 
+def snapshot(db) -> dict[str, int]:
+    """{cik: offset} for every company with an offset set."""
+    q = select(Company.cik, Company.fiscal_year_offset).where(
+        Company.fiscal_year_offset.is_not(None)
+    )
+    return {cik: off for cik, off in db.execute(q.order_by(Company.cik))}
+
+
+def restore(db, record: dict[str, int]) -> int:
+    """Exactly the offsets in a snapshot: every other company back to null."""
+    db.execute(update(Company).where(Company.fiscal_year_offset.is_not(None))
+               .values(fiscal_year_offset=None))  # fmt: skip
+    for cik, off in record.items():
+        db.execute(update(Company).where(Company.cik == cik).values(fiscal_year_offset=off))
+    return len(record)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--fetch", action="store_true", help="fetch documents missing from the cache")
     ap.add_argument("--out", default=None, help="one line per candidate (JSONL)")
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--save", help="a write: first record every current offset here (JSON)")
+    ap.add_argument("--restore", help="a record written by --save: put exactly those back")
     args = ap.parse_args()
     if args.fetch and not args.dry_run:
         ap.error("--fetch only with --dry-run: fetch first, then write from the cache")
+    if not args.dry_run and not args.restore and not args.save:
+        ap.error("a write resets every offset: --save a record of them first")
     settings, Session = bootstrap()
     db = Session()
+    if args.restore:
+        with open(args.restore) as fh:
+            n = restore(db, json.load(fh))
+        db.commit()
+        print(json.dumps({"restored": n}))
+        db.close()
+        return 0
     sec = SecClient(settings)
     by_cik = fc.filings(db)
     cands = fc.candidates(by_cik)[: args.limit]
@@ -98,6 +130,8 @@ def main() -> int:
     if out:
         out.close()
     if not args.dry_run and "stopped" not in stats:
+        with open(args.save, "w") as fh:
+            json.dump(snapshot(db), fh, indent=1)
         db.execute(update(Company).where(Company.fiscal_year_offset.is_not(None))
                    .values(fiscal_year_offset=None))  # fmt: skip
         for cik, off in decided.items():

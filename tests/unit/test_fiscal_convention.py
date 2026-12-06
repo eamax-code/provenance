@@ -152,3 +152,120 @@ def test_naming_the_reported_year_needs_no_stored_year_end():
     # "refer to ... as" names the year too (dELiA*s)
     delias = 'We refer to the 52-week fiscal year ended February 1, 2014 as "fiscal 2013,"'
     assert fc.wording(delias, "1231", date(2014, 2, 1)) == Counter({-1: 1})
+
+
+def test_a_list_paired_by_respectively_names_each_year():
+    """S-05b: the years and the dates listed in one sentence, paired in order; only the year the
+    filing reports counts. Names first (Dollar General, Kroger, quoted: Dollar Tree, Academy),
+    or dates first (Ross, DXL), or quoted names with no "fiscal" (Victoria's Secret)."""
+    own = date(2026, 1, 31)
+    dg = ("references to years 2026, 2025, 2024 and 2023, which represent fiscal years ending or "
+          "ended January 29, 2027, January 30, 2026, January 31, 2025 and February 2, 2024, "
+          "respectively.")  # fmt: skip
+    assert fc.wording(dg, "0129", date(2026, 1, 30)) == Counter({-1: 1})
+    kroger = ("All references to 2025, 2024 and 2023 are to the fiscal years ended January 31, "
+              "2026, February 1, 2025 and February 3, 2024, respectively, unless")  # fmt: skip
+    assert fc.wording(kroger, "0130", own) == Counter({-1: 1})
+    dltr = ('any references to "fiscal 2026," "fiscal 2025," "fiscal 2024," and "fiscal 2023," '
+            "relate to as of or for the years ended January 30, 2027, January 31, 2026, February"
+            " 1, 2025 and February 3, 2024, respectively.")  # fmt: skip
+    assert fc.wording(dltr, "0130", own) == Counter({-1: 1})
+    academy = ('References to "2022" "2023," "2024," and "2025" relate to our fiscal years ended '
+               "January 28, 2023, February 3, 2024, February 1, 2025, and January 31, 2026, "
+               "respectively, unless")  # fmt: skip
+    assert fc.wording(academy, "0131", own) == Counter({-1: 1})
+    ross = ("Our fiscal years ended January 31, 2026, February 1, 2025, and February 3, 2024 are "
+            "referred to as fiscal 2025, fiscal 2024, and fiscal 2023, respectively.")  # fmt: skip
+    assert fc.wording(ross, "0201", own) == Counter({-1: 1})
+    dxl = ("We refer to our fiscal years ended January 31, 2026, February 1, 2025 and February 3, "
+           '2024 as "fiscal 2025," "fiscal 2024" and "fiscal 2023," respectively.')  # fmt: skip
+    assert fc.wording(dxl, "0131", own) == Counter({-1: 1})
+    vs = ('As used herein, "2025" and "2024" refer to the fifty-two-week periods ended January 31,'
+          " 2026 and February 1, 2025, respectively, and")  # fmt: skip
+    assert fc.wording(vs, "0130", own) == Counter({-1: 1})
+    # bare years sharing the date's month and day (Comverse; UTi names its years by their end)
+    comverse = ("fiscal 2011 and fiscal 2010 mean the fiscal years ended January 31, 2012 and "
+                "2011, respectively")  # fmt: skip
+    assert fc.wording(comverse, "0131", date(2012, 1, 31)) == Counter({-1: 1})
+    uti = ("our fiscal years ended January 31, 2015, 2014, and 2013 (which we refer to as fiscal "
+           "2015, 2014, and 2013, respectively)")  # fmt: skip
+    assert fc.wording(uti, "0131", date(2015, 1, 31)) == Counter({0: 1})
+    # and the first name is never paired with the first date alone (DIH: both are named by their
+    # end, "fiscal 2024" is not the year ended March 31, 2025)
+    dih = ('"Fiscal 2025" and "fiscal 2024" refer to the year ended March 31, 2025 and 2024, '
+           "respectively.")  # fmt: skip
+    assert fc.wording(dih, "0331", date(2025, 3, 31)) == Counter({0: 1})
+    # not a naming: plain figures paired by "respectively", or counts that differ
+    sales = ("Net sales for 2025 and 2024 were $10 and $9 for the years ended January 31, 2026 "
+             "and February 1, 2025, respectively.")  # fmt: skip
+    assert fc.wording(sales, "0131", own) == Counter()
+    # years listed, but neither "fiscal" nor quoted names: no naming is said
+    plain = ("Store counts in years 2025 and 2024 are as of the periods ended January 31, 2026 "
+             "and February 1, 2025, respectively.")  # fmt: skip
+    assert fc.wording(plain, "0131", own) == Counter()
+    uneven =("references to 2025 and 2024 are to the fiscal years ended January 31, 2026, "
+              "February 1, 2025 and February 3, 2024, respectively.")  # fmt: skip
+    assert fc.wording(uneven, "0131", own) == Counter()
+    quarters = ("references to 2025 and 2024 are to the fiscal quarters ended January 31, 2026 "
+                "and February 1, 2025, respectively.")  # fmt: skip
+    assert fc.wording(quarters, "0131", own) == Counter()
+
+
+def test_more_ways_filings_word_it():
+    """S-05b phrasings, each as the 10-K has it."""
+    own = date(2026, 1, 31)
+    pvh = "Our 2025 year commenced on February 3, 2025 and ended on February 1, 2026."
+    assert fc.wording(pvh, "0131", date(2026, 2, 1)) == Counter({-1: 1})
+    lulu = 'We refer to the fiscal year ended February 1, 2026 as "2025," the fiscal year ended'
+    assert fc.wording(lulu, "0131", date(2026, 2, 1)) == Counter({-1: 1})
+    chewy = 'Our 2025 fiscal year ended February 1, 2026 and included 52 weeks ("Fiscal Year 2025")'
+    assert fc.wording(chewy, "0201", date(2026, 2, 1)) == Counter({-1: 1})
+    petsmart = "The 2013 fiscal year ended on February 2, 2014 , and was a 52-week year."
+    assert fc.wording(petsmart, "0202", date(2014, 2, 2)) == Counter({-1: 1})
+    kohls = ("The following fiscal periods are presented in this report: Fiscal Year Ended Number "
+             "of Weeks 2025 January 31, 2026 52 2024 February 1, 2025 52")  # fmt: skip
+    assert fc.wording(kohls, "0129", own) == Counter({-1: 1})
+    torrid = ('For example, references to "fiscal year 2025" or similar references refer to the '
+              "fiscal year ended January 31, 2026.")  # fmt: skip
+    assert fc.wording(torrid, "0131", own) == Counter({-1: 1})
+    # a bare year in a table without the header is a figure, not a name
+    assert fc.wording("Total 2025 January 31, 2026 52", "0131", own) == Counter()
+    rex = '"fiscal year 2025" means the period February 1, 2025 to January 31, 2026.'
+    assert fc.wording(rex, "0131", own) == Counter({-1: 1})
+    staples = ('Fiscal year 2016 (" 2016 ") consisted of the 52 weeks ended January 28, 2017 , '
+               "fiscal year 2015")  # fmt: skip
+    assert fc.wording(staples, "0129", date(2017, 1, 28)) == Counter({-1: 1})
+    # but not a part of the year: "consisted of the 13 weeks ended"
+    assert fc.wording(staples.replace("52", "13"), "0129", date(2017, 1, 28)) == Counter()
+    saks = 'Fiscal year 2012 contained 53 weeks and ended on February 2, 2013 ("2012").'
+    assert fc.wording(saks, "0129", date(2013, 2, 2)) == Counter({-1: 1})
+    # "and" with anything else between is still a second period
+    also = "Fiscal year 2012 contained a charge and ended on February 2, 2013."
+    assert fc.wording(also, "0129", date(2013, 2, 2)) == Counter()
+    pep_boys = ("Fiscal 2014 and Fiscal 2013, which ended January 31, 2015 and February 2, 2014, "
+                "respectively, were comprised of 52 weeks.")  # fmt: skip
+    assert fc.wording(pep_boys, "0202", date(2015, 1, 31)) == Counter({-1: 1})
+    jos_a_bank = ("will be referred to herein by their fiscal year designations: Fiscal year 2012 "
+                  "February 2, 2013 Fiscal year 2013 February 1, 2014 Fiscal year 2014 January 31,"
+                  " 2015 Each fiscal year")  # fmt: skip
+    assert fc.wording(jos_a_bank, "0130", date(2014, 2, 1)) == Counter({-1: 1})
+    # a header row: the date after the second name is not that name's (no name follows it)
+    header = "Fiscal 2025 Fiscal 2024 January 31, 2026 February 1, 2025 Net sales"
+    assert fc.wording(header, "0131", own) == Counter()
+
+
+def test_the_calendar_year_rule_names_the_reported_year():
+    """S-05b: "the calendar year in which the fiscal year begins" (Designer Brands, Torrid,
+    Victoria's Secret, Coldwater Creek) names a year ended January 31, 2026 "2025"; "... in
+    which it ends" names it 2026. Only with the year the filing reports."""
+    begins = (
+        "References to a fiscal year refer to the calendar year in which the fiscal year begins."
+    )
+    assert fc.wording(begins, "0130", date(2026, 1, 31)) == Counter({-1: 1})
+    assert fc.wording(begins, "0130") == Counter()
+    torrid = "Fiscal years are identified according to the calendar year in which they begin."
+    assert fc.wording(torrid, "0131", date(2026, 1, 31)) == Counter({-1: 1})
+    ends = "Fiscal years are named for the calendar year in which the fiscal year ends."
+    assert fc.wording(ends, "0130", date(2026, 1, 31)) == Counter({0: 1})
+    # a December year begins and ends in the same calendar year
+    assert fc.wording(begins, "1231", date(2025, 12, 31)) == Counter({0: 1})
