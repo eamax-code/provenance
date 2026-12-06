@@ -308,3 +308,22 @@ def test_the_reporting_currency_is_the_one_the_latest_annual_filing_reports_in(d
         db.add(proxy)
     db.commit()
     assert reporting_currencies(db, [CIK]) == {CIK: "CNY"}
+
+
+def test_a_ttm_of_two_revenue_lines_is_mixed_unless_they_overlap(db, value_co):
+    """R-01: the fixture's quarters are Revenues; one becomes contract revenue. Two lines with no
+    period in common are not summed (mixed_concept); a period giving both with one value makes
+    them one line renamed, and the TTM is given."""
+    company = db.query(Company).filter_by(cik=CIK).one()
+    q3 = db.query(FinancialFact).filter_by(metric="revenue", period_end=Q[2][1]).one()
+    q3.source_tag = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    db.commit()
+    assert V.build(db, company)["inputs"]["revenue_ttm"]["reason"] == "mixed_concept"
+    # the first quarter's filing gives the same 100 under both tags: one line, renamed
+    s, e = Q[0]
+    overlap = _f(CIK, "revenue", 100, "USD", s, e, "quarterly", _acc(8), date(2026, 1, 28),
+                 "RevenueFromContractWithCustomerExcludingAssessedTax")  # fmt: skip
+    overlap.quality_status = "ambiguous_mapping"
+    db.add(overlap)
+    db.commit()
+    assert V.build(db, company)["inputs"]["revenue_ttm"]["value"] == 460.0

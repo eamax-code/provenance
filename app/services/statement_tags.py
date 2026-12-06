@@ -101,3 +101,26 @@ def for_company(db: Session, cik: str) -> dict[str, dict[str, str]]:
     for r in db.scalars(select(FilingStatementTag).where(FilingStatementTag.cik == cik)):
         out.setdefault(r.accession_number, {})[r.tag] = r.label
     return out
+
+
+ANNUAL_REPORTS = ("10-K", "10-K/A", "10-KT", "10-KT/A")
+
+
+def company_revenue_tag(db: Session, cik: str) -> str | None:
+    """R-01 (mapping 1.6.1): the company's revenue tag, the single total-labelled revenue line on
+    the income statement of its latest 10-K in the statement data (NextEra: "OPERATING REVENUES",
+    RegulatedAndUnregulatedOperatingRevenue; JPMorgan: "Total net revenue",
+    RevenuesNetOfInterestExpense). None when that statement shows no total line, or two."""
+    from app.db.models import Filing
+
+    acc = db.scalar(select(Filing.accession_number)
+                    .where(Filing.cik == cik, Filing.form_type.in_(ANNUAL_REPORTS),
+                           Filing.accession_number.in_(select(FilingStatementTag.accession_number)
+                                                       .where(FilingStatementTag.cik == cik)))
+                    .order_by(Filing.filing_date.desc()).limit(1))  # fmt: skip
+    if acc is None:
+        return None
+    shown = db.execute(select(FilingStatementTag.tag, FilingStatementTag.label)
+                       .where(FilingStatementTag.accession_number == acc)).all()  # fmt: skip
+    totals = sorted({t for t, label in shown if t in US_GAAP and is_total(label)})
+    return totals[0] if len(totals) == 1 else None

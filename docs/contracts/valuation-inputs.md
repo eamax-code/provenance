@@ -86,6 +86,15 @@ year minus nine months (marked `derived` in `inputs`), all in one unit, the late
 months of today (or `as_of`). Additive currency flows only. A missing quarter blanks the TTM; it is
 never estimated. **Balances** are the latest period-end figure within 15 months.
 
+**Revenue (R-01, mapping 1.6.1).** Revenue is the total line of the company's own income
+statement: the single total-labelled revenue line on its latest 10-K (NextEra's "OPERATING
+REVENUES", JPMorgan's "Total net revenue"), in every filing that gives it (a filing's own
+statement line first; in a filing without statement data, not where that tag is a part below
+another revenue line). For banks, revenue is net of interest expense, as the income statement shows
+it. A TTM whose quarters are two revenue lines (contract revenue beside operating revenues) is
+blank with `reason: "mixed_concept"`, unless the two tags give the same value (within half a
+percent) for a period the company reported under both: then they are one line renamed.
+
 **Currency.** `currency` is the company's reporting currency (D-04: the currency its latest
 annual report presents its statements in). Where one period is also given in a convenience
 translation (Mango Financial's USD beside its HKD; NetEase's USD beside its RMB), the reported
@@ -140,7 +149,7 @@ months), `stale` (the latest figure ended more than 15 months ago; for `shares_o
 a newer cover read whose count is not in the facts, named in `filing`), `mixed_currency`,
 `unit_doubtful` (the figure's quality flag), `split_since_period` (a reviewed share split took effect
 after the per-share figure's period, so it is on the old basis: EPS and dividends per share),
-`not_usd` (a single or multi-class company reporting in another currency), `none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
+`mixed_concept` (a TTM summing two revenue definitions), `not_usd` (a single or multi-class company reporting in another currency), `none_declared` (dividends), `per_class` (`shares_outstanding` for `multi_class`), `parts_missing`
 (`ebitda_ttm` or `total_debt` without both parts), `no_cover_count` (`shares_outstanding` for a
 single-class filer whose cover gives no count in 15 months).
 

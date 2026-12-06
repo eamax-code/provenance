@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-MAPPING_VERSION = "1.6.0"
+MAPPING_VERSION = "1.6.1"
 # 1.2.0: twelve months in a quarterly report is "ttm", not annual.
 # 1.3.0: thirty metrics across the income statement, balance sheet and cash flow; industry
 #        fallback tags (banks, utilities, REITs); each metric's unit kind is checked; cover-page
@@ -590,6 +590,30 @@ def _filing_url(cik: str, accession: str | None, base: str) -> str:
     return company_facts_url(cik)
 
 
+PART_TOLERANCE = Decimal("0.99")  # R-01: a total within 1% below another tag (rounding)
+
+
+def rounded(v: Decimal) -> bool:
+    """A figure given to three significant digits or fewer ("approximately $8.1 billion")."""
+    digits = str(abs(int(v))).rstrip("0")
+    return bool(v) and len(digits) <= 3
+
+
+def not_above(total: Decimal, other: Decimal | None) -> bool:
+    """R-01: whether another revenue tag's figure leaves `total` able to be the total: not above
+    it, or above only as a rounded figure within 1% (NextEra's notes: "approximately $8.1
+    billion" beside $8,090 million). Hallador's $203,829 thousand total beside its coal sales of
+    $202,764 thousand is not rounded: coal sales are a part."""
+    if other is None or total >= other:
+        return True
+    return rounded(other) and total >= other * PART_TOLERANCE
+
+
+def rules_1_6_1() -> bool:
+    """R-01: the company's revenue tag first."""
+    return tuple(int(x) for x in MAPPING_VERSION.split(".")) >= (1, 6, 1)
+
+
 def rules_1_5_0() -> bool:
     """Mapping 1.5.0's rules (the income-statement tie-breaker, IFRS bank total income) run only
     when the mapping version says so, so code on disk before the pass never writes them under an
@@ -624,6 +648,25 @@ def normalize_company_facts(
     for metric, spec in (CONCEPT_MAP if concepts is None else concepts).items():
         expected_ptype = spec["period_type"]
         tags = _ordered_tags(metric, spec)
+        company_tag = (statement or {}).get("revenue_tag") if metric == "revenue" else None
+        if v150 and company_tag and rules_1_6_1():
+            # R-01: the company's revenue tag (its latest 10-K's income-statement total) and any
+            # total line a filing shows on its income statement count as primaries even where
+            # they are industry fallbacks (NextEra's operating revenues over the contract revenue
+            # its notes give, rounded); _apply_precedence decides per filing
+            from app.services.statement_tags import is_total
+
+            lines = {company_tag} | {
+                t
+                for tags_shown in shown.values()
+                for t, label in tags_shown.items()
+                if is_total(label)
+            }
+            tags = [("us-gaap", company_tag, False)] + [
+                (tx, t, fb and t not in lines) for tx, t, fb in tags if t != company_tag
+            ]
+        else:
+            company_tag = None
         if v150 and metric == "revenue" and (statement or {}).get("bank"):
             # banks and credit institutions only (SIC 6000-6199): a biotech's "total operating
             # income" (argenx) or a bullion trust's "total income" (Sprott) is not revenue
@@ -664,7 +707,8 @@ def normalize_company_facts(
                                         "statement")  # fmt: skip
                     candidate_facts.append((precedence, nf))
         _apply_precedence(candidate_facts, primary, spec.get("components"),
-                          shown if v150 and metric == "revenue" else None)  # fmt: skip
+                          shown if v150 and metric == "revenue" else None,
+                          company_tag=company_tag)  # fmt: skip
         results.extend(nf for _, nf in candidate_facts)
     for nf in results:
         if nf.quality_status != "invalid_source_value" and is_suspicious_period(
@@ -778,6 +822,7 @@ def _apply_precedence(
     primary_count: int | None = None,
     components: dict | None = None,
     shown: dict | None = None,
+    company_tag: str | None = None,
 ) -> None:
     """Mark non-preferred and conflicting candidate tags as ambiguous_mapping (in place).
 
@@ -854,6 +899,50 @@ def _apply_precedence(
                     for _p, nf in group:
                         if _filing_key(nf) == k and nf.source_tag == on[0]:
                             nf.notes.append("the line the filing shows on its income statement")
+        if company_tag:
+            # R-01, per filing: the income-statement total line the filing itself shows, when it
+            # shows exactly one; a filing with no statement data (many 10-Qs) takes the company's
+            # tag only where it is not smaller than another revenue tag of the same filing and
+            # period: a total is never below its parts (IREN's AI cloud revenue, Alico's ASC 606
+            # revenue are parts). One tag per company keeps quarters, years and the Q4 derived
+            # from them on one line (JPMorgan's TTM).
+            from app.services.statement_tags import is_total
+
+            by_filing: dict[str, dict[str, tuple]] = {}
+            for prec, nf in group:
+                by_filing.setdefault(_filing_key(nf), {})[nf.source_tag] = (prec, nf.value)
+            for k, tags in by_filing.items():
+                own = shown.get(k) if shown else None
+                pick = None
+                if own:
+                    on = [t for t in tags if t in own and is_total(own[t])]
+                    pick = on[0] if len(on) == 1 else None
+                elif company_tag in tags:
+                    mine = tags[company_tag][1]
+                    # rounding: NextEra's notes give "approximately $8.1 billion" beside its
+                    # $8,090 million operating revenues; parts are well below (IREN's 12%)
+                    # (a bank's total net revenue is below its gross revenues by design)
+                    if mine is not None and (company_tag == "RevenuesNetOfInterestExpense" or all(
+                            not_above(mine, v) for t, (_, v) in tags.items()
+                            if t != company_tag)):  # fmt: skip
+                        pick = company_tag
+                    else:  # not the total here: the next tag by precedence, judged without it
+                        rest = {t: pv for t, pv in tags.items() if t != company_tag}
+                        top = min(rest, key=lambda t: rest[t][0])
+                        best_in_filing[k] = rest[top][0]
+                        total = rest[top][1]
+                        may = set((components or {}).get("may_exceed", []))
+                        if total is not None and any(
+                            v is not None and v > total and t not in may
+                            for t, (_, v) in rest.items()
+                            if t != top
+                        ):
+                            conflicting.add(k)
+                        else:
+                            conflicting.discard(k)
+                if pick:
+                    best_in_filing[k] = tags[pick][0]
+                    conflicting.discard(k)
         for prec, nf in group:
             if nf.quality_status == "invalid_source_value":
                 continue

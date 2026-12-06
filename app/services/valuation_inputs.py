@@ -186,6 +186,8 @@ def _flow(db: Session, cik: str, metric: str, quarters: dict, ref: date, as_of,
             break
     if len(chain) < 4:
         return _blank("quarter_missing")
+    if not ttm.one_concept(db, cik, metric, chain):  # R-01: two definitions are not summed
+        return _blank("mixed_concept")
     chain.reverse()
     last = chain[-1]
     reported = next((f for f in reversed(chain) if not f.derived), last)

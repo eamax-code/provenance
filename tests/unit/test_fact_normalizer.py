@@ -305,7 +305,7 @@ def _payload(tags):
 
 def test_thirty_metrics_each_with_label_unit_and_statement():
     # thirty-one statement metrics (S-08: profit_loss) plus two cover-page facts (D-02)
-    assert len(SUPPORTED_METRICS) == 33 and MAPPING_VERSION == "1.6.0"
+    assert len(SUPPORTED_METRICS) == 33 and MAPPING_VERSION == "1.6.1"
     statements = [spec["statement"] for spec in CONCEPT_MAP.values()]
     assert statements.count("cover") == 2
     for metric, spec in CONCEPT_MAP.items():
@@ -588,3 +588,72 @@ def test_profit_loss_is_its_own_metric_never_net_income():
     alone = normalize_company_facts(_payload({"ProfitLoss": usd(120)}), "0000320193")
     assert {f.metric for f in alone} == {"profit_loss"}
     assert METRIC_LABELS["profit_loss"] == "Net income including noncontrolling interests"
+
+
+def test_1_6_1_the_company_revenue_tag_beats_a_footnote_tag_in_every_filing():
+    """R-01, NextEra: its notes give contract revenue ("approximately $8.1 billion", a primary
+    tag); its income statement's total is OPERATING REVENUES (RegulatedAndUnregulatedOperating
+    Revenue, an industry fallback). The company tag wins in every filing that gives it, a 10-Q
+    with no statement data included, so quarters and years stay on one line."""
+    q, k = "0000753308-26-000081", "0000753308-26-000015"
+    payload = _payload({
+        "RevenueFromContractWithCustomerIncludingAssessedTax": {"USD": [
+            _obs(8100000000, "2026-09-30", "2026-07-01", accn=q, form="10-Q", fp="Q3"),
+            _obs(25800000000, "2025-12-31", "2025-01-01", accn=k)]},
+        "RegulatedAndUnregulatedOperatingRevenue": {"USD": [
+            _obs(8090000000, "2026-09-30", "2026-07-01", accn=q, form="10-Q", fp="Q3"),
+            _obs(27412000000, "2025-12-31", "2025-01-01", accn=k)]},
+    })  # fmt: skip
+    plain = {"tags": {}, "bank": False}
+    old = {
+        (f.source_tag, f.period_end.year): f.quality_status
+        for f in _by(normalize_company_facts(payload, "753308", statement=plain), "revenue")
+    }
+    assert old[("RevenueFromContractWithCustomerIncludingAssessedTax", 2026)] == "ok"
+    ctx = {"tags": {}, "bank": False, "revenue_tag": "RegulatedAndUnregulatedOperatingRevenue"}
+    ok = {(f.period_end.year, f.source_tag, f.value) for f in
+          _by(normalize_company_facts(payload, "753308", statement=ctx), "revenue")
+          if f.quality_status == "ok"}  # fmt: skip
+    assert ok == {
+        (2026, "RegulatedAndUnregulatedOperatingRevenue", Decimal("8090000000")),
+        (2025, "RegulatedAndUnregulatedOperatingRevenue", Decimal("27412000000")),
+    }
+    # a bank: gross revenues tagged beside the total net revenue its statement shows; the larger
+    # alternate does not make the company's line "disagreeing"
+    bank = _payload({
+        "Revenues": {"USD": [_obs(240000000000, "2025-12-31", "2025-01-01", accn=k)]},
+        "RevenuesNetOfInterestExpense": {"USD": [_obs(182447000000, "2025-12-31", "2025-01-01",
+                                                      accn=k)]},
+    })  # fmt: skip
+    ctx = {"tags": {}, "bank": True, "revenue_tag": "RevenuesNetOfInterestExpense"}
+    ok = [(f.source_tag, f.value) for f in _by(normalize_company_facts(bank, "19617",
+          statement=ctx), "revenue") if f.quality_status == "ok"]  # fmt: skip
+    assert ok == [("RevenuesNetOfInterestExpense", Decimal("182447000000"))]
+    # IREN, a 10-Q with no statement data: its company tag there is a part (AI cloud revenue,
+    # 200) beside total revenue (228): the total stays
+    iren = _payload({
+        "Revenues": {"USD": [_obs(228000000, "2026-09-30", "2026-07-01", accn=q, form="10-Q",
+                                  fp="Q1")]},
+        "RevenueFromContractWithCustomerExcludingAssessedTax": {"USD": [
+            _obs(200000000, "2026-09-30", "2026-07-01", accn=q, form="10-Q", fp="Q1")]},
+    })  # fmt: skip
+    ctx = {
+        "tags": {},
+        "bank": False,
+        "revenue_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    }
+    ok = [(f.source_tag, f.value) for f in _by(normalize_company_facts(iren, "1878848",
+          statement=ctx), "revenue") if f.quality_status == "ok"]  # fmt: skip
+    assert ok == [("Revenues", Decimal("228000000"))]
+
+    # Hallador, 2018: coal sales $202,764K beside total revenue $203,829K, within 1% but not a
+    # rounded figure: coal sales are a part, the total stays
+    hall = _payload({
+        "Revenues": {"USD": [_obs(203829000, "2018-09-30", "2018-01-01", accn=q, form="10-Q",
+                                  fp="Q3")]},
+        "RevenueFromContractWithCustomerExcludingAssessedTax": {"USD": [
+            _obs(202764000, "2018-09-30", "2018-01-01", accn=q, form="10-Q", fp="Q3")]},
+    })  # fmt: skip
+    ok = [(f.source_tag, f.value) for f in _by(normalize_company_facts(hall, "788965",
+          statement=ctx), "revenue") if f.quality_status == "ok"]  # fmt: skip
+    assert ok == [("Revenues", Decimal("203829000"))]
