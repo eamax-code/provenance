@@ -183,7 +183,9 @@ def test_status_page_leads_with_health_from_existing_fields(client):
     html = client.get("/status/").text
     assert html.index('id="lead-health"') < html.index('id="lead-latency"')
     js = client.get("/public.js").text
-    assert "'US filings: ' + (d.service.health" in js and "d.freshness.last_successful_fetch_at" in js
+    # the label is built from the service health and the last fetch only (P0-4 adds an age check)
+    assert "'US filings: ' +" in js and "d.service.health" in js
+    assert "d.freshness.last_successful_fetch_at" in js
     assert "first_detected_at" not in js and "source_updated_at" not in js
 
 
