@@ -1,0 +1,15 @@
+{
+  "name": "provenance-client",
+  "version": "0.2.0",
+  "description": "TypeScript client for the Provenance API, generated from its OpenAPI document",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": "./src/index.ts",
+  "files": ["src", "README.md"],
+  "engines": { "node": ">=22.6" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/eamax-code/provenance", "directory": "clients/typescript" },
+  "keywords": ["sec", "edgar", "xbrl", "filings", "financial data", "api"]
+}

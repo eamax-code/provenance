@@ -11,6 +11,8 @@ from typing import Any
 
 import httpx
 
+from provenance_client.generated import Operations
+
 __version__ = "0.2.0"  # kept equal to the API version (tests/unit/test_client_release.py)
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -51,11 +53,14 @@ def _clean(params: dict[str, Any]) -> dict[str, Any]:
     return {k: _param(v) for k, v in params.items() if v is not None and v != ""}
 
 
-class Client:
+class Client(Operations):
     """Provenance API client.
 
     >>> client = Client(api_key="...", base_url="https://api.example.com")
     >>> facts = client.facts("320193", metric="revenue", as_of="2024-01-15")
+
+    Every API operation is also a typed method named by its operationId (generated from the
+    OpenAPI document, DX-5): client.companies_statement("320193", "income", period="annual").
     """
 
     def __init__(
@@ -99,22 +104,42 @@ class Client:
 
     def get(self, path: str, **params: Any) -> dict:
         """GET a path under the API, retrying 429/5xx with Retry-After or backoff."""
+        return self.request("GET", path, params)
+
+    def _call(self, method: str, path: str, params: dict[str, Any], body: Any = None) -> Any:
+        return self.request(method, path, params, body)
+
+    def request(
+        self, method: str, path: str, params: dict[str, Any] | None = None, body: Any = None
+    ) -> Any:
+        """Any API call: JSON back as a dict, a text response (CSV, iCalendar) as str, an empty
+        one as None. 429 is retried for every method, 5xx and network errors for GET only."""
         attempt = 0
+        idempotent = method == "GET"
         while True:
             try:
-                r = self._http.get(
-                    self.base_url + path, params=_clean(params), headers=self._headers
+                r = self._http.request(
+                    method,
+                    self.base_url + path,
+                    params=_clean(params or {}),
+                    headers=self._headers,
+                    json=body,
                 )
             except httpx.TransportError:
-                if attempt >= self.max_retries:
+                if not idempotent or attempt >= self.max_retries:
                     raise
                 attempt += 1
                 self._sleep(min(30.0, 2.0**attempt))
                 continue
             if r.status_code < 400:
-                return r.json()
+                if r.status_code == 204 or not r.content:
+                    return None
+                if r.headers.get("content-type", "").startswith("application/json"):
+                    return r.json()
+                return r.text
             error = _error(r)
-            if r.status_code in _RETRY_STATUSES and attempt < self.max_retries:
+            retryable = r.status_code == 429 or (idempotent and r.status_code in _RETRY_STATUSES)
+            if retryable and attempt < self.max_retries:
                 wait = error.retry_after if error.retry_after is not None else 2.0 ** (attempt + 1)
                 if wait <= 60:
                     attempt += 1

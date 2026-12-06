@@ -1,7 +1,7 @@
 # provenance-client
 
 Python client for the Provenance API: US companies and SEC filings, normalized facts with
-point-in-time queries, Canada/EU/UK listing events, and the live event feed. Depends on `httpx`
+point-in-time queries, EU/UK listing events, and the live event feed. Depends on `httpx`
 only; `pandas` is optional.
 
 ```bash
@@ -27,6 +27,26 @@ client.screen("total_assets", 2024, as_of="2025-03-31")  # ranking as of a date
 list(client.filings("320193", form_type="8-K", max_rows=10))
 list(client.listing_events(event_type="new_listing", region="uk", max_rows=20))
 ```
+
+## Every operation
+
+Every API operation is also a typed method, named by its operationId and generated from the
+OpenAPI document (`scripts/gen_sdks.py`). The response types are TypedDicts in
+`provenance_client.generated`:
+
+```python
+from provenance_client.generated import CompactSearchResponse
+
+hits: CompactSearchResponse = client.companies_search(q="tesco", view="compact", scope="all")
+income = client.companies_statement("320193", "income", period="annual")
+calendar = client.events_market_calendar(kinds=["earnings", "ipo"], from_="2026-12-01")
+ics = client.events_market_calendar_ics()  # text responses (iCalendar, CSV) come back as str
+wl = client.watches_create_watchlist(body={"name": "Tech", "ciks": ["320193"]})
+```
+
+- A query parameter that is a Python keyword takes a trailing underscore (`from_`).
+- A list goes as a comma list.
+- The hand-written helpers above (paging, `events`, `stream`, `to_dataframe`) stay as they are.
 
 ## Event feed
 

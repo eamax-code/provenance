@@ -37,7 +37,8 @@ file.
 | API playground with the public `demo` key (read-only, showcase companies, 10 rows, 20 req/min) | `GET /playground/` |
 | Company-intelligence chat: cited brief from SEC data (annual metrics with growth, recent filings, 8-K item 5.02 leadership changes), phrased by a local language model (Ollama, Qwen3 4B Instruct) and checked against the data | `POST /v1/chat`, page `/chat/` |
 | 8-K item codes on filings (e.g. 5.02 officer changes) | `items` on `/filings` and on the event feed |
-| Python client: companies, point-in-time facts, screen, listings, event feed (polling and SSE), DataFrames | `clients/python` |
+| Python client: every operation as a typed method (generated, DX-5), plus companies, point-in-time facts, screen, listings, event feed (polling and SSE), DataFrames | `clients/python` |
+| TypeScript client: every operation as a typed method, no dependencies (generated from the OpenAPI document by `scripts/gen_sdks.py`) | `clients/typescript` |
 | Connections: insiders (Forms 3/4/5) with trades and holdings, the other companies they serve, 5% holders (13D/G), subsidiaries (exhibit 21) with year-on-year changes; a graph in the Explorer; every edge cites its filing; `as_of` | `GET /v1/companies/{cik}/graph`, `/insiders`, `/insider-transactions`, `/holders`, `/subsidiaries` |
 | Companies going public, stage by stage (confidential, filed, amended, effective, listing, priced, withdrawn), each milestone linked to its filing; EDGAR read every hour, new filers added to coverage | `GET /v1/ipos` |
 | MCP server for AI agents: eleven read-only tools over the same API, keys and limits; results keep filing links | `POST /mcp` |
