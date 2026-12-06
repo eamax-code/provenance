@@ -184,6 +184,7 @@ def test_status_page_leads_with_health_from_existing_fields(client):
     # the label is built from the service health and the last fetch only (P0-4 adds an age check)
     assert "'US filings: ' +" in js and "d.service.health" in js
     assert "d.freshness.last_successful_fetch_at" in js
+    assert "age > 72" in js and "age > 36" in js  # P0-4: never green on a stale fetch
     assert "first_detected_at" not in js and "source_updated_at" not in js
 
 
