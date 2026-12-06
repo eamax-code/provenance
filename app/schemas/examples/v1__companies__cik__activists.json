@@ -1,0 +1,77 @@
+{
+ "path": "/v1/companies/{cik}/activists",
+ "example": {
+  "cik": "0001830043",
+  "data": [
+   {
+    "filer": {
+     "name": "Whitney Wolfe Herd",
+     "cik": "0001842687"
+    },
+    "group": [
+     {
+      "name": "Whitney Wolfe Herd",
+      "cik": "0001842687",
+      "type": "IN",
+      "type_label": "individual"
+     }
+    ],
+    "current": {
+     "form": "SCHEDULE 13D/A",
+     "filed_date": "2026-10-14",
+     "event_date": "2026-10-12",
+     "amendment_number": 5,
+     "percent": 14.7,
+     "shares": 22623484.0,
+     "class_label": "Class A common stock",
+     "accession_number": "0001104659-26-115924",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1830043/000110465926115924/0001104659-26-115924-index.html"
+    },
+    "first_filed": {
+     "form": "SCHEDULE 13D/A",
+     "filed_date": "2025-08-15",
+     "percent": 16.3,
+     "accession_number": "0001415889-25-022126",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1830043/000141588925022126/0001415889-25-022126-index.html"
+    },
+    "switched_from_13g": null,
+    "purpose": {
+     "excerpt": "Item 4 of the Schedule 13D is hereby amended and supplemented with the following: The information set forth below in Item 6 of this Schedule 13D is incorporated by reference into this Item 4.",
+     "truncated": false,
+     "form": "SCHEDULE 13D/A",
+     "filed_date": "2026-10-14",
+     "accession_number": "0001104659-26-115924",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1830043/000110465926115924/0001104659-26-115924-index.html",
+     "carried_forward": false
+    },
+    "chain": [
+     {
+      "form": "SCHEDULE 13D/A",
+      "filed_date": "2025-08-15",
+      "event_date": "2025-08-13",
+      "amendment_number": 3,
+      "percent": 16.3,
+      "shares": 21879457.0,
+      "class_label": "Class A common stock",
+      "change_pct_points": null,
+      "change_shares": null,
+      "accession_number": "0001415889-25-022126",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1830043/000141588925022126/0001415889-25-022126-index.html"
+     }
+    ],
+    "status": "current",
+    "percent_basis": null
+   }
+  ],
+  "coverage": {
+   "from": "2024-12-18",
+   "note": "Structured Schedules 13D since December 2024; older free-text schedules are not read, so a chain starts at its first structured filing."
+  },
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [],
+  "status": "current",
+  "as_of": null
+ }
+}

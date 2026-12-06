@@ -1,6 +1,6 @@
 [project]
 name = "provenance-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python client for the Provenance API: SEC filings, point-in-time facts, listings and the live event feed"
 readme = "README.md"
 requires-python = ">=3.10"

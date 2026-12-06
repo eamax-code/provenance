@@ -1,0 +1,68 @@
+{
+ "path": "/v1/companies/{cik}/earnings",
+ "example": {
+  "cik": "0000320193",
+  "period": "quarterly",
+  "as_of": null,
+  "currency": "USD",
+  "data": [
+   {
+    "period_label": "Q3 FY2026",
+    "period_start": "2026-03-29",
+    "period_end": "2026-06-27",
+    "calendar_period": "CY2026Q2",
+    "release": {
+     "form": "8-K",
+     "items": [
+      "2.02"
+     ],
+     "filed_date": "2026-07-30",
+     "accepted_at": "2026-07-30T20:30:28Z",
+     "time_of_day": "post-market",
+     "time_basis": "8-K acceptance time vs 09:30-16:00 America/New_York",
+     "matched": true,
+     "accession_number": "0000320193-26-000018",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000018/0000320193-26-000018-index.html"
+    },
+    "eps_diluted": {
+     "value": 2.02,
+     "unit": "USD/shares",
+     "first_reported": true,
+     "stated_as": "per share",
+     "evidence": "including a favorable impact of approximately 2 percentage points from tariff refunds. Diluted earnings per share was $2.02, up 29 percent year over year, and included a favorable impact of $0.11 from tariff refunds.",
+     "release_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000018/a8-kex991q3202606272026.htm"
+    },
+    "eps_diluted_filed": {
+     "value": 2.02,
+     "unit": "USD/shares",
+     "form": "10-Q",
+     "filed_date": "2026-07-31",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html",
+     "restated_later": false
+    },
+    "revenue": {
+     "value": 109417000000.0,
+     "unit": "USD",
+     "first_reported": true,
+     "form": "10-Q",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+    },
+    "derived": false
+   }
+  ],
+  "labels": {
+   "disclaimer": "Reported figures only. No estimates or surprise. Not investment advice."
+  },
+  "notes": [
+   "Each figure is as the company reported it: the release figure where its earnings release stated it, and the 10-Q or 10-K figure. No estimate, consensus or surprise is given."
+  ],
+  "notes_detail": [
+   {
+    "text": "Each figure is as the company reported it: the release figure where its earnings release stated it, and the 10-Q or 10-K figure. No estimate, consensus or surprise is given.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

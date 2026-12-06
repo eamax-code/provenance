@@ -13,7 +13,7 @@ One row per 13D or 13D/A filed in the window (at most 366 days; the last 30 by d
 Parameters:
 - `since` (query, optional; string): Filed on or after this date
 - `until` (query, optional; string): Filed on or before this date
-- `kind` (query, optional; string, pattern ^(new|increased|decreased|exited|switched|all)$, default new)
+- `kind` (query, optional; string, one of new|increased|decreased|exited|switched|all, pattern ^(new|increased|decreased|exited|switched|all)$, default new)
 - `min_percent` (query, optional; number, min 5, max 100)
 - `limit` (query, optional; integer, min 1, max 100, default 50)
 - `offset` (query, optional; integer, min 0, max 5000, default 0)
@@ -55,7 +55,7 @@ Parameters:
 - `sic` (query, optional; string, max length 4): SEC SIC code
 - `state` (query, optional; string, max length 2): State of incorporation
 - `ingested` (query, optional; boolean): Only companies with filings ingested
-- `sort` (query, optional; string, pattern ^(name|cik|last_processed)$, default name)
+- `sort` (query, optional; string, one of name|cik|last_processed, pattern ^(name|cik|last_processed)$, default name)
 - `limit` (query, optional; integer, min 1, max 200, default 50)
 - `offset` (query, optional; integer, min 0, max 1000000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -85,7 +85,7 @@ One entry per filer chain (a 13D and its 13D/As): the group's percent and shares
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `status` (query, optional; string, pattern ^(current|all)$, default current)
+- `status` (query, optional; string, one of current|all, pattern ^(current|all)$, default current)
 - `as_of` (query, optional; string): Only filings made by this date
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
@@ -142,7 +142,7 @@ Dividends declared per share by period, each with its filing; payout ratio, poss
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `period` (query, optional; string, pattern ^(annual|quarterly)$, default annual)
+- `period` (query, optional; string, one of annual|quarterly, pattern ^(annual|quarterly)$, default annual)
 - `periods` (query, optional; integer, min 1, max 80): Up to 20 annual, 80 quarterly
 - `as_of` (query, optional; string): Only figures filed by this date
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -155,7 +155,7 @@ Reported figures only, never an estimate or surprise: each period's diluted EPS 
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `period` (query, optional; string, pattern ^(quarterly|annual)$, default quarterly)
+- `period` (query, optional; string, one of quarterly|annual, pattern ^(quarterly|annual)$, default quarterly)
 - `limit` (query, optional; integer, min 1, max 40, default 8)
 - `as_of` (query, optional; string): Only what had been filed by this date
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -177,8 +177,8 @@ Reported financial figures, each with its filing; as_of for point in time
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `metric` (query, optional; string): One of revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float, or a derived figure: gross_margin, operating_margin, net_margin, return_on_assets, return_on_equity, free_cash_flow, debt_to_equity, current_ratio, book_value_per_share
-- `period` (query, optional; string, pattern ^(annual|quarterly|all)$, default annual)
+- `metric` (query, optional; string, one of revenue|cost_of_revenue|gross_profit|r_and_d|sga|operating_income|interest_expense|net_interest_income|pretax_income|income_tax|net_income|profit_loss|eps_basic|eps_diluted|shares_basic_weighted|shares_diluted_weighted|d_and_a|cash_and_equivalents|current_assets|total_assets|current_liabilities|total_liabilities|long_term_debt|long_term_debt_current|stockholders_equity|retained_earnings|operating_cash_flow|capex|dividends_paid|share_repurchases|sbc|shares_outstanding|public_float|gross_margin|operating_margin|net_margin|return_on_assets|return_on_equity|free_cash_flow|debt_to_equity|current_ratio|book_value_per_share): One of revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float, or a derived figure: gross_margin, operating_margin, net_margin, return_on_assets, return_on_equity, free_cash_flow, debt_to_equity, current_ratio, book_value_per_share
+- `period` (query, optional; string, one of annual|quarterly|all, pattern ^(annual|quarterly|all)$, default annual)
 - `limit` (query, optional; integer, min 1, max 100, default 20)
 - `offset` (query, optional; integer, min 0, max 10000, default 0)
 - `from` (query, optional; string): period_end >= from
@@ -233,7 +233,7 @@ Parameters:
 - `since` (query, optional; string): Report dates on or after this date
 - `until` (query, optional; string): Report dates on or before this date
 - `as_of` (query, optional; string): Only filings made, and data sets published, by this date
-- `sort` (query, optional; string, pattern ^(value|pct_of_fund|shares|report_date|fund)$, default value)
+- `sort` (query, optional; string, one of value|pct_of_fund|shares|report_date|fund, pattern ^(value|pct_of_fund|shares|report_date|fund)$, default value)
 - `limit` (query, optional; integer, min 1, max 500, default 100)
 - `offset` (query, optional; integer, min 0, max 10000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -305,7 +305,7 @@ The public overview's payload and as_of rules for any company: identity, key fig
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
 - `as_of` (query, optional; string): Point in time, as for the public overview
-- `view` (query, optional; string, pattern ^(full|compact)$, default full): compact: Key statistics, flat values and one cited row per field (docs/contracts/overview-compact.md)
+- `view` (query, optional; string, one of full|compact, pattern ^(full|compact)$, default full): compact: Key statistics, flat values and one cited row per field (docs/contracts/overview-compact.md)
 - `fields` (query, optional; string, max length 1000): compact only: comma-separated fields to return
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
@@ -358,7 +358,7 @@ Each 10-K and 10-Q cover count (at its cover date) and each period's weighted av
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `period` (query, optional; string, pattern ^(quarterly|annual)$, default quarterly)
+- `period` (query, optional; string, one of quarterly|annual, pattern ^(quarterly|annual)$, default quarterly)
 - `from` (query, optional; string): Only figures dated from this day
 - `as_of` (query, optional; string): Only what had been filed by this date
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -380,8 +380,8 @@ A whole income statement, balance sheet or cash flow statement, 10+ years, each 
 
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
-- `statement` (path, required; string, pattern ^(income|balance|cash_flow)$)
-- `period` (query, optional; string, pattern ^(annual|quarterly)$, default annual)
+- `statement` (path, required; string, one of income|balance|cash_flow, pattern ^(income|balance|cash_flow)$)
+- `period` (query, optional; string, one of annual|quarterly, pattern ^(annual|quarterly)$, default annual)
 - `periods` (query, optional; integer, min 1, max 80): Columns: up to 20 annual, 80 quarterly
 - `as_of` (query, optional; string): Only figures filed by this date
 - `include_derived` (query, optional; boolean, default True): Derived quarters (Q4 = FY - 9M) and derived rows (margins, free cash flow, ...)
@@ -498,7 +498,7 @@ Parameters:
 - `ciks` (query, optional; string): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates), comma-separated
 - `from_year` (query, optional; integer, min 1990, max 2100)
 - `to_year` (query, optional; integer, min 1990, max 2100)
-- `format` (query, optional; string, pattern ^(csv|json)$, default csv)
+- `format` (query, optional; string, one of csv|json, pattern ^(csv|json)$, default csv)
 - `limit` (query, optional; integer, min 1)
 
 ## GET /v1/exports/facts
@@ -506,10 +506,10 @@ Parameters:
 Export normalized facts (bounded) as CSV or JSON
 
 Parameters:
-- `metric` (query, optional; string)
+- `metric` (query, optional; string, one of revenue|cost_of_revenue|gross_profit|r_and_d|sga|operating_income|interest_expense|net_interest_income|pretax_income|income_tax|net_income|profit_loss|eps_basic|eps_diluted|shares_basic_weighted|shares_diluted_weighted|d_and_a|cash_and_equivalents|current_assets|total_assets|current_liabilities|total_liabilities|long_term_debt|long_term_debt_current|stockholders_equity|retained_earnings|operating_cash_flow|capex|dividends_paid|share_repurchases|sbc|shares_outstanding|public_float)
 - `ciks` (query, optional; string): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates), comma-separated
-- `format` (query, optional; string, pattern ^(csv|json)$, default csv)
-- `period` (query, optional; string, pattern ^(annual|quarterly|all)$, default all)
+- `format` (query, optional; string, one of csv|json, pattern ^(csv|json)$, default csv)
+- `period` (query, optional; string, one of annual|quarterly|all, pattern ^(annual|quarterly|all)$, default all)
 - `from` (query, optional; string)
 - `to` (query, optional; string)
 - `limit` (query, optional; integer, min 1)
@@ -520,12 +520,12 @@ Parameters:
 Rank one metric across all companies for a year
 
 Parameters:
-- `metric` (query, required; string): revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float
+- `metric` (query, required; string, one of revenue|cost_of_revenue|gross_profit|r_and_d|sga|operating_income|interest_expense|net_interest_income|pretax_income|income_tax|net_income|profit_loss|eps_basic|eps_diluted|shares_basic_weighted|shares_diluted_weighted|d_and_a|cash_and_equivalents|current_assets|total_assets|current_liabilities|total_liabilities|long_term_debt|long_term_debt_current|stockholders_equity|retained_earnings|operating_cash_flow|capex|dividends_paid|share_repurchases|sbc|shares_outstanding|public_float|gross_margin|operating_margin|net_margin|return_on_assets|return_on_equity|free_cash_flow|debt_to_equity|current_ratio|book_value_per_share): revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float
 - `year` (query, required; integer, min 1990, max 2100): Calendar year of period_end
-- `period` (query, optional; string, pattern ^(annual|quarterly)$, default annual)
+- `period` (query, optional; string, one of annual|quarterly, pattern ^(annual|quarterly)$, default annual)
 - `quarter` (query, optional; integer, min 1, max 4): Quarterly only: calendar quarter of period_end (1 = Jan to Mar). Omit for each company's latest quarter in the year.
 - `unit` (query, optional; string, max length 20): Default: the metric's unit (USD; USD/shares for EPS; shares)
-- `order` (query, optional; string, pattern ^(asc|desc)$, default desc)
+- `order` (query, optional; string, one of asc|desc, pattern ^(asc|desc)$, default desc)
 - `limit` (query, optional; integer, min 1, max 200, default 50)
 - `offset` (query, optional; integer, min 0, max 1000000, default 0)
 - `as_of` (query, optional; string): Point in time: use only observations filed on or before this date
@@ -537,8 +537,8 @@ Parameters:
 Years and quarters that have data for a screen
 
 Parameters:
-- `metric` (query, required; string): revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float
-- `period` (query, optional; string, pattern ^(annual|quarterly)$, default annual)
+- `metric` (query, required; string, one of revenue|cost_of_revenue|gross_profit|r_and_d|sga|operating_income|interest_expense|net_interest_income|pretax_income|income_tax|net_income|profit_loss|eps_basic|eps_diluted|shares_basic_weighted|shares_diluted_weighted|d_and_a|cash_and_equivalents|current_assets|total_assets|current_liabilities|total_liabilities|long_term_debt|long_term_debt_current|stockholders_equity|retained_earnings|operating_cash_flow|capex|dividends_paid|share_repurchases|sbc|shares_outstanding|public_float): revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, net_interest_income, pretax_income, income_tax, net_income, profit_loss, eps_basic, eps_diluted, shares_basic_weighted, shares_diluted_weighted, d_and_a, cash_and_equivalents, current_assets, total_assets, current_liabilities, total_liabilities, long_term_debt, long_term_debt_current, stockholders_equity, retained_earnings, operating_cash_flow, capex, dividends_paid, share_repurchases, sbc, shares_outstanding, public_float
+- `period` (query, optional; string, one of annual|quarterly, pattern ^(annual|quarterly)$, default annual)
 - `unit` (query, optional; string, max length 20): Default: the metric's unit (USD; USD/shares for EPS; shares)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
@@ -568,7 +568,7 @@ The item as filed (never summarised): its heading, the text, subheadings as offs
 
 Parameters:
 - `accession` (path, required; string, pattern ^\d{10}-\d{2}-\d{6}$): e.g. 0000320193-26-000026
-- `item` (path, required; string, pattern ^(1A|7)$)
+- `item` (path, required; string, one of 1A|7, pattern ^(1A|7)$)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/insider-transactions
@@ -578,7 +578,7 @@ Open-market insider buys and sales across companies (Form 4 codes P and S)
 One row per Form 4, code and security class, lines added up (weighted average price). Amendments (4/A) never make a row; originals list them in amended_by, and show a 4/A's figures when it restates the row's lines (amended, first_filed). Filters on dates (at most 366 days), value, role, title, issuer, owner, the 10b5-1 box and F-03 cluster buying. Information, not signals. Not investment advice.
 
 Parameters:
-- `type` (query, optional; string, pattern ^(buy|sell|all)$, default all)
+- `type` (query, optional; string, one of buy|sell|all, pattern ^(buy|sell|all)$, default all)
 - `since` (query, optional; string): Transactions on or after this date
 - `until` (query, optional; string): Transactions on or before this date
 - `as_of` (query, optional; string): Only Forms 4 filed by this date
@@ -591,7 +591,7 @@ Parameters:
 - `plan_10b5_1` (query, optional; boolean): The Form 4's Rule 10b5-1 box
 - `cluster` (query, optional; boolean): true: only purchases in an F-03 cluster
 - `plan_purchase` (query, optional; boolean): F-03f: true, only purchases under an employee or director stock purchase plan, a plan trust or dividend reinvestment; false, none of them. Purchases (type=buy) leave them out unless set
-- `sort` (query, optional; string, pattern ^(date|value|filed)$, default date)
+- `sort` (query, optional; string, one of date|value|filed, pattern ^(date|value|filed)$, default date)
 - `limit` (query, optional; integer, min 1, max 100, default 50)
 - `offset` (query, optional; integer, min 0, max 5000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -606,7 +606,7 @@ Parameters:
 - `days` (query, optional; integer, min 1, max 730, default 90): Activity in the last N days
 - `since` (query, optional; string): Activity on or after this date; overrides days
 - `stage` (query, optional; string): One of confidential, filed, amended, effective, listing, priced, withdrawn
-- `kind` (query, optional; string): ipo or spin_off
+- `kind` (query, optional; string, one of ipo|spin_off): ipo or spin_off
 - `lockup_expiry_within_days` (query, optional; integer, min 1, max 365): Only IPOs whose lock-up ends within this many days (a derived date)
 - `limit` (query, optional; integer, min 1, max 200, default 50)
 - `offset` (query, optional; integer, min 0, default 0)
@@ -647,7 +647,7 @@ Most bought or sold by funds in a quarter (Form 13F)
 
 Parameters:
 - `quarter` (query, optional; string): A quarter end; default the latest
-- `direction` (query, optional; string, pattern ^(bought|sold)$, default bought)
+- `direction` (query, optional; string, one of bought|sold, pattern ^(bought|sold)$, default bought)
 - `min_holders` (query, optional; integer, min 1, max 1000, default 20)
 - `limit` (query, optional; integer, min 1, max 100, default 50)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -660,7 +660,7 @@ Parameters:
 - `cik` (path, required; string, max length 13)
 - `quarter` (query, optional; string): A quarter end; default the latest
 - `as_of` (query, optional; string): Only filings made by this date
-- `sort` (query, optional; string, pattern ^(value|change|name)$, default value)
+- `sort` (query, optional; string, one of value|change|name, pattern ^(value|change|name)$, default value)
 - `limit` (query, optional; integer, min 1, max 500, default 100)
 - `offset` (query, optional; integer, min 0, max 10000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -681,7 +681,7 @@ Parameters:
 - `types` (query, optional; string): Deprecated alias of `event_type`; removed at 1.0.
 - `type` (query, optional; string): Deprecated alias of `event_type`; removed at 1.0.
 - `mic` (query, optional; string, max length 4)
-- `region` (query, optional; string, pattern ^(canada|europe|uk)$)
+- `region` (query, optional; string, one of canada|europe|uk, pattern ^(canada|europe|uk)$)
 - `isin` (query, optional; string, max length 12): One instrument
 - `since` (query, optional; string): Events dated on or after this date
 - `until` (query, optional; string): Events dated on or before this date
@@ -696,8 +696,8 @@ Listed instruments by venue, country, region, status or name
 Parameters:
 - `mic` (query, optional; string, max length 4)
 - `country` (query, optional; string, max length 2)
-- `region` (query, optional; string, pattern ^(canada|europe|uk)$)
-- `status` (query, optional; string, pattern ^(listed|delisted|suspended)$)
+- `region` (query, optional; string, one of canada|europe|uk, pattern ^(canada|europe|uk)$)
+- `status` (query, optional; string, one of listed|delisted|suspended, pattern ^(listed|delisted|suspended)$)
 - `q` (query, optional; string, max length 100): Issuer name, symbol, ISIN or LEI
 - `first_trade_since` (query, optional; string)
 - `limit` (query, optional; integer, min 1, max 200, default 50)
@@ -734,7 +734,7 @@ Parameters:
 - `to` (query, optional; string): Latest filing on or before
 - `exemption` (query, optional; string, max length 8): One code, e.g. 06b, 06c
 - `min_sold` (query, optional; number, min 0): Amount sold so far (cumulative, latest filing), USD: what was raised
-- `order` (query, optional; string, pattern ^(date|sold)$, default date): date (newest first) or sold (largest amount sold first)
+- `order` (query, optional; string, one of date|sold, pattern ^(date|sold)$, default date): date (newest first) or sold (largest amount sold first)
 - `include_suspect` (query, optional; boolean, default False): Also rank offerings whose self-reported amount is implausible (quality_status suspect_amount)
 - `exclude_industry` (query, optional; string, max length 80): Leave out one industry group, e.g. Pooled Investment Fund
 - `limit` (query, optional; integer, min 1, max 200, default 50)
@@ -866,7 +866,7 @@ Parameters:
 - `cik` (query, optional; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
 - `form` (query, optional; string, max length 20): Only this form, e.g. S-1
 - `as_of` (query, optional; string): Only filings dated on or before this date
-- `mode` (query, optional; string, pattern ^(keyword|semantic)$, default keyword)
+- `mode` (query, optional; string, one of keyword|semantic, pattern ^(keyword|semantic)$, default keyword)
 - `limit` (query, optional; integer, min 1, max 20, default 10)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
@@ -883,7 +883,7 @@ Parameters:
 - `section` (query, optional; string, max length 40): annual_report, prospectus, earnings_release, 8k_officers, or an item code from coverage
 - `filed_from` (query, optional; string): Filed on or after this date
 - `filed_to` (query, optional; string): Filed on or before this date (as of)
-- `sort` (query, optional; string, pattern ^(date|relevance)$, default date)
+- `sort` (query, optional; string, one of date|relevance, pattern ^(date|relevance)$, default date)
 - `limit` (query, optional; integer, min 1, max 50, default 20)
 - `offset` (query, optional; integer, min 0, max 500, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv

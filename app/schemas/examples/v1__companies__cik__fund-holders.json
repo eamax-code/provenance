@@ -1,0 +1,66 @@
+{
+ "path": "/v1/companies/{cik}/fund-holders",
+ "example": {
+  "cik": "0001652044",
+  "since": "2026-04-30",
+  "until": "2026-07-31",
+  "total": 4032,
+  "data": [
+   {
+    "fund": {
+     "series_id": "S000002848",
+     "series_name": "VANGUARD TOTAL STOCK MARKET INDEX FUND",
+     "registrant_cik": "0000036405",
+     "registrant_name": "VANGUARD INDEX FUNDS"
+    },
+    "report_date": "2026-06-30",
+    "fund_net_assets_usd": 2297839156547.89,
+    "class_label": "ALPHABET INC-A",
+    "asset_category": "common",
+    "identified_by": "security",
+    "shares": 186174987.0,
+    "unit": "shares",
+    "value_usd": 66533355104.19,
+    "pct_of_fund": 2.895474860135,
+    "payoff": "long",
+    "filing": {
+     "accession_number": "0000036405-26-000480",
+     "form": "NPORT-P",
+     "filed_date": "2026-08-28",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/36405/000003640526000480/0000036405-26-000480-index.htm",
+     "amends": null
+    },
+    "source": {
+     "file": "2026q3_nport.zip",
+     "dataset": "2026 Q3"
+    }
+   }
+  ],
+  "meta": {
+   "limit": 100,
+   "offset": 0,
+   "has_more": true,
+   "next_offset": 100
+  },
+  "coverage": {
+   "from": "2022-06-30",
+   "through": "2026-07-31",
+   "files": [
+    "2025q4_nport.zip"
+   ],
+   "latest_file": "2026q3_nport.zip",
+   "latest_dataset": "2026 Q3"
+  },
+  "notes": [
+   "Information about what funds reported, not signals. Not investment advice."
+  ],
+  "as_of": null,
+  "sort": "value",
+  "notes_detail": [
+   {
+    "text": "Information about what funds reported, not signals. Not investment advice.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

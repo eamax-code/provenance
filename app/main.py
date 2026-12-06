@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import posixpath
+import re
 import secrets
 import time
 from pathlib import Path
@@ -75,6 +76,81 @@ from app.db.session import (
 )
 from app.services import showcase_cache
 from app.services.usage import record_usage
+
+# DX-4 phase 4: what each tag of the API reference covers
+OPENAPI_TAGS = [
+    {"name": "companies", "description": "One company: identity, filings, reported figures, "
+     "statements, overview, earnings, shares, splits, dividends and the Q-series views, each "
+     "figure with its filing."},
+    {"name": "facts", "description": "Figures across companies: screen by a metric for a "
+     "period, and the periods a screen can use."},
+    {"name": "search", "description": "Find companies by name, ticker, CIK, ISIN or LEI, and "
+     "search filing text (risk factors, MD&A)."},
+    {"name": "connections", "description": "People and links between companies: insiders, "
+     "interlocks, holders, subsidiaries, 13F managers, activists, executive pay, corporate "
+     "trees."},
+    {"name": "events", "description": "What just happened: the event feed (poll or stream) and "
+     "the event types it carries."},
+    {"name": "watches", "description": "Your watchlists, company watches, type watches, "
+     "calendars and their webhook deliveries."},
+    {"name": "ipos", "description": "Companies going public: confidential and public filings "
+     "through pricing, from EDGAR."},
+    {"name": "markets", "description": "New listings and listing events in Canada, the UK and "
+     "the EU, from each venue's own publications."},
+    {"name": "exports", "description": "Bounded bulk exports of figures, as CSV or JSON."},
+    {"name": "public", "description": "Keyless routes behind the public site: plans, coverage, "
+     "showcase companies, company stubs, IPOs and live activity. Per-address limits."},
+    {"name": "chat", "description": "Ask questions in plain language; answers cite the filings "
+     "they come from. Saved conversations."},
+    {"name": "developer", "description": "Your API keys, usage and account."},
+    {"name": "operations", "description": "Liveness, readiness and service statistics."},
+]
+# documented allowed values the runtime checks itself (the route's own 422 message is kept)
+_PATTERN_ENUM = re.compile(r"^\^\(([\w|-]+)\)\$$")
+
+
+def _metric_enums() -> dict[str, list[str]]:
+    from app.services.fact_normalizer import SUPPORTED_METRICS
+    from app.services.ratios import DERIVED_METRICS
+
+    reported = list(SUPPORTED_METRICS)
+    both = reported + list(DERIVED_METRICS)
+    return {"/v1/companies/{cik}/facts": both, "/v1/facts/screen": both,
+            "/v1/facts/screen/periods": reported, "/v1/exports/facts": reported}  # fmt: skip
+
+
+def _document_enums_and_examples(schema: dict) -> None:
+    """Enums for parameters with a fixed set of values (a ^(a|b)$ pattern, a metric, an IPO
+    kind), and each documented 200's example: a real response, validated by
+    tests/integration/test_openapi_examples.py (app/schemas/examples/)."""
+    from app.schemas.examples import load as load_examples
+
+    metrics = _metric_enums()
+    examples = load_examples()
+    for path, methods in schema.get("paths", {}).items():
+        op = methods.get("get")
+        if not op:
+            continue
+        for param in op.get("parameters", []):
+            target = param.get("schema") or {}
+            options = target.get("anyOf") or [target]
+            for opt in options:
+                m = _PATTERN_ENUM.match(opt.get("pattern") or "")
+                if m and "enum" not in opt:
+                    opt["enum"] = m.group(1).split("|")
+            if param.get("name") == "metric" and path in metrics:
+                for opt in options:
+                    if opt.get("type") == "string":
+                        opt["enum"] = metrics[path]
+            if path == "/v1/ipos" and param.get("name") == "kind":
+                for opt in options:
+                    if opt.get("type") == "string":
+                        opt["enum"] = ["ipo", "spin_off"]
+        if path in examples:
+            content = op.get("responses", {}).get("200", {}).get("content", {})
+            if "application/json" in content:
+                content["application/json"]["example"] = examples[path]
+
 
 # P2-1: Snapshot is the only company page; the old layouts' links land on its parts (Report is
 # its print view, Dossier its downloadable brief), and the cookie that remembered them is cleared
@@ -464,7 +540,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             version=app.version,
             description=app.description,
             routes=app.routes,
+            tags=OPENAPI_TAGS,
         )
+        _document_enums_and_examples(schema)
         components = schema.setdefault("components", {}).setdefault("securitySchemes", {})
         components["ApiKeyAuth"] = {"type": "apiKey", "in": "header", "name": "X-API-Key"}
         components["AdminToken"] = {"type": "apiKey", "in": "header", "name": "X-Admin-Token"}

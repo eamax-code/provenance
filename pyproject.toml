@@ -1,6 +1,6 @@
 [project]
 name = "provenance"
-version = "0.1.0"
+version = "0.2.0"
 description = "Provenance: US public-company filings and normalized XBRL facts API built on official SEC sources"
 requires-python = ">=3.12"
 dependencies = [

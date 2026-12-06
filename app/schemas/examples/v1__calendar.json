@@ -1,0 +1,46 @@
+{
+ "path": "/v1/calendar",
+ "example": {
+  "ciks": [
+   "0000320193"
+  ],
+  "meta": {
+   "truncated": false,
+   "cap": 500
+  },
+  "from": "2026-09-07",
+  "to": "2027-06-04",
+  "data": [
+   {
+    "date": "2026-11-09",
+    "kind": "filing_deadline",
+    "title": "10-Q due (period ending 2026-09-30)",
+    "derived": true,
+    "basis": "Large accelerated filer: 40 days after the quarter end (Form 10-Q, General Instruction A)",
+    "period_end": "2026-09-30",
+    "upcoming": false,
+    "source": {
+     "accession_number": "0001193125-26-436133",
+     "form": "10-Q",
+     "filed_date": "2026-10-28",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/0001193125-26-436133-index.html",
+     "why": "filer category and fiscal year end as the SEC lists them for this company; the report periods as filed"
+    },
+    "met_by": {
+     "accession_number": "0001193125-26-436133",
+     "form": "10-Q",
+     "filed_date": "2026-10-28",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/0001193125-26-436133-index.html"
+    },
+    "filed_late": false,
+    "company": {
+     "cik": "0000789019",
+     "name": "Microsoft Corporation"
+    }
+   }
+  ],
+  "notes": [
+   "Derived dates are computed from rules and the company's own filings; the company's actual filing date can differ. A due date on a weekend or US federal holiday moves to the next business day."
+  ]
+ }
+}

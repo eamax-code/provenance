@@ -1,0 +1,218 @@
+{
+ "path": "/v1/public/listings/events",
+ "example": {
+  "data": [
+   {
+    "isin": "FR001401BA75",
+    "listing_key": "FR001401BA75",
+    "symbol": null,
+    "mic": "ALXP",
+    "issuer_name": "AGROGENERATION",
+    "event_type": "new_listing",
+    "event_date": "2026-11-23",
+    "source": "esma_firds",
+    "details": {
+     "first_listing_for_issuer_in_our_data": false,
+     "issuer_requested": true,
+     "likely_primary_listing": false,
+     "note": "first_listing_for_issuer_in_our_data is relative to what this service has ingested; it is not an IPO determination. issuer_requested is the register's IssrReq flag: the issuer asked for admission to this venue, as for a primary listing, rat…"
+    },
+    "quality_status": "ok"
+   }
+  ],
+  "venues": {
+   "XPAR": {
+    "name": "Euronext Paris",
+    "country": "FR",
+    "region": "europe"
+   },
+   "XAMS": {
+    "name": "Euronext Amsterdam",
+    "country": "NL",
+    "region": "europe"
+   },
+   "XBRU": {
+    "name": "Euronext Brussels",
+    "country": "BE",
+    "region": "europe"
+   },
+   "XLIS": {
+    "name": "Euronext Lisbon",
+    "country": "PT",
+    "region": "europe"
+   },
+   "XMSM": {
+    "name": "Euronext Dublin",
+    "country": "IE",
+    "region": "europe"
+   },
+   "MTAA": {
+    "name": "Euronext Milan",
+    "country": "IT",
+    "region": "europe"
+   },
+   "XOSL": {
+    "name": "Oslo Børs",
+    "country": "NO",
+    "region": "europe"
+   },
+   "XOAS": {
+    "name": "Euronext Expand Oslo",
+    "country": "NO",
+    "region": "europe"
+   },
+   "XETA": {
+    "name": "Xetra (regulated market)",
+    "country": "DE",
+    "region": "europe"
+   },
+   "FRAA": {
+    "name": "Börse Frankfurt (regulated market)",
+    "country": "DE",
+    "region": "europe"
+   },
+   "XMAD": {
+    "name": "Bolsa de Madrid",
+    "country": "ES",
+    "region": "europe"
+   },
+   "XSTO": {
+    "name": "Nasdaq Stockholm",
+    "country": "SE",
+    "region": "europe"
+   },
+   "XHEL": {
+    "name": "Nasdaq Helsinki",
+    "country": "FI",
+    "region": "europe"
+   },
+   "XCSE": {
+    "name": "Nasdaq Copenhagen",
+    "country": "DK",
+    "region": "europe"
+   },
+   "XICE": {
+    "name": "Nasdaq Iceland",
+    "country": "IS",
+    "region": "europe"
+   },
+   "XRIS": {
+    "name": "Nasdaq Riga",
+    "country": "LV",
+    "region": "europe"
+   },
+   "XTAL": {
+    "name": "Nasdaq Tallinn",
+    "country": "EE",
+    "region": "europe"
+   },
+   "XLIT": {
+    "name": "Nasdaq Vilnius",
+    "country": "LT",
+    "region": "europe"
+   },
+   "WBAH": {
+    "name": "Wiener Börse (official market)",
+    "country": "AT",
+    "region": "europe"
+   },
+   "XWAR": {
+    "name": "Warsaw Stock Exchange (main market)",
+    "country": "PL",
+    "region": "europe"
+   },
+   "XATH": {
+    "name": "Athens Exchange",
+    "country": "GR",
+    "region": "europe"
+   },
+   "XPRA": {
+    "name": "Prague Stock Exchange",
+    "country": "CZ",
+    "region": "europe"
+   },
+   "XBUD": {
+    "name": "Budapest Stock Exchange",
+    "country": "HU",
+    "region": "europe"
+   },
+   "XBSE": {
+    "name": "Bucharest Stock Exchange (regulated market)",
+    "country": "RO",
+    "region": "europe"
+   },
+   "XZAG": {
+    "name": "Zagreb Stock Exchange",
+    "country": "HR",
+    "region": "europe"
+   },
+   "XLJU": {
+    "name": "Ljubljana Stock Exchange",
+    "country": "SI",
+    "region": "europe"
+   },
+   "XBRA": {
+    "name": "Bratislava Stock Exchange",
+    "country": "SK",
+    "region": "europe"
+   },
+   "XLUX": {
+    "name": "Luxembourg Stock Exchange",
+    "country": "LU",
+    "region": "europe"
+   },
+   "XCYS": {
+    "name": "Cyprus Stock Exchange",
+    "country": "CY",
+    "region": "europe"
+   },
+   "XMAL": {
+    "name": "Malta Stock Exchange",
+    "country": "MT",
+    "region": "europe"
+   },
+   "ALXP": {
+    "name": "Euronext Growth Paris",
+    "country": "FR",
+    "region": "europe"
+   },
+   "EXGM": {
+    "name": "Euronext Growth Milan",
+    "country": "IT",
+    "region": "europe"
+   },
+   "XESM": {
+    "name": "Euronext Growth Dublin",
+    "country": "IE",
+    "region": "europe"
+   },
+   "SSME": {
+    "name": "Nasdaq First North Sweden",
+    "country": "SE",
+    "region": "europe"
+   },
+   "XNCO": {
+    "name": "NewConnect (Warsaw)",
+    "country": "PL",
+    "region": "europe"
+   },
+   "GROW": {
+    "name": "BME Growth",
+    "country": "ES",
+    "region": "europe"
+   },
+   "XLON": {
+    "name": "London Stock Exchange",
+    "country": "GB",
+    "region": "uk"
+   },
+   "AIMX": {
+    "name": "AIM (London Stock Exchange)",
+    "country": "GB",
+    "region": "uk"
+   }
+  },
+  "generated_at": "2026-12-06T15:40:34.878169Z",
+  "disclaimer": "Listing data from ESMA FIRDS, FCA FIRDS and GLEIF; Provenance is independent and not affiliated with ESMA, the FCA, GLEIF or any exchange. new_listing means an instrument first traded on a venue recently and is not an IPO determination."
+ }
+}

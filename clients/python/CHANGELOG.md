@@ -2,6 +2,11 @@
 
 The client's version follows the API version it was released with (`app_version`).
 
+## 0.2.0 (2026-12-06)
+
+- Version aligned with the API's 0.2.0: a typed OpenAPI document (every JSON route's 200 is
+  documented, with real examples). No change to the client itself.
+
 ## 0.1.0 (2026-11-15)
 
 - `Client` with search, companies, filings, facts (with `as_of`), screen, listing events, the

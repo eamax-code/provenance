@@ -1,0 +1,24 @@
+{
+ "path": "/v1/managers",
+ "example": {
+  "data": [
+   {
+    "cik": "0000310051",
+    "name": "KING LUTHER CAPITAL MANAGEMENT CORP",
+    "company_cik": null,
+    "latest_quarter": "2026-09-30",
+    "positions": 499,
+    "value_usd": 24054757854.0,
+    "value_scale_suspect": false
+   }
+  ],
+  "meta": {
+   "limit": 20,
+   "has_more": true
+  },
+  "value_basis": "usd",
+  "reporting_lag": "Form 13F holdings are as of the quarter end and are filed up to 45 days after it.",
+  "notes": [],
+  "notes_detail": []
+ }
+}

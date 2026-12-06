@@ -1,0 +1,19 @@
+{
+ "path": "/v1/public/companies/search",
+ "example": {
+  "data": [
+   {
+    "cik": "0000320193",
+    "display_name": "Apple Inc.",
+    "ticker": "AAPL",
+    "exchange": "Nasdaq",
+    "matched_former_name": null,
+    "is_public_page": true,
+    "match_type": "name"
+   }
+  ],
+  "notes": [
+   "Companies this service has loaded; pages exist for the showcase companies."
+  ]
+ }
+}

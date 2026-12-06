@@ -1,0 +1,57 @@
+{
+ "path": "/v1/public/ipos/pipeline",
+ "example": {
+  "data": [
+   {
+    "cik": "0002107904",
+    "name": "LIBERTYSTREAM INFRASTRUCTURE PARTNERS INC.",
+    "ticker": "LSTM",
+    "exchange": null,
+    "kind": "ipo",
+    "stage": "amended",
+    "blank_check": false,
+    "last_activity": "2026-12-04",
+    "milestones": {
+     "confidential": {
+      "form_type": "DRS",
+      "accession_number": "0001628279-26-000983",
+      "filing_date": "2026-08-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162827926000983/0001628279-26-000983-index.html"
+     },
+     "filed": {
+      "form_type": "S-1",
+      "accession_number": "0001628280-26-075512",
+      "filing_date": "2026-11-23",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162828026075512/0001628280-26-075512-index.html"
+     },
+     "amended": {
+      "form_type": "S-1/A",
+      "accession_number": "0001628280-26-077370",
+      "filing_date": "2026-12-04",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162828026077370/0001628280-26-077370-index.html"
+     }
+    },
+    "terms": null,
+    "derived_terms": []
+   }
+  ],
+  "counts": {
+   "confidential": 5,
+   "filed": 61,
+   "amended": 88,
+   "effective": 38,
+   "listing": 42,
+   "priced": 47,
+   "withdrawn": 11
+  },
+  "total": 200,
+  "window": {
+   "activity_days": 120,
+   "from": "2026-08-08"
+  },
+  "as_of": "2026-12-06T15:40:28.918250Z",
+  "notes": [
+   "Stages come from EDGAR filings: a final prospectus (424B4) means the offering priced, not that shares trade. Information, not investment advice."
+  ]
+ }
+}

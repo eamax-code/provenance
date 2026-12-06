@@ -1,0 +1,28 @@
+{
+ "path": "/v1/public/ipos",
+ "example": {
+  "data": [
+   {
+    "cik": "0002107904",
+    "company_name": "LIBERTYSTREAM INFRASTRUCTURE PARTNERS INC.",
+    "ticker": "LSTM",
+    "stage": "amended",
+    "stage_label": "Amended",
+    "label": "Registration statement amended",
+    "date": "2026-12-04",
+    "form_type": "S-1/A",
+    "blank_check": false,
+    "filing_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162828026077370/0001628280-26-077370-index.html",
+    "price_low": null,
+    "price_high": null,
+    "price_final": null,
+    "currency": null,
+    "gross_proceeds": null
+   }
+  ],
+  "as_of": "2026-12-06T15:40:19.636956Z",
+  "notes": [
+   "Stages come from EDGAR filings: a final prospectus (424B4) means the offering priced, not that shares trade. Information, not investment advice."
+  ]
+ }
+}

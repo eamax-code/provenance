@@ -25,7 +25,7 @@ from app.services.ratios import DERIVED_METRICS
 router = APIRouter(include_in_schema=False)
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_INFO = {"name": "provenance", "title": "Provenance", "version": "0.1.0"}
+SERVER_INFO = {"name": "provenance", "title": "Provenance"}  # version: the app's (DX-15)
 INSTRUCTIONS = (
     "Provenance answers questions about US public companies from their SEC filings, and about "
     "new listings in Canada, the UK and the EU. Every figure and filing has a source_url on "
@@ -965,7 +965,7 @@ async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
             {
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": SERVER_INFO,
+                "serverInfo": {**SERVER_INFO, "version": request.app.state.settings.app_version},
                 "instructions": INSTRUCTIONS,
             },
         )

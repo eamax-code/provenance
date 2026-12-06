@@ -1,0 +1,16 @@
+{
+ "path": "/v1/event-types",
+ "example": {
+  "data": [
+   {
+    "type": "sec.ipo_priced",
+    "label": "Initial public offering priced: the company's final prospectus (424B4)",
+    "short_label": "IPO priced",
+    "source": "filing",
+    "delivery": "immediate",
+    "type_watch": true,
+    "min_plan": "builder"
+   }
+  ]
+ }
+}

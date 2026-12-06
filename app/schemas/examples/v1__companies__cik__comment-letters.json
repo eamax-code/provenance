@@ -1,0 +1,54 @@
+{
+ "path": "/v1/companies/{cik}/comment-letters",
+ "example": {
+  "cik": "0000093410",
+  "threads": [
+   {
+    "id": "0000000000-24-008403",
+    "file_number": "001-00368",
+    "subject": "Chevron Corporation Form 10-K for Fiscal Year Ended December 31, 2023 Filed February 26, 2024",
+    "opened": "2024-07-24",
+    "closed": "2024-11-21",
+    "status": "closed",
+    "topics": [
+     "mdna"
+    ],
+    "letters": [
+     {
+      "date": "2024-07-24",
+      "from": "sec",
+      "form": "UPLOAD",
+      "accession_number": "0000000000-24-008403",
+      "topics": [
+       "mdna"
+      ],
+      "readable": true,
+      "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000000000024008403/0000000000-24-008403-index.html"
+     }
+    ]
+   }
+  ],
+  "topic_keys": {
+   "revenue_recognition": "Revenue recognition",
+   "non_gaap": "Non-GAAP measures",
+   "segments": "Segment reporting",
+   "impairment": "Impairment",
+   "mdna": "MD&A",
+   "income_taxes": "Income taxes",
+   "disclosure_controls": "Disclosure controls",
+   "governance": "Board and governance",
+   "leases": "Leases",
+   "climate": "Climate disclosure",
+   "cybersecurity": "Cybersecurity",
+   "crypto": "Crypto assets",
+   "going_concern": "Going concern",
+   "related_parties": "Related parties",
+   "executive_compensation": "Executive compensation",
+   "other": "Other"
+  },
+  "notes": [
+   "Topics are tagged from a reviewed keyword list; a letter can have several. The SEC releases its review correspondence at least 20 business days after a review closes."
+  ],
+  "coverage": "read"
+ }
+}

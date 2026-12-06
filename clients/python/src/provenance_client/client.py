@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-__version__ = "0.1.0"  # kept equal to the API version (tests/unit/test_client_release.py)
+__version__ = "0.2.0"  # kept equal to the API version (tests/unit/test_client_release.py)
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 

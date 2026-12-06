@@ -1,0 +1,56 @@
+{
+ "path": "/v1/companies/{cik}/corporate-tree",
+ "example": {
+  "cik": "0000320193",
+  "entity": {
+   "lei": "HWUPKR0MPOU8FGXBT394",
+   "name": "Apple Inc.",
+   "jurisdiction": "US-CA",
+   "lei_match": "name_and_jurisdiction"
+  },
+  "parents": {
+   "direct": null,
+   "ultimate": null,
+   "exceptions": [
+    {
+     "kind": "direct",
+     "reason": "NATURAL_PERSONS",
+     "text": "The parent is one or more natural persons."
+    }
+   ]
+  },
+  "children": {
+   "total": 20,
+   "data": [
+    {
+     "lei": "5493004SYPRAVRVNK561",
+     "name": "APPLE CANADA INC.",
+     "jurisdiction": "CA-ON",
+     "status": "ACTIVE",
+     "cik": null,
+     "relationship": "direct"
+    }
+   ]
+  },
+  "subsidiaries": {
+   "total": 20,
+   "filing": {
+    "accession_number": "0000320193-26-000026",
+    "form": "10-K",
+    "filed_date": "2026-11-03",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/a10-kexhibit21109262026.htm"
+   },
+   "data": [
+    {
+     "name": "Apple Asia Limited",
+     "jurisdiction": "Hong Kong",
+     "lei": null,
+     "lei_match": null
+    }
+   ]
+  },
+  "notes": [
+   "Parents and GLEIF children are from GLEIF Level 2 relationship data (golden copy, CC0) as the entities report them; subsidiaries are as listed in the latest exhibit 21. An exhibit 21 subsidiary has an LEI only when exactly one GLEIF entity …"
+  ]
+ }
+}

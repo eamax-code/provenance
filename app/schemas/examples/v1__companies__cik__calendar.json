@@ -1,0 +1,40 @@
+{
+ "path": "/v1/companies/{cik}/calendar",
+ "example": {
+  "cik": "0000320193",
+  "from": "2026-09-07",
+  "to": "2027-06-04",
+  "data": [
+   {
+    "date": "2026-11-25",
+    "kind": "filing_deadline",
+    "title": "10-K due (period ending 2026-09-26)",
+    "derived": true,
+    "basis": "Large accelerated filer: 60 days after the fiscal year end (Form 10-K, General Instruction A)",
+    "period_end": "2026-09-26",
+    "upcoming": false,
+    "source": {
+     "accession_number": "0000320193-26-000026",
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html",
+     "why": "filer category and fiscal year end as the SEC lists them for this company; the report periods as filed"
+    },
+    "met_by": {
+     "accession_number": "0000320193-26-000026",
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "filed_late": false,
+    "company": {
+     "cik": "0000320193",
+     "name": "Apple Inc."
+    }
+   }
+  ],
+  "notes": [
+   "Derived dates are computed from rules and the company's own filings; the company's actual filing date can differ. A due date on a weekend or US federal holiday moves to the next business day."
+  ]
+ }
+}

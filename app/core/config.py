@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API directly (comma-separated); empty means same-origin
     # only. Keys belong on a server, so most deployments leave this empty.
     cors_allow_origins: str = ""
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"  # DX-4: bumped with each release of the API document
     log_level: str = "INFO"
     log_json: bool = True
 

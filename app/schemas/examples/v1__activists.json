@@ -1,0 +1,59 @@
+{
+ "path": "/v1/activists",
+ "example": {
+  "since": "2026-11-06",
+  "until": "2026-12-06",
+  "kind": "new",
+  "data": [
+   {
+    "company": {
+     "cik": "0001869467",
+     "name": "SVRN, Inc.",
+     "ticker": "SVRN"
+    },
+    "filer": {
+     "name": "Proximity Labs",
+     "cik": "0002162344"
+    },
+    "group_size": 4,
+    "kind": "new",
+    "form": "SCHEDULE 13D",
+    "filed_date": "2026-11-20",
+    "event_date": "2025-10-28",
+    "amendment_number": null,
+    "percent": 6.3,
+    "shares": 117647.0,
+    "class_label": "Common stock",
+    "change_pct_points": null,
+    "switched_from_13g": null,
+    "purpose": {
+     "excerpt": "The Reporting Persons acquired the securities reported in this Schedule 13D in connection with the private placement transactions entered into by the Issuer on October 27, 2025 and closed on October 28, 2025 (collectively, the \"PIPE Transac…",
+     "truncated": true,
+     "form": "SCHEDULE 13D",
+     "filed_date": "2026-11-20",
+     "accession_number": "0001493152-26-053483",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1869467/000149315226053483/0001493152-26-053483-index.html",
+     "carried_forward": false
+    },
+    "accession_number": "0001493152-26-053483",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1869467/000149315226053483/0001493152-26-053483-index.html"
+   }
+  ],
+  "meta": {
+   "limit": 50,
+   "offset": 0,
+   "has_more": false,
+   "next_offset": null
+  },
+  "coverage": {
+   "from": "2024-12-18",
+   "note": "Structured Schedules 13D since December 2024; older free-text schedules are not read, so a chain starts at its first structured filing."
+  },
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [
+   "kind: new is an original 13D (switched when the filer, or a reporting person in common, filed a 13G first); increased or decreased an amendment moving the percent by 0.1 points or more; exited one reporting under 5%; amended any other amend…"
+  ]
+ }
+}

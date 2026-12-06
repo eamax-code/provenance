@@ -1,0 +1,74 @@
+{
+ "path": "/v1/companies/{cik}/private-raises",
+ "example": {
+  "cik": "0001590715",
+  "data": [
+   {
+    "issuer": {
+     "cik": "0001590715",
+     "name": "American Resources Corp",
+     "state": "IN",
+     "jurisdiction": "FLORIDA",
+     "entity_type": "Corporation",
+     "year_of_incorporation": null,
+     "is_registrant": true
+    },
+    "industry_group": "Other Energy",
+    "total_offering_amount": 39999486,
+    "total_amount_sold": 39999486,
+    "total_remaining": 0,
+    "indefinite": false,
+    "investors": {
+     "total": 2,
+     "non_accredited": 0
+    },
+    "first_sale_date": "2025-10-16",
+    "first_sale_yet_to_occur": false,
+    "exemptions": [
+     "06b"
+    ],
+    "minimum_investment": 0,
+    "sales_commissions": 2799963,
+    "finders_fees": 0,
+    "related_persons": [
+     {
+      "name": "Thomas M. Sauve",
+      "relationships": [
+       "Executive Officer"
+      ],
+      "city": "Fishers",
+      "state": "IN",
+      "insider_cik": "0001697936"
+     }
+    ],
+    "related_persons_count": 7,
+    "quality_status": "ok",
+    "latest_filing": {
+     "accession_number": "0001477932-25-007700",
+     "form": "D",
+     "filed_date": "2025-10-23",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1590715/000147793225007700/0001477932-25-007700-index.html"
+    },
+    "filings": [
+     {
+      "accession_number": "0001477932-25-007700",
+      "form": "D",
+      "filed_date": "2025-10-23",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1590715/000147793225007700/0001477932-25-007700-index.html"
+     }
+    ]
+   }
+  ],
+  "meta": {
+   "limit": 50,
+   "has_more": false,
+   "next_cursor": null
+  },
+  "labels": {
+   "basis": "Self-reported by the issuer on Form D; amounts as filed."
+  },
+  "notes": [
+   "Exemption codes as filed: 06b = Rule 506(b), 06c = Rule 506(c), 04 = Rule 504, 4a5 = Section 4(a)(5), 3C.1-3C.7 = Investment Company Act exclusions."
+  ]
+ }
+}

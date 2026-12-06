@@ -64,7 +64,7 @@ class SearchResult(BaseModel):
     notes: list[str]
 
 
-class ProfileOut(BaseModel):
+class CompanyReadableProfile(BaseModel):
     cik: str
     name: str
     legal_name_as_filed: dict | None = Field(
@@ -165,7 +165,7 @@ def search(
 
 @router.get(
     "/companies/{cik}/profile",
-    response_model=ProfileOut,
+    response_model=CompanyReadableProfile,
     responses=_ERRORS,
     summary="A readable profile of one company, every figure linked to its filing",
 )
@@ -181,7 +181,7 @@ def profile(cik: str, db: Session = Depends(db_session), _key=Depends(require_re
     from app.services.ticker_history import legal_name_as_filed
 
     company = db.scalar(select(Company).where(Company.cik == cik))
-    return ProfileOut(
+    return CompanyReadableProfile(
         cik=p.cik,
         name=p.name,
         legal_name_as_filed=legal_name_as_filed(company) if company else None,
@@ -262,7 +262,7 @@ FILING_SEARCH_NOTE = (
 )
 
 
-class FilingRef(BaseModel):
+class FilingSearchFilingRef(BaseModel):
     accession_number: str
     form: str
     filed_date: date | None
@@ -278,7 +278,7 @@ class FilingHit(BaseModel):
     cik: str
     company: str | None
     ticker: str | None
-    filing: FilingRef
+    filing: FilingSearchFilingRef
     section: SectionRef
     snippet: str = Field(description="Plain text, about 35 words, around the matching terms")
     highlights: list[list[int]] = Field(
@@ -407,7 +407,7 @@ def search_filings(
             cik=h.row.cik,
             company=display_name(c.legal_name, c.ticker, c.registrant_name) if c else None,
             ticker=c.ticker if c else None,
-            filing=FilingRef(accession_number=h.row.accession_number, form=h.row.form,
+            filing=FilingSearchFilingRef(accession_number=h.row.accession_number, form=h.row.form,
                              filed_date=h.row.filed, source_url=h.row.source_url),
             section=SectionRef(item=h.row.item, title=section_search.section_title(h.row.item)),
             snippet=h.snippet, highlights=h.highlights, relevance=h.relevance,

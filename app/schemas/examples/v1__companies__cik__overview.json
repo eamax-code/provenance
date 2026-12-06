@@ -1,0 +1,631 @@
+{
+ "path": "/v1/companies/{cik}/overview",
+ "example": {
+  "company": {
+   "cik": "0000320193",
+   "legal_name": "Apple Inc.",
+   "display_name": "Apple Inc.",
+   "ticker": "AAPL",
+   "exchange": "Nasdaq",
+   "sic_code": "3571",
+   "sic_description": "Electronic Computers",
+   "entity_type": "operating",
+   "state_of_incorporation": "CA",
+   "fiscal_year_end": "0925",
+   "filer_category": "Large accelerated filer",
+   "sec_office": "06 Technology",
+   "ein": "942404110",
+   "lei": null,
+   "phone": "(408) 996-1010",
+   "website": null,
+   "investor_website": null,
+   "business_address": {
+    "street1": "ONE APPLE PARK WAY",
+    "street2": null,
+    "city": "CUPERTINO",
+    "stateOrCountry": "CA",
+    "zipCode": "95014",
+    "country": "United States"
+   },
+   "mailing_address": {
+    "street1": "ONE APPLE PARK WAY",
+    "street2": null,
+    "city": "CUPERTINO",
+    "stateOrCountry": "CA",
+    "zipCode": "95014",
+    "country": "United States"
+   },
+   "tickers": [
+    "AAPL"
+   ],
+   "exchanges": [
+    "Nasdaq"
+   ],
+   "insider_filings_as_issuer": true,
+   "insider_filings_as_owner": false,
+   "last_processed_at": "2026-12-06T08:22:16.310936Z",
+   "filings_url": "https://www.sec.gov/Archives/edgar/data/320193/",
+   "reporting_currency": "USD",
+   "periodic_active": true,
+   "last_periodic_report": {
+    "form": "10-K",
+    "filed_date": "2026-11-03"
+   },
+   "legal_name_as_filed": {
+    "name": "Apple Inc.",
+    "source": "dei:EntityRegistrantName",
+    "accession_number": "0001140361-26-035325",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126035325/0001140361-26-035325-index.html"
+   },
+   "incorporation": {
+    "code": "CA",
+    "source": "dei:EntityIncorporationStateCountryCode",
+    "accession_number": "0001140361-26-035325",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126035325/0001140361-26-035325-index.html",
+    "sec_submissions_code": "CA"
+   },
+   "fiscal_year_end_month": "September",
+   "former_names": [
+    {
+     "name": "APPLE INC",
+     "from": "2007-01-10",
+     "to": "2019-08-05"
+    }
+   ],
+   "predecessors": [],
+   "successor": null,
+   "succeeded_by": null,
+   "former_tickers": []
+  },
+  "as_of": null,
+  "as_of_scope": {
+   "point_in_time": [
+    "statements"
+   ],
+   "current": [
+    "summary"
+   ]
+  },
+  "summary": {
+   "text": "Apple Inc. reported revenue of $478.8 billion for the fiscal year ended 26 Sep 2026, up 15.1% from $416.2 billion [1]. Operating income was $158.1 billion [2] and net income was $132.2 billion [3]. John Ternus, Chief Executive Officer: annu…",
+   "citations": [
+    {
+     "n": 1,
+     "label": "Revenue, 10-K filed 3 Nov 2026",
+     "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    }
+   ]
+  },
+  "history": {
+   "first_filing_date": "2015-10-05",
+   "latest_filing_date": "2026-12-03",
+   "filings_last_12_months": 99,
+   "active": true,
+   "first_registration": null,
+   "ipo_prospectus": null,
+   "latest_annual_report": {
+    "form": "10-K",
+    "filing_date": "2026-11-03"
+   }
+  },
+  "key_figures": [
+   {
+    "metric": "revenue",
+    "value": 478834000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period_end": "2026-09-26",
+    "fiscal_label": "FY2026",
+    "form_type": "10-K",
+    "filed_date": "2026-11-03",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html",
+    "change_pct": 15.1,
+    "accession_number": "0000320193-26-000026",
+    "source_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "mapping_version": "1.5.0",
+    "quality_status": "ok",
+    "ttm": {
+     "value": 478834000000.0,
+     "unit": "USD",
+     "period_end": "2026-09-26",
+     "derived": true,
+     "formula": "sum of the last 4 quarters",
+     "inputs": [
+      {
+       "period_start": "2025-09-28",
+       "period_end": "2025-12-27",
+       "accession_number": "0000320193-26-000006",
+       "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html",
+       "derived": false
+      }
+     ]
+    }
+   }
+  ],
+  "years": [
+   {
+    "fiscal_year": 2017,
+    "fiscal_label": "FY2017",
+    "period_end": "2017-09-30",
+    "revenue": 229234000000.0,
+    "operating_income": 61344000000.0,
+    "net_income": 48351000000.0,
+    "total_assets": 375319000000.0,
+    "operating_cash_flow": 64225000000.0,
+    "operating_margin_pct": 26.8,
+    "sources": {
+     "net_income": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html",
+     "operating_cash_flow": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html",
+     "operating_income": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html",
+     "revenue": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html",
+     "total_assets": "https://www.sec.gov/Archives/edgar/data/320193/000032019318000145/0000320193-18-000145-index.html"
+    },
+    "registrant_cik": "0000320193",
+    "predecessor": false,
+    "currency": "USD",
+    "provenance": {
+     "net_income": {
+      "accession_number": "0000320193-19-000119",
+      "source_tag": "NetIncomeLoss",
+      "mapping_version": "1.5.0",
+      "quality_status": "ok"
+     },
+     "operating_cash_flow": {
+      "accession_number": "0000320193-19-000119",
+      "source_tag": "NetCashProvidedByUsedInOperatingActivities",
+      "mapping_version": "1.5.0",
+      "quality_status": "ok"
+     },
+     "operating_income": {
+      "accession_number": "0000320193-19-000119",
+      "source_tag": "OperatingIncomeLoss",
+      "mapping_version": "1.5.0",
+      "quality_status": "ok"
+     },
+     "revenue": {
+      "accession_number": "0000320193-19-000119",
+      "source_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+      "mapping_version": "1.5.0",
+      "quality_status": "ok"
+     },
+     "total_assets": {
+      "accession_number": "0000320193-18-000145",
+      "source_tag": "Assets",
+      "mapping_version": "1.5.0",
+      "quality_status": "ok"
+     }
+    }
+   }
+  ],
+  "statements": {
+   "fiscal_years": [
+    "FY2022"
+   ],
+   "sections": [
+    {
+     "key": "income",
+     "title": "Income statement",
+     "rows": [
+      {
+       "metric": "revenue",
+       "label": "Revenue",
+       "unit": "USD",
+       "currency": "USD",
+       "derived": false,
+       "cells": [
+        {
+         "registrant_cik": "0000320193",
+         "predecessor": false,
+         "fiscal_label": "FY2022",
+         "period_end": "2022-09-24",
+         "value": 394328000000.0,
+         "form_type": "10-K",
+         "filed_date": "2024-11-01",
+         "accession_number": "0000320193-24-000123",
+         "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/0000320193-24-000123-index.html",
+         "source_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+         "mapping_version": "1.5.0",
+         "quality_status": "ok",
+         "derived": false
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "cover": {
+   "filer_category": "Large accelerated filer",
+   "fiscal_year_end": "0925",
+   "shares_outstanding": {
+    "value": 14532182000.0,
+    "unit": "shares",
+    "as_of_date": "2026-10-23",
+    "form_type": "10-K",
+    "filed_date": "2026-11-03",
+    "accession_number": "0000320193-26-000026",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+   },
+   "public_float": {
+    "value": 3647099000000.0,
+    "unit": "USD",
+    "as_of_date": "2026-03-27",
+    "form_type": "10-K",
+    "filed_date": "2026-11-03",
+    "accession_number": "0000320193-26-000026",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+   }
+  },
+  "filings": [
+   {
+    "form_type": "4",
+    "form_label": "Insider trade report (Form 4)",
+    "filing_date": "2026-12-03",
+    "report_date": "2026-12-01",
+    "accession_number": "0001140361-26-046868",
+    "items": [],
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126046868/0001140361-26-046868-index.html"
+   }
+  ],
+  "filing_activity": [
+   {
+    "group": "Annual reports",
+    "total": 12,
+    "last_12_months": 1
+   }
+  ],
+  "leadership": {
+   "since": "2023-12-07",
+   "item_502_filings": 8,
+   "changes": [
+    {
+     "filing_date": "2026-09-01",
+     "accession_number": "0001140361-26-035325",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126035325/ef20081427_8ka.htm",
+     "person": "John Ternus",
+     "role": "Chief Executive Officer",
+     "change": "compensation",
+     "change_label": "pay or plan change",
+     "what": "annual salary increased to $3 million on the Transition Date",
+     "effective": "September 1, 2026",
+     "reason": null,
+     "successor": null,
+     "evidence": "Ternus’ annual salary was increased to $3 million on the Transition Date.",
+     "verified": true,
+     "sentence": "John Ternus, Chief Executive Officer: annual salary increased to $3 million on the Transition Date, effective September 1, 2026."
+    }
+   ],
+   "current_leadership": {
+    "ceo": {
+     "name": "John Ternus",
+     "title": "Chief Executive Officer",
+     "since": "2026-09-01",
+     "basis": "8-K item 5.02",
+     "reporting_since": "2026-09-01",
+     "filing_date": "2026-04-20",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126015711/ef20071035_8k.htm"
+    },
+    "cfo": {
+     "name": "Kevan Parekh",
+     "title": "Senior Vice President, CFO",
+     "since": null,
+     "reporting_since": "2025-01-10",
+     "basis": "Form 4 officer title",
+     "filing_date": "2026-10-19",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126040126/0001140361-26-040126-index.html"
+    },
+    "chair": {
+     "name": "Timothy D Cook",
+     "title": "Executive Chair of Board",
+     "since": "2026-09-01",
+     "basis": "8-K item 5.02",
+     "reporting_since": "2022-09-27",
+     "filing_date": "2026-04-20",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126015711/ef20071035_8k.htm"
+    }
+   },
+   "people": [
+    {
+     "name": "Timothy D Cook",
+     "aliases": [
+      "Tim Cook"
+     ],
+     "match": {
+      "method": "name_nickname",
+      "confidence": "high",
+      "reporting_owner_cik": "0001214156"
+     },
+     "current": true,
+     "role": "Executive Chair, Director",
+     "status": "in office",
+     "reporting_since": "2022-09-27",
+     "leaving_on": null,
+     "events": [
+      {
+       "filing_date": "2026-04-20",
+       "change": "role_change",
+       "change_label": "changes role",
+       "role": "Chief Executive Officer",
+       "effective": "September 1, 2026",
+       "sentence": "Tim Cook, Chief Executive Officer: transitions from Chief Executive Officer to Executive Chair of Board, effective September 1, 2026.",
+       "verified": false,
+       "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126015711/ef20071035_8k.htm"
+      }
+     ]
+    }
+   ]
+  },
+  "events": [
+   {
+    "type": "sec.delisting",
+    "label": "A class of securities removed from listing on an exchange (Form 25)",
+    "short_label": "Form 25 listing removal",
+    "cik": "0000320193",
+    "company_name": "Apple Inc.",
+    "ticker": "AAPL",
+    "date": "2026-11-09",
+    "form_type": "25-NSE",
+    "form_label": "Notice of removal from listing (Form 25-NSE)",
+    "filing_url": "https://www.sec.gov/Archives/edgar/data/320193/000135445726001062/0001354457-26-001062-index.html"
+   }
+  ],
+  "ipo_terms": null,
+  "insider_activity": [
+   {
+    "type": "sec.insider_large_sale",
+    "label": "Khan Sabih (COO) sold $38.8 million, not under a 10b5-1 plan",
+    "short_label": "Large insider sale",
+    "cik": "0000320193",
+    "activity_date": "2026-11-25",
+    "filing_date": "2026-11-30",
+    "accession_number": "0001140361-26-046128",
+    "owners": [
+     {
+      "owner_cik": "0002078476",
+      "name": "Khan Sabih",
+      "role": "COO"
+     }
+    ],
+    "detail": {
+     "value_usd": 38810200.0,
+     "shares": 110000.0,
+     "plan_10b5_1": false
+    },
+    "filing_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126046128/0001140361-26-046128-index.html",
+    "status": "active",
+    "company_name": "Apple Inc.",
+    "ticker": "AAPL"
+   }
+  ],
+  "ownership": {
+   "quarter": "2026-09-30",
+   "previous_quarter": "2026-06-30",
+   "filed_through": "2026-11-20",
+   "lag_note": "13F data lag: managers file up to 45 days after the quarter ends.",
+   "holders_count": 6144,
+   "holders_count_change": -48,
+   "value_usd": 3040081086419.0,
+   "shares_held": 9463365043.0,
+   "shares_outstanding": {
+    "value": 14532182000.0,
+    "unit": "shares",
+    "as_of_date": "2026-10-23",
+    "form_type": "10-K",
+    "filed_date": "2026-11-03",
+    "accession_number": "0000320193-26-000026",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+   },
+   "classes": [
+    {
+     "title": "Common Stock",
+     "class_label": "Common stock",
+     "held_as": "shares",
+     "ratio": 1
+    }
+   ],
+   "institutional_pct": 65.1,
+   "institutional_pct_derived": {
+    "formula": "13F shares held / cover-page shares outstanding",
+    "inputs": [
+     {
+      "name": "shares_held",
+      "value": 9463365043.0,
+      "quarter": "2026-09-30"
+     }
+    ]
+   },
+   "flows": {
+    "new": 182,
+    "added": 2395,
+    "reduced": 3184,
+    "exited": 87,
+    "not_filed": 143
+   },
+   "flows_note": null,
+   "top_holders": [
+    {
+     "filer_cik": "0002012383",
+     "name": "BlackRock, Inc.",
+     "value_usd": 385329896040.0,
+     "shares": 1157077341.0,
+     "pct_of_outstanding": 7.96,
+     "change": "reduced",
+     "shares_change": -5919598.0,
+     "shares_change_pct": -0.5,
+     "filing_date": "2026-11-13",
+     "form_type": "13F-HR",
+     "accession_number": "0002012383-26-003985",
+     "filing_url": "https://www.sec.gov/Archives/edgar/data/2012383/000201238326003985/0002012383-26-003985-index.html"
+    }
+   ],
+   "has_more": true,
+   "notes": [
+    "Positions are as reported on Form 13F-HR by institutional investment managers with at least $100 million in US-listed securities; options and amounts in principal are excluded."
+   ]
+  },
+  "auditor": {
+   "current": {
+    "name": "Ernst & Young LLP",
+    "pcaob_firm_id": "42",
+    "location": "San Jose, California",
+    "since": null,
+    "since_basis": "not_observed",
+    "observed_from": "FY2022",
+    "latest_report": {
+     "form_type": "10-K",
+     "fiscal_year": 2025,
+     "period_end": "2025-09-30",
+     "filed_date": "2025-10-31",
+     "accession_number": "0000320193-25-000079",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html"
+    }
+   },
+   "history": [
+    {
+     "name": "Ernst & Young LLP",
+     "pcaob_firm_id": "42",
+     "location": "San Jose, California",
+     "from_fiscal_year": 2022,
+     "to_fiscal_year": 2025,
+     "reports": 4
+    }
+   ],
+   "firm_changes": [],
+   "changes": [],
+   "notes": [
+    "The audit firm is as tagged on the cover of each annual report (dei:AuditorName, AuditorFirmId, AuditorLocation); the firm ID is the PCAOB's."
+   ]
+  },
+  "segments": {
+   "filing": {
+    "form_type": "10-K",
+    "accession_number": "0000320193-25-000079",
+    "fiscal_year": 2025,
+    "filed_date": "2025-10-31",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html"
+   },
+   "kinds": [
+    {
+     "kind": "business",
+     "periods": [
+      "2025-09-30"
+     ],
+     "metrics": {
+      "operating_income": {
+       "tag": "OperatingIncomeLoss",
+       "unit": "USD",
+       "status": {
+        "2024-09-30": "ok",
+        "2025-09-30": "ok",
+        "2023-09-30": "ok"
+       },
+       "consolidated": {
+        "2023-09-30": 114301000000.0,
+        "2024-09-30": 123216000000.0,
+        "2025-09-30": 133050000000.0
+       }
+      },
+      "revenue": {
+       "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+       "unit": "USD",
+       "status": {
+        "2023-09-30": "ok",
+        "2024-09-30": "ok",
+        "2025-09-30": "ok"
+       },
+       "consolidated": {
+        "2023-09-30": 383285000000.0,
+        "2024-09-30": 391035000000.0,
+        "2025-09-30": 416161000000.0
+       }
+      }
+     },
+     "segments": [
+      {
+       "key": "BusinessSegments=AmericasSegment",
+       "label": "Americas",
+       "label_source": "filing_label",
+       "values": {
+        "operating_income": {
+         "2024-09-30": 67656000000.0,
+         "2025-09-30": 72480000000.0,
+         "2023-09-30": 60508000000.0
+        },
+        "revenue": {
+         "2023-09-30": 162560000000.0,
+         "2024-09-30": 167045000000.0,
+         "2025-09-30": 178353000000.0
+        }
+       },
+       "share_of_revenue_pct": 42.9
+      }
+     ],
+     "reconciling": [
+      {
+       "key": "ConsolidationItems=CorporateNonSegment",
+       "label": "Corporate non-segment",
+       "label_source": "filing_label",
+       "values": {
+        "operating_income": {
+         "2025-09-30": -42627000000.0,
+         "2023-09-30": -36587000000.0,
+         "2024-09-30": -38828000000.0
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "hidden": [],
+   "hidden_reason": null,
+   "notes": [
+    "Segments as each annual report tags them (the segment, geographical and product axes). Labels are the company's own from the filing (label_source filing_label); members it did not label keep a label made from the member name (member_name)."
+   ]
+  },
+  "risk_factors": null,
+  "peers": {
+   "basis": "Companies in a related industry (SIC 357) that report under US GAAP, filed an annual report in the last two years and had revenue between a tenth and ten times this company's latest annual revenue, nearest in size first; one registrant per …",
+   "basis_width": 3,
+   "sic": "357",
+   "accounting": "us-gaap",
+   "currency": "USD",
+   "revenue_band": [
+    47883400000.0
+   ],
+   "sized_by_predecessor": null,
+   "companies": [
+    {
+     "cik": "0001571996",
+     "name": "Dell Technologies Inc.",
+     "ticker": "DELL",
+     "latest_revenue": 113538000000.0,
+     "currency": "USD",
+     "ranked": true,
+     "accounting": "us-gaap",
+     "period_end": "2026-01-30",
+     "fiscal_label": "FY2026",
+     "accession_number": "0001571996-26-000008",
+     "form_type": "10-K",
+     "filed_date": "2026-03-16",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1571996/000157199626000008/0001571996-26-000008-index.html",
+     "filings_url": "https://www.sec.gov/Archives/edgar/data/1571996/",
+     "is_public_page": false
+    }
+   ]
+  },
+  "listings": [],
+  "identity": {
+   "lei": "HWUPKR0MPOU8FGXBT394",
+   "lei_name": null,
+   "lei_jurisdiction": null,
+   "match_method": "gleif_name_jurisdiction",
+   "confidence": "high",
+   "evidence": "GLEIF legal name 'Apple Inc.' and jurisdiction US-CA match the SEC name 'Apple Inc.' and place of incorporation US-CA",
+   "listings": [],
+   "isins": []
+  },
+  "notes": [
+   "Figures are as reported in the company's annual reports; each links to its filing on sec.gov. Missing values mean no mappable figure was filed, not that there is none."
+  ]
+ }
+}

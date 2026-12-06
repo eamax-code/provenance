@@ -1,0 +1,92 @@
+{
+ "path": "/v1/managers/{cik}",
+ "example": {
+  "manager": {
+   "cik": "0002106035",
+   "name": "HughesLittle Investment Management Ltd.",
+   "company_cik": null
+  },
+  "quarter": "2026-09-30",
+  "previous_quarter": "2026-06-30",
+  "filing": {
+   "accession_number": "0001493152-26-051386",
+   "form": "13F-HR",
+   "filed_date": "2026-11-12",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/2106035/000149315226051386/0001493152-26-051386-index.html",
+   "amendment_type": null,
+   "replaces": null,
+   "amendments": [],
+   "confidential_omitted": false,
+   "value_scale_suspect": false
+  },
+  "totals": {
+   "value_usd": 552740890.0,
+   "positions": 14,
+   "matched_value_usd": 359750993.0,
+   "matched_positions": 11,
+   "previous_value_usd": 577080407.0,
+   "previous_positions": 13
+  },
+  "exited": [],
+  "notice_only": false,
+  "reported_by": [],
+  "value_basis": "usd",
+  "reporting_lag": "Form 13F holdings are as of the quarter end and are filed up to 45 days after it.",
+  "positions": [
+   {
+    "issuer": {
+     "cik": null,
+     "name": "TAIWAN SEMICONDUCTOR MANUFAC",
+     "ticker": null
+    },
+    "class_label": "American depositary shares",
+    "title_of_class": "SPONSORED ADS",
+    "shares": 226034.0,
+    "value_usd": 103114450.0,
+    "pct_of_portfolio": 18.66,
+    "change": {
+     "status": "reduced",
+     "shares_previous": 227114.0,
+     "shares_change": -1080.0,
+     "shares_change_pct": -0.48,
+     "split_adjusted": false,
+     "split": null
+    },
+    "filing": {
+     "accession_number": "0001493152-26-051386",
+     "form": "13F-HR",
+     "filed_date": "2026-11-12",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2106035/000149315226051386/0001493152-26-051386-index.html"
+    }
+   }
+  ],
+  "history": [
+   {
+    "quarter": "2026-09-30",
+    "value_usd": 552740890.0,
+    "positions": 14,
+    "value_scale_suspect": false,
+    "filing": {
+     "accession_number": "0001493152-26-051386",
+     "filed_date": "2026-11-12",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2106035/000149315226051386/0001493152-26-051386-index.html"
+    }
+   }
+  ],
+  "coverage": {
+   "first_complete_quarter": "2025-09-30",
+   "last_complete_quarter": "2026-09-30"
+  },
+  "meta": {
+   "limit": 100,
+   "offset": 0,
+   "has_more": false,
+   "next_offset": null
+  },
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [],
+  "notes_detail": []
+ }
+}

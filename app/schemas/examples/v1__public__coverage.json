@@ -1,0 +1,83 @@
+{
+ "path": "/v1/public/coverage",
+ "example": {
+  "universe": {
+   "filers": 20626,
+   "with_facts": 17120,
+   "ifrs_filers": 972
+  },
+  "facts_total": 26320677,
+  "suspicious_periods": 658,
+  "metrics": [
+   {
+    "metric": "revenue",
+    "label": "Revenue",
+    "statement": "income",
+    "unit_kind": "currency",
+    "periods_ok_pct": 99.7,
+    "ok_pct": 89.7,
+    "ambiguous_pct": 9.8,
+    "companies": 13245,
+    "earliest_year": 2003,
+    "note": "21 IFRS banks: total operating income is in company-specific tags; not shown yet."
+   }
+  ],
+  "metrics_note": "periods_ok_pct: for each company and period, whether there is an ok figure. ok_pct counts stored rows, including alternate tags a filing reports beside the preferred one: they are kept for audit and marked ambiguous, never deleted.",
+  "ratios": [
+   {
+    "metric": "gross_margin",
+    "label": "Gross margin",
+    "formula": "Gross profit / Revenue",
+    "unit": "%"
+   }
+  ],
+  "forms": [
+   {
+    "label": "Annual reports",
+    "forms": [
+     "10-K"
+    ],
+    "filings": 173835
+   }
+  ],
+  "history": {
+   "earliest_filing": "1994-01-04",
+   "earliest_fact_year": 1993
+  },
+  "freshness": {
+   "acceptance_to_here_median_seconds": null,
+   "filings_last_24h": 0,
+   "latest_filing_date": "2026-12-01"
+  },
+  "listings": {
+   "venues": 38,
+   "instruments": 6380
+  },
+  "mapping_version": "1.6.1",
+  "generated_at": "2026-12-06T05:42:44.443144Z",
+  "notes": [
+   "Counts are of this deployment's data. Figures are as reported to the SEC; missing values mean no mappable figure was filed, never zero."
+  ],
+  "search_sections": [
+   {
+    "section": "earnings_release",
+    "items": [
+     "ex:99.1"
+    ],
+    "forms": [
+     "8-K"
+    ],
+    "sections": 12889,
+    "companies": 1668,
+    "first_filed": "2023-11-30",
+    "last_filed": "2026-11-20"
+   }
+  ],
+  "notes_detail": [
+   {
+    "text": "Counts are of this deployment's data. Figures are as reported to the SEC; missing values mean no mappable figure was filed, never zero.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

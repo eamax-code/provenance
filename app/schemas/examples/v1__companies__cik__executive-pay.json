@@ -1,0 +1,57 @@
+{
+ "path": "/v1/companies/{cik}/executive-pay",
+ "example": {
+  "cik": "0000320193",
+  "as_of": null,
+  "currency": "USD",
+  "proxy": {
+   "accession_number": "0001308179-26-000008",
+   "form": "DEF 14A",
+   "filed_date": "2026-01-08",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000130817926000008/0001308179-26-000008-index.html"
+  },
+  "years": [
+   {
+    "fiscal_year_end": "2025-09-27",
+    "fiscal_year_end_rounded": false,
+    "peo": [
+     {
+      "name": "Mr. Cook",
+      "total_comp": 74294811,
+      "comp_actually_paid": 108423733
+     }
+    ],
+    "neo_average": {
+     "total_comp": 23812358,
+     "comp_actually_paid": 34125743,
+     "names": [
+      "Deirdre OBrien"
+     ]
+    },
+    "tsr": 233.88,
+    "peer_tsr": 279.51,
+    "net_income": 112010000000,
+    "company_selected_measure": {
+     "name": "Net Sales",
+     "value": 416161000000
+    },
+    "source": {
+     "accession_number": "0001308179-26-000008",
+     "form": "DEF 14A",
+     "filed_date": "2026-01-08",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000130817926000008/0001308179-26-000008-index.html"
+    }
+   }
+  ],
+  "measures": [
+   "Net Sales"
+  ],
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice.",
+   "basis": "As disclosed in the proxy: the PEO and the average of the other named executives, as tagged in the proxy's pay-versus-performance table (Item 402(v))."
+  },
+  "notes": [
+   "Compensation actually paid is the SEC's defined measure (Item 402(v) of Regulation S-K), not realized or take-home pay."
+  ]
+ }
+}

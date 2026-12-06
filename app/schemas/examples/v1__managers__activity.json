@@ -1,0 +1,44 @@
+{
+ "path": "/v1/managers/activity",
+ "example": {
+  "quarter": "2026-09-30",
+  "previous_quarter": "2026-06-30",
+  "direction": "bought",
+  "value_basis": "usd",
+  "reporting_lag": "Form 13F holdings are as of the quarter end and are filed up to 45 days after it.",
+  "data": [
+   {
+    "issuer": {
+     "cik": "0001181412",
+     "name": "Space Exploration Technologies Corp.",
+     "ticker": "SPCX"
+    },
+    "class_label": "Class A common stock",
+    "managers_new": 1130,
+    "managers_added": 1338,
+    "managers_reduced": 189,
+    "managers_exited": 108,
+    "net_managers": 2171,
+    "holders": 2749,
+    "holders_previous": 1771,
+    "shares": 3885279310.0,
+    "shares_previous": 3698613412.0,
+    "shares_change_pct": 5.05,
+    "split_adjusted": false,
+    "split": null
+   }
+  ],
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [
+   "Counts managers that filed holdings for both quarters as added, reduced or exited; new counts managers holding it now and not before. Shares are compared, never values, so price moves are not read as buying or selling."
+  ],
+  "notes_detail": [
+   {
+    "text": "Counts managers that filed holdings for both quarters as added, reduced or exited; new counts managers holding it now and not before. Shares are compared, never values, so price moves are not read as buying or selling.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

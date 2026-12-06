@@ -1,0 +1,42 @@
+{
+ "path": "/v1/filings/{accession}/sections/{item}",
+ "example": {
+  "accession_number": "0002089661-26-000016",
+  "cik": "0002089661",
+  "form": "10-K",
+  "filed_date": "2026-02-19",
+  "report_date": "2025-12-31",
+  "company": "SunocoCorp LLC",
+  "item": "1A",
+  "title": "Risk Factors",
+  "heading": "Item 1A. Risk Factors",
+  "text": "Below we have provided a summary of our key risk factors, followed by detail of these and other risks that should be reviewed when considering an investment in our securities. The risk factors set forth below are not all the risks we face a…",
+  "subheadings": [
+   {
+    "group": true,
+    "start": 96070,
+    "end": 96089
+   }
+  ],
+  "document": {
+   "url": "https://www.sec.gov/Archives/edgar/data/2089661/000208966126000016/sunc-20251231.htm",
+   "name": "sunc-20251231.htm"
+  },
+  "filing_url": "https://www.sec.gov/Archives/edgar/data/2089661/000208966126000016/0002089661-26-000016-index.html",
+  "offsets": {
+   "start": 95648,
+   "end": 265808,
+   "basis": "characters in the document's text as read: its paragraphs, in order, joined by a blank line"
+  },
+  "coverage": "Items 1A and 7 of the latest two 10-Ks for about 300 companies are held; other items are not read yet.",
+  "notes": [
+   "Text as filed, from the document linked; never summarised."
+  ],
+  "notes_detail": [
+   {
+    "text": "Text as filed, from the document linked; never summarised.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

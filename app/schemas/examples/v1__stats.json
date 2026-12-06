@@ -1,0 +1,149 @@
+{
+ "path": "/v1/stats",
+ "example": {
+  "service": {
+   "name": "Provenance",
+   "version": "0.1.0",
+   "health": "ok"
+  },
+  "companies": {
+   "known": 20634,
+   "ingested": 20634,
+   "with_fetch_errors": 0,
+   "filed_last_12_months": 10327
+  },
+  "filings": {
+   "total": 8815584,
+   "with_acceptance_timestamp": 8815584,
+   "last_12_months": 816383,
+   "latest_filing_date": "2026-12-04"
+  },
+  "facts": {
+   "total": 26327005,
+   "by_quality": {
+    "ambiguous_mapping": 943662,
+    "ok": 25256130,
+    "partial": 123455,
+    "suspicious_period": 658,
+    "unit_doubtful": 3100
+   },
+   "by_metric": {
+    "capex": 663590,
+    "cash_and_equivalents": 1182995,
+    "cost_of_revenue": 678561,
+    "current_assets": 680123,
+    "current_liabilities": 679764,
+    "d_and_a": 778449,
+    "dividends_paid": 301588,
+    "eps_basic": 1414405,
+    "eps_diluted": 1379203,
+    "gross_profit": 610763,
+    "income_tax": 1000626,
+    "interest_expense": 939593,
+    "long_term_debt": 307518,
+    "long_term_debt_current": 178667,
+    "net_income": 1608751,
+    "net_interest_income": 243605,
+    "operating_cash_flow": 810582,
+    "operating_income": 1148852,
+    "pretax_income": 1064569,
+    "profit_loss": 636614,
+    "public_float": 117675,
+    "r_and_d": 427014,
+    "retained_earnings": 788451,
+    "revenue": 1291352,
+    "sbc": 1050905,
+    "sga": 443700,
+    "share_repurchases": 281768,
+    "shares_basic_weighted": 1208752,
+    "shares_diluted_weighted": 1162389,
+    "shares_outstanding": 385699,
+    "stockholders_equity": 1274137,
+    "total_assets": 885981,
+    "total_liabilities": 700364
+   }
+  },
+  "freshness": {
+   "last_successful_fetch_at": "2026-12-06T08:53:10.692588Z",
+   "last_successful_fetch_age_seconds": 21824,
+   "stale_after_seconds": 86400,
+   "poll_interval_seconds": 300
+  },
+  "ingestion": {
+   "last_run_status": "succeeded",
+   "last_run_started_at": "2026-12-06T14:56:53.269320Z",
+   "last_run_finished_at": "2026-12-06T14:56:55.304396Z",
+   "last_run_error_count": 0
+  },
+  "notifications": {
+   "active_watches": 0,
+   "pending_deliveries": 0,
+   "delivered_total": 0,
+   "failed_total": 0
+  },
+  "listings": {
+   "venues": 38,
+   "instruments": 6380,
+   "events_by_type": {
+    "modified": 27,
+    "new_listing": 58,
+    "delisting": 28,
+    "reinstated": 13
+   },
+   "latest_event_date": "2026-11-23"
+  },
+  "quality_snapshot": {
+   "taken_at": "2026-11-22T22:56:54.225741Z",
+   "run_id": "be60acc6-7346-47ba-aa8b-3455bec32f16",
+   "companies": {
+    "known": 20615,
+    "ingested": 20615,
+    "stale": 6
+   },
+   "filings": {
+    "total": 8785467,
+    "with_acceptance_timestamp": 8785467,
+    "duplicates": 0
+   },
+   "facts": {
+    "total": 25676339,
+    "by_quality": {
+     "ok": 24613937,
+     "partial": 118470,
+     "ambiguous_mapping": 943286,
+     "invalid_source_value": 0
+    },
+    "with_provenance_pct": 100.0
+   },
+   "notifications": {
+    "pending": 0,
+    "delivered_24h": 0,
+    "failed_24h": 0,
+    "oldest_pending_age_seconds": null,
+    "active_watches": 0
+   },
+   "latency": {
+    "filings_processed_24h": 1,
+    "detect_to_process_p50_seconds": 0,
+    "detect_to_process_p95_seconds": 0,
+    "accept_to_detect_p50_seconds": null,
+    "accept_to_detect_p95_seconds": null
+   },
+   "universe": {
+    "active": 11,
+    "due": 11,
+    "disabled": 0
+   },
+   "listings": {
+    "total": 6380,
+    "listed": 6342,
+    "events_24h": 0
+   }
+  },
+  "mapping_version": "1.6.1",
+  "generated_at": "2026-12-06T14:56:55.308636Z",
+  "cache_ttl_seconds": 30,
+  "source": "SEC EDGAR",
+  "disclaimer": "Independent service, not affiliated with or endorsed by the SEC. Counts reflect what this service has ingested, not the SEC universe."
+ }
+}

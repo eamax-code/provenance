@@ -1,0 +1,18 @@
+{
+ "path": "/v1/filings/{accession}/sections",
+ "example": {
+  "accession_number": "0002089661-26-000016",
+  "cik": "0002089661",
+  "form": "10-K",
+  "filed_date": "2026-02-19",
+  "report_date": "2025-12-31",
+  "items": [
+   {
+    "item": "1A",
+    "title": "Risk Factors",
+    "characters": 170160
+   }
+  ],
+  "coverage": "Items 1A and 7 of the latest two 10-Ks for about 300 companies are held; other items are not read yet."
+ }
+}

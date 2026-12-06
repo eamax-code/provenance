@@ -1,0 +1,79 @@
+{
+ "path": "/v1/insider-transactions",
+ "example": {
+  "data": [
+   {
+    "issuer": {
+     "cik": "0000104918",
+     "name": "Avista Corp",
+     "ticker": "AVA"
+    },
+    "owners": [
+     {
+      "cik": "0001174957",
+      "name": "Scott L Morris",
+      "role": "Director",
+      "is_director": true,
+      "is_officer": false,
+      "is_ten_percent_owner": false,
+      "officer_title": null
+     }
+    ],
+    "type": "sell",
+    "trans_code": "S",
+    "security_title": "Common Stock",
+    "first_date": "2026-12-04",
+    "last_date": "2026-12-04",
+    "lines": 1,
+    "shares": 17000.0,
+    "average_price": 40.0,
+    "value": 680000.0,
+    "value_partial": false,
+    "price_outlier": false,
+    "shares_after": 92378.0,
+    "holdings_change_pct": -15.54,
+    "direct_indirect": "D",
+    "plan_10b5_1": false,
+    "plan_purchase": null,
+    "plan_inferred": null,
+    "cluster": null,
+    "amended_by": [],
+    "amended": false,
+    "first_filed": null,
+    "duplicate_filings": [],
+    "filing": {
+     "accession_number": "0000104918-26-000076",
+     "form": "4",
+     "filed_date": "2026-12-04",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/104918/000010491826000076/0000104918-26-000076-index.html"
+    }
+   }
+  ],
+  "meta": {
+   "limit": 50,
+   "offset": 0,
+   "has_more": true,
+   "next_offset": 50
+  },
+  "filters": {
+   "type": "all",
+   "since": "2026-11-06",
+   "until": "2026-12-06",
+   "as_of": null
+  },
+  "through": "2026-12-04",
+  "datasets_through": "2026-09-30",
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [
+   "Open-market purchases (Form 4 code P) and sales (code S) only, one row per Form 4, code and security class; grants, exercises, gifts, tax withholding and derivative rows are on each company's insider-transactions."
+  ],
+  "notes_detail": [
+   {
+    "text": "Open-market purchases (Form 4 code P) and sales (code S) only, one row per Form 4, code and security class; grants, exercises, gifts, tax withholding and derivative rows are on each company's insider-transactions.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

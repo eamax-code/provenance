@@ -1,0 +1,85 @@
+{
+ "path": "/v1/companies/{cik}/dividends",
+ "example": {
+  "cik": "0000320193",
+  "period": "annual",
+  "as_of": null,
+  "currency": "USD",
+  "data": [
+   {
+    "period_label": "FY2017",
+    "period_start": "2016-09-25",
+    "period_end": "2017-09-30",
+    "period_fiscal_year": 2017,
+    "fiscal_year_end": "0925",
+    "label_basis": "end-year rule",
+    "calendar_period": "CY2017",
+    "declared_per_share": 2.4,
+    "unit": "USD/shares",
+    "currency": "USD",
+    "basis": "declared",
+    "basis_tag": "declared",
+    "quality_status": "ok",
+    "derived": false,
+    "filing": {
+     "accession_number": "0000320193-19-000119",
+     "form": "10-K",
+     "filed_date": "2019-10-31",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html"
+    },
+    "split_adjusted": {
+     "value": 0.6,
+     "factor": 4.0,
+     "derived": true
+    },
+    "special": null,
+    "payout_ratio": {
+     "value": 0.2606,
+     "derived": true,
+     "basis": "declared dividends per share / diluted EPS, same fiscal year, both as reported in the same filing (one share basis)",
+     "inputs": [
+      {
+       "metric": "dividends_per_share",
+       "value": 2.4,
+       "accession_number": "0000320193-19-000119",
+       "form": "10-K",
+       "filed_date": "2019-10-31",
+       "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html"
+      }
+     ]
+    },
+    "dividends_paid": {
+     "value": 12769000000.0,
+     "unit": "USD",
+     "accession_number": "0000320193-19-000119",
+     "form": "10-K",
+     "filed_date": "2019-10-31",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019319000119/0000320193-19-000119-index.html"
+    }
+   }
+  ],
+  "splits": [
+   {
+    "ratio": "4:1",
+    "date": "2020-08-28",
+    "source": {
+     "form": "10-K",
+     "filed_date": "2020-10-30",
+     "evidence": "Apple: \"On August 28, 2020, the Company effected a four-for-one stock split\""
+    }
+   }
+  ],
+  "notes": [
+   "As reported: each value in the share basis of the filing it cites. No yield: prices are not loaded."
+  ],
+  "notes_detail": [
+   {
+    "text": "As reported: each value in the share basis of the filing it cites. No yield: prices are not loaded.",
+    "audience": "reader"
+   }
+  ],
+  "labels": {
+   "basis_note": "As reported: each value in the share basis of the filing it cites."
+  }
+ }
+}

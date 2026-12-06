@@ -1,0 +1,373 @@
+{
+ "path": "/v1/companies/{cik}/valuation-inputs",
+ "example": {
+  "cik": "0000320193",
+  "currency": "USD",
+  "share_basis": "single",
+  "share_basis_reason": null,
+  "sector_basis": null,
+  "inputs": {
+   "shares_outstanding": {
+    "value": 14532182000.0,
+    "unit": "shares",
+    "currency": null,
+    "period": {
+     "start": null,
+     "end": "2026-10-23",
+     "label": "cover date 2026-10-23"
+    },
+    "concept": "dei:EntityCommonStockSharesOutstanding",
+    "derived": false,
+    "formula": null,
+    "inputs": [],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   },
+   "revenue_ttm": {
+    "value": 478834000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 143756000000.0,
+      "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-07-31",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+    },
+    "reason": null
+   },
+   "net_income_ttm": {
+    "value": 132175000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:NetIncomeLoss",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 42097000000.0,
+      "concept": "us-gaap:NetIncomeLoss",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-07-31",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+    },
+    "reason": null
+   },
+   "eps_diluted": {
+    "value": 8.98,
+    "unit": "USD/share",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "FY2026"
+    },
+    "concept": "us-gaap:EarningsPerShareDiluted",
+    "derived": false,
+    "formula": null,
+    "inputs": [],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   },
+   "operating_cash_flow_ttm": {
+    "value": 145097000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 53925000000.0,
+      "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-01-30",
+     "accession_number": "0000320193-26-000006",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+    },
+    "reason": null
+   },
+   "capex_ttm": {
+    "value": 9041000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 2373000000.0,
+      "concept": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-01-30",
+     "accession_number": "0000320193-26-000006",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+    },
+    "reason": null
+   },
+   "depreciation_amortization_ttm": {
+    "value": 13423000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:DepreciationDepletionAndAmortization",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 3214000000.0,
+      "concept": "us-gaap:DepreciationDepletionAndAmortization",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-01-30",
+     "accession_number": "0000320193-26-000006",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+    },
+    "reason": null
+   },
+   "operating_income_ttm": {
+    "value": 158063000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": "us-gaap:OperatingIncomeLoss",
+    "derived": true,
+    "formula": "sum of the last 4 quarters",
+    "inputs": [
+     {
+      "period_start": "2025-09-28",
+      "period_end": "2025-12-27",
+      "value": 50852000000.0,
+      "concept": "us-gaap:OperatingIncomeLoss",
+      "derived": false,
+      "accession_number": "0000320193-26-000006",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000006/0000320193-26-000006-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-07-31",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+    },
+    "reason": null
+   },
+   "ebitda_ttm": {
+    "value": 171486000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "TTM to 2026-09-26"
+    },
+    "concept": null,
+    "derived": true,
+    "formula": "operating income + D&A (TTM)",
+    "inputs": [
+     {
+      "key": "operating_income_ttm",
+      "value": 158063000000.0,
+      "concept": "us-gaap:OperatingIncomeLoss",
+      "period_end": "2026-09-26",
+      "accession_number": "0000320193-26-000020",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-Q",
+     "filed_date": "2026-07-31",
+     "accession_number": "0000320193-26-000020",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.html"
+    },
+    "reason": null
+   },
+   "total_equity": {
+    "value": 112093000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": null,
+     "end": "2026-09-26",
+     "label": "2026-09-26"
+    },
+    "concept": "us-gaap:StockholdersEquity",
+    "derived": false,
+    "formula": null,
+    "inputs": [],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   },
+   "total_debt": {
+    "value": 78114000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": null,
+     "end": "2026-09-26",
+     "label": "2026-09-26"
+    },
+    "concept": null,
+    "derived": true,
+    "formula": "long-term debt + its current portion",
+    "inputs": [
+     {
+      "key": "long_term_debt",
+      "value": 68208000000.0,
+      "concept": "us-gaap:LongTermDebtNoncurrent",
+      "period_end": "2026-09-26",
+      "accession_number": "0000320193-26-000026",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+     }
+    ],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   },
+   "cash": {
+    "value": 36305000000.0,
+    "unit": "USD",
+    "currency": "USD",
+    "period": {
+     "start": null,
+     "end": "2026-09-26",
+     "label": "2026-09-26"
+    },
+    "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+    "derived": false,
+    "formula": null,
+    "inputs": [],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   },
+   "dividends_per_share": {
+    "value": 1.06,
+    "unit": "USD/share",
+    "currency": "USD",
+    "period": {
+     "start": "2025-09-28",
+     "end": "2026-09-26",
+     "label": "FY2026"
+    },
+    "concept": "us-gaap:CommonStockDividendsPerShareDeclared",
+    "derived": false,
+    "formula": null,
+    "inputs": [],
+    "filing": {
+     "form": "10-K",
+     "filed_date": "2026-11-03",
+     "accession_number": "0000320193-26-000026",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+    },
+    "reason": null
+   }
+  },
+  "notes": [
+   "Figures from the company's filings, as filed. Not market data. Not investment advice."
+  ],
+  "as_of": null,
+  "notes_detail": [
+   {
+    "text": "Figures from the company's filings, as filed. Not market data. Not investment advice.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

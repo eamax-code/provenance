@@ -1,0 +1,37 @@
+{
+ "path": "/v1/public/ipos/{cik}",
+ "example": {
+  "cik": "0002107904",
+  "name": "LIBERTYSTREAM INFRASTRUCTURE PARTNERS INC.",
+  "ticker": "LSTM",
+  "exchange": null,
+  "kind": "ipo",
+  "stage": "amended",
+  "blank_check": false,
+  "last_activity": "2026-12-04",
+  "milestones": {
+   "confidential": {
+    "form_type": "DRS",
+    "accession_number": "0001628279-26-000983",
+    "filing_date": "2026-08-10",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162827926000983/0001628279-26-000983-index.html"
+   },
+   "filed": {
+    "form_type": "S-1",
+    "accession_number": "0001628280-26-075512",
+    "filing_date": "2026-11-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162828026075512/0001628280-26-075512-index.html"
+   },
+   "amended": {
+    "form_type": "S-1/A",
+    "accession_number": "0001628280-26-077370",
+    "filing_date": "2026-12-04",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2107904/000162828026077370/0001628280-26-077370-index.html"
+   }
+  },
+  "terms": {},
+  "notes": [
+   "Stages come from EDGAR filings: a final prospectus (424B4) means the offering priced, not that shares trade. Information, not investment advice."
+  ]
+ }
+}

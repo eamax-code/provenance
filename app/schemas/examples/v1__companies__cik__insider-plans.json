@@ -1,0 +1,49 @@
+{
+ "path": "/v1/companies/{cik}/insider-plans",
+ "example": {
+  "cik": "0001830214",
+  "as_of": null,
+  "since": "2024-12-06",
+  "plans": [],
+  "proposed_sales": [
+   {
+    "person_name": "Che Austin",
+    "person_cik": "0001882820",
+    "relationships": [
+     "Officer"
+    ],
+    "security_class": "Class A",
+    "shares": 2200,
+    "aggregate_market_value": 18810,
+    "shares_outstanding": 53943682,
+    "approx_sale_date": "2026-11-17",
+    "exchange": "NYSE",
+    "broker": "Fidelity Brokerage Services LLC",
+    "acquired": [
+     {
+      "date": "2022-11-11",
+      "nature": "Restricted Stock Vesting",
+      "shares": 2200.0
+     }
+    ],
+    "acquired_count": 1,
+    "plan_adoption_date": "2026-05-11",
+    "notice_date": "2026-11-17",
+    "filing": {
+     "accession_number": "0001959173-26-008075",
+     "form": "144",
+     "filed_date": "2026-11-17",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1830214/000195917326008075/0001959173-26-008075-index.html"
+    },
+    "followed_by": null,
+    "followed_by_status": "pending"
+   }
+  ],
+  "labels": {
+   "disclaimer": "Information, not signals. Not investment advice."
+  },
+  "notes": [
+   "Trading plans are as tagged under Item 408(a) of Regulation S-K in the company's 10-Q and 10-K (the SEC's Financial Statement and Notes data sets); a date the filing gives only in words is shown as written."
+  ]
+ }
+}

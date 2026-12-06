@@ -1,0 +1,46 @@
+{
+ "path": "/v1/companies/{cik}/fails-to-deliver",
+ "example": {
+  "cik": "0001100663",
+  "since": "2026-05-03",
+  "until": "2026-10-30",
+  "data": [
+   {
+    "symbol": "EDEN",
+    "class_label": "Common",
+    "description": "ISHARES TR MSCI DENMARK ETF",
+    "rows": [
+     {
+      "settlement_date": "2026-05-04",
+      "quantity": 11,
+      "price": 111.62,
+      "value": {
+       "value": 1227.82,
+       "derived": true,
+       "basis": "quantity x price"
+      },
+      "source": {
+       "file": "cnsfails202605a.zip",
+       "dataset": "May 2026, first half"
+      }
+     }
+    ]
+   }
+  ],
+  "coverage": {
+   "from": "2009-07-01",
+   "through": "2026-10-30",
+   "latest_file": "cnsfails202610b.zip"
+  },
+  "notes": [
+   "Information, not signals. Not investment advice."
+  ],
+  "as_of": null,
+  "notes_detail": [
+   {
+    "text": "Information, not signals. Not investment advice.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

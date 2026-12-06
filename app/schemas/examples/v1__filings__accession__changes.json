@@ -1,0 +1,44 @@
+{
+ "path": "/v1/filings/{accession}/changes",
+ "example": {
+  "filing": {
+   "accession_number": "0002089661-26-000016",
+   "form": "10-K",
+   "period": "2025-12-31",
+   "filed_date": "2026-02-19",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/2089661/000208966126000016/0002089661-26-000016-index.html"
+  },
+  "prior": null,
+  "risk_factors": {
+   "counts": {
+    "now": 90
+   },
+   "headings": [
+    {
+     "heading": "Tax Risks to Unitholders",
+     "group": "Risks Related to Our Structure",
+     "text": "Our unitholders could be impacted by tax risks, including the following: •taxable gain or loss on the sale of our common units being more or less than expected; •redemptions of our common units being subject to a 1% U.S. federal excise tax;…",
+     "text_length": 473
+    }
+   ]
+  },
+  "mdna": {
+   "counts": {
+    "now": 78
+   },
+   "headings": [
+    {
+     "heading": "The following discussion and analysis of our financial condition and results of operations for the years ended December 31, 2025 and 2024 should be read in conjunction with our audited consolidated financial statements and notes to audited …",
+     "group": null,
+     "text": "",
+     "text_length": 0
+    }
+   ]
+  },
+  "method": {
+   "headings": "Risk factor headings are the bold or italic lead sentences in Item 1A; MD&A headings are its bold or italic sub-headings.",
+   "matching": "A heading is unchanged when its normalized text is identical. Otherwise it is paired with the most similar heading on the other side; a pair at or above 0.60 similarity is reworded (the larger of the token-set Jaccard of heading plus first …",
+   "threshold": 0.6
+  }
+ }
+}

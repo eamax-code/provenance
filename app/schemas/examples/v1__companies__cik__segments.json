@@ -1,0 +1,91 @@
+{
+ "path": "/v1/companies/{cik}/segments",
+ "example": {
+  "cik": "0000320193",
+  "as_of": null,
+  "filing": {
+   "form_type": "10-K",
+   "accession_number": "0000320193-25-000079",
+   "fiscal_year": 2025,
+   "filed_date": "2025-10-31",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html"
+  },
+  "kinds": [
+   {
+    "kind": "business",
+    "periods": [
+     "2025-09-30"
+    ],
+    "metrics": {
+     "operating_income": {
+      "tag": "OperatingIncomeLoss",
+      "unit": "USD",
+      "status": {
+       "2024-09-30": "ok",
+       "2025-09-30": "ok",
+       "2023-09-30": "ok"
+      },
+      "consolidated": {
+       "2023-09-30": 114301000000.0,
+       "2024-09-30": 123216000000.0,
+       "2025-09-30": 133050000000.0
+      }
+     },
+     "revenue": {
+      "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+      "unit": "USD",
+      "status": {
+       "2023-09-30": "ok",
+       "2024-09-30": "ok",
+       "2025-09-30": "ok"
+      },
+      "consolidated": {
+       "2023-09-30": 383285000000.0,
+       "2024-09-30": 391035000000.0,
+       "2025-09-30": 416161000000.0
+      }
+     }
+    },
+    "segments": [
+     {
+      "key": "BusinessSegments=AmericasSegment",
+      "label": "Americas",
+      "label_source": "filing_label",
+      "values": {
+       "operating_income": {
+        "2024-09-30": 67656000000.0,
+        "2025-09-30": 72480000000.0,
+        "2023-09-30": 60508000000.0
+       },
+       "revenue": {
+        "2023-09-30": 162560000000.0,
+        "2024-09-30": 167045000000.0,
+        "2025-09-30": 178353000000.0
+       }
+      },
+      "share_of_revenue_pct": 42.9
+     }
+    ],
+    "reconciling": [
+     {
+      "key": "ConsolidationItems=CorporateNonSegment",
+      "label": "Corporate non-segment",
+      "label_source": "filing_label",
+      "values": {
+       "operating_income": {
+        "2025-09-30": -42627000000.0,
+        "2023-09-30": -36587000000.0,
+        "2024-09-30": -38828000000.0
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "hidden": [],
+  "hidden_reason": null,
+  "notes": [
+   "Segments as each annual report tags them (the segment, geographical and product axes). Labels are the company's own from the filing (label_source filing_label); members it did not label keep a label made from the member name (member_name)."
+  ]
+ }
+}

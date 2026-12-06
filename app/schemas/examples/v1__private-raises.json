@@ -1,0 +1,73 @@
+{
+ "path": "/v1/private-raises",
+ "example": {
+  "data": [
+   {
+    "issuer": {
+     "cik": "0002158073",
+     "name": "TCIF Maple Fresno, LLC",
+     "state": "OK",
+     "jurisdiction": "DELAWARE",
+     "entity_type": "Limited Liability Company",
+     "year_of_incorporation": "2026",
+     "is_registrant": false
+    },
+    "industry_group": "Commercial",
+    "total_offering_amount": 2725000,
+    "total_amount_sold": 2725000,
+    "total_remaining": 0,
+    "indefinite": false,
+    "investors": {
+     "total": 13,
+     "non_accredited": null
+    },
+    "first_sale_date": "2026-09-29",
+    "first_sale_yet_to_occur": false,
+    "exemptions": [
+     "06b"
+    ],
+    "minimum_investment": 5000,
+    "sales_commissions": 0,
+    "finders_fees": 0,
+    "related_persons": [
+     {
+      "name": "Zachary Harris",
+      "relationships": [
+       "Executive Officer"
+      ],
+      "city": "Tulsa",
+      "state": "OK",
+      "insider_cik": null
+     }
+    ],
+    "related_persons_count": 1,
+    "quality_status": "ok",
+    "latest_filing": {
+     "accession_number": "0002158073-26-000001",
+     "form": "D",
+     "filed_date": "2026-09-30",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/2158073/000215807326000001/0002158073-26-000001-index.html"
+    },
+    "filings": [
+     {
+      "accession_number": "0002158073-26-000001",
+      "form": "D",
+      "filed_date": "2026-09-30",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2158073/000215807326000001/0002158073-26-000001-index.html"
+     }
+    ]
+   }
+  ],
+  "meta": {
+   "limit": 50,
+   "has_more": true,
+   "next_cursor": "ZDo1MA"
+  },
+  "labels": {
+   "basis": "Self-reported by the issuer on Form D; amounts as filed."
+  },
+  "notes": [
+   "Exemption codes as filed: 06b = Rule 506(b), 06c = Rule 506(c), 04 = Rule 504, 4a5 = Section 4(a)(5), 3C.1-3C.7 = Investment Company Act exclusions."
+  ]
+ }
+}

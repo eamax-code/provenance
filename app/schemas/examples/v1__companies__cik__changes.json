@@ -1,0 +1,91 @@
+{
+ "path": "/v1/companies/{cik}/changes",
+ "example": {
+  "filing": {
+   "accession_number": "0000320193-26-000026",
+   "form": "10-K",
+   "period": "2026-09-26",
+   "filed_date": "2026-11-03",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html"
+  },
+  "prior": {
+   "accession_number": "0000320193-25-000079",
+   "form": "10-K",
+   "period": "2025-09-27",
+   "filed_date": "2025-10-31",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html"
+  },
+  "risk_factors": {
+   "counts": {
+    "now": 28,
+    "before": 27,
+    "added": 2,
+    "removed": 1,
+    "reworded": 9,
+    "unchanged": 17
+   },
+   "added": [
+    {
+     "heading": "The Company experiences cybersecurity incidents and inadvertent losses and unauthorized access to or releases of confidential information, including personal information.",
+     "group": "Business Risks",
+     "text": "The Company’s business requires it to use and store confidential information, including personal and sensitive health and financial information with respect to the Company’s customers and employees. The Company’s business also requires it t…",
+     "text_length": 5045
+    }
+   ],
+   "removed": [
+    {
+     "heading": "Losses or unauthorized access to or releases of confidential information, including personal information, could subject the Company to significant reputational, financial, legal and operational consequences.",
+     "group": "Business Risks",
+     "text": "The Company’s business requires it to use and store confidential information, including personal and sensitive health and financial information with respect to the Company’s customers and employees. The Company devotes significant resources…",
+     "text_length": 3939
+    }
+   ],
+   "reworded": [
+    {
+     "heading": "The Company is subject to the risks of adverse impacts from legal proceedings and government investigations.",
+     "group": "Legal and Regulatory Compliance Risks",
+     "text": "The Company is subject to various claims, legal proceedings and government investigations that have arisen in the ordinary course of business and have not yet been fully resolved, and new matters may arise in the future. In addition, the Co…",
+     "text_length": 6308,
+     "heading_before": "The Company’s business, results of operations and financial condition could be adversely impacted by unfavorable results of legal proceedings or government investigations.",
+     "similarity": 0.74,
+     "text_before": "The Company is subject to various claims, legal proceedings and government investigations that have arisen in the ordinary course of business and have not yet been fully resolved, and new matters may arise in the future. In addition, the Co…"
+    }
+   ]
+  },
+  "mdna": {
+   "counts": {
+    "now": 34,
+    "before": 37,
+    "added": 0,
+    "removed": 3,
+    "reworded": 1,
+    "unchanged": 33
+   },
+   "added": [],
+   "removed": [
+    {
+     "heading": "Fiscal Period",
+     "group": null,
+     "text": "The Company’s fiscal year is the 52- or 53-week period that ends on the last Saturday of September. An additional week is included in the first fiscal quarter every five or six years to realign the Company’s fiscal quarters with calendar qu…",
+     "text_length": 399
+    }
+   ],
+   "reworded": [
+    {
+     "heading": "The following discussion should be read in conjunction with the consolidated financial statements and accompanying notes included in Part II, Item 8 of this Form 10-K. This Item generally discusses 2026 and 2025 items and year-to-year compa…",
+     "group": null,
+     "text": "",
+     "text_length": 0,
+     "heading_before": "The following discussion should be read in conjunction with the consolidated financial statements and accompanying notes included in Part II, Item 8 of this Form 10-K. This Item generally discusses 2025 and 2024 items and year-to-year compa…",
+     "similarity": 0.93,
+     "text_before": ""
+    }
+   ]
+  },
+  "method": {
+   "headings": "Risk factor headings are the bold or italic lead sentences in Item 1A; MD&A headings are its bold or italic sub-headings.",
+   "matching": "A heading is unchanged when its normalized text is identical. Otherwise it is paired with the most similar heading on the other side; a pair at or above 0.60 similarity is reworded (the larger of the token-set Jaccard of heading plus first …",
+   "threshold": 0.6
+  }
+ }
+}
