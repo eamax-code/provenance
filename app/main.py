@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import posixpath
 import secrets
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
@@ -18,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import ASGIApp
 
 from app.api import (
     routes_account,
@@ -280,6 +283,24 @@ register_url_convertor("accession", _Accession())
 register_url_convertor("tenkitem", _TenKItem())
 
 
+class PrototypePathGuard:
+    """SEC-01 L-1 (production): a path that reaches /poc/ under any spelling ("//poc/",
+    "/%2Fpoc/", "/./poc/", "/x/../poc/", "/POC/") is routed as /poc/..., so the 404 route
+    answers instead of the static files."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            norm = posixpath.normpath("/" + unquote(path).lstrip("/"))
+            if (norm.lower() + "/").startswith("/poc/") and not path.startswith("/poc/"):
+                rest = norm[4:].lstrip("/")
+                scope = dict(scope, path="/poc/" + rest, raw_path=("/poc/" + rest).encode())
+        await self.app(scope, receive, send)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     problems = settings.fatal_problems()
@@ -492,6 +513,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             @app.get("/poc/{rest:path}", include_in_schema=False)
             def no_prototypes(rest: str):
                 raise StarletteHTTPException(status_code=404)
+
+            app.add_middleware(PrototypePathGuard)
 
         app.mount("/", StaticFiles(directory=str(site_dir), html=True), name="site")
     return app

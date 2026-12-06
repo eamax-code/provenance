@@ -18,7 +18,8 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   writes clear a box or insert static markup from the same file, and a test enforces this.
 - **CORS:** off by default; the API answers same-origin only. `CORS_ALLOW_ORIGINS` lists the
   origins allowed to call it from a browser, without credentials. Keys belong on a server.
-- **Prototypes:** `/poc/` returns 404 in production.
+- **Prototypes:** `/poc/` returns 404 in production under any spelling of the path (`//poc/`,
+  `/%2Fpoc/`, `/./poc/`, `/POC/`).
 
 ## API
 - **Keys:** stored as peppered hashes, shown once, revocable, never logged (AGENTS.md §7.5).
