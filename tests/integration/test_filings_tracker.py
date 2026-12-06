@@ -226,7 +226,8 @@ def test_going_public_stages_come_from_the_filings(db, client, auth):
     body = r.json()
     assert [x["name"] for x in body["data"]] == ["Priced Co"]
     assert body["data"][0]["milestones"]["priced"]["source_url"].startswith("https://www.sec.gov/")
-    assert client.get("/v1/ipos?stage=rumoured", headers=auth).status_code == 400
+    bad = client.get("/v1/ipos?stage=rumoured", headers=auth)  # AV-4: 422, not 400
+    assert bad.status_code == 422 and bad.json()["error"]["param"] == "stage"
     assert client.get("/v1/ipos?kind=spin_off", headers=auth).json()["meta"]["total_matched"] == 1
 
 

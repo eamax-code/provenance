@@ -8,6 +8,7 @@ import csv
 import io
 
 from app.api import csv_format
+from tests.integration.test_activists import seeded  # noqa: F401
 from tests.integration.test_strict_parameters import _routes, _url
 
 DEMO = {"X-API-Key": "demo"}
@@ -82,3 +83,63 @@ def test_never_served_columns_are_dropped_and_nesting_flattens():
     assert rows == [{"cik": "0000320193", "filing__source_url": "https://www.sec.gov/Archives/x",
                      "tags": "a; b", "flag": True}]  # fmt: skip
     assert csv_format.render(rows).decode().splitlines()[1].endswith(",a; b,true")
+
+
+def test_formula_text_is_quoted_and_numbers_never_are(client, auth, db):
+    """PM: a name from a filing that starts with = + - @ tab or CR is a formula to a spreadsheet;
+    it gets a leading quote (OWASP). A negative number is a number: never touched."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from app.db.models import Company
+    from app.services.exports import render_rows_csv
+
+    evil = '=HYPERLINK("https://evil.example","click")'
+    out = csv_format.render(
+        [
+            {
+                "name": evil,
+                "value": -123.4,
+                "note": "-flat",
+                "tab": "\tx",
+                "at": "@SUM(A1)",
+                "plain": "Apple",
+                "ok": False,
+            }
+        ]
+    ).decode()
+    row = next(csv.DictReader(io.StringIO(out)))
+    assert row["name"] == "'" + evil and row["value"] == "-123.4"
+    assert row["note"] == "'-flat" and row["tab"] == "'\tx" and row["at"] == "'@SUM(A1)"
+    assert row["plain"] == "Apple" and row["ok"] == "false"
+    ex = render_rows_csv([{"company": evil, "revenue": Decimal("-5.50")}],
+                         ["company", "revenue"]).decode()  # fmt: skip
+    assert next(csv.DictReader(io.StringIO(ex))) == {"company": "'" + evil, "revenue": "-5.5"}
+    now = datetime.now(UTC)
+    db.add(Company(cik="0002999990", legal_name=evil, ticker="EVIL",
+                   source_url="https://www.sec.gov/", first_detected_at=now,
+                   last_processed_at=now, quality_status="ok"))  # fmt: skip
+    db.commit()
+    r = client.get("/v1/companies/search", params={"q": "EVIL", "format": "csv"}, headers=auth)
+    names = [x["legal_name"] for x in _rows(r.text)]
+    assert names and all(n == "'" + evil for n in names)
+
+
+def test_a_csv_has_the_same_header_with_or_without_rows(client, auth):
+    """ui/PM: columns come from the route (its row model, or csv_format.COLUMNS), so an empty
+    table still writes its header, and a null nested object adds no column of its own."""
+    empty = client.get("/v1/activists", params={"format": "csv"}, headers=auth)
+    assert empty.status_code == 200
+    assert empty.text.strip() == ",".join(csv_format.COLUMNS["/v1/activists"])
+    typed = client.get("/v1/companies/search", params={"q": "zzzz-nothing", "format": "csv"},
+                       headers=auth)  # fmt: skip
+    head = typed.text.strip().split(",")
+    assert typed.status_code == 200 and "cik" in head and "legal_name" in head
+
+
+def test_populated_activists_csv_has_exactly_the_declared_columns(client, auth, seeded):  # noqa: F811
+    r = client.get("/v1/activists", params={"format": "csv", "since": "2026-01-01",
+                                            "until": "2026-11-25", "kind": "all"},
+                   headers=auth)  # fmt: skip
+    rows = _rows(r.text)
+    assert rows and list(rows[0]) == csv_format.COLUMNS["/v1/activists"]

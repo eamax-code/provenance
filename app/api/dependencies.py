@@ -76,6 +76,9 @@ def require_api_key(
             "month; plans with more requests are listed at /#pricing.",
             headers={"Retry-After": str(int((next_month - now).total_seconds()))},
         )
+    # AV-4: the month's quota on the response (this request included)
+    request.state.quota = (limits["monthly_request_quota"],
+                           max(0, limits["monthly_request_quota"] - used - 1))  # fmt: skip
     key.last_used_at = datetime.now(UTC)
     db.commit()
     return key
@@ -163,7 +166,7 @@ def ip_key(request: Request) -> str:
     return hash_ip(client_ip(request), pepper) or "unknown"
 
 
-def enforce_ip_limit(limiter: FixedWindowRateLimiter, key: str, limit: int, message: str) -> None:
+def enforce_ip_limit(limiter: FixedWindowRateLimiter, key: str, limit: int, message: str):
     decision = limiter.check(key, limit)
     if not decision.allowed:
         raise APIError(
@@ -172,6 +175,7 @@ def enforce_ip_limit(limiter: FixedWindowRateLimiter, key: str, limit: int, mess
             message,
             headers={"Retry-After": str(decision.retry_after_seconds)},
         )
+    return decision
 
 
 # ---- public demo key ---------------------------------------------------------------------
@@ -218,7 +222,7 @@ def require_reader(
             f"The demo key is busy. Try again in a minute, or use your own key: {DEMO_UPGRADE}",
         )
     ip = ip_key(request)
-    enforce_ip_limit(
+    request.state.rate_limit = enforce_ip_limit(  # AV-4: its headers on the response
         demo_minute_limiter,
         "demo-min:" + ip,
         settings.demo_rate_limit_per_minute,
@@ -289,4 +293,5 @@ def strict_query(request: Request) -> None:
                          for u, h in hints.items())  # fmt: skip
         accepted = ", ".join(sorted(known))
         raise APIError(422, "unknown_parameter",
-                       f"Unknown query parameter: {said}. Accepted: {accepted}.")  # fmt: skip
+                       f"Unknown query parameter: {said}. Accepted: {accepted}.",
+                       details={"param": unknown[0]})  # fmt: skip

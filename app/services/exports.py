@@ -40,6 +40,16 @@ EXPORT_COLUMNS = [
 ]
 
 
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def formula_safe(text: str) -> str:
+    """CSV formula-injection guard (OWASP): a text cell that a spreadsheet would run as a formula
+    (filing text: names, titles) gets a leading single quote. Only for text values; numbers are
+    never passed here, so a negative figure stays -123.4."""
+    return "'" + text if text.startswith(FORMULA_STARTS) else text
+
+
 def _cell(value):
     if value is None:
         return ""
@@ -51,6 +61,8 @@ def _cell(value):
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, str):
+        return formula_safe(value)
     return str(value)
 
 

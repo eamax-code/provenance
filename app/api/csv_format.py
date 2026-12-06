@@ -71,17 +71,113 @@ def table(body: dict) -> list[dict] | None:
     return None
 
 
-def render(rows: list[dict]) -> bytes:
-    columns: list[str] = []
+# Columns for untyped list routes, so a CSV has the same header whether or not it has rows and
+# whatever nested objects happen to be null (typed routes take theirs from the response model)
+COLUMNS = {
+    "/v1/activists": [
+        "company__cik", "company__name", "company__ticker", "filer__name", "filer__cik",
+        "group_size", "kind", "form", "filed_date", "event_date", "amendment_number", "percent",
+        "shares", "class_label", "change_pct_points", "accession_number", "source_url",
+        "purpose__excerpt", "purpose__truncated", "purpose__form", "purpose__filed_date",
+        "purpose__accession_number", "purpose__source_url", "purpose__carried_forward",
+        "switched_from_13g__filed_date", "switched_from_13g__form", "switched_from_13g__percent",
+        "switched_from_13g__accession_number", "switched_from_13g__source_url",
+    ],
+}  # fmt: skip
+COLUMNS["/v1/companies/{cik}/activists"] = COLUMNS["/v1/activists"]
+
+
+def _model_columns(model, prefix: str = "") -> list[str]:
+    """A Pydantic row model's fields, nested models flattened with __ (NEVER_SERVED left out)."""
+    import typing
+
+    from pydantic import BaseModel
+
+    out: list[str] = []
+    for name, field in model.model_fields.items():
+        if name in NEVER_SERVED:
+            continue
+        ann = field.annotation
+        args = [a for a in typing.get_args(ann) if a is not type(None)]
+        inner = args[0] if len(args) == 1 else ann
+        if isinstance(inner, type) and issubclass(inner, BaseModel):
+            out += _model_columns(inner, f"{prefix}{field.alias or name}__")
+        else:
+            out.append(f"{prefix}{field.alias or name}")
+    return out
+
+
+def declared_columns(route, body: dict) -> list[str]:
+    """The table's columns from the route: its list's item model, else COLUMNS."""
+    import typing
+
+    from pydantic import BaseModel
+
+    if route is None:
+        return []
+    if route.path in COLUMNS:
+        return COLUMNS[route.path]
+    model = getattr(route, "response_model", None)
+    if not (isinstance(model, type) and issubclass(model, BaseModel)):
+        return []
+    for key in TABLE_KEYS:
+        if key in model.model_fields:
+            ann = model.model_fields[key].annotation
+            item = (typing.get_args(ann) or [None])[0]
+            if isinstance(item, type) and issubclass(item, BaseModel):
+                return _model_columns(item)
+            return []
+    return []
+
+
+_route_cache: dict[int, list] = {}
+
+
+def route_for(app, path: str):
+    """The GET API route a path is for (walked once per app)."""
+    routes = _route_cache.get(id(app))
+    if routes is None:
+
+        def walk(rs):
+            for r in rs:
+                sub = getattr(r, "original_router", None) or getattr(r, "app", None)
+                if hasattr(r, "methods") and getattr(r, "path", ""):
+                    yield r
+                elif sub is not None and hasattr(sub, "routes") and not hasattr(r, "methods"):
+                    yield from walk(sub.routes)
+
+        routes = [r for r in walk(app.routes) if "GET" in r.methods and r.path.startswith("/v1/")]
+        _route_cache[id(app)] = routes
+    return next((r for r in routes if r.path_regex.match(path)), None)
+
+
+def render(rows: list[dict], columns: list[str] | None = None) -> bytes:
+    columns = list(columns or [])  # the declared columns first, in their order
+    # a nested object that is null in a row ("purpose": null) is not a column of its own when
+    # its fields are declared (purpose__excerpt, ...)
+    parents = {"__".join(c.split("__")[:i]) for c in columns for i in range(1, c.count("__") + 1)}
     for r in rows:
-        columns += [k for k in r if k not in columns]
+        columns += [k for k in r if k not in columns and not (k in parents and r[k] in (None, ""))]
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=columns, extrasaction="ignore", lineterminator="\r\n")
     w.writeheader()
     for r in rows:
-        w.writerow({k: ("" if v is None else str(v).lower() if isinstance(v, bool) else v)
-                    for k, v in r.items()})  # fmt: skip
+        w.writerow({k: _cell(v) for k, v in r.items()})
     return buf.getvalue().encode("utf-8")
+
+
+def _cell(v):
+    """A CSV cell by the value's type: text is guarded against formula injection (a name from a
+    filing starting with = + - @ tab or CR); numbers, booleans and nulls never are."""
+    from app.services.exports import formula_safe
+
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return formula_safe(v)
+    return v
 
 
 def filename(path: str) -> str:
@@ -142,7 +238,9 @@ class CsvFormatMiddleware:
                             "This endpoint's response is not a table; format=csv is not "
                             "available here.", {"param": "format"}, headers)  # fmt: skip
                 return
-            out = render(rows)
+            app = scope.get("app")
+            declared = declared_columns(route_for(app, scope["path"]), body) if app else []
+            out = render(rows, declared)
             headers += [(b"content-type", b"text/csv; charset=utf-8"),
                         (b"content-disposition",
                          f'attachment; filename="{filename(scope["path"])}"'.encode()),
@@ -157,8 +255,9 @@ async def _json(send: Send, status: int, code: str, message: str, details: dict,
                 headers: list | None = None) -> None:  # fmt: skip
     keep = [(k, v) for k, v in (headers or []) if k.lower() == b"x-request-id"]
     rid = keep[0][1].decode() if keep else None
-    body = json.dumps({"error": {"code": code, "message": message, "request_id": rid,
-                                 **details}}).encode()  # fmt: skip
+    error = {"code": code, "message": message, "request_id": rid,
+             "doc_url": f"/docs/errors/#{code}", **details}  # fmt: skip
+    body = json.dumps({"error": error}).encode()
     await send({"type": "http.response.start", "status": status,
                 "headers": keep + [(b"content-type", b"application/json"),
                                    (b"content-length", str(len(body)).encode())]})  # fmt: skip

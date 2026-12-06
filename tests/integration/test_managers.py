@@ -354,3 +354,21 @@ def test_every_13f_load_script_runs_the_batch():
             found[path.name] = "after_load(db" in text
     assert found.get("load_13f.py") and found.get("load_13f_edgar.py")
     assert all(found.values()), found
+
+
+def test_each_position_cites_the_13f_it_comes_from(client, auth, db, funds):
+    """ui CSV ask: every position row carries its 13F-HR (accession and Archives link), so the
+    CSV of a manager's positions has a source column."""
+    import csv
+    import io
+
+    body = _get(client, auth, f"/v1/managers/{M1}", quarter="2024-06-30").json()
+    assert body["positions"]
+    for p in body["positions"]:
+        f = p["filing"]
+        assert f["accession_number"] and f["source_url"].startswith(
+            "https://www.sec.gov/Archives/edgar/data/")  # fmt: skip
+    r = _get(client, auth, f"/v1/managers/{M1}", quarter="2024-06-30", format="csv")
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert len(rows) == len(body["positions"])
+    assert all(x["filing__source_url"].startswith("https://www.sec.gov/Archives/") for x in rows)

@@ -168,6 +168,21 @@ async def _demo_capped(request: Request, response):
     return response
 
 
+def _rate_limit_headers(request: Request, response: Response) -> None:
+    """AV-4: every keyed or demo response says where the caller stands: the per-minute limit, what
+    is left of it and the seconds until it resets; with a key, the month's quota and its rest."""
+    decision = getattr(request.state, "rate_limit", None)
+    if decision is not None:
+        reset = decision.retry_after_seconds or max(1, int(60 - time.time() % 60))
+        response.headers["X-RateLimit-Limit"] = str(decision.limit)
+        response.headers["X-RateLimit-Remaining"] = str(max(0, decision.remaining))
+        response.headers["X-RateLimit-Reset"] = str(reset)
+    quota = getattr(request.state, "quota", None)
+    if quota is not None:
+        response.headers["X-Quota-Limit"] = str(quota[0])
+        response.headers["X-Quota-Remaining"] = str(quota[1])
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         rid = "req_" + secrets.token_hex(8)
@@ -202,6 +217,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             if leader:
                 showcase_cache.finish(request)
         response.headers["X-Request-ID"] = rid
+        _rate_limit_headers(request, response)
         if "cache-control" not in response.headers:
             policy = cache_policy(request.url.path, response.headers.get("content-type", ""))
             if policy:
@@ -351,6 +367,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "Retry-After",
                 "X-RateLimit-Limit",
                 "X-RateLimit-Remaining",
+                "X-RateLimit-Reset",
+                "X-Quota-Limit",
+                "X-Quota-Remaining",
+                "X-Resolved-CIK",
             ],  # fmt: skip
             allow_credentials=False,
         )

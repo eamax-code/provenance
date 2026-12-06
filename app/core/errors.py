@@ -39,6 +39,11 @@ def _envelope(request: Request, status: int, code: str, message: str, headers=No
     error = {"code": code, "message": message, "request_id": rid}
     if details:
         error.update(details)
+    # AV-4: a pointer to the code's explanation, and a 429's wait in the body as well
+    error.setdefault("doc_url", f"/docs/errors/#{code}")
+    retry = (headers or {}).get("Retry-After")
+    if status == 429 and retry and str(retry).isdigit():
+        error.setdefault("retry_after", int(retry))
     return JSONResponse(status_code=status, content={"error": error}, headers=out_headers)
 
 
@@ -93,7 +98,8 @@ def install_error_handlers(app: FastAPI, pages: Path | None = None) -> None:
         loc = ".".join(str(p) for p in first.get("loc", []) if p not in ("query", "body", "path"))
         msg = first.get("msg", "Invalid request")
         message = f"{loc}: {msg}" if loc else msg
-        return _envelope(request, 422, "invalid_parameter", message)
+        return _envelope(request, 422, "invalid_parameter", message,
+                         details={"param": loc} if loc else None)  # fmt: skip
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):

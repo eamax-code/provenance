@@ -100,8 +100,9 @@ def _resolve_all(texts: list[str], as_of: str | None):
 
 async def _error(scope: Scope, send: Send, status: int, code: str, message: str, details: dict):
     rid = scope.get("state", {}).get("request_id")
-    body = json.dumps({"error": {"code": code, "message": message, "request_id": rid,
-                                 **details}}).encode()  # fmt: skip
+    error = {"code": code, "message": message, "request_id": rid,
+             "doc_url": f"/docs/errors/#{code}", **details}  # fmt: skip
+    body = json.dumps({"error": error}).encode()
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
     if rid:
         headers.append((b"x-request-id", rid.encode()))

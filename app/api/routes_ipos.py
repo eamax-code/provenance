@@ -47,9 +47,11 @@ def list_ipos(
 ):
     if stage and stage not in ipo_pipeline.STAGES:
         stages = ", ".join(ipo_pipeline.STAGES)
-        raise APIError(400, "invalid_stage", f"stage must be one of {stages}")
+        raise APIError(422, "invalid_parameter", f"stage must be one of {stages}",
+                       details={"param": "stage"})  # fmt: skip
     if kind and kind not in ("ipo", "spin_off"):
-        raise APIError(400, "invalid_kind", "kind must be ipo or spin_off")
+        raise APIError(422, "invalid_parameter", "kind must be ipo or spin_off",
+                       details={"param": "kind"})  # fmt: skip
     start = since or (utcnow().date() - timedelta(days=days))
     today = utcnow().date()
     if lockup_expiry_within_days and not since:

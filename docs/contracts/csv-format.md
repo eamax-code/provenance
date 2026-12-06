@@ -20,7 +20,17 @@ with `param: "format"`.
   endpoint returns.
 - **No table** (a single object such as an overview): `422 csv_not_available`, never JSON in
   place of the CSV asked for. An error is returned as JSON, as without `format`.
-- **Exports** (`/v1/exports/*`) write their own CSV and are unchanged.
+- **Exports** (`/v1/exports/*`) write their own CSV (with the same formula guard below).
+- **Columns** come from the route: its row model, or a declared list for an untyped route
+  (`csv_format.COLUMNS`, today the activist lists), so the header is the same whether the table
+  has rows or not, and a nested object that is null in a row adds no column of its own. Columns a
+  row has beyond those follow, in order seen.
+- **Formula injection** (OWASP): a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
+  return (names and titles come from filings) is written with a leading single quote, so a
+  spreadsheet shows it as text instead of running it. Decided by the field's type: a number is never
+  changed (`-123.4` stays `-123.4`); an as-filed text value that starts with `-` is quoted.
+- **Sources**: each row of a manager's positions carries `filing__accession_number` and
+  `filing__source_url`, the 13F-HR it comes from (the latest filed, when an amendment added it).
 - Notes and disclaimers are not in the CSV; they stay in the JSON response.
 - Spreadsheets: a CIK is written as text with its leading zeros (`0000320193`); a spreadsheet may
   read it as a number unless the column is imported as text.

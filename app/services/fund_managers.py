@@ -453,11 +453,13 @@ def _positions(db: Session, accs: list[str]) -> dict[str, dict]:
     if not accs:
         return out
     q = select(Holding13F.cusip, Holding13F.shares, Holding13F.value_usd,
-               Holding13F.title_of_class).where(Holding13F.accession_number.in_(accs))  # fmt: skip
-    for cusip, sh, val, title in db.execute(q):
-        p = out.setdefault(cusip, {"shares": 0.0, "value": 0.0, "title": title})
+               Holding13F.title_of_class, Holding13F.accession_number).where(
+        Holding13F.accession_number.in_(accs))  # fmt: skip
+    for cusip, sh, val, title, acc in db.execute(q):
+        p = out.setdefault(cusip, {"shares": 0.0, "value": 0.0, "title": title, "accs": set()})
         p["shares"] += float(sh)
         p["value"] += float(val)
+        p["accs"].add(acc)  # the filing(s) the position comes from (an amendment can add one)
     return out
 
 
@@ -528,6 +530,17 @@ def _titles(db: Session, period: date) -> dict[str, str]:
 _title_cache: dict[date, tuple[float, dict[str, str]]] = {}
 
 
+def _position_filing(group: dict, filings: list, cik: str) -> dict | None:
+    """The 13F-HR a position comes from (UXA CSV: a source per row): the latest filed of the
+    filings in force that hold it (an amendment adding NEW HOLDINGS is its own source)."""
+    held = [f for f in filings if f.accession_number in group.get("accs", ())]
+    if not held:
+        return None
+    f = max(held, key=lambda x: (x.filing_date, x.accession_number))
+    return {"accession_number": f.accession_number, "form": f.form_type,
+            "filed_date": f.filing_date, "source_url": _url(cik, f.accession_number)}  # fmt: skip
+
+
 def _grouped(db: Session, pos: dict[str, dict], period: date, names: bool = True,
              label_period: date | None = None) -> dict[tuple, dict]:  # fmt: skip
     """Positions per (company, class) or, unmatched, per security under its name as filed. A
@@ -554,10 +567,12 @@ def _grouped(db: Session, pos: dict[str, dict], period: date, names: bool = True
         # between quarters ("GOLD SHS" against "GOLD SHARES"), which read as new plus exited
         k = ("c", keys[cusip], label) if cusip in keys else ("u", cusip, "")
         g = out.setdefault(k, {"shares": 0.0, "value": 0.0, "title": p["title"], "cusips": set(),
-                               "name": found.get(cusip), "label": label})  # fmt: skip
+                               "name": found.get(cusip), "label": label,
+                               "accs": set()})  # fmt: skip
         g["shares"] += p["shares"]
         g["value"] += p["value"]
         g["cusips"].add(cusip)
+        g["accs"].update(p.get("accs", ()))
     return out
 
 
@@ -604,7 +619,8 @@ def portfolio(db: Session, cik: str, quarter: date, as_of: date | None = None) -
                           "title_of_class": g["title"], "shares": g["shares"],
                           "value_usd": round(g["value"], 2),
                           "pct_of_portfolio": None if suspect or not total
-                          else round(g["value"] / total * 100, 2), "change": change})  # fmt: skip
+                          else round(g["value"] / total * 100, 2), "change": change,
+                          "filing": _position_filing(g, fs, cik)})  # fmt: skip
     if before is not None:
         for k, g in before.items():
             if k not in now and g["shares"] > 0:
