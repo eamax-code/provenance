@@ -310,15 +310,18 @@
     $('page').classList.add('is-loading');
     var url = '/v1/public/companies/' + P.cik + '/overview' + (asOf ? '?as_of=' + encodeURIComponent(asOf) : '');
     return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) {
-      return r.json().then(function (b) { if (!r.ok) throw new Error((b.error && b.error.message) || ('HTTP ' + r.status)); return b; });
+      return r.json().catch(function () { return {}; }).then(function (b) { if (!r.ok) { var e = new Error((b.error && b.error.message) || ('HTTP ' + r.status)); e.status = r.status; e.code = (b.error || {}).code; throw e; } return b; });
     }).then(function (d) {
       data = d; render(d);
       try { var u = new URL(location.href); if (asOf) u.searchParams.set('as_of', asOf); else u.searchParams.delete('as_of'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
     }).catch(function (e) {
       if (!data) {
         var st = $('state'); st.textContent = '';
-        st.appendChild(el('h1', { class: 'state-title', text: 'This company is not on the public pages' }));
-        st.appendChild(el('p', {}, ['Public pages cover the showcase companies. With a free key, the ', el('a', { href: '/app/', text: 'Explorer' }), ' and the ', el('a', { href: '/docs', text: 'API' }), ' cover every company that files with the SEC.']));
+        // P0-6: only "not found" or "not public" says so; a limit or a failure says what happened and offers a retry
+        var gone = e.status === 404 || e.status === 403;
+        st.appendChild(el('h1', { class: 'state-title', text: gone ? 'This company is not on the public pages' : e.status === 429 ? 'Too many requests this minute' : 'This page could not load its figures' }));
+        if (gone) st.appendChild(el('p', {}, ['Public pages cover the showcase companies. With a free key, the ', el('a', { href: '/app/?c=' + parseInt(P.cik, 10), text: 'Explorer' }), ' and the ', el('a', { href: '/docs/', text: 'API' }), ' cover every company that files with the SEC.']));
+        else { var again = el('button', { type: 'button', class: 'btn small', text: 'Try again' }); again.addEventListener('click', function () { loadAt(asOf); }); st.appendChild(el('p', {}, [e.status === 429 ? 'Wait a moment, then try again. ' : 'The service did not answer just now. ', again])); }
         return;
       }
       $('asof-error').textContent = e.message;

@@ -798,6 +798,12 @@
     (body.dataset.state === 'home' ? transition(go) : (go(), Promise.resolve())).then(function () { request(q, bot); });
   }
 
+  function failed(bot, q, text, again) {
+    bot.msg.classList.remove('thinking');
+    var p = el('p', null, text), b = again ? el('button', 'cx-chip', 'Ask again') : null;
+    bot.body.appendChild(p);
+    if (b) { b.type = 'button'; b.onclick = function () { if (state.busy) return; p.remove(); b.remove(); bot.msg.classList.add('thinking'); state.busy = true; send.disabled = true; request(q, bot); }; bot.body.appendChild(b); }
+  }
   function request(q, bot) {
     var steps = (MARKET_RE.test(q) || (state.context && state.context.ciks && state.context.ciks.length && BACK_RE.test(q)))
       ? ['Reading the filings index…', 'Building the table…']
@@ -821,8 +827,9 @@
       .then(function (res) {
         stop();
         if (res.status !== 200) {
-          bot.msg.classList.remove('thinking');
-          bot.body.appendChild(el('p', null, (res.body.error && res.body.error.message) || ('Error ' + res.status)));
+          var er = res.body.error || {};
+          // a busy model (503 model_busy) or this minute's limit passes: the same question can go again, in place
+          failed(bot, q, er.message || ('Error ' + res.status), res.status === 503 || er.code === 'rate_limited');
           return;
         }
         var reply = res.body; reply._asked = payload.as_of || today();
@@ -836,7 +843,7 @@
           var log = sload('cx_demo') || []; log.push({ q: q, reply: reply }); sstore('cx_demo', log.slice(-30));
         }
       })
-      .catch(function () { stop(); bot.msg.classList.remove('thinking'); bot.body.appendChild(el('p', null, 'Network error. Try again.')); })
+      .catch(function () { stop(); failed(bot, q, 'Network error. Try again.', true); })
       .finally(function () { state.busy = false; send.disabled = !input.value.trim(); state.controller = null; });
   }
 
