@@ -233,7 +233,10 @@ def test_chat_insider_questions(client, auth, db, trades, monkeypatch):
         def today(cls):
             return today
 
+    from app.api import routes_chat
+
     monkeypatch.setattr(cv, "date", Today)
+    monkeypatch.setattr(routes_chat, "date", Today)  # the route hands its own today to the plan
     q = "Which insiders made cluster buying purchases in the last 30 days?"
     r = client.post("/v1/chat", json={"message": q}, headers=auth).json()
     assert r["intent"] == "insider_screen"
