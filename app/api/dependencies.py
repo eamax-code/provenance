@@ -116,13 +116,15 @@ def client_ip(request: Request) -> str:
 
 
 def public_origin(request: Request, settings: Settings) -> str:
-    """This site's origin for absolute links (sign-in emails, sitemaps): PUBLIC_BASE_URL, else
-    the request's. uvicorn no longer reads X-Forwarded-Proto (SEC-01 H-1), so behind the
-    platform's TLS proxy the request says http: production always links https."""
-    if settings.public_base_url:
+    """This site's origin for absolute links (sign-in emails, sitemap, robots, page heads).
+
+    SEC-01 H-2: in production it is PUBLIC_BASE_URL only, never anything from the request (the
+    Host header is the client's: a forged one would put a real sign-in token in a link to the
+    attacker's site); startup refuses to run in production without an https PUBLIC_BASE_URL.
+    Elsewhere: PUBLIC_BASE_URL, else the request's own origin (local development, tests)."""
+    if settings.is_production or settings.public_base_url:
         return settings.public_base_url.rstrip("/")
-    base = str(request.base_url).rstrip("/")
-    return "https://" + base.split("://", 1)[1] if settings.is_production else base
+    return str(request.base_url).rstrip("/")
 
 
 def ip_key(request: Request) -> str:

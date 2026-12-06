@@ -56,17 +56,31 @@ def test_a_spoofed_leftmost_entry_does_not_change_the_bucket(client, settings):
         routes_public.ip_limiter.reset()
 
 
-def test_production_links_are_https_without_proxy_headers(settings):
+def test_production_links_never_come_from_the_request(settings):
+    """SEC-01 H-2: in production the origin is PUBLIC_BASE_URL, whatever Host says."""
     from app.api.dependencies import public_origin
 
-    req = Request({"type": "http", "scheme": "http", "server": ("api.example.org", 80),
-                   "path": "/", "headers": [(b"host", b"api.example.org")]})  # fmt: skip
+    req = Request({"type": "http", "scheme": "http", "server": ("evil.example", 80),
+                   "path": "/", "headers": [(b"host", b"evil.example")]})  # fmt: skip
     dev = settings.model_copy(update={"app_env": "development", "public_base_url": ""})
-    prod = settings.model_copy(update={"app_env": "production", "public_base_url": ""})
-    named = prod.model_copy(update={"public_base_url": "https://provenance.example/"})
-    assert public_origin(req, dev) == "http://api.example.org"
-    assert public_origin(req, prod) == "https://api.example.org"
-    assert public_origin(req, named) == "https://provenance.example"
+    site = "https://provenance.example/"
+    prod = settings.model_copy(update={"app_env": "production", "public_base_url": site})
+    assert public_origin(req, dev) == "http://evil.example"  # local development only
+    assert public_origin(req, prod) == "https://provenance.example"
+    unset = prod.model_copy(update={"public_base_url": ""})  # startup refuses this; never Host
+    assert "evil" not in public_origin(req, unset)
+
+
+def test_production_refuses_to_start_without_an_https_public_base_url(settings):
+    import pytest
+
+    from app.main import create_app
+
+    for bad in ("", "http://provenance.example"):
+        prod = settings.model_copy(update={"app_env": "production", "public_base_url": bad,
+                                           "stats_refresh_seconds": 0})  # fmt: skip
+        with pytest.raises(RuntimeError, match="PUBLIC_BASE_URL"):
+            create_app(prod)
 
 
 def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
@@ -75,6 +89,7 @@ def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
     said: list[str] = []
     monkeypatch.setattr(main.logger, "warning", lambda msg, *a, **k: said.append(msg % a))
     prod = settings.model_copy(update={"app_env": "production", "trusted_proxy_hops": 2,
+                                       "public_base_url": "https://provenance.example",
                                        "stats_refresh_seconds": 0})  # fmt: skip
     main.create_app(prod)
     text = " ".join(said)
@@ -82,3 +97,28 @@ def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
     said.clear()
     main.create_app(settings)  # not production: nothing to say
     assert not [m for m in said if "TRUSTED_PROXY_HOPS" in m]
+
+
+def test_a_forged_host_never_reaches_a_production_link(client, settings, monkeypatch):
+    """SEC-01 H-2: a sign-in request sent with "Host: evil.example" emails a link to this site;
+    the sitemap and robots name this site too."""
+    from fastapi.testclient import TestClient
+
+    from app.api import routes_account
+    from app.main import create_app
+
+    sent: list[str] = []
+    monkeypatch.setattr(routes_account, "can_send", lambda s: True)
+    monkeypatch.setattr(routes_account, "send_sign_in_email",
+                        lambda s, to, link, minutes: sent.append(link))  # fmt: skip
+    site = "https://provenance.example"
+    prod = settings.model_copy(update={"app_env": "production", "stats_refresh_seconds": 0,
+                                       "public_base_url": site})  # fmt: skip
+    evil = {"Host": "evil.example", "Origin": "http://evil.example"}
+    with TestClient(create_app(prod)) as c:
+        r = c.post("/v1/account/sign-in", json={"email": "victim@example.com"}, headers=evil)
+        assert r.status_code == 202, r.text
+        assert sent and sent[0].startswith("https://provenance.example/account/verify/#token=")
+        for path in ("/sitemap.xml", "/robots.txt"):
+            body = c.get(path, headers={"Host": "evil.example"}).text
+            assert "evil.example" not in body and "https://provenance.example" in body, path

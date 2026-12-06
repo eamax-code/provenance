@@ -67,8 +67,13 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   no proxy, a single client-written entry becomes the address. Production startup logs the hop
   count as a warning to check. If the container port is also reachable directly, a caller can
   send one forged entry as if it were the proxy's; do not expose it.
-- Scheme: without `--proxy-headers` the app does not read `X-Forwarded-Proto`. Absolute links
-  (sign-in emails, sitemaps, robots) use `PUBLIC_BASE_URL`, else the request host over https in
-  production; the session cookie is `Secure` and HSTS is sent in production whatever the scheme.
+- **`PUBLIC_BASE_URL` is required in production** (an `https://` origin; the app refuses to
+  start without one). Absolute links (sign-in emails, sitemap, robots, company page heads) use
+  it and nothing from the request: the `Host` header is the client's, and a forged one would
+  otherwise email a real sign-in token in a link to the attacker's site (SEC-01 H-2). Sign-in
+  links are single-use (claimed atomically) and expire after 15 minutes
+  (`SIGN_IN_LINK_MINUTES`). Outside production a missing value falls back to the request.
+- Scheme: without `--proxy-headers` the app does not read `X-Forwarded-Proto`; nothing depends
+  on it. The session cookie is `Secure` and HSTS is sent in production whatever the scheme.
   Webhooks and the OpenAPI document carry no absolute self-links.
-- Set `PUBLIC_BASE_URL` and `site/shell/site.json` to the chosen domain (ticket 02).
+- Set `site/shell/site.json` to the chosen domain as well (ticket 02).

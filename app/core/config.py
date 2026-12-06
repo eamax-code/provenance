@@ -218,9 +218,17 @@ class Settings(BaseSettings):
             "number of proxies in front that append to it (0 when the app is reached directly), "
             "or a caller can choose its own rate-limit address"
         ]
-        if not self.public_base_url:
-            out.append("PUBLIC_BASE_URL is not set: absolute links use the request host over https")
         return out
+
+    def fatal_problems(self) -> list[str]:
+        """Settings the app refuses to start without (no secret values)."""
+        problems = []
+        if self.is_production and not self.public_base_url.startswith("https://"):
+            # SEC-01 H-2: absolute links (sign-in emails) never come from the request's Host
+            problems.append(
+                "PUBLIC_BASE_URL must be set to the site's https:// origin in production"
+            )
+        return problems
 
     def validate_for_runtime(self) -> list[str]:
         """Return a list of human-readable configuration problems (no secret values)."""

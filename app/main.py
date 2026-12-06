@@ -282,6 +282,9 @@ register_url_convertor("tenkitem", _TenKItem())
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    problems = settings.fatal_problems()
+    if problems:
+        raise RuntimeError("; ".join(problems))
     configure_logging(settings.log_level, settings.log_json)
     configure_engine(settings.database_url)
     rate_limits.configure(settings.rate_limit_store)

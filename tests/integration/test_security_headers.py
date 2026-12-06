@@ -64,6 +64,7 @@ def test_production_hides_the_prototypes_and_sends_hsts(settings, monkeypatch):
     from app.main import create_app
 
     monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "public_base_url", "https://provenance.example")
     with TestClient(create_app(settings)) as c:
         # T-01: the stats refresher never starts under pytest (STATS_REFRESH_SECONDS=0)
         assert "stats-refresher" not in [t.name for t in threading.enumerate()]

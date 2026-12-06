@@ -78,7 +78,7 @@ Settings to fill in:
 | --- | --- |
 | `SEC_USER_AGENT` | Product name and a monitored contact address; the SEC requires it |
 | `API_KEY_PEPPER`, `WEBHOOK_SIGNING_SECRET`, `ADMIN_TOKEN` | New random values for production; never reuse development ones |
-| `PUBLIC_BASE_URL` | The domain, for sign-in links, the sitemap and robots.txt; also set `origin` in `site/shell/site.json` and run `scripts/sync_site_shell.py` so canonical and preview tags are absolute |
+| `PUBLIC_BASE_URL` | **Required in production** (an `https://` origin; the app refuses to start without it). The domain, for sign-in links, the sitemap and robots.txt; also set `origin` in `site/shell/site.json` and run `scripts/sync_site_shell.py` so canonical and preview tags are absolute |
 | `EMAIL_PROVIDER=smtp`, `SMTP_*`, `EMAIL_FROM` | Sign-in links and email watches (ticket 06); without them sign-in points visitors to the key request form |
 | `PUBLIC_SHOWCASE_CIKS` | The companies on the public pages and open to the demo key (the deploy files list twelve) |
 | `LLM_ENABLED`, `LLM_BASE_URL` | Where chat's model runs (GH #13); with it off, chat still answers from data with charts and tables |
