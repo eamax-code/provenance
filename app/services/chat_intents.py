@@ -111,12 +111,23 @@ INTENTS = (  # first match wins
             re.I,
         ),
     ),  # fmt: skip
+    # Q-05 (2026-12-04): funds and ETFs on Form N-PORT; before holders ("fund holders"), while
+    # "fund managers" and "institutional" stay with 13F
+    (
+        "fund_holders",
+        re.compile(
+            r"\b(mutual funds?|etfs?|exchange[- ]traded funds?|index funds?|n-?port|"
+            r"fund holders?|(?<!hedge )funds? (?:that |which )?(?:holds?|holding|owns?|owning)|"
+            r"(?:held|owned) by (?:mutual |index )?funds)\b",
+            re.I,
+        ),
+    ),  # fmt: skip
     (
         "holders",
         re.compile(
             # "shareholders' equity" is a balance-sheet figure, not a holders question
             r"\b(institutional|13f|holders?(?!'?\s*equity)|shareholders?(?!'?\s*equity)|"
-            r"who owns|owned by|fund managers?)\b",
+            r"who owns|owned by|fund managers?|hedge funds?)\b",
             re.I,
         ),
     ),  # fmt: skip
@@ -809,6 +820,55 @@ def corporate_tree(db: Session, b: Brief, as_of: date | None) -> tuple[str, list
     return " ".join(parts), [table] if table else []
 
 
+def fund_holders(db: Session, b: Brief, as_of: date | None) -> tuple[str, list[dict]]:
+    """Q-05: the funds and ETFs whose latest Form N-PORT report holds the company, largest by
+    value first, each with its report date and filing; the dates note and the disclaimer in
+    every answer. Never a total across funds or classes."""
+    from app.services import nport
+
+    out = nport.build(db, b.company.cik, as_of=as_of, sort="value", limit=FUND_ROWS)
+    tail = f" {FUND_DATES} {FUND_DISCLAIMER}"
+    if not out["data"]:
+        return (f"No Form N-PORT holdings of {_name(b)} were found in the fund data loaded"
+                f"{f' by {as_of.isoformat()}' if as_of else ''}. Only holdings identified as "
+                f"the company's are kept; money market funds do not file Form N-PORT.{tail}",
+                [])  # fmt: skip
+    parts, rows = [], []
+    for i, r in enumerate(out["data"]):
+        fund = r["fund"]["series_name"] or r["fund"]["registrant_name"]
+        f = r["filing"]
+        pct = f"{r['pct_of_fund']:.2f}% of the fund" if r["pct_of_fund"] is not None else None
+        short = " (short)" if r["payoff"] == "short" else ""
+        if i < FUND_CITED:
+            n = _cite(b, f"{f['form']} of {fund}, filed {f['filed_date']}", f["source_url"])
+            what = ", ".join(x for x in (money(r["value_usd"], "USD") if r["value_usd"]
+                                         is not None else None, pct) if x)  # fmt: skip
+            parts.append(f"{fund}{short} ({what}; report date {r['report_date']}) [{n}]")
+        rows.append([
+            _cell(fund), _cell(r["fund"]["registrant_name"] or "—"), _cell(r["report_date"]),
+            _cell(f"${r['value_usd']:,.0f}" if r["value_usd"] is not None else "—"),
+            _cell(f"{r['pct_of_fund']:.2f}%" if r["pct_of_fund"] is not None else "—"),
+            _cell(f"{r['shares']:,.0f}" if r["shares"] is not None else "—"),
+            _cell(r["payoff"] or "—"),
+            _cell(f"{f['form']} {f['filed_date']}", f["source_url"]),
+        ])  # fmt: skip
+    n_held = f"{out['total']:,} holding{'' if out['total'] == 1 else 's'}"
+    text = (f"Funds and ETFs reported {n_held} of {_name(b)} on Form N-PORT "
+            f"with report dates from {out['since']} to {out['until']}. The largest by value: "
+            + "; ".join(parts) + "." + tail)  # fmt: skip
+    table = _table(f"Fund holders (Form N-PORT), report dates {out['since']} to {out['until']}",
+                   ["Fund", "Registrant", "Report date", "Value (USD, as filed)", "% of fund",
+                    "Shares", "Long/short", "Filing"], rows)  # fmt: skip
+    return text, [table]
+
+
+FUND_ROWS, FUND_CITED = 10, 5
+# the endpoint's reader notes, as written (docs/contracts/fund-holders.md)
+FUND_DATES = ("Each fund reports as of its own date; rows are not one point in time. Values are as "
+              "each fund filed them, never added together.")  # fmt: skip
+FUND_DISCLAIMER = "Information about what funds reported, not signals. Not investment advice."
+
+
 HOW = {  # the endpoint that returns the same data (C-01 "how I got this")
     "holders": "ownership", "five_percent": "holders", "auditor": "overview",
     "segments": "segments", "insiders": "insider-transactions", "lei": "overview",
@@ -816,7 +876,7 @@ HOW = {  # the endpoint that returns the same data (C-01 "how I got this")
     "changes": "changes", "calendar": "calendar", "private_raises": "private-raises",
     "comment_letters": "comment-letters", "corporate_tree": "corporate-tree",
     "dividends": "dividends", "activists": "activists",
-    "fails_to_deliver": "fails-to-deliver",
+    "fails_to_deliver": "fails-to-deliver", "fund_holders": "fund-holders",
 }  # fmt: skip
 
 ANSWERS = {"holders": holders, "five_percent": five_percent, "auditor": auditor,
@@ -950,7 +1010,7 @@ FTD_DISCLAIMER = ("Fails-to-deliver can occur for many reasons on both purchases
 
 TABLED = {"comment_letters": comment_letters, "corporate_tree": corporate_tree,
           "activists": activists, "fails_to_deliver": fails_to_deliver,
-          "dividends": dividends}  # fmt: skip
+          "dividends": dividends, "fund_holders": fund_holders}  # fmt: skip
 
 
 def reply(db: Session, b: Brief, intent: str, as_of: date | None,

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from app.api.dependencies import DEMO_KEY, client_ip
+from app.services import nport
 from app.services.fact_normalizer import SUPPORTED_METRICS
 from app.services.ratios import DERIVED_METRICS
 
@@ -143,6 +144,34 @@ TOOLS: dict[str, dict[str, Any]] = {
         "schema": {
             "type": "object",
             "properties": {"cik": _CIK, "as_of": _DATE, "limit": _LIMIT},
+            "required": ["cik"],
+        },
+    },
+    "company_fund_holders": {
+        "title": "Fund holders (Form N-PORT)",
+        "description": "Registered funds and ETFs that reported holding a company on Form "
+        "N-PORT: each fund series' latest report in the window (an NPORT-P/A replaces its "
+        "original) and its holdings of the company as filed: shares, value in US dollars and the "
+        "percentage of the fund's net assets, long or short, each with its N-PORT filing. Each "
+        "fund reports as of its own report_date, so rows are not one point in time; never add "
+        "classes or funds together. Only holdings identified as the company's are shown; money "
+        "market funds do not file N-PORT. as_of uses only filings made, and data sets published, "
+        "by that date. Information about what funds reported, not signals. Not investment "
+        "advice.",
+        "path": "/v1/companies/{cik}/fund-holders",
+        "params": {"since": "since", "until": "until", "as_of": "as_of", "sort": "sort",
+                   "limit": "limit"},  # fmt: skip
+        "schema": {
+            "type": "object",
+            "properties": {
+                "cik": _CIK,
+                "since": {**_DATE, "description": "Report dates on or after (YYYY-MM-DD)"},
+                "until": {**_DATE, "description": "Report dates on or before (YYYY-MM-DD); "
+                          "default the latest report date with holdings"},  # fmt: skip
+                "as_of": _DATE,
+                "sort": {"type": "string", "enum": list(nport.SORTS), "default": "value"},
+                "limit": _LIMIT,
+            },
             "required": ["cik"],
         },
     },

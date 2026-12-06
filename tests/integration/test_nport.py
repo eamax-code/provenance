@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import zipfile
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -166,10 +167,10 @@ def test_an_lei_held_by_two_companies_or_overridden_away_matches_nothing(db, tmp
 APPLE = "0000320193"
 
 
-def _fund(db, acc, series, report, filed, form="NPORT-P", file="2026q3_nport.zip"):
+def _fund(db, acc, series, report, filed, form="NPORT-P", file="2026q3_nport.zip", name=None):
     db.add(NportFund(accession_number=acc, form=form, filing_date=filed, report_date=report,
                      registrant_cik="0000036405", registrant_name="Example Funds",
-                     series_id=series, series_name=f"Fund {series}",
+                     series_id=series, series_name=name or f"Fund {series}",
                      net_assets=Decimal("1000000"), source_file=file))  # fmt: skip
 
 
@@ -291,3 +292,135 @@ def test_fund_holders_demo_key_gets_ten_and_no_more_pages(client, holders):
     assert len(body["data"]) == 10 and body["total"] == 14
     assert body["meta"]["has_more"] is False and body["meta"]["next_offset"] is None
     assert "Showing 10 of 14. The demo key shows at most 10 rows." in body["notes"]
+
+
+# --- MCP company_fund_holders and chat "which funds hold X" (contract: MCP and chat) -----------
+
+
+def _no_internal(body) -> None:
+    text = json.dumps(body)
+    for banned in ("037833100", "cusip", "published", "data.sec.gov", "fetched_at",
+                   "first_detected_at", "source_updated_at"):  # fmt: skip
+        assert banned not in text.lower(), banned
+    urls = re.findall(r'"(https?://[^"]+)"', text)
+    assert urls and all(u.startswith("https://www.sec.gov/Archives/") for u in urls), urls
+
+
+def test_mcp_fund_holders_tool_returns_the_endpoint_as_filed(client, auth, holders):
+    rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    tools = {t["name"]: t for t in client.post("/mcp", json=rpc, headers=auth).json()["result"]
+             ["tools"]}  # fmt: skip
+    desc = tools["company_fund_holders"]["description"]
+    assert "never add classes or funds together" in desc and "Not investment advice" in desc
+    assert "own report_date" in desc
+    rpc = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+           "params": {"name": "company_fund_holders",
+                      "arguments": {"cik": "320193", "sort": "value", "limit": 3}}}  # fmt: skip
+    res = client.post("/mcp", json=rpc, headers=auth).json()["result"]
+    assert res["isError"] is False, res
+    body = json.loads(res["content"][0]["text"])
+    assert body["total"] == 14 and len(body["data"]) == 3
+    assert body["data"][0]["filing"]["accession_number"] == "0000000002-26-000002"
+    assert body["data"][0]["value_usd"] == 1100.0 and body["data"][0]["report_date"]
+    _no_internal(body)
+
+
+_SCALE = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
+_FIGURE = re.compile(
+    r"(\$)([\d,]+(?:\.\d+)?)(?: (thousand|million|billion|trillion))?"
+    r"|([\d,]+(?:\.\d+)?)(?: (thousand|million|billion|trillion))? shares"
+)
+_TOGETHER = r"(?:in total|combined|altogether|in aggregate|together)"
+
+
+def _no_cross_fund_sum(answer: str, rows: list[dict]) -> None:
+    """No dollar or share figure in the answer is a sum of two or more holdings (any pair, the
+    largest k by value or by that figure, or all of them), and no "in total" or "combined"
+    sits beside a figure."""
+    assert not re.search(rf"(?i){_TOGETHER}\W{{0,3}}(?:of )?[$\d]|[$\d][\d,.]*"
+                         rf"(?: (?:thousand|million|billion|trillion))?(?: shares)?\W{{0,3}}"
+                         rf"{_TOGETHER}", answer), answer  # fmt: skip
+    figures = {"value_usd": [], "shares": []}
+    for m in _FIGURE.finditer(answer):
+        num, scale = (m.group(2), m.group(3)) if m.group(1) else (m.group(4), m.group(5))
+        key = "value_usd" if m.group(1) else "shares"
+        figures[key].append((float(num.replace(",", "")) * _SCALE.get(scale or "", 1), scale))
+    for key, found in figures.items():
+        by_value = [r[key] for r in rows if r[key] is not None]  # rows come largest value first
+        vals = sorted(by_value, reverse=True)
+        singles = set(vals)
+        sums = {a + b for i, a in enumerate(vals) for b in vals[i + 1 :]}
+        for order in (by_value, vals):  # the largest k as the answer ranks them, or by this figure
+            sums |= {sum(order[:k]) for k in range(2, len(order) + 1)}
+        for x, scale in found:
+            tol = 0.05 * _SCALE[scale] if scale else 0.5  # "$1.2 million" is rounded
+            if any(abs(x - v) <= tol for v in singles):
+                continue  # one holding as filed
+            assert not any(abs(x - t) <= tol for t in sums), (key, x)
+
+
+def test_chat_which_funds_hold_the_company(client, auth, holders, db):
+    from app.services.chat_intents import detect
+
+    # many shares, little value: the answer ranks by value
+    _fund(db, "0000000002-26-000900", "BIG", date(2026, 6, 30), date(2026, 7, 22))
+    _hold(db, "0000000002-26-000900", 900, 100000, 50, 0.001)
+    # a fund named "Total ...": its name exactly as filed (the largest holding here)
+    tsm = "Vanguard Total Stock Market Index Fund"
+    _fund(db, "0000000002-26-000901", "TSM", date(2026, 6, 30), date(2026, 7, 23), name=tsm)
+    _hold(db, "0000000002-26-000901", 901, 300, 3000, 0.3)
+    db.commit()
+    for q in ("Which funds hold Apple?", "Which ETFs own AAPL?", "mutual funds holding Apple",
+              "Apple's N-PORT fund holders"):  # fmt: skip
+        assert detect(q) == "fund_holders", q
+    assert detect("Who are Apple's largest institutional holders?") == "holders"  # 13F
+    assert detect("Which fund managers own Apple?") == "holders"
+    for q in ("Which hedge funds own Apple?", "Which hedge funds hold Apple?"):
+        assert detect(q) == "holders", q  # they file 13F
+    assert detect("What is Apple's shareholders' equity?") is None
+    out = client.post("/v1/chat", json={"message": "Which funds hold Apple?", "cik": APPLE},
+                      headers=auth).json()  # fmt: skip
+    assert out["intent"] == "fund_holders" and out["answered_by"] == "data", out
+    a = out["answer"]
+    assert a.startswith("Funds and ETFs reported 16 holdings of")
+    assert f"The largest by value: {tsm} ($3,000, 0.30% of the fund; report date 2026-06-30) [" in a
+    assert "report dates from 2026-03-30 to 2026-06-30" in a
+    assert "Fund S1 ($1,100, 0.11% of the fund; report date 2026-06-30) [" in a
+    assert "(short)" not in a  # a short filed with a positive value never ranks among the largest
+    assert "Each fund reports as of its own date" in a and "never added together" in a
+    assert "Information about what funds reported, not signals. Not investment advice." in a
+    rows = client.get(f"/v1/companies/{APPLE}/fund-holders?limit=500", headers=auth).json()["data"]
+    _no_cross_fund_sum(a, rows)  # holdings are counted, never summed across funds
+    (table,) = [b for b in out["blocks"] if b.get("type") == "table"]
+    assert table["columns"][0] == "Fund" and len(table["rows"]) == 10
+    assert table["rows"][0][0]["text"] == tsm and table["rows"][1][0]["text"] == "Fund S1"
+    assert out["how"][0]["endpoint"] == "/v1/companies/320193/fund-holders"
+    cited = [c for c in out["citations"] if c["label"].startswith("NPORT-P/A of Fund S1")]
+    assert cited and cited[0]["url"].endswith("0000000002-26-000002-index.htm")
+    _no_internal({"answer": a, "blocks": out["blocks"], "citations": out["citations"]})
+    # one company's own data: an overview wording does not turn it into the company summary
+    for q in ("Tell me about Apple's fund holders", "Summarize which ETFs own Apple"):
+        again = client.post("/v1/chat", json={"message": q, "cik": APPLE}, headers=auth).json()
+        assert again["intent"] == "fund_holders", (q, again["intent"])
+
+
+def test_chat_fund_holders_none_loaded(client, auth, ingested_aapl):
+    out = client.post("/v1/chat", json={"message": "Which ETFs hold Apple?", "cik": APPLE},
+                      headers=auth).json()  # fmt: skip
+    assert out["intent"] == "fund_holders" and out["answered_by"] == "data", out
+    assert out["answer"].startswith("No Form N-PORT holdings of")
+    assert "Each fund reports as of its own date" in out["answer"]
+    assert "Information about what funds reported, not signals." in out["answer"]
+    assert not [b for b in out["blocks"] if b.get("type") == "table"]
+
+
+def test_chat_fund_holders_one_holding_is_singular(client, auth, db, ingested_aapl):
+    db.add(NportFile(name="2026q3_nport.zip", published=date(2026, 7, 25), filings=1, holdings=1,
+                     equities=1, matched=1))  # fmt: skip
+    _fund(db, "0000000002-26-000950", "ONE", date(2026, 6, 30), date(2026, 7, 20))
+    _hold(db, "0000000002-26-000950", 950, 100, -500, -0.05, payoff="Short")
+    db.commit()
+    out = client.post("/v1/chat", json={"message": "Which funds hold Apple?", "cik": APPLE},
+                      headers=auth).json()  # fmt: skip
+    assert out["answer"].startswith("Funds and ETFs reported 1 holding of"), out["answer"]
+    assert "Fund ONE (short) (" in out["answer"]

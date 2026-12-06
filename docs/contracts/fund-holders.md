@@ -131,12 +131,20 @@ companies and gets at most 10 rows. A company with no fund holdings at all: `200
 `data`, `total` 0 and a reader note ("No fund holdings of this company were found in the Form
 N-PORT data loaded."), so the page can hide the block or say so.
 
-## MCP and chat (after the endpoint)
+## MCP and chat (built 2026-12-04)
 
-- MCP tool `company_fund_holders` (cik, since, until, as_of, sort, limit): the endpoint above, its
-  description carrying the dates note, "never add classes or funds together" and the disclaimer.
-- Chat: "which funds hold X" (intent `fund_holders`): the top funds by value with their report
-  dates and filings, and the dates note in every answer.
+- MCP tool `company_fund_holders` (cik, since, until, as_of, sort, limit up to 50): the endpoint
+  above, its description carrying the dates note, "never add classes or funds together" and the
+  disclaimer.
+- Chat: "which funds hold X", "which ETFs own X", "mutual funds holding X", "X's N-PORT holders"
+  (intent `fund_holders`, answered from stored data without a model): the count of holdings and
+  the report-date window, the 5 largest by value cited to their N-PORT filings (value, % of the
+  fund, report date; "(short)" on a short), a table of the 10 largest linked to their filings, and
+  in every answer the reader notes as written above ("Each fund reports as of its own date; rows
+  are not one point in time. Values are as each fund filed them, never added together." and
+  "Information about what funds reported, not signals. Not investment advice."); holdings are
+  counted, never summed across funds. "Institutional holders", "fund managers" and "hedge funds"
+  stay with 13F (`holders`). With no holdings loaded, it says so, with the coverage note.
 
 ## Load (pv, done 2026-12-01)
 
