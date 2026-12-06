@@ -21,7 +21,10 @@
   // a data set file as text with its quarter: "2026q3_nport.zip" -> "2026 Q3 (2026q3_nport.zip)"
   var qtr = function (f) { var m = /^(\d{4})q([1-4])_nport\.zip$/.exec(f || ''); return m ? m[1] + ' Q' + m[2] : ''; };
   var notes = function (b) { return b.notes_detail ? b.notes_detail.filter(function (n) { return n.audience === 'reader'; }).map(function (n) { return n.text; }) : b.notes || []; };
-  var DISC = 'Information about what funds reported, not signals. Not investment advice.', DATES = 'Each fund reports as of its own date; rows are not one point in time.';
+  // the two lead notes come from the response, word for word (pv 6ffe7bc); these are only the fallback, so the page
+  // and the API cannot drift apart
+  var DISC = 'Information about what funds reported, not signals. Not investment advice.', DATES = 'Each fund reports as of its own date; rows are not one point in time. Values are as each fund filed them, never added together.';
+  var pick = function (ns, re, d) { return ns.filter(function (t) { return re.test(t); })[0] || d; };
 
   function load(cik, o) {
     o = o || {};
@@ -54,10 +57,11 @@
     host.hidden = false;
     if (!r.ok) { host.replaceChildren(o.head, el('p', { class: 'muted', text: r.status === 403 ? 'Fund holders for this company need a free key (the demo key covers the showcase companies).' : r.status === 429 ? 'Too many requests this minute; fund holders will load on the next view.' : 'Fund holders are unavailable right now.' })); return; }
     var b = r.b || {}, data = b.data || [], total = b.total || 0, ns = notes(b), cov = b.coverage || {};
-    var rest = ns.filter(function (t) { return t !== DISC && t !== DATES; });
+    var disc = pick(ns, /^Information about what funds reported/, DISC), dates = pick(ns, /^Each fund reports as of its own date/, DATES);
+    var rest = ns.filter(function (t) { return t !== disc && t !== dates; });
     if (o.onCount) o.onCount(total);
     var src = (cov.files || []).length ? el('p', { class: 'fh-src', text: 'Source: the SEC’s Form N-PORT data sets, ' + (cov.files.length > 1 ? qtr(cov.files[0]) + ' to ' + qtr(cov.files[cov.files.length - 1]) : qtr(cov.files[0])) + ' (' + cov.files.join(', ') + '), as filed.' + (data.length ? ' Each row opens its filing.' : '') }) : null;
-    if (!data.length) { host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: DISC })].concat(rest.map(function (t) { return el('p', { class: 'fh-p fh-dates', text: t }); }), [src])); return; }
+    if (!data.length) { host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: disc })].concat(rest.map(function (t) { return el('p', { class: 'fh-p fh-dates', text: t }); }), [src])); return; }
     var sort = o.sort || 'value', shown = data.length, has = !!(b.meta || {}).has_more, nm = o.name || String;
     var body = el('tbody', {}, data.map(function (x) { return row(x, nm); }));
     var sorter = el('span', { class: 'fh-sort', role: 'group', 'aria-label': 'Sort funds' }, [['value', 'Value'], ['pct_of_fund', '% of fund']].map(function (s) {
@@ -76,7 +80,7 @@
       });
     });
     label();
-    host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: DISC }), el('p', { class: 'fh-p fh-dates', text: DATES }),
+    host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: disc }), el('p', { class: 'fh-p fh-dates', text: dates }),
       el('div', { class: 'fh-bar' }, [count, el('span', {}, ['Sort by ', sorter])]),
       el('div', { class: 'tw' }, [el('table', { class: 'fh-t' }, [el('thead', {}, [el('tr', {}, ['Fund', 'Report date', 'Shares', 'Value (USD)', '% of fund', 'Filing'].map(function (h, i) { return el('th', { scope: 'col', class: i > 1 && i < 5 ? 'n' : null, text: h }); }))]), body])]),
       more].concat(rest.map(function (t) { return el('p', { class: 'fh-p', text: t }); }), [src]));

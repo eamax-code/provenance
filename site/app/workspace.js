@@ -774,10 +774,11 @@
     lowerP.catch(function () { lowerP = null; });
     return lowerP;
   }
-  // which API routes this deployment has (from /openapi.json, once), so a missing endpoint is never requested
+  // which API routes this deployment has (from /openapi.json, once), so a missing endpoint is never requested;
+  // window.prvSpec is the one parsed spec every Explorer module shares (P1-10: one 250 KB download, not five)
   var specP = null;
   function apiHas(path) {
-    specP = specP || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; });
+    specP = specP || (window.prvSpec = window.prvSpec || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; });
     return specP.then(function (paths) { return !!paths[path]; });
   }
   // the keyed endpoints, or the public demo key on a showcase company (no SEC fetch; ten rows)

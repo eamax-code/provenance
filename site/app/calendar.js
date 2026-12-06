@@ -24,7 +24,7 @@
   // which API routes this deployment has (from /openapi.json, once), so a missing endpoint is never requested
   var specP = null;
   function available(path) {
-    specP = specP || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; });
+    specP = specP || (window.prvSpec = window.prvSpec || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; });
     return specP.then(function (p) { return path instanceof RegExp ? Object.keys(p).some(function (k) { return path.test(k); }) : !!p[path]; });
   }
 

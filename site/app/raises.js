@@ -129,7 +129,7 @@
   }
   // the Screener's two modes: company financials (screener.js) and private raises; the mode is ?sv=raises
   var specP = null;
-  function has(path) { specP = specP || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; }); return specP.then(function (p) { return !!p[path]; }); }
+  function has(path) { specP = specP || (window.prvSpec = window.prvSpec || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (j) { return j && j.paths ? j.paths : {}; }).catch(function () { return {}; }); return specP.then(function (p) { return !!p[path]; }); }
   function mode(q0) {
     q0 = q0 || new URLSearchParams(location.search); // read before the financial screen rewrites the address
     var sec = document.getElementById('screener'), ctl = document.getElementById('scr-ctl'), out = document.getElementById('scr-out'); if (!sec || !ctl) return;

@@ -25,7 +25,7 @@
   function useServer() {
     if (!X.hasKey()) return Promise.resolve(false);
     if (server !== null) return Promise.resolve(server);
-    return fetch('/openapi.json').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { server = !!(j.paths && j.paths['/v1/watchlists']); return server; }).catch(function () { server = false; return false; });
+    return (window.prvSpec = window.prvSpec || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (j) { return j || {}; }).then(function (j) { server = !!(j.paths && j.paths['/v1/watchlists']); return server; }).catch(function () { server = false; return false; });
   }
   function localLists() { try { return JSON.parse(localStorage.getItem(LKEY) || '[]').filter(function (l) { return l && l.id && Array.isArray(l.ciks); }); } catch (e) { return []; } }
   function saveLocal(lists) { try { localStorage.setItem(LKEY, JSON.stringify(lists)); } catch (e) {} }

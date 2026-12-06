@@ -1,4 +1,6 @@
 /* Public pages: builds on /app/app.css tokens and components. */
+/* the corner radius app.css defines, for pages that load this without it (search, insiders, activists, the reader) */
+:root { --radius: 6px; }
 .pub-head { display: grid; gap: 12px; padding-block: clamp(16px, 3vw, 48px) 12px; }
 /* Page titles set like the home page's section headings. */
 .pub-head h1 { font-size: var(--step-head); font-weight: 800; letter-spacing: -0.045em; line-height: 0.95; max-width: 20ch; }

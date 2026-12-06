@@ -19,7 +19,8 @@
 // the marker while the provenance highlight sweeps (pixels read from a PNG of the figure at that moment).
 // Also FAIL: a market named as covered that has no live source (Canadian listings, the TMX or CSE lists; two legal
 // sentences exempt by name), and an in-site link whose page fails or whose #anchor is not on that page.
-// And a mapping version other than /v1/stats' (the changelog: no entry for it).
+// And a mapping version other than /v1/stats' (the changelog: no entry for it), and a CSS custom property read with no
+// fallback that nothing on the page defines.
 // A page's documented API errors (a 403 demo scope, a 404 not read) are excused only by allowHttp [{status, url, code}]:
 // the failed request's status, URL and JSON error.code must all match; every other failed request fails.
 // WARN: skipped heading levels, touch targets under 24px, text under 12px.
@@ -378,6 +379,16 @@ async function view(page, theme, width) {
         return hits.slice(0, 3); })()` }, sessionId).catch(() => null);
       for (const h of (cl && cl.result && cl.result.value) || []) res.fail.push('claims a market not live: "' + h.trim() + '"');
     }
+    // every CSS custom property read without a fallback is defined somewhere the page loads (a stylesheet rule, a
+    // style element a script added, an inline style): a removed token that something still reads fails here
+    const cv = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+      const def = new Set(), use = new Set();
+      const scan = (t) => { for (const m of t.matchAll(/(--[\\w-]+)\\s*:/g)) def.add(m[1]); for (const m of t.matchAll(/var\\(\\s*(--[\\w-]+)\\s*\\)/g)) use.add(m[1]); };
+      const walk = (rs) => { for (const r of rs) { if (r.cssRules) walk(r.cssRules); if (r.style) scan(r.style.cssText); } };
+      for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch (e) {} }
+      document.querySelectorAll('[style]').forEach((e) => scan(e.getAttribute('style')));
+      return [...use].filter((u) => !def.has(u)).sort(); })()` }, sessionId).catch(() => null);
+    for (const u of (cv && cv.result && cv.result.value) || []) res.fail.push('CSS custom property read but never defined: ' + u);
     // one mapping version (P0-3): every [data-mapping] and every "mapping version X" in the page's prose says what
     // /v1/stats says, and the changelog has its entry. A live API response (playground, docs) shows each fact's stored
     // version as data, and a figure's own rules read "version X (this figure)"; neither is checked against it

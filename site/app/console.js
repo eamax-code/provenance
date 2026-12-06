@@ -102,7 +102,7 @@
   }
 
   var SPEC = null;
-  function spec() { return SPEC || (SPEC = fetch('/openapi.json').then(function (r) { return r.ok ? r.json() : { paths: {} }; }).catch(function () { return { paths: {} }; })); }
+  function spec() { return SPEC || (SPEC = (window.prvSpec = window.prvSpec || fetch('/openapi.json', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })).then(function (j) { return j || { paths: {} }; })); }
   function has(path, method) { return spec().then(function (d) { return !!(d.paths && d.paths[path] && d.paths[path][method]); }); }
   function testButton(base, id, kind, cell) {
     has(base + '/{watch_id}/test', 'post').then(function (ok) {

@@ -129,6 +129,39 @@
     if (op.requestBody) line += ' \\\n  -H "Content-Type: application/json" -d \'{…}\'';
     return line;
   };
+  // the request in curl, Python and JavaScript (P1-4), as tabs with one Copy, the markup and style of the developer guide
+  const snippets = (method, path, op, demo) => {
+    const auth = authOf(op), q = (op.parameters || []).filter((p) => p.in === "query" && p.required).map((p) => `${p.name}=…`).join("&");
+    const url = location.origin + (demo ? filled(path, op) : path + (q ? `?${q}` : "")), M = method.toUpperCase(), body = !!op.requestBody;
+    const hk = auth === "API key" ? "X-API-Key" : auth === "Admin token" ? "X-Admin-Token" : null, env = auth === "Admin token" ? "ADMIN_TOKEN" : "PROVENANCE_API_KEY";
+    const pyKey = demo ? '"demo"' : `os.environ["${env}"]`, jsKey = demo ? '"demo"' : `process.env.${env}`;
+    const py = `${!demo && hk ? "import os\n" : ""}import requests\n\nr = requests.${method}(\n    "${url}",${hk ? `\n    headers={"${hk}": ${pyKey}},` : ""}${body ? "\n    json={…},  # the request body above" : ""}\n)\nr.raise_for_status()\nprint(r.json())`;
+    const hs = [hk ? `"${hk}": ${jsKey}` : "", body ? '"Content-Type": "application/json"' : ""].filter(Boolean).join(", ");
+    const opts = [M !== "GET" ? `method: "${M}"` : "", hs ? `headers: { ${hs} }` : "", body ? "body: JSON.stringify({ /* the request body above */ })" : ""].filter(Boolean).join(", ");
+    const js = `const r = await fetch("${url}"${opts ? `, { ${opts} }` : ""});\nconsole.log(await r.json());`;
+    const langs = [["curl", curl(method, path, op, demo)], ["Python", py], ["JavaScript", js]];
+    const block = el("div", "code"), bar = el("div", "code-tabs"), id = op.operationId || `${method}-${path}`;
+    bar.setAttribute("role", "tablist"); bar.setAttribute("aria-label", "Language");
+    const tabs = [], panes = [];
+    const pick = (i, focus) => { tabs.forEach((t, j) => { t.setAttribute("aria-selected", String(i === j)); t.tabIndex = i === j ? 0 : -1; }); panes.forEach((p, j) => { p.hidden = i !== j; }); if (focus) tabs[i].focus(); };
+    langs.forEach(([name, text], i) => {
+      const t = el("button", null, name), p = el("pre");
+      t.type = "button"; t.setAttribute("role", "tab"); t.id = `${id}-t${i}`; t.setAttribute("aria-controls", `${id}-p${i}`);
+      p.setAttribute("role", "tabpanel"); p.id = `${id}-p${i}`; p.setAttribute("aria-labelledby", t.id); p.tabIndex = 0; p.append(el("code", null, text));
+      t.addEventListener("click", () => pick(i));
+      t.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") pick((i + 1) % 3, true); if (e.key === "ArrowLeft") pick((i + 2) % 3, true); });
+      tabs.push(t); panes.push(p); bar.append(t);
+    });
+    const copy = el("button", "copy", "Copy");
+    copy.type = "button"; copy.setAttribute("aria-label", "Copy the request");
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(panes.find((p) => !p.hidden).innerText.trim()); copy.textContent = "Copied"; } catch { copy.textContent = "Select and copy"; }
+      setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+    });
+    block.append(bar, ...panes, copy);
+    pick(0);
+    return block;
+  };
   const operation = (method, path, op) => {
     const d = el("details", "ref-op");
     d.id = op.operationId;
@@ -173,16 +206,15 @@
     const side = el("div", "ref-side");
     const canRun = runnable(method, path, op);
     side.append(el("h3", null, "Request"));
-    const code = el("div", "code");
-    const pre = el("pre");
-    pre.append(el("code", null, curl(method, path, op, canRun)));
-    code.append(pre);
-    side.append(code);
-    side.append(el("h3", null, canRun ? "Response" : "Response shape"));
+    side.append(snippets(method, path, op, canRun));
+    // a real example when the spec carries one; otherwise the shape, said as such (P1-4: no "string" and 0 posing as data)
+    const okJson = (op.responses?.["200"] || op.responses?.["201"])?.content?.["application/json"];
+    const ex = okJson && (okJson.example !== undefined ? okJson.example : Object.values(okJson.examples || {})[0]?.value);
+    side.append(el("h3", null, ex !== undefined ? "Example response" : "Response shape"));
     const out = el("div", "code ref-out");
     const outPre = el("pre");
-    const okSchema = (op.responses?.["200"] || op.responses?.["201"])?.content?.["application/json"]?.schema;
-    outPre.append(el("code", null, okSchema ? JSON.stringify(sampleOf(okSchema), null, 2) : "(no JSON body)"));
+    const okSchema = okJson?.schema;
+    outPre.append(el("code", null, ex !== undefined ? JSON.stringify(ex, null, 2) : okSchema ? JSON.stringify(sampleOf(okSchema), null, 2) : "(no JSON body)"));
     out.append(outPre);
     side.append(out);
     const actions = el("p", "ref-actions");
