@@ -325,6 +325,30 @@ def test_mcp_fund_holders_tool_returns_the_endpoint_as_filed(client, auth, holde
     _no_internal(body)
 
 
+def test_the_reader_notes_are_word_for_word_in_the_endpoint_mcp_and_chat(client, auth, holders):
+    want = ["Information about what funds reported, not signals. Not investment advice.",
+            "Each fund reports as of its own date; rows are not one point in time. Values are as "
+            "each fund filed them, never added together."]  # fmt: skip
+
+    def texts(notes):
+        return [n if isinstance(n, str) else n.get("text") for n in notes]
+
+    body = client.get(f"/v1/companies/{APPLE}/fund-holders", headers=auth).json()
+    assert all(w in texts(body["notes"]) for w in want), body["notes"]
+    rpc = {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {"name": "company_fund_holders", "arguments": {"cik": "320193"}},
+    }
+    res = client.post("/mcp", json=rpc, headers=auth).json()["result"]
+    mcp = json.loads(res["content"][0]["text"])
+    assert all(w in texts(mcp["notes"]) for w in want), mcp["notes"]
+    out = client.post("/v1/chat", json={"message": "Which funds hold Apple?", "cik": APPLE},
+                      headers=auth).json()  # fmt: skip
+    assert all(w in out["answer"] for w in want), out["answer"]
+
+
 _SCALE = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
 _FIGURE = re.compile(
     r"(\$)([\d,]+(?:\.\d+)?)(?: (thousand|million|billion|trillion))?"

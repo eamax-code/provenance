@@ -114,7 +114,8 @@ holding common and preferred, or two lots, gives two rows). Never summed across 
 ### Notes (the UI shows `reader` notes)
 
 - reader: "Information about what funds reported, not signals. Not investment advice."
-- reader: "Each fund reports as of its own date; rows are not one point in time."
+- reader: "Each fund reports as of its own date; rows are not one point in time. Values are as each
+  fund filed them, never added together."
 - reader: "Only holdings identified as this company's are shown. A fund not listed may still hold
   it under an identifier we cannot match. Money market funds do not file Form N-PORT."
 - developer: "value_usd and pct_of_fund are as the fund filed them; pct_of_fund is a percentage

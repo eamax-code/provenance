@@ -247,9 +247,13 @@ def load_quarter(db: Session, path: Path, published: date, matcher: Matcher, wri
 # --- the per-company response (docs/contracts/fund-holders.md) --------------------------------
 
 WINDOW_DAYS = 92
+# the reader notes, word for word in the endpoint, the MCP tool and chat (one source)
+FUND_DISCLAIMER = "Information about what funds reported, not signals. Not investment advice."
+FUND_DATES = ("Each fund reports as of its own date; rows are not one point in time. Values are as "
+              "each fund filed them, never added together.")  # fmt: skip
 NOTES = [
-    "Information about what funds reported, not signals. Not investment advice.",
-    "Each fund reports as of its own date; rows are not one point in time.",
+    FUND_DISCLAIMER,
+    FUND_DATES,
     "Only holdings identified as this company's are shown. A fund not listed may still hold it "
     "under an identifier we cannot match. Money market funds do not file Form N-PORT.",
 ]

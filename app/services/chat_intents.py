@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import InsiderActivity
+from app.services import nport as nport_notes
 from app.services.intel import Brief, display_name, money
 
 INTENTS = (  # first match wins
@@ -863,10 +864,8 @@ def fund_holders(db: Session, b: Brief, as_of: date | None) -> tuple[str, list[d
 
 
 FUND_ROWS, FUND_CITED = 10, 5
-# the endpoint's reader notes, as written (docs/contracts/fund-holders.md)
-FUND_DATES = ("Each fund reports as of its own date; rows are not one point in time. Values are as "
-              "each fund filed them, never added together.")  # fmt: skip
-FUND_DISCLAIMER = "Information about what funds reported, not signals. Not investment advice."
+# the endpoint's reader notes, the same constants (docs/contracts/fund-holders.md)
+FUND_DATES, FUND_DISCLAIMER = nport_notes.FUND_DATES, nport_notes.FUND_DISCLAIMER
 
 
 HOW = {  # the endpoint that returns the same data (C-01 "how I got this")
