@@ -274,12 +274,15 @@
     var out = $('pg-response'); out.innerHTML = '';
     if (typeof body === 'string') { out.textContent = body; return; }
     var text = JSON.stringify(body, null, 2);
-    var re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, last = 0, m, citeNext = false;
+    var re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, last = 0, m, citeNext = false, docNext = false;
     while ((m = re.exec(text))) {
       if (m.index > last) out.appendChild(document.createTextNode(text.slice(last, m.index)));
       var cls = m[1] ? (m[2] ? 'k' : 's') : m[3] ? 'b' : m[0] === 'null' ? 'z' : 'n';
       if (m[2] && CITE_KEYS[m[1]]) { citeNext = true; cls += ' cite'; }
       else if (!m[2] && citeNext) { cls += ' cite'; citeNext = false; }
+      if (m[2]) docNext = m[1] === '"doc_url"';
+      // an error's doc_url (AV-4) opens its entry on /docs/errors/, the only in-site link a response holds
+      else if (docNext && m[1]) { docNext = false; var d = JSON.parse(m[1]); if (/^\/docs\/errors\/#[a-z_]+$/.test(d)) { out.appendChild(el('a', { class: cls, href: d, text: m[1] })); last = re.lastIndex; continue; } }
       var raw = m[1] || m[0], url = cls.indexOf('cite') > -1 && m[1] && !m[2] ? JSON.parse(raw) : '';
       out.appendChild(ARCHIVE.test(url) ? el('a', { class: cls, href: url, rel: 'noopener', target: '_blank', text: raw }) : el('span', { class: cls, text: raw }));
       if (m[2]) out.appendChild(document.createTextNode(m[2]));

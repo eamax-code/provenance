@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141719">
+<title>API errors · Provenance</title>
+<meta name="description" content="Every Provenance API error code: its HTTP status, what it means, and the fields that come with it (param, doc_url, retry_after), with the rate-limit headers.">
+<!-- shell:meta -->
+<link rel="canonical" href="/docs/errors/">
+<meta property="og:url" content="/docs/errors/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Provenance">
+<meta property="og:title" content="API errors · Provenance">
+<meta property="og:description" content="Every Provenance API error code: its HTTP status, what it means, and the fields that come with it (param, doc_url, retry_after), with the rate-limit headers.">
+<meta property="og:image" content="/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Provenance: every figure cites its SEC filing.">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /shell:meta -->
+<link rel="preload" href="/fonts/schibsted-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<!-- shell:theme -->
+<script>/* the reader's theme before first paint (chat and the Explorer only; #12) */try{var t=localStorage.getItem('prv-theme');if(t==='light'||t==='ledger'||t==='terminal')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<!-- /shell:theme -->
+<!-- shell:head -->
+<link rel="icon" href="/shell/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/shell/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/shell/apple-touch-icon.png">
+<link rel="stylesheet" href="/shell/shell.css">
+<script src="/shell/shell.js"></script>
+<!-- /shell:head -->
+<link rel="stylesheet" href="/public.css">
+<link rel="stylesheet" href="/docs/flags/flags.css">
+<style>.er-st{font:600 .8rem var(--mono);color:var(--soft);margin-left:6px}.er-pre{background:var(--code-bg);color:var(--code-ink);padding:12px 14px;border-radius:var(--radius,6px);overflow-x:auto;font:13px/1.5 var(--mono);max-width:100%}</style>
+</head>
+<body class="data-page">
+<!-- shell:header -->
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-bar">
+  <div class="site-wrap">
+    <a class="site-wordmark" href="/" aria-label="Provenance home"><i aria-hidden="true"></i><span>provenance</span></a>
+    <button class="site-menu-btn" id="site-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-platform">Product</button>
+        <p class="site-group-name" aria-hidden="true">Product</p>
+        <ul class="site-menu" id="site-nav-platform">
+          <li><a href="/developers/"><b>Data API</b><span>Company and financial data over REST</span></a></li>
+          <li><a href="/chat/"><b>Financial Chat</b><span>Questions answered with cited filings</span></a></li>
+          <li><a href="/app/"><b>Company Explorer</b><span>Search and open any company</span></a></li>
+        </ul>
+      </div>
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-data">Data</button>
+        <p class="site-group-name" aria-hidden="true">Data</p>
+        <ul class="site-menu" id="site-nav-data">
+          <li><a href="/companies/"><b>Companies</b><span>Find a company and open its figures</span></a></li>
+          <li><a href="/search/"><b>Search filings</b><span>Words and phrases inside 10-K, prospectus and 8-K sections</span></a></li>
+          <li><a href="/insiders/"><b>Insider trades</b><span>Open-market buys and sales on Form 4, across companies</span></a></li>
+          <li><a href="/managers/"><b>Fund managers</b><span>13F portfolios, and what funds bought and sold each quarter</span></a></li>
+          <li><a href="/activists/"><b>Activist stakes</b><span>Schedule 13D stakes, with the purpose as filed</span></a></li>
+          <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms from the prospectus</span></a></li>
+          <li><a href="/coverage/"><b>Coverage</b><span>Companies, metrics, forms and freshness, counted from the data</span></a></li>
+          <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh it is</span></a></li>
+          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
+        </ul>
+      </div>
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-dev">Developers</button>
+        <p class="site-group-name" aria-hidden="true">Developers</p>
+        <ul class="site-menu" id="site-nav-dev">
+          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in one minute</span></a></li>
+          <li><a href="/docs"><b>API reference</b><span>Endpoints, parameters and errors</span></a></li>
+          <li><a href="/docs/flags/"><b>Reading the flags</b><span>What each mark next to a figure means</span></a></li>
+          <li><a href="/playground/"><b>Playground</b><span>Run calls without signing up</span></a></li>
+          <li><a href="/changelog/"><b>Changelog</b><span>What changed and how versions work</span></a></li>
+        </ul>
+      </div>
+      <a class="site-link" href="/#pricing">Pricing</a>
+      <a class="site-link" href="/account/">Sign in</a>
+      <a class="site-button site-cta" href="/account/">Get API key</a>
+    </nav>
+    <a class="site-button" href="/account/">Get API key</a>
+  </div>
+</header>
+<!-- /shell:header -->
+<main class="fg" id="main">
+  <h1>API errors</h1>
+  <p class="fg-lede">Every error is one JSON envelope with a stable <code>code</code>. The <code>message</code> is for people and can be reworded; build on the code. Each error's <code>doc_url</code> opens its entry on this page.</p>
+<pre class="er-pre"><code>{&quot;error&quot;: {&quot;code&quot;: &quot;invalid_parameter&quot;, &quot;message&quot;: &quot;limit: Input should be less than or equal to 50&quot;,
+           &quot;request_id&quot;: &quot;req_…&quot;, &quot;param&quot;: &quot;limit&quot;, &quot;doc_url&quot;: &quot;/docs/errors/#invalid_parameter&quot;}}</code></pre>
+  <ul class="fg-note">
+    <li><code>param</code>: the query or path parameter at fault, when there is one.</li>
+    <li><code>retry_after</code>: on a 429, the seconds to wait; the <code>Retry-After</code> header says the same.</li>
+    <li><code>request_id</code>: quote it when you write to us, and it finds the request.</li>
+    <li>Some codes add fields: <code>candidates</code> on <a href="#ambiguous_company"><code>ambiguous_company</code></a>, <code>suggestions</code> on <a href="#company_not_found"><code>company_not_found</code></a>.</li>
+  </ul>
+  <p class="fg-note">Rate limits: keyed responses carry <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code> and <code>X-RateLimit-Reset</code> (seconds), and <code>X-Quota-Limit</code> and <code>X-Quota-Remaining</code> for the month; demo-key responses carry the three <code>X-RateLimit</code> headers.</p>
+  <nav class="fg-toc" aria-label="On this page"><a href="#auth-h">Your key or session</a><a href="#access-h">Access</a><a href="#missing-h">Not found</a><a href="#request-h">The request</a><a href="#limits-h">Limits</a><a href="#service-h">The service</a></nav>
+  <section aria-labelledby="auth-h">
+    <h2 id="auth-h">Your key or session</h2>
+    <dl class="fls">
+      <div class="fl" id="missing_api_key"><dt><code>missing_api_key</code> <span class="er-st">401</span></dt><dd><p>No key in <code>X-API-Key</code></p></dd></div>
+      <div class="fl" id="invalid_api_key"><dt><code>invalid_api_key</code> <span class="er-st">401</span></dt><dd><p>The key is unknown or revoked</p></dd></div>
+      <div class="fl" id="unauthorized"><dt><code>unauthorized</code> <span class="er-st">401</span></dt><dd><p>Not authenticated</p></dd></div>
+      <div class="fl" id="not_signed_in"><dt><code>not_signed_in</code> <span class="er-st">401</span></dt><dd><p>An account page without a session</p></dd></div>
+      <div class="fl" id="invalid_link"><dt><code>invalid_link</code> <span class="er-st">401</span></dt><dd><p>A sign-in link that is unknown, used or expired</p></dd></div>
+    </dl>
+  </section>
+  <section aria-labelledby="access-h">
+    <h2 id="access-h">Access</h2>
+    <dl class="fls">
+      <div class="fl" id="forbidden"><dt><code>forbidden</code> <span class="er-st">403</span></dt><dd><p>Not allowed (for example a wrong admin token)</p></dd></div>
+      <div class="fl" id="demo_scope"><dt><code>demo_scope</code> <span class="er-st">403</span></dt><dd><p>The demo key covers the showcase companies only</p></dd></div>
+      <div class="fl" id="key_required"><dt><code>key_required</code> <span class="er-st">403</span></dt><dd><p>This needs your own key, not the demo key</p></dd></div>
+      <div class="fl" id="plan_upgrade_required"><dt><code>plan_upgrade_required</code> <span class="er-st">403</span></dt><dd><p>Not on this key&#x27;s plan</p></dd></div>
+      <div class="fl" id="semantic_needs_key"><dt><code>semantic_needs_key</code> <span class="er-st">403</span></dt><dd><p>Meaning-based search needs your own key</p></dd></div>
+      <div class="fl" id="sessions_need_key"><dt><code>sessions_need_key</code> <span class="er-st">403</span></dt><dd><p>Saved chats need your own key</p></dd></div>
+    </dl>
+  </section>
+  <section aria-labelledby="missing-h">
+    <h2 id="missing-h">Not found</h2>
+    <dl class="fls">
+      <div class="fl" id="not_found"><dt><code>not_found</code> <span class="er-st">404</span></dt><dd><p>No such path</p></dd></div>
+      <div class="fl" id="company_not_found"><dt><code>company_not_found</code> <span class="er-st">404</span></dt><dd><p>No company with that CIK, ticker, ISIN or LEI (<code>suggestions</code>)</p></dd></div>
+      <div class="fl" id="filing_not_found"><dt><code>filing_not_found</code> <span class="er-st">404</span></dt><dd><p>No filing with that accession number</p></dd></div>
+      <div class="fl" id="section_not_held"><dt><code>section_not_held</code> <span class="er-st">404</span></dt><dd><p>That section of the filing is not stored</p></dd></div>
+      <div class="fl" id="changes_not_available"><dt><code>changes_not_available</code> <span class="er-st">404</span></dt><dd><p>No earlier filing to compare with</p></dd></div>
+      <div class="fl" id="no_statement_data"><dt><code>no_statement_data</code> <span class="er-st">404</span></dt><dd><p>No figures for that statement</p></dd></div>
+      <div class="fl" id="no_segment_data"><dt><code>no_segment_data</code> <span class="er-st">404</span></dt><dd><p>No segment figures</p></dd></div>
+      <div class="fl" id="no_ownership_data"><dt><code>no_ownership_data</code> <span class="er-st">404</span></dt><dd><p>No 13F holdings for the company</p></dd></div>
+      <div class="fl" id="not_going_public"><dt><code>not_going_public</code> <span class="er-st">404</span></dt><dd><p>The company has no registration on file</p></dd></div>
+      <div class="fl" id="manager_not_found"><dt><code>manager_not_found</code> <span class="er-st">404</span></dt><dd><p>No 13F filer with that CIK</p></dd></div>
+      <div class="fl" id="instrument_not_found"><dt><code>instrument_not_found</code> <span class="er-st">404</span></dt><dd><p>No listed instrument with that ISIN</p></dd></div>
+      <div class="fl" id="issuer_not_found"><dt><code>issuer_not_found</code> <span class="er-st">404</span></dt><dd><p>No issuer with that LEI</p></dd></div>
+      <div class="fl" id="nonprofit_not_found"><dt><code>nonprofit_not_found</code> <span class="er-st">404</span></dt><dd><p>No US exempt organization with that EIN</p></dd></div>
+      <div class="fl" id="charity_not_found"><dt><code>charity_not_found</code> <span class="er-st">404</span></dt><dd><p>No Canadian registered charity with that BN</p></dd></div>
+      <div class="fl" id="api_key_not_found"><dt><code>api_key_not_found</code> <span class="er-st">404</span></dt><dd><p>No such key on the account</p></dd></div>
+      <div class="fl" id="watch_not_found"><dt><code>watch_not_found</code> <span class="er-st">404</span></dt><dd><p>No such watch</p></dd></div>
+      <div class="fl" id="watchlist_not_found"><dt><code>watchlist_not_found</code> <span class="er-st">404</span></dt><dd><p>No such watchlist</p></dd></div>
+    </dl>
+  </section>
+  <section aria-labelledby="request-h">
+    <h2 id="request-h">The request</h2>
+    <dl class="fls">
+      <div class="fl" id="method_not_allowed"><dt><code>method_not_allowed</code> <span class="er-st">405</span></dt><dd><p>The path does not take that method</p></dd></div>
+      <div class="fl" id="ambiguous_company"><dt><code>ambiguous_company</code> <span class="er-st">409</span></dt><dd><p>A ticker more than one company has (<code>candidates</code>)</p></dd></div>
+      <div class="fl" id="conflict"><dt><code>conflict</code> <span class="er-st">409</span></dt><dd><p>Conflicts with the current state</p></dd></div>
+      <div class="fl" id="payload_too_large"><dt><code>payload_too_large</code> <span class="er-st">413</span></dt><dd><p>The request body is too large</p></dd></div>
+      <div class="fl" id="export_limit_exceeded"><dt><code>export_limit_exceeded</code> <span class="er-st">413</span></dt><dd><p>More rows than an export allows</p></dd></div>
+      <div class="fl" id="bad_request"><dt><code>bad_request</code> <span class="er-st">400</span></dt><dd><p>Malformed request</p></dd></div>
+      <div class="fl" id="invalid_parameter"><dt><code>invalid_parameter</code> <span class="er-st">422</span></dt><dd><p>A parameter&#x27;s value is not accepted (<code>param</code>)</p></dd></div>
+      <div class="fl" id="unknown_parameter"><dt><code>unknown_parameter</code> <span class="er-st">422</span></dt><dd><p>A parameter the endpoint does not take (<code>param</code>)</p></dd></div>
+      <div class="fl" id="invalid_query"><dt><code>invalid_query</code> <span class="er-st">422</span></dt><dd><p>The search query cannot be used</p></dd></div>
+      <div class="fl" id="invalid_cursor"><dt><code>invalid_cursor</code> <span class="er-st">422</span></dt><dd><p>The pagination cursor is not valid</p></dd></div>
+      <div class="fl" id="invalid_destination"><dt><code>invalid_destination</code> <span class="er-st">422</span></dt><dd><p>The webhook URL or email is not allowed</p></dd></div>
+      <div class="fl" id="csv_not_available"><dt><code>csv_not_available</code> <span class="er-st">422</span></dt><dd><p><code>format=csv</code> on a response that is not a table</p></dd></div>
+      <div class="fl" id="watch_limit_reached"><dt><code>watch_limit_reached</code> <span class="er-st">422</span></dt><dd><p>The plan&#x27;s watch limit is reached</p></dd></div>
+      <div class="fl" id="watchlist_limit_reached"><dt><code>watchlist_limit_reached</code> <span class="er-st">422</span></dt><dd><p>The plan&#x27;s watchlist limit is reached</p></dd></div>
+      <div class="fl" id="key_limit_reached"><dt><code>key_limit_reached</code> <span class="er-st">422</span></dt><dd><p>The account&#x27;s key limit is reached</p></dd></div>
+    </dl>
+  </section>
+  <section aria-labelledby="limits-h">
+    <h2 id="limits-h">Limits</h2>
+    <dl class="fls">
+      <div class="fl" id="rate_limited"><dt><code>rate_limited</code> <span class="er-st">429</span></dt><dd><p>Too many requests; wait <code>retry_after</code> seconds</p></dd></div>
+      <div class="fl" id="quota_exceeded"><dt><code>quota_exceeded</code> <span class="er-st">429</span></dt><dd><p>The plan&#x27;s quota is used up for the period</p></dd></div>
+      <div class="fl" id="stream_limit"><dt><code>stream_limit</code> <span class="er-st">429</span></dt><dd><p>Too many open event streams</p></dd></div>
+    </dl>
+  </section>
+  <section aria-labelledby="service-h">
+    <h2 id="service-h">The service</h2>
+    <dl class="fls">
+      <div class="fl" id="email_delivery_not_configured"><dt><code>email_delivery_not_configured</code> <span class="er-st">422 / 503</span></dt><dd><p>Email cannot be sent from this deployment</p></dd></div>
+      <div class="fl" id="internal_error"><dt><code>internal_error</code> <span class="er-st">500</span></dt><dd><p>An unexpected error (the <code>request_id</code> finds it)</p></dd></div>
+      <div class="fl" id="admin_endpoint_disabled"><dt><code>admin_endpoint_disabled</code> <span class="er-st">503</span></dt><dd><p>Admin operations are off on this deployment</p></dd></div>
+      <div class="fl" id="model_busy"><dt><code>model_busy</code> <span class="er-st">503</span></dt><dd><p>The model is answering other questions; retry after <code>Retry-After</code></p></dd></div>
+      <div class="fl" id="service_unavailable"><dt><code>service_unavailable</code> <span class="er-st">503</span></dt><dd><p>A dependency is not answering</p></dd></div>
+    </dl>
+  </section>
+  <p class="fg-note">See also: the <a href="/docs/">API reference</a> and <a href="/developers/">the developer guide</a>.</p>
+</main>
+<!-- shell:footer -->
+<footer class="site-foot">
+  <div class="site-board">
+    <div class="site-tile statement">
+      <p>Public company intelligence. Built for humans and AI.</p>
+      <p>Provenance is independent and is not affiliated with, endorsed by or sponsored by the SEC, ESMA, the FCA, GLEIF or the Federal Reserve. Data comes from the SEC's EDGAR filings, ESMA and FCA FIRDS, and GLEIF; Federal Reserve H.10 exchange rates are used only for size bands. Filing availability, taxonomy coverage and timestamps vary, and a missing field does not mean the company has no such information. Values marked derived are computed by this service. Not investment advice; review the filing before relying on a value. © 2026 Provenance.</p>
+    </div>
+    <nav class="site-tile links" aria-label="Site">
+      <div class="cols">
+        <ul>
+          <li><a href="/developers/">Data API</a></li><li><a href="/chat/">Financial Chat</a></li><li><a href="/app/">Company Explorer</a></li><li><a href="/playground/">Playground</a></li><li><a href="/#pricing">Pricing</a></li>
+        </ul>
+        <ul>
+          <li><a href="/#markets">Coverage</a></li><li><a href="/status/">Status</a></li><li><a href="/companies/">Companies</a></li><li><a href="/listings/">Listings</a></li><li><a href="/docs">API reference</a></li><li><a href="/changelog/">Changelog</a></li><li><a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a></li>
+        </ul>
+      </div>
+    </nav>
+    <figure class="site-tile photo"><img src="/img/catalogue-card.jpg" width="900" height="675" alt="A typed library catalogue card with its call number, JK 241 .M62, in the top-left corner, filed in front of a handwritten card." loading="lazy"></figure>
+    <div class="site-tile live" id="live-facts" data-source="/v1/stats">
+      <dl>
+        <div><dt>Companies</dt><dd data-stat="companies">20,540</dd></div>
+        <div><dt>Filings</dt><dd data-stat="filings">8,734,078</dd></div>
+        <div><dt>Normalized facts</dt><dd data-stat="facts">5,580,088</dd></div>
+      </dl>
+      <p class="note" id="live-note">Live from /v1/stats, refreshed every 30 seconds.</p>
+      <p class="note" id="status-empty" hidden>No companies ingested yet. Request any CIK through the API to start.</p>
+      <p class="note" id="status-error" hidden>Live stats are unavailable right now; the figures above may be out of date.</p>
+    </div>
+    <div class="site-tile mark" aria-hidden="true"><span>Provenance</span></div>
+    <a class="site-tile go" href="/account/"><span>Get an API key</span><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M14 42 42 14M20 14h22v22"/></svg></a>
+  </div>
+  <nav class="site-legal" aria-label="Legal"><a href="/legal/terms/">Terms</a><a href="/legal/privacy/">Privacy</a><a href="/legal/acceptable-use/">Acceptable use</a><a href="/legal/data-sources/">Data sources</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a></nav>
+  <p class="site-credits">Photographs: <a href="https://commons.wikimedia.org/w/index.php?curid=153582891">Inside a card catalog at the Indiana State Library</a> by TBurmeister (WMF), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; <a href="https://commons.wikimedia.org/w/index.php?curid=44413813">The first card written west of Cambridge</a> by David Fulmer, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; both via Wikimedia Commons. Typefaces: Schibsted Grotesk, IBM Plex Sans and Mono, and Newsreader, served from this site under the <a href="/legal/data-sources/#type-h">SIL Open Font License</a>.</p>
+</footer>
+<!-- /shell:footer -->
+</body>
+</html>

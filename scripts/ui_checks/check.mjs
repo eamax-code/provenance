@@ -286,6 +286,8 @@ async function view(page, theme, width) {
     if (theme) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('prv-theme',${JSON.stringify(theme)})}catch(e){}` }, sessionId);
     // a page may preset browser storage and stub API responses, to check states without writing data
     if (page.storage) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{${Object.entries(page.storage).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v)})`).join(';')}}catch(e){}` }, sessionId);
+    // which requests each stub answered (by index): a stub nothing hit means the check never saw its sample
+    const stubHits = new Map();
     if (page.stubs) {
       // a stub either replaces a response (body) or adds fields to the real one (merge, at the response stage)
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }, { urlPattern: '*/v1/*', requestStage: 'Response' }, { urlPattern: '*/openapi.json*', requestStage: 'Request' }, { urlPattern: '*/openapi.json*', requestStage: 'Response' }] }, sessionId);
@@ -305,6 +307,8 @@ async function view(page, theme, width) {
           } catch { send('Fetch.continueRequest', { requestId: ev.requestId }, sessionId).catch(() => {}); return; }
         }
         // text: a raw body (a CSV file) with its own type, instead of JSON
+        const si = page.stubs.indexOf(stub), hit = stubHits.get(si) || new Set();
+        hit.add(new URL(ev.request.url).pathname); stubHits.set(si, hit);
         const body = Buffer.from(stub.text != null ? stub.text : JSON.stringify(payload)).toString('base64');
         send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: stub.status || (late ? ev.responseStatusCode : 200), responseHeaders: [{ name: 'Content-Type', value: stub.text != null ? stub.type || 'text/csv' : 'application/json' }], body }, sessionId).catch(() => {});
       } });
@@ -443,6 +447,17 @@ async function view(page, theme, width) {
       else found = new RegExp(`\\b(id|name)=["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(got.html);
       if (!found) res.fail.push(`link to ${key}#${id}: no such anchor on that page`);
     }
+    // every declared stub must have answered at least one request (a stub left behind by a changed URL would let a
+    // check pass on live data), and one stub answering different endpoints fails: '/holders\\?' also matched
+    // '/fund-holders?' and fed the wrong section (found 6 Dec)
+    (page.stubs || []).forEach((st, i) => {
+      const hit = stubHits.get(i);
+      // a sentinel ("never": true) proves a request is NOT made: it fails when hit, and is never required to be
+      if (st.never) { if (hit) res.fail.push('a request the page must not make was made: ' + st.match); return; }
+      if (!hit) res.fail.push('stub never matched a request: ' + st.match);
+      // a stub meant for a family of endpoints says so: "multi": true with a "reason" (PM, 6 Dec); otherwise it is a FAIL
+      else if (hit.size > 1 && !(st.multi && st.reason)) res.fail.push('stub ' + st.match + ' answered ' + hit.size + ' endpoints (anchor it, or mark it "multi" with a reason): ' + [...hit].join(', '));
+    });
     // sweepAt (brand B-4): open the first figure's provenance card, hold every animation at that many ms, and
     // read the figure's pixels: in the columns the marker already covers, no pixel may be light text (blue > 150)
     if (page.sweepAt != null) {

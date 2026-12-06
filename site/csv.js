@@ -9,7 +9,7 @@
     var b = document.createElement('button'), note = document.createElement('span'), w = document.createElement('span');
     b.type = 'button'; b.className = 'btn small'; b.textContent = 'Download CSV';
     note.className = 'muted small';
-    var cap = (/at most ([\d,]+) (?:rows|hits)/.exec((notes || []).join(' ')) || [])[1];
+    var cap = (/at most ([\d,]+) [a-z]+/.exec((notes || []).join(' ')) || [])[1];
     if (!keyless && key() === 'demo') note.textContent = cap ? ' First ' + cap + ' rows on the demo key.' : ' The demo key’s rows only.';
     b.addEventListener('click', function () {
       b.disabled = true; b.textContent = 'Preparing…';
