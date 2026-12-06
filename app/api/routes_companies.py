@@ -1110,14 +1110,22 @@ def keyed_overview(
     response: Response,
     cik: str = Path(max_length=13),
     as_of: date | None = Query(None, description="Point in time, as for the public overview"),
+    view: str = Query("full", pattern="^(full|compact)$",
+                      description="compact: Key statistics, flat values and one cited row per "
+                      "field (AV-8; docs/contracts/overview-compact.md)"),
+    fields: str | None = Query(None, max_length=1000,
+                               description="compact only: comma-separated fields to return"),
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
     _key=Depends(require_reader),
-):
+):  # fmt: skip
     from app.services import company_overview as overview_service
 
     cik = _parse_cik_param(cik)
-    _require_company(db, cik)
+    company = _require_company(db, cik)
+    if fields is not None and view != "compact":
+        raise APIError(422, "invalid_parameter", "fields goes with view=compact.",
+                       details={"param": "fields"})  # fmt: skip
     # the demo key is held to the showcase by require_reader (403 demo_scope)
     if as_of is not None:
         if as_of > date.today():
@@ -1128,11 +1136,89 @@ def keyed_overview(
             raise APIError(
                 422, "invalid_parameter", f"No filings before {when}; pick a later date."
             )
+    response.headers["Cache-Control"] = "private, no-store"
+    if view == "compact":
+        from app.services import key_stats
+        from app.services.notes import with_detail
+
+        wanted = [f.strip() for f in fields.split(",") if f.strip()] if fields else None
+        try:
+            return with_detail(key_stats.build(db, company, as_of=as_of, fields=wanted))
+        except key_stats.UnknownField as exc:
+            raise APIError(422, "invalid_parameter", str(exc),
+                           details={"param": "fields"}) from None  # fmt: skip
     body = overview_service.build(db, cik, as_of=as_of)
     if body is None:
         raise APIError(404, "company_not_found", "No company with this CIK is loaded.")
-    response.headers["Cache-Control"] = "private, no-store"
     return body
+
+
+@router.get(
+    "/{cik}/earnings",
+    responses=_ERRORS,
+    summary="Reported earnings by period: diluted EPS, revenue and the 8-K 2.02 release (AV-5)",
+    description="Reported figures only, never an estimate or surprise: each period's diluted EPS "
+    "and revenue as filed in the 10-Q or 10-K, and the 8-K Item 2.02 earnings release that first "
+    "stated them, with its filing date, EDGAR acceptance time and pre-, during- or post-market. "
+    "Contract: docs/contracts/earnings.md.",
+)
+def earnings(
+    cik: str = Path(max_length=13),
+    period: str = Query("quarterly", pattern="^(quarterly|annual)$"),
+    limit: int = Query(8, ge=1, le=40),
+    as_of: date | None = Query(None, description="Only what had been filed by this date"),
+    db: Session = Depends(db_session),
+    _key=Depends(require_reader),
+):
+    from app.services import earnings as earnings_service
+    from app.services.notes import with_detail
+
+    company = _require_company(db, _parse_cik_param(cik))
+    return with_detail(earnings_service.build(db, company, period, limit, as_of))
+
+
+@router.get(
+    "/{cik}/shares",
+    responses=_ERRORS,
+    summary="Share counts over time: cover counts, weighted basic and diluted, classes (AV-6)",
+    description="Each 10-K and 10-Q cover count (at its cover date) and each period's weighted "
+    "average basic and diluted shares, as first filed with their filings, each marked current or "
+    "pre-split; the latest cover's classes where they reconcile. Contract: "
+    "docs/contracts/shares.md.",
+)
+def shares(
+    cik: str = Path(max_length=13),
+    period: str = Query("quarterly", pattern="^(quarterly|annual)$"),
+    from_: date | None = Query(None, alias="from", description="Only figures dated from this day"),
+    as_of: date | None = Query(None, description="Only what had been filed by this date"),
+    db: Session = Depends(db_session),
+    _key=Depends(require_reader),
+):
+    from app.services import shares as shares_service
+    from app.services.notes import with_detail
+
+    company = _require_company(db, _parse_cik_param(cik))
+    return with_detail(shares_service.build(db, company, period, from_, as_of))
+
+
+@router.get(
+    "/{cik}/splits",
+    responses=_ERRORS,
+    summary="Stock splits: ratio, forward or reverse, effective date and the filing (AV-7)",
+    description="Each split as the company's own filing states it, quoted, with that filing. "
+    "Contract: docs/contracts/splits.md.",
+)
+def splits(
+    cik: str = Path(max_length=13),
+    as_of: date | None = Query(None, description="Only splits disclosed by this date"),
+    db: Session = Depends(db_session),
+    _key=Depends(require_reader),
+):
+    from app.services import splits as splits_service
+    from app.services.notes import with_detail
+
+    company = _require_company(db, _parse_cik_param(cik))
+    return with_detail(splits_service.build(company.cik, as_of))
 
 
 @router.get(
