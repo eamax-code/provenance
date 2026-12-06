@@ -87,6 +87,9 @@ CANONICAL = {
     "legal/data-sources/index.html": "/legal/data-sources/",
 }
 NOINDEX = ("not-found.html", "error.html", "account/verify/index.html")
+# utility pages carry no footer photo (P2-18): a reader there came to do one thing, and the photo is only decoration
+NO_PHOTO = ("not-found.html", "error.html", "account/index.html", "account/verify/index.html", "legal/terms/index.html",
+            "legal/privacy/index.html", "legal/acceptable-use/index.html", "legal/data-sources/index.html")
 OG_IMAGE = "/img/og.png"
 
 
@@ -136,6 +139,8 @@ def render(text: str, found: dict[str, str], page: str | None = None) -> str:
     found = dict(found)
     if page is not None and (m := meta(page, text)) is not None:
         found["meta"] = m
+    if page in NO_PHOTO:
+        found["footer"] = re.sub(r'\n\s*<figure class="site-tile photo">.*?</figure>', "", found["footer"], flags=re.S)
     for name, body in found.items():
         pattern = re.compile(rf"<!-- shell:{name} -->.*?<!-- /shell:{name} -->", re.S)
         block = f"<!-- shell:{name} -->\n{body}\n<!-- /shell:{name} -->"

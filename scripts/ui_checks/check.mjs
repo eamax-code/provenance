@@ -292,6 +292,8 @@ async function view(page, theme, width) {
     for (const d of ['Page', 'Runtime', 'Log', 'Network']) await send(d + '.enable', {}, sessionId);
     const mobile = width < 600;
     await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile }, sessionId);
+    // scheme (P2-8): the reader's system colour scheme, emulated before the page loads ("light" checks pages that follow it)
+    if (page.scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: page.scheme }] }, sessionId);
     if (theme) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('prv-theme',${JSON.stringify(theme)})}catch(e){}` }, sessionId);
     // a page may preset browser storage and stub API responses, to check states without writing data
     if (page.storage) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{${Object.entries(page.storage).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v)})`).join(';')}}catch(e){}` }, sessionId);

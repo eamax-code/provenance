@@ -94,7 +94,7 @@
     return "API key";
   };
   // reference paths that the playground has as an endpoint of its own
-  const PLAY = { "/v1/companies/{cik}/earnings": "company-earnings", "/v1/companies/{cik}/shares": "company-shares", "/v1/companies/{cik}/splits": "company-splits", "/v1/companies/{cik}/overview": "company-overview", "/v1/companies/{cik}/statements/{statement}": "company-statement", "/v1/companies/{cik}/dividends": "company-dividends", "/v1/companies/{cik}/segments": "company-segments", "/v1/companies/{cik}/valuation-inputs": "valuation-inputs", "/v1/companies/{cik}/ownership": "company-ownership", "/v1/companies/{cik}/fund-holders": "fund-holders", "/v1/insider-transactions": "insider-transactions", "/v1/managers": "managers", "/v1/managers/{cik}": "manager", "/v1/managers/activity": "managers-activity", "/v1/activists": "activists", "/v1/search/filings": "search-filings", "/v1/ipos": "ipos", "/v1/companies/search": "company-search", "/v1/companies": "company-list", "/v1/companies/{cik}": "company-profile", "/v1/companies/{cik}/filings": "company-filings", "/v1/companies/{cik}/facts": "company-facts", "/v1/companies/{cik}/freshness": "company-freshness", "/v1/facts/screen": "facts-screen", "/v1/events": "events", "/v1/markets/events": "listing-events", "/v1/markets/instruments": "listing-instruments", "/v1/markets/": "venues", "/v1/stats": "stats", "/v1/public/plans": "plans" };
+  const PLAY = { "/v1/filings/{accession}/sections": "filing-sections", "/v1/filings/{accession}/sections/{item}": "filing-section", "/v1/companies/{cik}/earnings": "company-earnings", "/v1/companies/{cik}/shares": "company-shares", "/v1/companies/{cik}/splits": "company-splits", "/v1/companies/{cik}/overview": "company-overview", "/v1/companies/{cik}/statements/{statement}": "company-statement", "/v1/companies/{cik}/dividends": "company-dividends", "/v1/companies/{cik}/segments": "company-segments", "/v1/companies/{cik}/valuation-inputs": "valuation-inputs", "/v1/companies/{cik}/ownership": "company-ownership", "/v1/companies/{cik}/fund-holders": "fund-holders", "/v1/insider-transactions": "insider-transactions", "/v1/managers": "managers", "/v1/managers/{cik}": "manager", "/v1/managers/activity": "managers-activity", "/v1/activists": "activists", "/v1/search/filings": "search-filings", "/v1/ipos": "ipos", "/v1/companies/search": "company-search", "/v1/companies": "company-list", "/v1/companies/{cik}": "company-profile", "/v1/companies/{cik}/filings": "company-filings", "/v1/companies/{cik}/facts": "company-facts", "/v1/companies/{cik}/freshness": "company-freshness", "/v1/facts/screen": "facts-screen", "/v1/events": "events", "/v1/markets/events": "listing-events", "/v1/markets/instruments": "listing-instruments", "/v1/markets/": "venues", "/v1/stats": "stats", "/v1/public/plans": "plans" };
   const SAMPLE = { cik: "320193", metric: "revenue", q: "apple", year: "2024", period: "annual", limit: "3" };
   const filled = (path, op) => {
     let p = path.replace(/\{(\w+)\}/g, (m, k) => SAMPLE[k] || m);
@@ -253,9 +253,10 @@
     const toc = document.getElementById("ref-toc");
     // P1-16: the path version investors and developers build on, not the pre-1.0 package number
     document.getElementById("ref-version").textContent = " Every path is under /v1. Until release 1.0 a breaking change can still happen; each one is listed in the changelog first.";
-    const byTag = new Map();
+    const byTag = new Map(), legacy = {};
     Object.entries(spec.paths).forEach(([path, methods]) => {
       Object.entries(methods).forEach(([method, op]) => {
+        if (op["x-legacy-operation-id"] && op.operationId) legacy[op["x-legacy-operation-id"]] = op.operationId;
         const tag = (op.tags || ["other"])[0];
         if (!byTag.has(tag)) byTag.set(tag, []);
         byTag.get(tag).push([method, path, op]);
@@ -279,11 +280,16 @@
       li.append(a);
       toc.append(li);
     });
-    if (location.hash) {
-      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    // DX-4 phase 5: an operation's old generated id (x-legacy-operation-id) still opens it; the address moves to the new id
+    const land = () => {
+      let id = decodeURIComponent(location.hash.slice(1));
+      if (id && !document.getElementById(id) && legacy[id]) { id = legacy[id]; history.replaceState(null, "", `#${id}`); }
+      const target = id && document.getElementById(id);
       if (target?.tagName === "DETAILS") target.open = true;
       target?.scrollIntoView();
-    }
+    };
+    if (location.hash) land();
+    window.addEventListener("hashchange", land);
   };
   document.getElementById("ref-filter").addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();

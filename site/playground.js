@@ -60,6 +60,10 @@
       params: [{ name: 'kind', type: 'select', options: ['new', 'increased', 'decreased', 'exited', 'switched', 'all'], def: 'all' }, { name: 'since', type: 'date', def: '' }, { name: 'min_percent', def: '' }, { name: 'limit', def: '5' }] },
     { group: 'Filings and IPOs', id: 'search-filings', path: '/v1/search/filings', desc: 'Words and phrases inside stored 10-K, prospectus and 8-K sections, each hit with its document on sec.gov.',
       params: [{ name: 'q', req: true, def: 'tariff', help: 'Words, a "quoted phrase", or, -word' }, { name: 'section', def: '', help: 'e.g. 10k:1A, earnings_release' }, { name: 'sort', type: 'select', options: ['date', 'relevance'], def: 'date' }, { name: 'limit', def: '5' }] },
+    { group: 'Filings and IPOs', id: 'filing-sections', path: '/v1/filings/{accession}/sections', desc: 'The 10-K items held for one annual report (Item 1A Risk Factors and Item 7 MD&A of the latest two 10-Ks for about 300 companies), each with its size.',
+      params: [{ name: 'accession', loc: 'path', req: true, def: '0000320193-26-000026', help: 'A 10-K accession number' }] },
+    { group: 'Filings and IPOs', id: 'filing-section', path: '/v1/filings/{accession}/sections/{item}', desc: 'One 10-K item\u2019s text as filed, with its heading and a link to the document on EDGAR Archives.',
+      params: [{ name: 'accession', loc: 'path', req: true, def: '0000320193-26-000026', help: 'A 10-K accession number' }, { name: 'item', loc: 'path', req: true, type: 'select', options: ['1A', '7'], def: '1A' }] },
     { group: 'Filings and IPOs', id: 'ipos', path: '/v1/ipos', desc: 'Companies going public: registration, effectiveness, listing and pricing, each step with its filing.',
       params: [{ name: 'stage', type: 'select', options: ['', 'confidential', 'filed', 'amended', 'effective', 'listing', 'priced', 'withdrawn'], def: '' }, { name: 'kind', type: 'select', options: ['', 'ipo', 'spin_off'], def: '' }, { name: 'limit', def: '5' }] },
     { group: 'Facts across companies', id: 'facts-screen', path: '/v1/facts/screen', desc: 'Rank one metric across all ingested companies for a calendar year or quarter, with provenance on each row.', periods: true,
@@ -121,7 +125,7 @@
       if (ep.group !== lastGroup) { box.appendChild(el('div', { class: 'pg-group', text: ep.group })); lastGroup = ep.group; }
       var b = el('button', { type: 'button', class: 'pg-item', 'data-id': ep.id }, [el('span', { class: 'm', text: 'GET' }), el('span', { text: ep.path.replace('/v1', '') })]);
       if (ep.nokey) b.appendChild(el('span', { class: 'tag', text: 'no key' }));
-      b.addEventListener('click', function () { select(ep.id, true); });
+      b.addEventListener('click', function () { press(null); select(ep.id, true); });
       box.appendChild(b);
     });
   }
@@ -332,11 +336,40 @@
   $('pg-copy-code').addEventListener('click', function () { copy($('pg-code').textContent, $('pg-copy-code')); });
   $('pg-copy-resp').addEventListener('click', function () { if (lastBody) copy(lastBody, $('pg-copy-resp')); });
 
+  /* ---- P2-5: question first. Each question fills one endpoint for the company chosen above and runs it; the path-first
+     catalogue stays beside it as All endpoints. The 10-K question looks up the latest 10-K's accession first (one call
+     on the same key), then asks for its sections. ---- */
+  var ASK = [
+    { q: 'How has revenue changed?', id: 'company-facts', set: { metric: 'revenue', period: 'annual' } },
+    { q: 'Who owns it?', id: 'company-ownership', set: { limit: '5' } },
+    { q: 'Are insiders selling?', id: 'insider-transactions', set: { type: 'sell', sort: 'date' } },
+    { q: 'What is in its latest 10-K?', id: 'filing-sections', tenk: true },
+    { q: 'When does it report earnings?', id: 'company-earnings', set: { period: 'quarterly', limit: '4' } }
+  ], asked = null;
+  function press(a) { asked = a; [].forEach.call($('pg-chips').children, function (b, i) { b.setAttribute('aria-pressed', String(ASK[i] === a)); }); }
+  function ask(a) {
+    var co = $('pg-co').value; DEFAULTS.cik = co; press(a);
+    var go = function (extra) {
+      select(a.id);
+      var s = Object.assign({ cik: co }, a.set, extra);
+      Object.keys(s).forEach(function (k) { var f = $('pg-p-' + k); if (f) f.value = s[k]; });
+      renderCode(); $('pg-form').requestSubmit();
+    };
+    if (!a.tenk) return go();
+    var key = $('pg-key').value.trim(), h = { Accept: 'application/json' }; if (key) h['X-API-Key'] = key;
+    fetch('/v1/companies/' + encodeURIComponent(co) + '/filings?form_type=10-K&limit=1', { headers: h }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (d) { var f = d && d.data && d.data[0]; go({ accession: f ? f.accession_number : '' }); });
+  }
+  ASK.forEach(function (a) { var b = el('button', { type: 'button', class: 'pg-chip', 'aria-pressed': 'false', text: a.q }); b.addEventListener('click', function () { ask(a); }); $('pg-chips').appendChild(b); });
+  $('pg-co').addEventListener('change', function () { DEFAULTS.cik = $('pg-co').value; if (asked) ask(asked); });
+
   /* ---- defaults: Apple when it is a showcase company here, else the first one ---- */
   function loadDefaults() {
     return fetch('/v1/public/companies').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       var ciks = d && d.data ? d.data.map(function (c) { return String(parseInt(c.cik, 10)); }) : [];
       if (ciks.length && ciks.indexOf('320193') === -1) DEFAULTS.cik = ciks[0];
+      var list = d && d.data ? d.data.filter(function (c) { return c.ticker; }) : [];
+      if (list.length) { var co = $('pg-co'); co.textContent = ''; list.forEach(function (c) { co.appendChild(el('option', { value: c.ticker, text: (c.legal_name === c.legal_name.toUpperCase() ? c.legal_name.toLowerCase().replace(/\b[a-z]/g, function (m) { return m.toUpperCase(); }) : c.legal_name) + ' (' + c.ticker + ')' })); }); co.value = DEFAULTS.cik === 'AAPL' && list.some(function (c) { return c.ticker === 'AAPL'; }) ? 'AAPL' : list[0].ticker; DEFAULTS.cik = co.value; }
     }).catch(function () {});
   }
 
@@ -344,11 +377,12 @@
   var hash = (location.hash || '').replace('#', ''), autorun = /:run$/.test(hash);
   hash = hash.replace(/:run$/, '');
   var linked = CATALOG.some(function (e) { return e.id === hash; });
-  // No link: open on one company's revenue and run it, so the first screen shows a cited answer.
+  // No link: the first question, asked and answered, so the first screen shows a cited answer.
   select(linked ? hash : 'company-facts');
   loadDefaults().then(function () {
+    if (!linked) return ask(ASK[0]);
     select(current.id);
     // Shareable links: /playground/#<endpoint>:run sends the request on open; a bare link only selects.
-    if (autorun || !linked) $('pg-form').requestSubmit();
+    if (autorun) $('pg-form').requestSubmit();
   });
 })();

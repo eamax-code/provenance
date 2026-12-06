@@ -25,6 +25,14 @@
     document.dispatchEvent(new CustomEvent('shell:theme', { detail: { theme: t } }));
     return t;
   }
+  /* P2-8: a reading page whose head declares <meta name="color-scheme" content="dark light"> (developers, docs, legal),
+     and a company page opened for print or the brief, follows a light system scheme with the light theme's tokens,
+     live; every other public page stays dark */
+  var scheme = document.querySelector('meta[name="color-scheme"]');
+  if ((scheme && /\blight\b/.test(scheme.content) || /^\/companies\/\d+$/.test(location.pathname) && /^#(print|brief)$/.test(location.hash)) && window.matchMedia) {
+    var lightQ = window.matchMedia('(prefers-color-scheme: light)'), follow = function () { if (lightQ.matches) doc.setAttribute('data-theme', 'light'); else doc.removeAttribute('data-theme'); };
+    follow(); if (lightQ.addEventListener) lightQ.addEventListener('change', follow);
+  }
   /* The saved choice, for a page that does not wear it (the account page stays dark). */
   function stored() { try { var t = localStorage.getItem(STORE); return valid(t) ? t : 'dark'; } catch (e) { return 'dark'; } }
   function remember(t) {

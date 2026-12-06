@@ -53,7 +53,7 @@
       return el('tr', { hidden: i >= 10 ? 'hidden' : null }, [el('td', { text: dmy(r.settlement_date) }), el('td', { class: 'n', text: int(r.quantity) }),
         el('td', { class: 'n', title: r.price == null ? 'Not available or under a penny in the SEC file' : null, text: r.price == null ? '—' : usd(r.price, 2) }),
         el('td', { class: 'n der', title: v.value == null ? 'Not worked out: no price in the SEC file' : 'Derived: unsettled shares × the price in the SEC file (the previous day’s close as filed, not licensed market data)', text: usd(v.value) }),
-        el('td', { class: 'ftd-src', text: 'SEC fails-to-deliver file ' + String((r.source || {}).file || '').replace(/\.zip$/, '') })]);
+        el('td', { class: 'ftd-src', title: (r.source || {}).file || null, text: 'SEC fails-to-deliver, ' + ((r.source || {}).dataset || String((r.source || {}).file || '').replace(/\.zip$/, '')) })]);
     });
     var t = el('table', {}, [el('caption', { class: 'vh', text: 'Shares failed and still unsettled, newest first' }),
       el('thead', {}, [el('tr', {}, [th('Settlement date'), th('Shares unsettled', 1, QTY), th('Price as filed', 1, 'The previous day’s close, as the SEC file gives it'), th('Value', 1, 'Derived: shares × price as filed'), el('th', { scope: 'col', class: 'ftd-src' }, ['Source'])])]), el('tbody', {}, body)]);

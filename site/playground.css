@@ -48,10 +48,24 @@
 .pg-json a.cite { color: inherit; text-decoration: underline; }
 /* Wide screens: the answer sits beside the question, so it is on the first screen. */
 @media (min-width: 1200px) {
-  .pg-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "head head" "form resp" "req resp"; align-items: start; }
+  .pg-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "head head" "req resp" "form resp"; grid-template-rows: auto auto 1fr; /* P2-5: the code beside the answer */ align-items: start; }
   .pg-head { grid-area: head; } #pg-form { grid-area: form; } .pg-req { grid-area: req; }
   .pg-resp { grid-area: resp; position: sticky; top: calc(76px + env(safe-area-inset-top, 0px)); }
   .pg-resp .pg-json { max-height: calc(100vh - 260px); }
   .pg-params { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
 .pg-resp .badge, #pg-meta { font-size: .8rem; }
+/* P2-5: question first; the catalogue below it is All endpoints */
+.pg-ask { margin: 0 0 16px; display: grid; gap: 12px; }
+.pg-ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.pg-ask h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+.pg-co { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pg-co select { min-height: 40px; width: auto; max-width: 70vw; }
+.pg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pg-chip { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); color: var(--fg); font: 600 .95rem var(--face); cursor: pointer; }
+.pg-chip:hover { border-color: var(--slate); }
+.pg-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pg-chip:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.pg-all { margin: 2px 8px 6px; font-size: .95rem; }
+.pg-code { white-space: pre-wrap; overflow-wrap: anywhere; } /* the whole call is visible beside the answer */
+@media (max-width: 900px) { .pg-nav { order: 2; } } /* P2-5: on a phone a question leads straight to its answer; All endpoints follows */

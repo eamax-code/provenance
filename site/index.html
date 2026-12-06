@@ -131,8 +131,6 @@ code, pre { font-family: var(--code); }
 .ui-src a { color: var(--accent-text); }
 .ui-code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-ink); font: 13px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; }
 .ui-code .k { color: var(--slate-deep); } .ui-code .s { color: var(--code-ink); } .ui-code .n { color: var(--accent-text); } .ui-code .c { color: var(--soft); }
-.ui-code.paper { background: var(--paper); color: var(--ink); }
-.ui-code.paper .k { color: var(--slate-deep); } .ui-code.paper .s { color: var(--ink); } .ui-code.paper .n { color: var(--accent-text); } .ui-code.paper .c { color: var(--soft); }
 .ui-events { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; font-size: 13px; }
 .ui-events li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; }
 .ui-bars { display: grid; grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr)); align-items: end; gap: 6px; height: 120px; }
@@ -160,8 +158,6 @@ code, pre { font-family: var(--code); }
 .panel-copy { grid-column: 1 / span 4; display: grid; gap: 18px; justify-items: start; padding-top: 4px; }
 .panel-copy p { max-width: 38ch; }
 .panel-stage { grid-column: 5 / span 8; min-width: 0; background: var(--surface); border-radius: var(--radius); padding: clamp(12px, 2.6vw, 40px); display: grid; gap: 14px; }
-.stage-label { font-size: var(--step-small); color: var(--soft); }
-.stage-label + * { margin-top: -6px; }
 .sheet-metrics td:nth-child(2) { font-weight: 600; }
 @media (max-width: 1000px) {
   .demo-head h2, .demo-head p { grid-column: 1 / -1; }
@@ -529,13 +525,12 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 
 <section class="section wrap" id="demo" aria-labelledby="demo-title">
   <div class="demo-head grid12">
-    <h2 id="demo-title" data-reveal>Explore. Ask. Build.</h2>
-    <p data-reveal style="--i:1">One dataset behind all three. The Explorer and API tabs load live from this server without a key; the chat tab is a real answer from the chat, with its citations.</p>
+    <h2 id="demo-title" data-reveal>Explore. Ask.</h2>
+    <p>One dataset behind both. The Explorer tab loads live from this server without a key; the chat tab is a real answer from the chat, with its citations.</p>
   </div>
   <div class="tabs" role="tablist" aria-label="Product demo">
     <button class="tab" type="button" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="true">Company Explorer</button>
     <button class="tab" type="button" role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="false" tabindex="-1">Financial Chat</button>
-    <button class="tab" type="button" role="tab" id="tab-api" aria-controls="panel-api" aria-selected="false" tabindex="-1">Data API</button>
   </div>
   <div class="panels" id="live-data">
 
@@ -592,44 +587,6 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div>
     </div>
 
-    <div class="tabpanel" role="tabpanel" id="panel-api" aria-labelledby="tab-api" tabindex="0" hidden>
-      <div class="panel-copy">
-        <h3>One call returns the figure and its filing.</h3>
-        <p>Look a company up by CIK or ticker and ask for a metric. The JSON carries the value, the period, the 10-K or 10-Q it came from, the accession number and the XBRL tag.</p>
-        <div class="actions">
-          <a class="button" href="/playground/">Explore API</a>
-          <a class="button quiet" href="/developers/">Read the docs</a>
-        </div>
-      </div>
-      <div class="panel-stage">
-        <p class="stage-label">Request</p>
-        <pre class="ui-code" data-ui aria-label="Request"><code>curl -H "X-API-Key: $KEY" \
-  "/v1/companies/320193/facts?metric=revenue&amp;limit=1"</code></pre>
-        <p class="stage-label" id="api-label">Response, Apple's latest annual revenue</p>
-        <pre class="ui-code paper" id="api-response" data-ui aria-labelledby="api-label">{
-  <span class="k">"data"</span>: [{
-    <span class="k">"cik"</span>: <span class="s">"0000320193"</span>,
-    <span class="k">"metric"</span>: <span class="s">"revenue"</span>,
-    <span class="k">"value"</span>: <span class="n">416161000000</span>,
-    <span class="k">"unit"</span>: <span class="s">"USD"</span>,
-    <span class="k">"period_start"</span>: <span class="s">"2024-09-29"</span>,
-    <span class="k">"period_end"</span>: <span class="s">"2025-09-27"</span>,
-    <span class="k">"fiscal_year"</span>: <span class="n">2025</span>,
-    <span class="k">"fiscal_period"</span>: <span class="s">"FY"</span>,
-    <span class="k">"form_type"</span>: <span class="s">"10-K"</span>,
-    <span class="k">"filed_date"</span>: <span class="s">"2025-10-31"</span>,
-    <span class="k">"accession_number"</span>: <span class="s">"0000320193-25-000079"</span>,
-    <span class="k">"source_tag"</span>: <span class="s">"RevenueFromContractWithCustomerExcludingAssessedTax"</span>,
-    <span class="k">"source_url"</span>: <span class="s">"https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/0000320193-25-000079-index.html"</span>,
-    <span class="k">"quality_status"</span>: <span class="s">"ok"</span>,
-    <span class="k">"derived"</span>: <span class="n">false</span>
-  }],
-  <span class="k">"mapping_version"</span>: <span class="s">"<span data-mapping>1.6.1</span>"</span>
-}</pre>
-        <p class="stage-label" id="api-note">Values as built into the page; loading the live record from /v1/public/companies.</p>
-      </div>
-    </div>
-
     <div class="tabpanel" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" tabindex="0" hidden>
       <div class="panel-copy">
         <h3>Ask in plain English, get cited answers.</h3>
@@ -666,11 +623,11 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <section class="section wrap" id="data" aria-labelledby="cells-title">
   <div class="cells-head grid12">
     <h2 id="cells-title" data-reveal>What data can you access?</h2>
-    <p data-reveal style="--i:1">SEC filings of US public companies and the figures they report in them. No prices, no estimates, nothing we cannot link back to a filing.</p>
+    <p>SEC filings of US public companies and the figures they report in them. No prices, no estimates, nothing we cannot link back to a filing.</p>
   </div>
   <div class="cells">
 
-    <article class="cell" data-reveal>
+    <article class="cell">
       <div class="copy"><h3>Company identity</h3><p>CIK, ticker, exchange, SIC industry code, state of incorporation and fiscal year end.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Apple's identity record">
         <div class="ui-row"><strong>Apple Inc.</strong><span class="ui-muted">AAPL · Nasdaq</span></div>
@@ -683,7 +640,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div></div>
     </article>
 
-    <article class="cell flip" data-reveal style="--i:1">
+    <article class="cell flip">
       <div class="copy"><h3>Financial statements</h3><p>Income statement, balance sheet, cash flow and cover-page figures from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric), plus ratios worked out here, each linked to its filing.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Apple, fiscal year 2025">
         <div class="ui-row"><strong>Apple, fiscal 2025</strong><span class="ui-muted">10-K filed 2025-10-31</span></div>
@@ -699,7 +656,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div></div>
     </article>
 
-    <article class="cell" data-reveal style="--i:2">
+    <article class="cell">
       <div class="copy"><h3>Annual and quarterly history</h3><p>Each figure by fiscal year and by quarter, with the filing every value came from.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Apple revenue by quarter">
         <div class="ui-row"><strong>Apple revenue</strong><span class="ui-muted">fiscal 2026 so far</span></div>
@@ -715,7 +672,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div></div>
     </article>
 
-    <article class="cell flip" data-reveal>
+    <article class="cell flip">
       <div class="copy"><h3>Filings and 8-K events</h3><p>Every filing with its form, the SEC acceptance time and the 8-K item codes, newest first.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Recent Microsoft filings">
         <table class="ui-table">
@@ -730,7 +687,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div></div>
     </article>
 
-    <article class="cell" data-reveal style="--i:1">
+    <article class="cell">
       <div class="copy"><h3>Leadership changes</h3><p>Officer and director changes read from 8-K item 5.02, each tied to its filing.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Leadership changes at Microsoft">
         <div class="ui-row"><strong>MICROSOFT CORP</strong><span class="ui-muted">8-K item 5.02</span></div>
@@ -742,7 +699,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div></div>
     </article>
 
-    <article class="cell flip" data-reveal style="--i:2">
+    <article class="cell flip">
       <div class="copy"><h3>Going public</h3><p>Recent IPOs from final prospectuses (424B4), and the sections of S-1, F-1 and 424B filings.</p></div>
       <div class="dock"><div data-ui class="ui-card" aria-label="Recent IPOs">
         <div class="ui-row"><strong>Went public recently</strong><span class="ui-muted">as of 2026-11-05</span></div>
@@ -758,11 +715,11 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     </article>
 
   </div>
-  <p class="also" data-reveal>Also in the API: <a href="/status/">freshness per company</a>, signed webhooks for new filings, CSV and JSON exports capped per request, an event feed, and <a href="/listings/">UK and EU listings</a>.</p>
+  <p class="also">Also in the API: <a href="/status/">freshness per company</a>, signed webhooks for new filings, CSV and JSON exports capped per request, an event feed, and <a href="/listings/">UK and EU listings</a>.</p>
 </section>
 
 <section class="section wrap" id="build" aria-labelledby="build-title">
-  <div class="cta grid12" data-reveal>
+  <div class="cta grid12">
     <div class="copy">
       <h2 id="build-title" class="h2-long"><span>Financial intelligence</span> <span>you can verify.</span></h2>
       <p>One API with structured data and traceable sources, ready for your apps and your AI agents.</p>
@@ -788,9 +745,9 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <section class="section wrap" id="markets" aria-labelledby="markets-title">
   <div class="markets-head grid12">
     <h2 id="markets-title" data-reveal>Covered today</h2>
-    <p data-reveal style="--i:1">US public companies in full; listings and issuer identity for the UK and the EU. Nothing on this table is a promise.</p>
+    <p>US public companies in full; listings and issuer identity for the UK and the EU. Nothing on this table is a promise.</p>
   </div>
-  <table class="markets" data-reveal>
+  <table class="markets">
     <caption class="vh">Coverage by market</caption>
     <thead><tr><th scope="col">Market</th><th scope="col">Status</th><th scope="col">What you get</th></tr></thead>
     <tbody>
@@ -805,7 +762,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <section class="section" id="watch" aria-labelledby="follow-title">
   <div class="figure-field">
     <h2 id="follow-title" data-reveal>How many companies do you follow?</h2>
-    <div class="control" data-ui data-reveal style="--i:1">
+    <div class="control" data-ui>
       <label for="follow">Companies on your watch list <output id="follow-out" for="follow">40</output></label>
       <input id="follow" type="range" min="1" max="500" step="1" value="40">
       <div class="ticks"><span>1</span><span>Builder 50</span><span>Team 500</span></div>
@@ -818,7 +775,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <section class="section wrap" id="pricing" aria-labelledby="pricing-title">
   <div class="pricing-head">
     <h2 id="pricing-title" data-reveal>Pricing</h2>
-    <p data-reveal style="--i:1">The SEC publishes the filings for free, and we say so. You pay for normalization, stable identifiers, change detection, signed delivery and a schema your tools can trust. Citations, quality flags and point-in-time reads come with every plan.</p>
+    <p>The SEC publishes the filings for free, and we say so. You pay for normalization, stable identifiers, change detection, signed delivery and a schema your tools can trust. Citations, quality flags and point-in-time reads come with every plan.</p>
   </div>
   <div class="tiers" id="tiers" aria-live="polite"><p class="fine">Loading the plans… <a href="/developers/#limits">Plans and limits</a></p></div>
   <div class="compare" id="compare" hidden>
@@ -835,16 +792,16 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   <div class="faq">
     <div class="head">
       <h2 id="faq-title" data-reveal>Straight answers</h2>
-      <figure class="drift" data-reveal style="--i:1"><div class="pic"><img src="/img/ask-the-librarian.jpg" width="1200" height="900" alt="A blue guide card in a library card catalogue drawer: if you do not find here what you want, ask the librarian at the information desk." loading="lazy"></div><figcaption>A guide card in the Indiana State Library catalogue.</figcaption></figure>
+      <figure class="drift" data-reveal style="--i:1"><div class="pic"><picture><source type="image/avif" srcset="/img/ask-the-librarian-600.avif 600w, /img/ask-the-librarian-900.avif 900w" sizes="(max-width: 900px) 100vw, 31vw"><source type="image/webp" srcset="/img/ask-the-librarian-600.webp 600w, /img/ask-the-librarian-900.webp 900w" sizes="(max-width: 900px) 100vw, 31vw"><img src="/img/ask-the-librarian.jpg" width="1200" height="900" alt="A blue guide card in a library card catalogue drawer: if you do not find here what you want, ask the librarian at the information desk." loading="lazy" decoding="async"></picture></div><figcaption>A guide card in the Indiana State Library catalogue.</figcaption></figure>
     </div>
     <div class="tiles">
-      <details name="faq" open data-reveal><summary>Is this market data?<span class="plus" aria-hidden="true"></span></summary><p>No. There are no prices, quotes or trading signals anywhere in the product. It covers SEC filings and the financial figures companies report in them.</p></details>
-      <details name="faq" data-reveal><summary>Where do the figures come from?<span class="plus" aria-hidden="true"></span></summary><p>From the XBRL financial data inside each company's 10-K and 10-Q filings. Every value keeps the filing's accession number and its XBRL tag, and links to the filing's page on sec.gov.</p></details>
-      <details name="faq" data-reveal><summary>How fresh is fresh?<span class="plus" aria-hidden="true"></span></summary><p>Watched companies are checked every five minutes by default. The freshness endpoint reports the last successful fetch and when the latest filing was processed, and it only gives a latency figure when the SEC provides an exact acceptance time to compare against.</p></details>
-      <details name="faq" data-reveal><summary>Which companies and metrics are covered?<span class="plus" aria-hidden="true"></span></summary><p>Every US company that files with the SEC: its filings, financial statements from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric, plus ratios), 8-K events, insiders, 5% holders and IPO terms. The counts, the quality of each metric and the forms read are on <a href="/coverage/">Coverage</a>.</p></details>
-      <details name="faq" data-reveal><summary>What does the chat do?<span class="plus" aria-hidden="true"></span></summary><p>It answers questions from the filings stored here, cites every figure, and checks each number against the data before showing the answer. Lists across companies, such as recent IPOs, who filed a form or rankings, come back as tables. A model running on this server writes it; your question is not sent to an outside AI service.</p></details>
-      <details name="faq" data-reveal><summary>Can I redistribute the data?<span class="plus" aria-hidden="true"></span></summary><p>Everything comes from SEC filings and each row links to its filing. Before building a bulk redistribution product on top, read our data-rights notes and get your own legal review; we document the open questions rather than pretend they are settled.</p></details>
-      <details name="faq" data-reveal><summary>How do webhooks stay trustworthy?<span class="plus" aria-hidden="true"></span></summary><p>Each watch gets its own secret. Deliveries carry a timestamp and an HMAC-SHA256 signature over the body, plus a stable event ID for de-duplication. We never follow redirects or deliver to private network addresses.</p></details>
+      <details name="faq" open><summary>Is this market data?<span class="plus" aria-hidden="true"></span></summary><p>No. There are no prices, quotes or trading signals anywhere in the product. It covers SEC filings and the financial figures companies report in them.</p></details>
+      <details name="faq"><summary>Where do the figures come from?<span class="plus" aria-hidden="true"></span></summary><p>From the XBRL financial data inside each company's 10-K and 10-Q filings. Every value keeps the filing's accession number and its XBRL tag, and links to the filing's page on sec.gov.</p></details>
+      <details name="faq"><summary>How fresh is fresh?<span class="plus" aria-hidden="true"></span></summary><p>Watched companies are checked every five minutes by default. The freshness endpoint reports the last successful fetch and when the latest filing was processed, and it only gives a latency figure when the SEC provides an exact acceptance time to compare against.</p></details>
+      <details name="faq"><summary>Which companies and metrics are covered?<span class="plus" aria-hidden="true"></span></summary><p>Every US company that files with the SEC: its filings, financial statements from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric, plus ratios), 8-K events, insiders, 5% holders and IPO terms. The counts, the quality of each metric and the forms read are on <a href="/coverage/">Coverage</a>.</p></details>
+      <details name="faq"><summary>What does the chat do?<span class="plus" aria-hidden="true"></span></summary><p>It answers questions from the filings stored here, cites every figure, and checks each number against the data before showing the answer. Lists across companies, such as recent IPOs, who filed a form or rankings, come back as tables. A model running on this server writes it; your question is not sent to an outside AI service.</p></details>
+      <details name="faq"><summary>Can I redistribute the data?<span class="plus" aria-hidden="true"></span></summary><p>Everything comes from SEC filings and each row links to its filing. Before building a bulk redistribution product on top, read our data-rights notes and get your own legal review; we document the open questions rather than pretend they are settled.</p></details>
+      <details name="faq"><summary>How do webhooks stay trustworthy?<span class="plus" aria-hidden="true"></span></summary><p>Each watch gets its own secret. Deliveries carry a timestamp and an HMAC-SHA256 signature over the body, plus a stable event ID for de-duplication. We never follow redirects or deliver to private network addresses.</p></details>
     </div>
   </div>
 </section>
@@ -879,7 +836,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
         </ul>
       </div>
     </nav>
-    <figure class="site-tile photo"><img src="/img/catalogue-card.jpg" width="900" height="675" alt="A typed library catalogue card with its call number, JK 241 .M62, in the top-left corner, filed in front of a handwritten card." loading="lazy"></figure>
+    <figure class="site-tile photo"><picture><source type="image/avif" srcset="/img/catalogue-card-480.avif 480w, /img/catalogue-card-900.avif 900w" sizes="(max-width: 1000px) 50vw, 17vw"><source type="image/webp" srcset="/img/catalogue-card-480.webp 480w, /img/catalogue-card-900.webp 900w" sizes="(max-width: 1000px) 50vw, 17vw"><img src="/img/catalogue-card.jpg" width="900" height="675" alt="A typed library catalogue card with its call number, JK 241 .M62, in the top-left corner, filed in front of a handwritten card." loading="lazy" decoding="async"></picture></figure>
     <div class="site-tile live" id="live-facts" data-source="/v1/stats">
       <dl>
         <div><dt>Companies</dt><dd data-stat="companies">20,540</dd></div>
@@ -1026,23 +983,11 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   tabs.forEach(function (x) { if (x.getAttribute('aria-selected') !== 'true') $(x.getAttribute('aria-controls')).inert = true; });
   moveInk(false);
 
-  /* API tab: the live revenue fact, printed as the facts endpoint returns it */
-  var FIELDS = ['cik', 'metric', 'value', 'unit', 'period_start', 'period_end', 'fiscal_year', 'fiscal_period', 'form_type', 'filed_date', 'accession_number', 'source_tag', 'source_url', 'quality_status', 'derived'];
-  function jsonLine(k, v, indent) {
-    var val = (typeof v === 'number' || typeof v === 'boolean' || v === null) ? '<span class="n">' + esc(String(v)) + '</span>' : '<span class="s">"' + esc(v) + '"</span>';
-    return indent + '<span class="k">"' + esc(k) + '"</span>: ' + val;
-  }
-  function fillApi(fact, mapping) {
-    if (!fact || !isSec(fact.source_url)) return;
-    var rows = FIELDS.filter(function (k) { return k in fact; }).map(function (k) { return jsonLine(k, fact[k], '    '); });
-    $('api-response').innerHTML = '{\n  <span class="k">"data"</span>: [{\n' + rows.join(',\n') + '\n  }]' + (mapping ? ',\n  <span class="k">"mapping_version"</span>: <span class="s">"<span data-mapping>' + esc(((window.Shell && Shell.last) || {}).mapping_version || mapping) + '</span>"</span>' : '') + '\n}';
-  }
-
   /* Explorer tab: the live company view */
   var NAMES = { AAPL: 'Apple', MSFT: 'Microsoft', GOOGL: 'Alphabet', AMZN: 'Amazon', NFLX: 'Netflix', 'BRK-B': 'Berkshire' };
   var LABELS = { revenue: 'Revenue', operating_income: 'Operating income', net_income: 'Net income', total_assets: 'Total assets', operating_cash_flow: 'Operating cash flow' };
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  var bundles = {}, currentCik = '320193', apiCik = '320193';
+  var bundles = {}, currentCik = '320193';
   var sheetShown = false, sheetDir = 1;
   var moveSegThumb = marker($('sheet-names'), 'seg-thumb', 'button[aria-pressed="true"]', fitBox);
   $('sheet-names').classList.add('has-thumb');
@@ -1098,7 +1043,6 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     if (bundles[cik]) { renderSheet(bundles[cik]); return; }
     getJSON('/v1/public/companies/' + cik).then(function (b) {
       bundles[cik] = b;
-      if (cik === apiCik) { var r = b.metrics.filter(function (m) { return m.metric === 'revenue'; })[0]; if (r && r.facts[0]) fillApi(r.facts[0], b.mapping_version); }
       if (currentCik === cik) renderSheet(b);
     }).catch(function () {
       var s = $('live-data-state'); s.hidden = false; s.textContent = 'Live data is unavailable right now; the view shows the values built into the page.';
@@ -1109,15 +1053,12 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     var cutoff = new Date().getFullYear() - 3;
     var fresh = d.data.filter(function (c) { var r = c.latest_annual_revenue; return r && parseInt(r.period_end, 10) >= cutoff; }).slice(0, 5);
     if (!fresh.length) { openSheet(320193); return; }
-    var first = fresh[0], r = first.latest_annual_revenue;
-    apiCik = String(parseInt(first.cik, 10)); currentCik = apiCik;
-    fillApi(Object.assign({ cik: first.cik, metric: 'revenue' }, r), null);
-    $('api-label').textContent = 'Response, ' + (NAMES[first.ticker] || first.legal_name) + "'s latest annual revenue";
-    $('api-note').textContent = 'Live from /v1/public/companies, ' + d.generated_at.replace('T', ' ').slice(0, 16) + ' UTC. The facts endpoint returns the same record.';
+    var first = fresh[0];
+    currentCik = String(parseInt(first.cik, 10));
     $('sheet-names').innerHTML = fresh.map(function (c, i) {
       return '<button type="button" data-cik="' + esc(parseInt(c.cik, 10)) + '" aria-pressed="' + (i === 0) + '">' + esc(NAMES[c.ticker] || c.legal_name) + '</button>';
     }).join('');
-    openSheet(apiCik);
+    openSheet(currentCik);
   }).catch(function () { openSheet(320193); });
 
   /* the watch-list slider: filings a year for a watch list, from the last 12 months of filings */
@@ -1150,7 +1091,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     });
   });
 
-  /* entrances: each section's parts rise once as it enters */
+  /* entrances (P2-10): section headings and the decorative photo only, never data or copy */
   var items = document.querySelectorAll('[data-reveal]');
   if (!reduce && 'IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {

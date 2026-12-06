@@ -59,10 +59,12 @@ BUDGETS = {
     # Q-09 (25 Nov, PM-approved): a 10-K item as filed, 8.8 KB at launch
     # Q-09 + a11y: matches announced to screen readers (pre-launch checklist)
     "filing section": (["filings/section.html", "filings/section.css", "filings/section.js"], 9_400),
-    "insiders": (["insiders/index.html", "insiders/insiders.css", "insiders/insiders.js"], 12_800),
+    # +150 for the footer photo's AVIF/WebP sources (P2-18, 6 Dec)
+    "insiders": (["insiders/index.html", "insiders/insiders.css", "insiders/insiders.js"], 12_950),
     # Q-02 fund managers (25 Nov, PM-approved): about 8.8 KB and 10.5 KB gzipped at launch
     "managers": (["managers/index.html", "managers/managers.css", "managers/managers.js"], 10_000),
-    "manager": (["managers/manager.html", "managers/managers.css", "managers/manager.js"], 11_000),
+    # +150 for the footer photo's AVIF/WebP sources (P2-18, 6 Dec)
+    "manager": (["managers/manager.html", "managers/managers.css", "managers/manager.js"], 11_150),
     # Q-04 dividends block, a shared lazy module (25 Nov): 4.1 KB gzipped at launch
     "dividends": (["app/dividends.js"], 5_000),
     # Q-07 activist stakes (25 Nov, PM-approved): the Explorer's lazy module 4.8 KB, the page 13.2 KB
