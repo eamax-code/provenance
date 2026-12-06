@@ -194,3 +194,19 @@ def test_llms_txt_lists_every_mcp_tool():
     line = next(x for x in text.splitlines() if x.startswith("- Tools: "))
     listed = {re.sub(r"\s*\(.*\)", "", t).strip() for t in line[9:].split(".")[0].split(",")}
     assert listed == set(TOOLS), listed ^ set(TOOLS)
+
+
+def test_company_overview_is_the_overview_and_the_profile_has_its_own_tool(
+        client, ingested_aapl, auth):  # fmt: skip
+    """AV-11: company_overview called /profile; it now calls the compact overview (AV-8), and
+    the profile is company_profile."""
+    from app.api.routes_mcp import TOOLS
+
+    assert TOOLS["company_overview"]["path"] == "/v1/companies/{cik}/overview"
+    assert TOOLS["company_profile"]["path"] == "/v1/companies/{cik}/profile"
+    o = data(call(client, "company_overview", {"cik": "AAPL", "fields": "revenue,net_margin"},
+                  headers=auth))  # fmt: skip
+    assert o["view"] == "compact" and [r["field"] for r in o["rows"]] == ["revenue", "net_margin"]
+    assert o["rows"][0]["source_url"].startswith("https://www.sec.gov/Archives/")
+    p = data(call(client, "company_profile", {"cik": "320193"}, headers=auth))
+    assert "view" not in p and p != o

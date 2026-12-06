@@ -1156,7 +1156,7 @@ def keyed_overview(
 @router.get(
     "/{cik}/earnings",
     responses=_ERRORS,
-    summary="Reported earnings by period: diluted EPS, revenue and the 8-K 2.02 release (AV-5)",
+    summary="Reported earnings by period: diluted EPS, revenue and the 8-K 2.02 release",
     description="Reported figures only, never an estimate or surprise: each period's diluted EPS "
     "and revenue as filed in the 10-Q or 10-K, and the 8-K Item 2.02 earnings release that first "
     "stated them, with its filing date, EDGAR acceptance time and pre-, during- or post-market. "
@@ -1180,7 +1180,7 @@ def earnings(
 @router.get(
     "/{cik}/shares",
     responses=_ERRORS,
-    summary="Share counts over time: cover counts, weighted basic and diluted, classes (AV-6)",
+    summary="Share counts over time: cover counts, weighted basic and diluted, classes",
     description="Each 10-K and 10-Q cover count (at its cover date) and each period's weighted "
     "average basic and diluted shares, as first filed with their filings, each marked current or "
     "pre-split; the latest cover's classes where they reconcile. Contract: "
@@ -1204,7 +1204,7 @@ def shares(
 @router.get(
     "/{cik}/splits",
     responses=_ERRORS,
-    summary="Stock splits: ratio, forward or reverse, effective date and the filing (AV-7)",
+    summary="Stock splits: ratio, forward or reverse, effective date and the filing",
     description="Each split as the company's own filing states it, quoted, with that filing. "
     "Contract: docs/contracts/splits.md.",
 )

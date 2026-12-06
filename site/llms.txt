@@ -7,12 +7,13 @@
 - Try without signup: header `X-API-Key: demo` (or `?api_key=demo`) on read-only endpoints; showcase companies only (the chat answers about every loaded company), limit<=10, 20 requests/minute. Playground: /playground/
 - Base URL: this host. All /v1 endpoints need header `X-API-Key`.
 - OpenAPI 3.1: /openapi.json . Swagger UI: /docs .
+- Every endpoint with its parameters: /llms-full.txt (generated from the routes, like the endpoint list at the end of this file).
 - Errors: {"error": {"code": str, "message": str, "request_id": str}}. 429 carries Retry-After.
 - Timestamps ISO 8601 UTC with Z. Dates YYYY-MM-DD. Missing data is null, never 0.
 
 ## MCP server (for AI agents)
 - POST /mcp  Model Context Protocol, Streamable HTTP transport, JSON responses. Send your key as X-API-Key or Authorization: Bearer; without one the demo key and its limits apply.
-- Tools: search_companies, company_overview, get_figures (as_of), company_statements (as_of), company_dividends (as_of), company_activists (as_of), company_fails_to_deliver (as_of), filing_section, activist_stakes, company_timeline (as_of), list_filings, rank_companies, search_filings, recent_events, listing_events, company_connections, insider_transactions, screen_insider_trades (as_of), institutional_ownership, company_fund_holders, search_managers, manager_portfolio (as_of), fund_activity, company_segments, companies_going_public, executive_pay (as_of), insider_plans (as_of), filing_changes (as_of), company_calendar, corporate_tree, comment_letters, private_raises. Each result keeps source_url and accession_number; cite them.
+- Tools: search_companies, company_profile, company_overview (as_of), get_figures (as_of), company_connections (as_of), insider_transactions (as_of), institutional_ownership (as_of), company_fund_holders (as_of), company_statements (as_of), company_dividends (as_of), company_activists (as_of), company_fails_to_deliver (as_of), activist_stakes, company_timeline (as_of), executive_pay (as_of), insider_plans (as_of), filing_changes (as_of), filing_section, company_calendar, corporate_tree, comment_letters, private_raises, company_segments (as_of), companies_going_public, list_filings, rank_companies (as_of), screen_insider_trades (as_of), search_managers, manager_portfolio (as_of), fund_activity, search_filings (as_of), recent_events, listing_events. Each result keeps source_url and accession_number; cite them.
 - Claude Code: claude mcp add --transport http provenance https://THIS-HOST/mcp --header "X-API-Key: YOUR_KEY"
 
 ## Endpoints
@@ -85,3 +86,93 @@
 
 ## Attribution
 Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review the filing before relying on a value.
+
+<!-- BEGIN generated endpoints: scripts/gen_llms.py -->
+## Every GET endpoint (generated from the routes)
+- GET /v1/activists  Schedule 13D filings across companies: new, increased, decreased, exited, switched
+- GET /v1/calendar  The calendar of up to 50 companies (a watchlist kept in the browser)
+- GET /v1/chat/sessions  Your saved conversations, newest first
+- GET /v1/chat/sessions/{session_id}  One saved conversation with its messages
+- GET /v1/companies  List companies with filters (paginated)
+- GET /v1/companies/search  Find companies by ticker, CIK, name or former name
+- GET /v1/companies/{cik}  One company: identity, tickers, addresses and filer details
+- GET /v1/companies/{cik}/activists  The company's Schedule 13D filers: stake, group, stated purpose and amendments
+- GET /v1/companies/{cik}/calendar  Filing deadlines (derived), late notices, IPO dates and Form 144 windows
+- GET /v1/companies/{cik}/changes  What changed in the latest annual report's risk factors and MD&A
+- GET /v1/companies/{cik}/comment-letters  SEC comment letters and the company's responses, grouped by review, with topics
+- GET /v1/companies/{cik}/corporate-tree  GLEIF parents or reporting exceptions, GLEIF children, and exhibit 21 subsidiaries with their LEIs
+- GET /v1/companies/{cik}/dividends  Dividends declared per share by period, each with its filing; payout ratio, possibly special dividends, split-adjusted history
+- GET /v1/companies/{cik}/earnings  Reported earnings by period: diluted EPS, revenue and the 8-K 2.02 release
+- GET /v1/companies/{cik}/executive-pay  Pay versus performance as disclosed in the proxy: PEO and average of the other named executives, TSR, peer TSR, net income and the company-selected measure
+- GET /v1/companies/{cik}/facts  Reported financial figures, each with its filing; as_of for point in time
+- GET /v1/companies/{cik}/fails-to-deliver  The SEC's fails-to-deliver for the company's shares, by settlement date
+- GET /v1/companies/{cik}/filings  A company's SEC filings, newest first, with links
+- GET /v1/companies/{cik}/freshness  How fresh a company's data is: last fetch, latest filing, status
+- GET /v1/companies/{cik}/fund-holders  Registered funds and ETFs that reported holding the company on Form N-PORT
+- GET /v1/companies/{cik}/graph  A company's connections as nodes and edges, each edge with its filing
+- GET /v1/companies/{cik}/holders  Holders of more than 5% from Schedules 13D and 13G
+- GET /v1/companies/{cik}/insider-plans  Rule 10b5-1 and other trading plans (Item 408(a)) and Form 144 proposed sales, each joined to the Form 4 that followed
+- GET /v1/companies/{cik}/insider-transactions  Insider purchases, sales, grants and exercises from Forms 3, 4 and 5
+- GET /v1/companies/{cik}/insiders  Directors, officers and 10% owners from Forms 3, 4 and 5
+- GET /v1/companies/{cik}/overview  Everything known about a company, for one page (keyed; any company)
+- GET /v1/companies/{cik}/ownership  Institutional holders from Form 13F: the latest complete quarter
+- GET /v1/companies/{cik}/private-raises  One issuer's Form D offerings
+- GET /v1/companies/{cik}/profile  A readable profile of one company, every figure linked to its filing
+- GET /v1/companies/{cik}/segments  Revenue and profit by business segment, geography and product, from the annual report
+- GET /v1/companies/{cik}/shares  Share counts over time: cover counts, weighted basic and diluted, classes
+- GET /v1/companies/{cik}/splits  Stock splits: ratio, forward or reverse, effective date and the filing
+- GET /v1/companies/{cik}/statements/{statement}  A whole income statement, balance sheet or cash flow statement, 10+ years, each value with its filing
+- GET /v1/companies/{cik}/subsidiaries  Subsidiaries from the latest exhibit 21, with those new since the year before
+- GET /v1/companies/{cik}/timeline  Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals and 13F quarters on one timeline
+- GET /v1/companies/{cik}/valuation-inputs  Filed figures for valuing the company at a price you supply
+- GET /v1/developer/api-keys  List keys owned by the caller's email
+- GET /v1/developer/profile  The caller's profile: key, plan and theme
+- GET /v1/developer/usage  Your requests by route and by day, against your plan
+- GET /v1/event-types  Every event type, with its label and how a type watch delivers it (public)
+- GET /v1/events  Poll the event feed
+- GET /v1/events/stream  Follow the event feed live (Server-Sent Events)
+- GET /v1/exports/company-years  Export one row per company and fiscal year, five figures side by side
+- GET /v1/exports/facts  Export normalized facts (bounded) as CSV or JSON
+- GET /v1/facts/screen  Rank one metric across all companies for a year
+- GET /v1/facts/screen/periods  Years and quarters that have data for a screen
+- GET /v1/filings/{accession}/changes  Risk factors and MD&A headings added, removed and reworded against the previous annual report
+- GET /v1/filings/{accession}/sections  The 10-K items held for one filing
+- GET /v1/filings/{accession}/sections/{item}  A 10-K item's text as filed, with its heading, document link and offsets
+- GET /v1/insider-transactions  Open-market insider buys and sales across companies (Form 4 codes P and S)
+- GET /v1/ipos  Companies going public: registration, effectiveness, listing and pricing
+- GET /v1/listing-watches  Your listing watches
+- GET /v1/listing-watches/{watch_id}/deliveries  Delivery attempts for a listing watch
+- GET /v1/managers  Form 13F managers by name or CIK
+- GET /v1/managers/activity  Most bought or sold by funds in a quarter (Form 13F)
+- GET /v1/managers/{cik}  A Form 13F manager's portfolio for a quarter, with changes
+- GET /v1/markets/  Venues covered in Canada, the UK and the EU, with counts
+- GET /v1/markets/events  New listings, delistings, suspensions and changes
+- GET /v1/markets/instruments  Listed instruments by venue, country, region, status or name
+- GET /v1/markets/instruments/{isin}  One instrument's listings across venues and its issuer
+- GET /v1/markets/issuers/{lei}  An issuer by LEI, with its listed instruments
+- GET /v1/private-raises  Form D private raises, newest first, filtered by industry, state, amount, date and exemption
+- GET /v1/public/companies  Showcase companies this deployment has ingested (public)
+- GET /v1/public/companies/search  Find a company by name, ticker, former name or CIK (public, at most 10)
+- GET /v1/public/companies/{cik}  Public company page bundle: profile, filings, annual facts, freshness
+- GET /v1/public/companies/{cik}/overview  Everything known about a company, for one page (public)
+- GET /v1/public/coverage  What this service covers: filers, metrics with quality, forms read, history (public)
+- GET /v1/public/events  Latest notable filings: restatements, bankruptcies, officer changes and more (public, at most 5)
+- GET /v1/public/insider-activity  Latest insider activity found in Forms 4 (public, at most 5)
+- GET /v1/public/ipos  Latest IPO milestones from EDGAR, newest first (public, at most 5)
+- GET /v1/public/ipos/pipeline  Companies going public by stage, with deal terms (public)
+- GET /v1/public/ipos/{cik}  One company going public: milestones and deal terms with their evidence (public)
+- GET /v1/public/listings/events  Recent new listings, delistings and suspensions on covered venues (public)
+- GET /v1/public/plans  Plan limits and pilot pricing (public)
+- GET /v1/search  Search companies and the text of their filings
+- GET /v1/search/filings  Full-text search inside filings
+- GET /v1/stats  Public service statistics (no API key)
+- GET /v1/type-watches  Your type watches
+- GET /v1/type-watches/{watch_id}/deliveries  Delivery attempts for a type watch
+- GET /v1/watches  Your watches
+- GET /v1/watches/{watch_id}/deliveries  Delivery attempts for a watch, with status codes
+- GET /v1/watchlists  Your watchlists
+- GET /v1/watchlists/{wid}  A watchlist
+- GET /v1/watchlists/{wid}/calendar  The calendar of every company in one of your watchlists
+- GET /v1/watchlists/{wid}/events  The timeline items of every company in the list
+- GET /v1/watchlists/{wid}/rows  One row per company with the list's columns
+<!-- END generated endpoints -->

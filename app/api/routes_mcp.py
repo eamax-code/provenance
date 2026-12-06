@@ -65,13 +65,36 @@ TOOLS: dict[str, dict[str, Any]] = {
             "required": ["query"],
         },
     },
-    "company_overview": {
-        "title": "Company overview",
+    "company_profile": {
+        "title": "Company profile",
         "description": "A cited profile of one company: identity, latest annual figures, revenue "
         "by fiscal year, recent filings and leadership changes, each linked to its filing.",
         "path": "/v1/companies/{cik}/profile",
         "params": {},
         "schema": {"type": "object", "properties": {"cik": _CIK}, "required": ["cik"]},
+    },
+    # AV-11: the name says overview, so it calls the overview (its compact view, AV-8); the
+    # profile it used to call is company_profile
+    "company_overview": {
+        "title": "Company overview (key statistics)",
+        "description": "About thirty filed figures for one company in one call: revenue, "
+        "income, cash flow and balance items for its latest fiscal year (with the change from "
+        "the year before), margins and returns, trailing twelve months and the cover share "
+        "count, each with its period and filing (source_url, accession_number). A figure from "
+        "an older fiscal year is marked stale. No price, market cap or multiple.",
+        "path": "/v1/companies/{cik}/overview",
+        "params": {"fields": "fields", "as_of": "as_of"},
+        "fixed": {"view": "compact"},
+        "schema": {
+            "type": "object",
+            "properties": {
+                "cik": _CIK,
+                "fields": {"type": "string", "description": "Comma-separated fields to return, "
+                           "e.g. revenue,net_margin,revenue_ttm (all when omitted)"},
+                "as_of": _DATE,
+            },  # fmt: skip
+            "required": ["cik"],
+        },
     },
     "get_figures": {
         "title": "Financial figures",
@@ -905,6 +928,7 @@ async def call_tool(request: Request, name: str, args: dict[str, Any]) -> dict[s
         for arg, api in tool["params"].items()
         if args.get(arg) not in (None, "")
     }
+    params.update(tool.get("fixed") or {})  # always sent (company_overview: view=compact)
     transport = httpx.ASGITransport(app=request.app, client=(client_ip(request), 0))
     async with httpx.AsyncClient(transport=transport, base_url="http://mcp.internal") as http:
         headers = {"X-API-Key": _caller_key(request), "X-Provenance-Channel": "mcp"}

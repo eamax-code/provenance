@@ -32,7 +32,7 @@ def test_every_mcp_tool_forwards_only_parameters_its_route_takes(client, auth):
         if not path:
             continue
         url = _url(path.replace("{statement}", "income"))
-        params = {api: "1" for api in tool["params"].values()}
+        params = {**{api: "1" for api in tool["params"].values()}, **(tool.get("fixed") or {})}
         r = client.get(url, params=params, headers=auth)
         if _unknown(r):
             bad.append((name, r.json()["error"]["message"]))
