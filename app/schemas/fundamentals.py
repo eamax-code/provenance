@@ -308,3 +308,51 @@ class MarketCalendarResponse(_Documented):
     meta: MarketCalendarMeta
     notes: list[str]
     notes_detail: list[NoteDetail]
+
+
+# ---- /v1/companies/search?view=compact (AV-10) -------------------------------------------
+
+
+class SearchHitCompact(_Documented):
+    id: str = Field(description='"cik:0000320193", or "isin:GB00BLGZ9862" for a listing')
+    name: str
+    type: Literal["operating", "fund", "spac", "other", "equity"]
+    region: str | None = Field(None, description="us, europe or uk")
+    ticker: str | None = None
+    exchange: str | None = None
+    symbol: str | None = None
+    mic: str | None = Field(None, description="A listing's home venue")
+    isin: str | None = None
+    lei: str | None = None
+    cik: str | None = None
+    match_type: str
+    match_score: float = Field(description="0-1: CIK, ISIN, LEI, ticker, exact, prefix, …")
+    matched_name: str | None = Field(None, description="The former name that matched")
+    has_financials: bool
+    source: str | None = Field(None, description="ESMA FIRDS or FCA FIRDS, for a listing")
+    listings: list[str] | None = Field(None, description="Venues (MICs) the shares list on")
+
+
+class SearchCompactMeta(_Documented):
+    limit: int
+    has_more: bool
+
+
+class CompactSearchResponse(_Documented):
+    query: str
+    scope: Literal["us", "intl", "all"]
+    data: list[SearchHitCompact]
+    meta: SearchCompactMeta
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+def _search_200():
+    from typing import Union
+
+    from app.schemas.companies import CompanyList
+
+    return Union[CompanyList, CompactSearchResponse]  # noqa: UP007
+
+
+SEARCH_200 = _search_200()  # the full view (CompanyList) or the compact one (AV-10)

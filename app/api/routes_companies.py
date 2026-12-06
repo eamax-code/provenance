@@ -184,21 +184,40 @@ def list_companies(
 
 @router.get(
     "/search",
-    response_model=CompanyList,
-    responses=_ERRORS,
-    summary="Find companies by ticker, CIK, name or former name",
+    responses={**_ERRORS, 200: {"model": fundamentals.SEARCH_200}},
+    summary="Find companies by ticker, CIK, name or former name; with view=compact, light ranked "
+    "hits with a match score, EU and UK listings too (scope)",
+    description="view=full (the default): the US company records, as before. view=compact: "
+    "light hits for an autocomplete with match_type and match_score (0-1), has_financials, and "
+    "with scope=intl or all the EU and UK shares listed today (ESMA and FCA FIRDS). Contract: "
+    "docs/contracts/search-v2.md.",
 )
 def search(
-    q: str = Query(min_length=1, max_length=100, description="Ticker, CIK, or company name"),
+    q: str = Query(min_length=1, max_length=100, description="Ticker, CIK, ISIN, LEI or name"),
     limit: int = Query(10, ge=1, le=50),
+    view: str = Query("full", pattern="^(full|compact)$"),
+    scope: str = Query("us", pattern="^(us|intl|all)$", description="compact only: us, intl, all"),
+    type: str | None = Query(None, pattern="^(operating|fund|spac|other)$",
+                             description="compact only"),
+    exchange: str | None = Query(None, max_length=12,
+                                 description="compact only: e.g. Nasdaq, XLON"),  # fmt: skip
     db: Session = Depends(db_session),
     _key=Depends(require_reader),
 ):
-    hits, has_more = search_companies(db, q, limit)
-    return CompanyList(
-        data=[_company_out(h.company, h.match_type, h.former_name) for h in hits],
-        meta=PageMeta(limit=limit, has_more=has_more),
-    )
+    if view == "full":
+        if scope != "us" or type or exchange:
+            raise APIError(422, "invalid_parameter",
+                           "scope, type and exchange go with view=compact.",
+                           details={"param": "view"})  # fmt: skip
+        hits, has_more = search_companies(db, q, limit)
+        return CompanyList(
+            data=[_company_out(h.company, h.match_type, h.former_name) for h in hits],
+            meta=PageMeta(limit=limit, has_more=has_more),
+        )
+    from app.services import search_v2
+    from app.services.notes import with_detail
+
+    return with_detail(search_v2.search(db, q, scope, limit, type, exchange))  # AV-10
 
 
 @router.get(

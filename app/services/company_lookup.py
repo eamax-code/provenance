@@ -216,25 +216,36 @@ def rank(db: Session, hits: dict, name: str, query: str = "") -> list[SearchHit]
 
 
 def _former_name_matches(db: Session, name: str, limit: int) -> list[tuple[Company, str]]:
-    """Companies that were once called this: "facebook" finds Meta Platforms."""
+    """Companies that were once called this: "facebook" finds Meta Platforms, "square inc" Block
+    (formerly "Square, Inc."), "kellogg company" Kellanova ("KELLOGG CO"): the former name is
+    compared as normalized, punctuation and corporate words aside."""
     alias = func.lower(CompanyAlias.alias)
-    rows = db.execute(
-        select(Company, CompanyAlias.alias)
-        .join(CompanyAlias, CompanyAlias.cik == Company.cik)
-        .where(
-            CompanyAlias.kind == "former",  # names only; former tickers are matched as tickers
-            or_(
-                alias == name,
-                alias.like(_escape_like(name) + "%", escape="\\"),
-                alias.like("% " + _escape_like(name) + "%", escape="\\"),
-            ),
-        )
-        .order_by((alias == name).desc(), CompanyAlias.valid_to.desc().nulls_last())
-        .limit(limit * 3)
-    ).all()
+    core = core_name(name) or name
+    stem = core.split()[0] if core else name
+
+    def query(*conds):
+        return db.execute(
+            select(Company, CompanyAlias.alias)
+            .join(CompanyAlias, CompanyAlias.cik == Company.cik)
+            .where(CompanyAlias.kind == "former", or_(*conds))  # names; tickers are tickers
+            .order_by((alias == name).desc(), CompanyAlias.valid_to.desc().nulls_last())
+            .limit(limit * 10)
+        ).all()
+
+    rows = query(alias == name, alias.like(_escape_like(name) + "%", escape="\\"),
+                 alias.like("% " + _escape_like(name) + "%", escape="\\"))  # fmt: skip
+    if not rows and stem != name:  # punctuation or corporate words differ: by the first word
+        rows = query(alias.like(_escape_like(stem) + "%", escape="\\"))
+
+    def fits(a: str) -> bool:
+        n = normalize_name(a)
+        if n == name or n.startswith(name) or f" {name}" in n:
+            return True
+        return bool(core) and core_name(n) == core
+
     seen, out = set(), []
     for c, a in rows:
-        if c.cik not in seen:
+        if c.cik not in seen and fits(a):
             seen.add(c.cik)
             out.append((c, a))
     return out[:limit]

@@ -120,6 +120,13 @@ def declared_columns(route, body: dict) -> list[str]:
     model = getattr(route, "response_model", None)
     if model is None:  # DX-4: a documented 200 (responses={200: {"model": ...}})
         model = ((getattr(route, "responses", None) or {}).get(200) or {}).get("model")
+    members = [m for m in typing.get_args(model) if isinstance(m, type)
+               and issubclass(m, BaseModel)]  # fmt: skip
+    if members:  # a union (search: full or compact): the member this body is
+        keys = set(body) if isinstance(body, dict) else set()
+        model = next((m for m in members if keys <= {f.alias or n for n, f in
+                                                     m.model_fields.items()}),
+                     members[0])  # fmt: skip
     if not (isinstance(model, type) and issubclass(model, BaseModel)):
         return []
     for key in TABLE_KEYS:

@@ -1,0 +1,717 @@
+[
+ {
+  "q": "AAPL",
+  "expect": [
+   "cik:0000320193"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "MSFT",
+  "expect": [
+   "cik:0000789019"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "GOOGL",
+  "expect": [
+   "cik:0001652044"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "AMZN",
+  "expect": [
+   "cik:0001018724"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "META",
+  "expect": [
+   "cik:0001326801"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "NVDA",
+  "expect": [
+   "cik:0001045810"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "TSLA",
+  "expect": [
+   "cik:0001318605"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "BRK.B",
+  "expect": [
+   "cik:0001067983"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "JPM",
+  "expect": [
+   "cik:0000019617"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "V",
+  "expect": [
+   "cik:0001403161"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "JNJ",
+  "expect": [
+   "cik:0000200406"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "WMT",
+  "expect": [
+   "cik:0000104169"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "PG",
+  "expect": [
+   "cik:0000080424"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "XOM",
+  "expect": [
+   "cik:0002115436"
+  ],
+  "kind": "us",
+  "note": "Corrected after the first run: the SEC's ticker data maps XOM to ExxonMobil Holdings Corp (CIK 0002115436, the holding company that succeeded Exxon Mobil Corp in July 2026); Exxon Mobil Corp no longer has a ticker."
+ },
+ {
+  "q": "KO",
+  "expect": [
+   "cik:0000021344"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "PEP",
+  "expect": [
+   "cik:0000077476"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "DIS",
+  "expect": [
+   "cik:0001744489"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "NFLX",
+  "expect": [
+   "cik:0001065280"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "INTC",
+  "expect": [
+   "cik:0000050863"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "CSCO",
+  "expect": [
+   "cik:0000858877"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "ORCL",
+  "expect": [
+   "cik:0001341439"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "IBM",
+  "expect": [
+   "cik:0000051143"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "BA",
+  "expect": [
+   "cik:0000012927"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "CAT",
+  "expect": [
+   "cik:0000018230"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "GS",
+  "expect": [
+   "cik:0000886982"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "MS",
+  "expect": [
+   "cik:0000895421"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "T",
+  "expect": [
+   "cik:0000732717"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "VZ",
+  "expect": [
+   "cik:0000732712"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "UNH",
+  "expect": [
+   "cik:0000731766"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "HD",
+  "expect": [
+   "cik:0000354950"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "apple",
+  "expect": [
+   "cik:0000320193"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "microsoft",
+  "expect": [
+   "cik:0000789019"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "alphabet",
+  "expect": [
+   "cik:0001652044"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "amazon",
+  "expect": [
+   "cik:0001018724"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "nvidia",
+  "expect": [
+   "cik:0001045810"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "tesla",
+  "expect": [
+   "cik:0001318605"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "berkshire hathaway",
+  "expect": [
+   "cik:0001067983"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "jpmorgan chase",
+  "expect": [
+   "cik:0000019617"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "visa",
+  "expect": [
+   "cik:0001403161"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "johnson & johnson",
+  "expect": [
+   "cik:0000200406"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "walmart",
+  "expect": [
+   "cik:0000104169"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "procter & gamble",
+  "expect": [
+   "cik:0000080424"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "exxon mobil",
+  "expect": [
+   "cik:0000034088"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "coca-cola",
+  "expect": [
+   "cik:0000021344"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "pepsico",
+  "expect": [
+   "cik:0000077476"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "walt disney",
+  "expect": [
+   "cik:0001744489"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "netflix",
+  "expect": [
+   "cik:0001065280"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "intel",
+  "expect": [
+   "cik:0000050863"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "cisco systems",
+  "expect": [
+   "cik:0000858877"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "oracle",
+  "expect": [
+   "cik:0001341439"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "boeing",
+  "expect": [
+   "cik:0000012927"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "caterpillar",
+  "expect": [
+   "cik:0000018230"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "goldman sachs",
+  "expect": [
+   "cik:0000886982"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "home depot",
+  "expect": [
+   "cik:0000354950"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "unitedhealth",
+  "expect": [
+   "cik:0000731766"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "mircosoft",
+  "expect": [
+   "cik:0000789019"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "nvdia",
+  "expect": [
+   "cik:0001045810"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "amazn",
+  "expect": [
+   "cik:0001018724"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "berkshre hathaway",
+  "expect": [
+   "cik:0001067983"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "netflx",
+  "expect": [
+   "cik:0001065280"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "oracel",
+  "expect": [
+   "cik:0001341439"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "goldmen sachs",
+  "expect": [
+   "cik:0000886982"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "starbuks",
+  "expect": [
+   "cik:0000829224"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "catterpillar",
+  "expect": [
+   "cik:0000018230"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "unitedhelth",
+  "expect": [
+   "cik:0000731766"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "facebook",
+  "expect": [
+   "cik:0001326801"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "FB",
+  "expect": [
+   "cik:0001326801"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "united technologies",
+  "expect": [
+   "cik:0000101829"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "raytheon technologies",
+  "expect": [
+   "cik:0000101829"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "square inc",
+  "expect": [
+   "cik:0001512673"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "kellogg company",
+  "expect": [
+   "cik:0000055067"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "weight watchers",
+  "expect": [
+   "cik:0000105319"
+  ],
+  "kind": "us"
+ },
+ {
+  "q": "tesco",
+  "expect": [
+   "isin:GB00BLGZ9862"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "lvmh",
+  "expect": [
+   "isin:FR0000121014"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "siemens",
+  "expect": [
+   "isin:DE0007236101"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "airbus",
+  "expect": [
+   "isin:NL0000235190"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "volkswagen",
+  "expect": [
+   "isin:DE0007664005"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "totalenergies",
+  "expect": [
+   "isin:FR0000120271",
+   "cik:0000879764"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "sap",
+  "expect": [
+   "isin:DE0007164600",
+   "cik:0001000184"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "vodafone",
+  "expect": [
+   "isin:GB00BH4HKS39",
+   "cik:0000839923"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "astrazeneca",
+  "expect": [
+   "isin:GB0009895292",
+   "cik:0000901832"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "hsbc holdings",
+  "expect": [
+   "isin:GB0005405286",
+   "cik:0001089113"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "unilever",
+  "expect": [
+   "isin:GB00BVZK7T90",
+   "cik:0000217410"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "shell",
+  "expect": [
+   "isin:GB00BP6MXD84",
+   "cik:0001306965"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "asml",
+  "expect": [
+   "isin:NL0010273215",
+   "cik:0000937966"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "barclays",
+  "expect": [
+   "isin:GB0031348658",
+   "cik:0000312069"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "lloyds banking group",
+  "expect": [
+   "isin:GB0008706128",
+   "cik:0001160106"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "basf",
+  "expect": [
+   "isin:DE000BASF111"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "bayer",
+  "expect": [
+   "isin:DE000BAY0017"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "deutsche telekom",
+  "expect": [
+   "isin:DE0005557508"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "danone",
+  "expect": [
+   "isin:FR0000120644"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "heineken",
+  "expect": [
+   "isin:NL0000009165"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "sanofi",
+  "expect": [
+   "isin:FR0000120578",
+   "cik:0001121404"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "nokia",
+  "expect": [
+   "isin:FI0009000681",
+   "cik:0000924613"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "equinor",
+  "expect": [
+   "isin:NO0010096985",
+   "cik:0001140625"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "eni",
+  "expect": [
+   "isin:IT0003132476",
+   "cik:0001002242"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "rolls-royce holdings",
+  "expect": [
+   "isin:GB00B63H8491"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "GB00BLGZ9862",
+  "expect": [
+   "isin:GB00BLGZ9862"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "DE0007236101",
+  "expect": [
+   "isin:DE0007236101"
+  ],
+  "kind": "intl"
+ },
+ {
+  "q": "W38RGI023J3WT1HWRP32",
+  "expect": [
+   "isin:DE0007236101"
+  ],
+  "kind": "intl"
+ }
+]

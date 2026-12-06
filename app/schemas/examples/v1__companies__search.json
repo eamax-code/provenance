@@ -1,0 +1,38 @@
+{
+ "path": "/v1/companies/search",
+ "example": {
+  "query": "tesco",
+  "scope": "all",
+  "data": [
+   {
+    "id": "isin:GB00BLGZ9862",
+    "name": "TESCO PLC",
+    "type": "equity",
+    "region": "uk",
+    "mic": "XLON",
+    "isin": "GB00BLGZ9862",
+    "lei": "2138002P5RNKC5W2JZ46",
+    "match_type": "name_exact",
+    "match_score": 0.9,
+    "has_financials": false,
+    "source": "FCA FIRDS",
+    "listings": [
+     "XLON"
+    ]
+   }
+  ],
+  "meta": {
+   "limit": 10,
+   "has_more": false
+  },
+  "notes": [
+   "US hits are SEC filers, with their filings and figures. EU and UK hits are shares listed today, from ESMA FIRDS and the FCA's FIRDS: identity only (has_financials false)."
+  ],
+  "notes_detail": [
+   {
+    "text": "US hits are SEC filers, with their filings and figures. EU and UK hits are shares listed today, from ESMA FIRDS and the FCA's FIRDS: identity only (has_financials false).",
+    "audience": "reader"
+   }
+  ]
+ }
+}

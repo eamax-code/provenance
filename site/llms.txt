@@ -96,7 +96,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/chat/sessions  Your saved conversations, newest first
 - GET /v1/chat/sessions/{session_id}  One saved conversation with its messages
 - GET /v1/companies  List companies with filters (paginated)
-- GET /v1/companies/search  Find companies by ticker, CIK, name or former name
+- GET /v1/companies/search  Find companies by ticker, CIK, name or former name; with view=compact, light ranked hits with a match score, EU and UK listings too (scope)
 - GET /v1/companies/{cik}  One company: identity, tickers, addresses and filer details
 - GET /v1/companies/{cik}/activists  The company's Schedule 13D filers: stake, group, stated purpose and amendments
 - GET /v1/companies/{cik}/calendar  Filing deadlines (derived), late notices, IPO dates and Form 144 windows

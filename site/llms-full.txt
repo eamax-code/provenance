@@ -88,11 +88,17 @@ Parameters:
 
 ## GET /v1/companies/search
 
-Find companies by ticker, CIK, name or former name
+Find companies by ticker, CIK, name or former name; with view=compact, light ranked hits with a match score, EU and UK listings too (scope)
+
+view=full (the default): the US company records, as before. view=compact: light hits for an autocomplete with match_type and match_score (0-1), has_financials, and with scope=intl or all the EU and UK shares listed today (ESMA and FCA FIRDS). Contract: docs/contracts/search-v2.md.
 
 Parameters:
-- `q` (query, required; string, max length 100): Ticker, CIK, or company name
+- `q` (query, required; string, max length 100): Ticker, CIK, ISIN, LEI or name
 - `limit` (query, optional; integer, min 1, max 50, default 10)
+- `view` (query, optional; string, one of full|compact, pattern ^(full|compact)$, default full)
+- `scope` (query, optional; string, one of us|intl|all, pattern ^(us|intl|all)$, default us): compact only: us, intl, all
+- `type` (query, optional; string, one of operating|fund|spac|other, pattern ^(operating|fund|spac|other)$): compact only
+- `exchange` (query, optional; string, max length 12): compact only: e.g. Nasdaq, XLON
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/companies/{cik}
