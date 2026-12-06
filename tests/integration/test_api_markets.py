@@ -188,10 +188,12 @@ def test_events_listing_and_filters(client, auth, db):
         new[0]["isin"] == "FR001400AJ45"
         and new[0]["details"]["first_listing_for_issuer_in_our_data"] is True
     )
-    assert (
-        client.get("/v1/markets/events?region=canada", headers=auth).json()["data"][0]["event_type"]
-        == "delisting"
-    )
+    europe = client.get("/v1/markets/events?region=europe", headers=auth).json()["data"]
+    assert europe and {e["mic"] for e in europe} == {"XPAR"}
+    # PM 6 Dec: Canada is not covered yet; region=canada answers empty, with a note, even with a
+    # Canadian venue stored
+    ca = client.get("/v1/markets/events?region=canada", headers=auth).json()
+    assert ca["data"] == [] and "Canadian listings are not covered yet." in ca["notes"]
     assert client.get("/v1/markets/events?type=merger", headers=auth).status_code == 422
     one = client.get("/v1/markets/events?isin=fr001400aj45", headers=auth).json()["data"]
     assert one and {e["isin"] for e in one} == {"FR001400AJ45"}

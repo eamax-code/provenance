@@ -67,6 +67,7 @@ class InstrumentOut(ORMModel):
 class InstrumentList(BaseModel):
     data: list[InstrumentOut]
     meta: PageMeta
+    notes: list[str] | None = Field(None, exclude_if=lambda v: v is None)  # e.g. not covered
 
 
 class InstrumentDetail(BaseModel):

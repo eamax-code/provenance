@@ -3,7 +3,7 @@
  "example": {
   "service": {
    "name": "Provenance",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "health": "ok"
   },
   "companies": {
@@ -65,14 +65,14 @@
   },
   "freshness": {
    "last_successful_fetch_at": "2026-12-06T08:53:10.692588Z",
-   "last_successful_fetch_age_seconds": 21824,
+   "last_successful_fetch_age_seconds": 25477,
    "stale_after_seconds": 86400,
    "poll_interval_seconds": 300
   },
   "ingestion": {
    "last_run_status": "succeeded",
-   "last_run_started_at": "2026-12-06T14:56:53.269320Z",
-   "last_run_finished_at": "2026-12-06T14:56:55.304396Z",
+   "last_run_started_at": "2026-12-06T15:57:47.017051Z",
+   "last_run_finished_at": "2026-12-06T15:57:48.650784Z",
    "last_run_error_count": 0
   },
   "notifications": {
@@ -141,7 +141,7 @@
    }
   },
   "mapping_version": "1.6.1",
-  "generated_at": "2026-12-06T14:56:55.308636Z",
+  "generated_at": "2026-12-06T15:57:48.654089Z",
   "cache_ttl_seconds": 30,
   "source": "SEC EDGAR",
   "disclaimer": "Independent service, not affiliated with or endorsed by the SEC. Counts reflect what this service has ingested, not the SEC universe."

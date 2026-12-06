@@ -89,3 +89,57 @@ def test_the_version_is_the_apps_everywhere(client, settings):
             "params": {"protocolVersion": "2025-11-25"}}  # fmt: skip
     init = client.post("/mcp", json=body).json()
     assert init["result"]["serverInfo"]["version"] == settings.app_version
+
+
+def test_no_text_claims_canada_listings(client):
+    """Canada listings are not live (ui check, 6 Dec): no tag, markets operation or MCP text may
+    name Canada as covered. The region=canada parameter value is the PM's call, not a claim."""
+    from app.api.routes_mcp import INSTRUCTIONS, TOOLS
+
+    spec = _spec(client)
+    texts = [t["description"] for t in spec["tags"]]
+    texts += [op.get(k) or "" for p, item in spec["paths"].items() if "/markets" in p
+              for op in item.values() for k in ("summary", "description")]  # fmt: skip
+    tool = TOOLS["listing_events"]
+    texts += [INSTRUCTIONS, tool["title"], tool["description"]]
+    assert not [t for t in texts if "canada" in t.lower()]
+
+
+def test_canada_is_accepted_but_never_documented(client, auth):
+    """PM 6 Dec: region=canada answers 200 with an empty list and a reader note, and no
+    documented enum offers it (OpenAPI, the MCP listing tool, the listing-watch scope)."""
+    from app.api.routes_markets import NOTE_NOT_COVERED
+    from app.api.routes_mcp import TOOLS
+    from app.schemas.watches import ListingWatchCreate
+
+    spec = _spec(client)
+    for path in ("/v1/markets/events", "/v1/markets/instruments"):
+        p = next(x for x in spec["paths"][path]["get"]["parameters"] if x["name"] == "region")
+        assert (p["schema"].get("anyOf") or [p["schema"]])[0]["enum"] == ["europe", "uk"], path
+        assert "canada" not in json.dumps(p)
+        r = client.get(path, params={"region": "canada"}, headers=auth)
+        assert r.status_code == 200 and r.json()["data"] == [], path
+        assert NOTE_NOT_COVERED in r.json()["notes"], path
+        assert client.get(path, params={"region": "europe"}, headers=auth).status_code == 200
+        bad = client.get(path, params={"region": "mars"}, headers=auth)
+        assert bad.status_code == 422 and bad.json()["error"]["param"] == "region"
+    assert TOOLS["listing_events"]["schema"]["properties"]["region"]["enum"] == ["europe", "uk"]
+    scope = ListingWatchCreate.model_fields["scope_value"].description
+    assert "canada" not in scope.lower()
+
+
+def _versions(v) -> list[str]:
+    if isinstance(v, dict):
+        own = [v["version"]] if isinstance(v.get("version"), str) and "name" in v else []
+        return own + [x for k, val in v.items() for x in _versions(val)]
+    if isinstance(v, list):
+        return [x for val in v for x in _versions(val)]
+    return []
+
+
+def test_no_example_carries_an_old_service_version(settings):
+    """An example frozen before a version bump would show the old version on /docs/ (ui, 6 Dec):
+    regenerate it (scripts/gen_openapi_examples.py --only <route>) when the version moves."""
+    found = {p: _versions(e) for p, e in load_examples().items() if _versions(e)}
+    assert found  # /v1/stats carries service.version
+    assert all(v == settings.app_version for vs in found.values() for v in vs), found

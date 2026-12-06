@@ -118,8 +118,8 @@ OPENAPI_TAGS = [
     },
     {
         "name": "markets",
-        "description": "New listings and listing events in Canada, the UK and "
-        "the EU, from each venue's own publications.",
+        "description": "New listings and listing events in the UK and the EU, from "
+        "each venue's own publications.",
     },
     {"name": "exports", "description": "Bounded bulk exports of figures, as CSV or JSON."},
     {
@@ -172,6 +172,12 @@ def _document_enums_and_examples(schema: dict) -> None:
                 for opt in options:
                     if opt.get("type") == "string":
                         opt["enum"] = metrics[path]
+            if path.startswith("/v1/markets/") and param.get("name") == "region":
+                from app.api.routes_markets import REGIONS_DOCUMENTED
+
+                for opt in options:
+                    if opt.get("type") == "string":
+                        opt["enum"] = list(REGIONS_DOCUMENTED)  # canada: accepted, not documented
             if path == "/v1/ipos" and param.get("name") == "kind":
                 for opt in options:
                     if opt.get("type") == "string":

@@ -25,6 +25,20 @@ from app.services import identity
 from app.services.markets.records import EVENT_TYPES, STATUSES, is_valid_isin
 
 router = APIRouter(prefix="/v1/markets", tags=["markets"])
+# PM 6 Dec: the regions with listings; canada is still accepted (no client breaks) and answers an
+# empty list with NOTE_NOT_COVERED, but it is never documented while there is no Canadian venue
+REGIONS_DOCUMENTED = ("europe", "uk")
+REGIONS_ACCEPTED = (*REGIONS_DOCUMENTED, "canada")
+NOTE_NOT_COVERED = "Canadian listings are not covered yet."
+
+
+def _region(region: str | None) -> str | None:
+    if region is not None and region not in REGIONS_ACCEPTED:
+        raise APIError(422, "invalid_parameter", "region must be europe or uk.",
+                       details={"param": "region"})  # fmt: skip
+    return region
+
+
 _ERRORS = {
     401: {"model": ErrorEnvelope},
     404: {"model": ErrorEnvelope},
@@ -44,7 +58,7 @@ NOTES = [
     "/",
     response_model=MarketList,
     responses=_ERRORS,
-    summary="Venues covered in Canada, the UK and the EU, with counts",
+    summary="Venues covered in the UK and the EU, with counts",
 )
 def markets(db: Session = Depends(db_session), _key=Depends(require_reader)):
     rows = db.scalars(select(Market).order_by(Market.region, Market.country, Market.mic)).all()
@@ -83,7 +97,7 @@ def markets(db: Session = Depends(db_session), _key=Depends(require_reader)):
 def instruments(
     mic: str | None = Query(None, min_length=4, max_length=4),
     country: str | None = Query(None, min_length=2, max_length=2),
-    region: str | None = Query(None, pattern="^(canada|europe|uk)$"),
+    region: str | None = Query(None, max_length=10, description="europe or uk"),
     status: str | None = Query(None, pattern="^(listed|delisted|suspended)$"),
     q: str | None = Query(
         None, min_length=2, max_length=100, description="Issuer name, symbol, ISIN or LEI"
@@ -94,6 +108,9 @@ def instruments(
     db: Session = Depends(db_session),
     _key=Depends(require_reader),
 ):
+    if _region(region) == "canada":
+        return InstrumentList(data=[], meta=PageMeta(limit=limit, offset=offset, has_more=False),
+                              notes=[NOTE_NOT_COVERED])  # fmt: skip
     stmt = select(ListedInstrument).join(Market, Market.mic == ListedInstrument.mic)
     if mic:
         stmt = stmt.where(ListedInstrument.mic == mic.upper())
@@ -190,7 +207,7 @@ def events(
         None, deprecated=True, description="Deprecated alias of `event_type`; removed at 1.0."
     ),
     mic: str | None = Query(None, min_length=4, max_length=4),
-    region: str | None = Query(None, pattern="^(canada|europe|uk)$"),
+    region: str | None = Query(None, max_length=10, description="europe or uk"),
     isin: str | None = Query(None, min_length=12, max_length=12, description="One instrument"),
     since: date | None = Query(None, description="Events dated on or after this date"),
     until: date | None = Query(None, description="Events dated on or before this date"),
@@ -209,6 +226,9 @@ def events(
             f"Unknown event type: {', '.join(bad)}. event_type must be among: "
             f"{', '.join(EVENT_TYPES)}.",
         )
+    if _region(region) == "canada":
+        return ListingEventList(data=[], meta=PageMeta(limit=limit, offset=offset, has_more=False),
+                                notes=[NOTE_NOT_COVERED, *NOTES])  # fmt: skip
     stmt = select(ListingEvent).join(Market, Market.mic == ListingEvent.mic)
     if wanted:
         stmt = stmt.where(ListingEvent.event_type.in_(sorted(set(wanted))))

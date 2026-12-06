@@ -84,9 +84,7 @@ class ListingWatchCreate(BaseModel):
     scope_type: Literal["mic", "country", "region"] = Field(
         description="Watch one venue (MIC), every covered venue in a country, or a region"
     )
-    scope_value: str = Field(
-        min_length=2, max_length=10, description="XPAR, FR, or canada | europe | uk"
-    )
+    scope_value: str = Field(min_length=2, max_length=10, description="XPAR, FR, or europe | uk")
     event_types: list[str] = Field(
         default_factory=lambda: list(DEFAULT_LISTING_EVENTS),
         description="new_listing, ipo, delisting, suspended, reinstated, modified",

@@ -36,7 +36,8 @@ _ERRORS = {
     404: {"model": ErrorEnvelope},
     422: {"model": ErrorEnvelope},
 }
-REGIONS = ("canada", "europe", "uk")
+REGIONS = ("canada", "europe", "uk")  # canada still accepted; documented: europe, uk (PM 6 Dec)
+REGIONS_DOCUMENTED = ("europe", "uk")
 
 
 def _scope(db: Session, scope_type: str, value: str) -> str:
@@ -44,7 +45,7 @@ def _scope(db: Session, scope_type: str, value: str) -> str:
     if scope_type == "region":
         if value.lower() not in REGIONS:
             raise APIError(
-                422, "invalid_parameter", f"region must be one of: {', '.join(REGIONS)}."
+                422, "invalid_parameter", f"region must be one of: {', '.join(REGIONS_DOCUMENTED)}."
             )
         return value.lower()
     value = value.upper()

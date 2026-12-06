@@ -667,7 +667,7 @@ Parameters:
 
 ## GET /v1/markets/
 
-Venues covered in Canada, the UK and the EU, with counts
+Venues covered in the UK and the EU, with counts
 
 Parameters:
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
@@ -681,7 +681,7 @@ Parameters:
 - `types` (query, optional; string): Deprecated alias of `event_type`; removed at 1.0.
 - `type` (query, optional; string): Deprecated alias of `event_type`; removed at 1.0.
 - `mic` (query, optional; string, max length 4)
-- `region` (query, optional; string, one of canada|europe|uk, pattern ^(canada|europe|uk)$)
+- `region` (query, optional; string, one of europe|uk, max length 10): europe or uk
 - `isin` (query, optional; string, max length 12): One instrument
 - `since` (query, optional; string): Events dated on or after this date
 - `until` (query, optional; string): Events dated on or before this date
@@ -696,7 +696,7 @@ Listed instruments by venue, country, region, status or name
 Parameters:
 - `mic` (query, optional; string, max length 4)
 - `country` (query, optional; string, max length 2)
-- `region` (query, optional; string, one of canada|europe|uk, pattern ^(canada|europe|uk)$)
+- `region` (query, optional; string, one of europe|uk, max length 10): europe or uk
 - `status` (query, optional; string, one of listed|delisted|suspended, pattern ^(listed|delisted|suspended)$)
 - `q` (query, optional; string, max length 100): Issuer name, symbol, ISIN or LEI
 - `first_trade_since` (query, optional; string)

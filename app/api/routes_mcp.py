@@ -28,7 +28,7 @@ PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_INFO = {"name": "provenance", "title": "Provenance"}  # version: the app's (DX-15)
 INSTRUCTIONS = (
     "Provenance answers questions about US public companies from their SEC filings, and about "
-    "new listings in Canada, the UK and the EU. Every figure and filing has a source_url on "
+    "new listings in the UK and the EU. Every figure and filing has a source_url on "
     "sec.gov (or the regulator) and an accession number: cite them whenever you state a value. "
     "Find a company with search_companies first, then use its CIK. Values are as reported; a "
     "missing value means the filings did not contain it, not zero. Not investment advice."
@@ -787,7 +787,7 @@ TOOLS: dict[str, dict[str, Any]] = {
         },
     },
     "listing_events": {
-        "title": "New listings in Canada, the UK and the EU",
+        "title": "New listings in the UK and the EU",
         "description": "New listings, delistings and suspensions on covered venues. A "
         "new_listing is an instrument first traded on a venue, not an IPO determination.",
         "path": "/v1/markets/events",
@@ -813,7 +813,7 @@ TOOLS: dict[str, dict[str, Any]] = {
                         "ipo",
                     ],
                 },  # fmt: skip
-                "region": {"type": "string", "enum": ["canada", "europe", "uk"]},
+                "region": {"type": "string", "enum": ["europe", "uk"]},
                 "mic": {"type": "string", "description": "Venue MIC, e.g. XLON"},
                 "since": _DATE,
                 "limit": _LIMIT,
