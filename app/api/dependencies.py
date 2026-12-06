@@ -98,12 +98,21 @@ def require_admin(
 
 
 def client_ip(request: Request) -> str:
-    """Peer address as seen by the server.
+    """The caller's address (SEC-01 H-1).
 
-    Behind a reverse proxy run uvicorn with --proxy-headers and --forwarded-allow-ips so the
-    peer address is the real client, otherwise every visitor shares one rate-limit bucket.
+    With TRUSTED_PROXY_HOPS=N (default 1: Fly, Render), the Nth X-Forwarded-For entry from the
+    right: each trusted proxy appends the peer it saw, so the entries left of it are whatever the
+    client sent and never count. Fewer entries than hops (no proxy in the path): the socket peer.
+    0: always the socket peer. uvicorn runs without --proxy-headers, so the peer is the socket's.
     """
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    settings = getattr(request.app.state, "settings", None)
+    hops = getattr(settings, "trusted_proxy_hops", 1)
+    if hops <= 0:
+        return peer
+    chain = [p.strip() for h in request.headers.getlist("x-forwarded-for") for p in h.split(",")]
+    chain = [p for p in chain if p]
+    return chain[-hops] if len(chain) >= hops else peer
 
 
 def ip_key(request: Request) -> str:

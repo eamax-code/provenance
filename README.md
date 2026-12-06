@@ -324,7 +324,7 @@ an instrument first trading on a venue; the API never calls it an IPO.
 - Email notifications are implemented behind an SMTP adapter but disabled unless
   `EMAIL_PROVIDER=smtp` is configured; creating an email watch returns a clear error otherwise.
   They have not been exercised against a real SMTP server.
-- Rate limits are shared by replicas through PostgreSQL (`RATE_LIMIT_STORE=auto`); with SQLite they are per process. Per-IP limits rely on uvicorn's `--proxy-headers --forwarded-allow-ips` (set in the Dockerfile and deploy manifests); without them every visitor behind a proxy shares one bucket.
+- Rate limits are shared by replicas through PostgreSQL (`RATE_LIMIT_STORE=auto`); with SQLite they are per process. Per-IP limits take the client address from `X-Forwarded-For`, counting `TRUSTED_PROXY_HOPS` entries from the right (default 1: Fly, Render, or one Caddy in front); entries further left are written by the client and ignored. With no proxy in front set it to 0, so the socket peer is used.
 - SEC request metrics are per-run totals (requests, retries, errors, 304s, duration), not per endpoint or per status code.
 - SSRF protection validates at creation and re-resolves DNS immediately before each delivery,
   but the HTTP client still connects by hostname, leaving a small rebinding window.

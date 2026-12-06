@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     api_key_pepper: str = ""
     webhook_signing_secret: str = ""
     admin_token: str = ""
+    # SEC-01 H-1: proxies in front of the app that append the peer they saw to X-Forwarded-For
+    # (Fly or Render: 1). The client address is the Nth entry from the right; entries further
+    # left are client-written and never trusted. 0: no proxy, the socket peer is the client.
+    trusted_proxy_hops: int = Field(1, ge=0, le=5)
 
     # Limits
     max_export_rows: int = 1000

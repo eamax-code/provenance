@@ -10,7 +10,8 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   `Strict-Transport-Security` for a year (`app/core/security_headers.py`).
 - **Content security policy:** scripts load only from this site. Inline scripts are allowed
   only by their SHA-256 hash, computed from the pages when the app starts, so an injected script
-  never runs. Fonts load from Google Fonts. Pages cannot be framed (`frame-ancestors 'none'`)
+  never runs. Fonts are self-hosted (`font-src 'self'`), so no visitor address goes to a font
+  CDN. Pages cannot be framed (`frame-ancestors 'none'`)
   and no plugins load (`object-src 'none'`). Style attributes need `'unsafe-inline'` for
   styles only. Every page was loaded in Chrome with no policy violations.
 - **No markup from data:** site scripts build the page with `textContent`. The only `innerHTML`
@@ -57,6 +58,11 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
 - Generate new `API_KEY_PEPPER`, `WEBHOOK_SIGNING_SECRET` and `ADMIN_TOKEN` for production;
   never reuse development values. Rotating the pepper invalidates every key, so do it before
   the first customer key.
-- `--forwarded-allow-ips=*` is safe only while the app is reachable solely through the
-  platform's proxy (Fly, Render). Do not expose the container port directly.
+- Client addresses (per-address limits): uvicorn runs without `--proxy-headers`; the app takes
+  the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (default 1: Fly, Render, or
+  one Caddy in front). Entries further left are client-written and never used, so a forged
+  header cannot pick a rate-limit bucket. Set it to the number of proxies that append to the
+  header (2 for a CDN in front of Fly), or 0 when nothing is in front. If the container port is
+  also reachable directly, a caller can send one forged entry as if it were the proxy's; do not
+  expose it.
 - Set `PUBLIC_BASE_URL` and `site/shell/site.json` to the chosen domain (ticket 02).
