@@ -97,7 +97,9 @@ def install_error_handlers(app: FastAPI, pages: Path | None = None) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
-        if exc.status_code == 404 and (page := _page(request, 404)):
+        if (exc.status_code == 404 or exc.status_code >= 500) and (
+            page := _page(request, exc.status_code)
+        ):  # UXA-1: a browser gets the error page with the real status, 5xx included
             return page
         code = _STATUS_CODES.get(exc.status_code, "error")
         detail = exc.detail if isinstance(exc.detail, str) else code.replace("_", " ")
