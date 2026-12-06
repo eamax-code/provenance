@@ -580,7 +580,7 @@ def _data_reply(found: conversation.DataAnswer) -> ChatReply:
     answer, checks = found.answer, {}
     if _uncited_money(answer, found.citations):
         # the safety net: a figure that cannot be linked to its filing is withheld
-        checks = {"withheld": answer}
+        checks = {"withheld": "uncited_figures"}  # SEC-01 L-6: the reason, never the text
         answer = ("These figures could not be linked to their filings, so they are not shown "
                   "here; the table links each row to its filing.")  # fmt: skip
     return ChatReply(
@@ -989,7 +989,9 @@ def _answer(body: ChatRequest, request: Request, db: Session, settings: Settings
         if not checks["citations_used"]:
             # Nothing in the answer comes from the filings (an off-topic question, or the model
             # answering from general knowledge): say what the filings cover instead.
-            checks["withheld"] = answer
+            # SEC-01 L-6: the reason only; nothing of the withheld text (nor its numbers, which
+            # the other checks list) reaches the client
+            checks = {"withheld": "not_from_filings", "citations_used": [], "grounded": False}
             notes[0] = "Not investment advice."
             answer = (
                 f"The filings loaded for {intel.display_name(company.legal_name)} do not answer "

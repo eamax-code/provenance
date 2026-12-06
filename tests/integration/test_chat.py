@@ -579,8 +579,14 @@ def test_an_answer_that_cites_nothing_is_withheld(app, client, auth, items_aapl)
     body = client.post("/v1/chat", json={"message": "Apple: what is the capital of France?"},
                        headers=auth).json()  # fmt: skip
     assert "Paris" not in body["answer"] and "do not answer that" in body["answer"]
-    assert body["checks"]["withheld"] == "The capital of France is Paris."
+    assert body["checks"]["withheld"] == "not_from_filings"  # SEC-01 L-6: never the text
     assert body["checks"]["citations_used"] == []
+    # nothing of the withheld answer anywhere in the reply, its numbers included
+    app.state.llm_factory = lambda: FakeLLM("Paris has 2,165,423 people and 20 arrondissements.")
+    r = client.post("/v1/chat", json={"message": "Apple: how big is Paris?"}, headers=auth)
+    assert r.json()["checks"]["withheld"] == "not_from_filings"
+    for leaked in ("Paris", "2,165,423", "2165423", "arrondissements"):
+        assert leaked not in r.text, leaked
 
 
 def test_one_word_that_only_starts_a_former_name_picks_no_company(client, db, ingested_aapl):

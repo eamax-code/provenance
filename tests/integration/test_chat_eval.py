@@ -367,7 +367,8 @@ def test_a_data_answer_with_an_uncited_figure_is_withheld():
 
     text = "Apple Inc. $391.0 billion; Microsoft $245.1 billion."
     bare = _data_reply(DataAnswer(text, "compare"))
-    assert "$" not in bare.answer and bare.checks["withheld"].startswith("Apple")
+    assert "$" not in bare.answer and bare.checks == {"withheld": "uncited_figures"}
+    assert "391.0" not in bare.model_dump_json() and "Microsoft" not in bare.model_dump_json()
     url = "https://www.sec.gov/Archives/edgar/data/320193/x-index.htm"
     cited = _data_reply(DataAnswer("Apple Inc. $391.0 billion [1].", "compare",
                                    citations=[{"n": 1, "label": "10-K", "url": url}]))  # fmt: skip
