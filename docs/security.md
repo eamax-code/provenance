@@ -92,3 +92,6 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   on it. The session cookie is `Secure` and HSTS is sent in production whatever the scheme.
   Webhooks and the OpenAPI document carry no absolute self-links.
 - Set `site/shell/site.json` to the chosen domain as well (ticket 02).
+- Docker Compose (a VM): the database and API ports are published on 127.0.0.1 only. A port
+  Docker publishes on all interfaces bypasses the host firewall, so never widen them on a
+  public server, and drop the database publish there if nothing on the host needs it.

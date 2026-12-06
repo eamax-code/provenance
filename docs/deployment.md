@@ -31,7 +31,11 @@ generated pepper and webhook secret into the worker's environment so both proces
 ## Option C: any VM with Docker Compose
 
 `docker compose up -d` runs db, migrate, api and poller. Put a TLS-terminating proxy (Caddy or
-nginx) in front of port 8000 and set `.env` from `.env.example` with real secrets.
+nginx) in front of port 8000 and set `.env` from `.env.example` with real secrets. The compose
+file publishes 5432 and 8000 on 127.0.0.1 only: Docker-published ports bypass a host firewall
+(ufw, firewalld), so never change them to all interfaces on a public server, and drop the
+database publish entirely there if nothing on the host needs it. With the proxy on the host,
+`TRUSTED_PROXY_HOPS=1`.
 
 ## Daily international-listings job
 

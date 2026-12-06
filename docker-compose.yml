@@ -8,7 +8,9 @@ services:
       POSTGRES_PASSWORD: companydata
       POSTGRES_DB: companydata
     ports:
-      - "5432:5432"
+      # loopback only (SEC-01): a Docker-published port bypasses the host firewall; a server
+      # needs no published database port at all (the api reaches db on the compose network)
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -33,7 +35,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://companydata:companydata@db:5432/companydata
     ports:
-      - "8000:8000"
+      # loopback only: the TLS proxy on the host (Caddy, nginx) is the one way in, so
+      # TRUSTED_PROXY_HOPS=1 holds and no caller can forge X-Forwarded-For directly
+      - "127.0.0.1:8000:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
