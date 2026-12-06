@@ -140,3 +140,9 @@ def test_stats_are_served_from_the_stored_snapshot_without_aggregates(client, db
     old = r.json()["generated_at"]
     stats.reset_cache()
     assert client.get("/v1/stats").json()["generated_at"] == old
+    # its mapping version is the running one, not the snapshot's
+    snap = stats.read_snapshot(db, stats.SNAPSHOT)
+    stats.store_snapshot(db, stats.SNAPSHOT, {**snap, "mapping_version": "1.0.0"})
+    stats.reset_cache()
+    body = client.get("/v1/stats").json()
+    assert body["mapping_version"] == stats.MAPPING_VERSION and body["generated_at"] == old

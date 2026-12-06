@@ -225,6 +225,8 @@ def cached_stats(db: Session, settings: Settings) -> dict:
     data = read_snapshot(db, SNAPSHOT)
     if data is None:
         data = refresh_snapshot(db, settings)
+    # counts may be old; the mapping version is always the running one (pages show it from here)
+    data = {**data, "mapping_version": MAPPING_VERSION}
     with _lock:
         _cached = (time.monotonic(), data)
     return data
