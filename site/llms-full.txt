@@ -779,6 +779,16 @@ Parameters:
 - `as_of` (query, optional; string): Point in time: figures, filings, leadership and events as filed by this date (summary, peers, risk factors and listings stay current)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/public/companies/{cik}/stub
+
+Any company's identity and latest filings, without a key (public)
+
+Name, CIK, tickers, exchanges, SIC, state of incorporation, fiscal year end, former names and the latest 10 filings, each linked to its sec.gov/Archives index. Any company in the data, not only the showcase; no figures. A ticker, ISIN or LEI works in place of the CIK. Stored data only, never calls the SEC. Contract: docs/contracts/company-stub.md.
+
+Parameters:
+- `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/public/coverage
 
 What this service covers: filers, metrics with quality, forms read, history (public)

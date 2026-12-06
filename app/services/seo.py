@@ -1,6 +1,7 @@
 """A server-rendered head for public company pages (search and link previews): title,
-description, canonical link, Open Graph tags and JSON-LD, from stored data only. Companies
-outside the public pages get a generic head marked noindex."""
+description, canonical link, Open Graph tags and JSON-LD, from stored data only. A company outside
+the showcase with a filing gets its stub page's head (P1-9: identity, no figures); one with no
+filing gets a generic head marked noindex (it is not in the sitemap either)."""
 
 from __future__ import annotations
 
@@ -34,8 +35,10 @@ def head_for(db: Session, settings, cik: str, origin: str) -> dict:
     def build():
         allowed, _ = showcase_ciks(db, settings)
         company = db.scalar(select(Company).where(Company.cik == cik))
-        if company is None or cik not in allowed:
+        if company is None:
             return {"noindex": True}
+        if cik not in allowed:
+            return _stub_head(db, company, origin)  # P1-9: the keyless stub page
         name = display_name(company.legal_name, company.ticker, company.registrant_name)
         ticker = company.ticker
         canonical = f"{origin}/companies/{cik}"
@@ -99,6 +102,51 @@ def head_for(db: Session, settings, cik: str, origin: str) -> dict:
                 "jsonld": {"@context": "https://schema.org", "@graph": [org, dataset]}}  # fmt: skip
 
     return cached(f"seo:{cik}:{origin}", build)
+
+
+def _stub_head(db: Session, company: Company, origin: str) -> dict:
+    """The stub page's head: identity and the latest filing, never a figure (P1-9)."""
+    from app.db.models import Filing
+    from app.services.form_names import form_label
+
+    cik = company.cik
+    latest = db.scalar(select(Filing).where(Filing.cik == cik)
+                       .order_by(Filing.filing_date.desc().nulls_last()).limit(1))  # fmt: skip
+    if latest is None:
+        return {"noindex": True}
+    name = display_name(company.legal_name, company.ticker, company.registrant_name)
+    ticker = company.ticker
+    canonical = f"{origin}/companies/{cik}"
+    title = (f"{name} ({ticker}): SEC filings and company identity · Provenance" if ticker
+             else f"{name}: SEC filings and company identity · Provenance")  # fmt: skip
+    what = ", ".join(
+        x
+        for x in (
+            company.sic_description and company.sic_description.title(),
+            company.state_of_incorporation and f"incorporated in {company.state_of_incorporation}",
+        )
+        if x
+    )
+    filed = (f" Latest filing: {form_label(latest.form_type)}, "
+             f"{latest.filing_date.isoformat()}." if latest.filing_date else "")  # fmt: skip
+    desc = f"{name} (SEC CIK {cik}{', ' + what if what else ''}).{filed} SEC filings, each linked."
+    if len(desc) > DESC_MAX:
+        desc = desc[: DESC_MAX - 1].rsplit(" ", 1)[0] + "…"
+    org = {
+        "@type": "Corporation",
+        "@id": f"{canonical}#org",
+        "name": name,
+        "legalName": company.legal_name,
+        "identifier": [{"@type": "PropertyValue", "propertyID": "SEC CIK", "value": cik}],
+    }
+    if ticker and company.exchange:
+        org["tickerSymbol"] = f"{company.exchange.upper()}:{ticker}"
+    addr = _address(company.business_address)
+    if addr:
+        org["address"] = addr
+    return {"noindex": False, "title": title, "description": desc, "canonical": canonical,
+            "og_title": title.removesuffix(" · Provenance"),
+            "jsonld": {"@context": "https://schema.org", "@graph": [org]}}  # fmt: skip
 
 
 def _address(raw) -> dict | None:

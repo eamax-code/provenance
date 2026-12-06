@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.core.errors import APIError
 from app.core.rate_limits import FixedWindowRateLimiter
 from app.schemas.common import ErrorEnvelope
-from app.schemas.public import PublicCompanyBundle, PublicPlans, ShowcaseList
+from app.schemas.public import CompanyStub, PublicCompanyBundle, PublicPlans, ShowcaseList
 from app.services import company_overview as company_overview_service
 from app.services import coverage as coverage_service
 from app.services import live
@@ -134,6 +134,44 @@ def company(
     if bundle is None:
         raise APIError(404, "company_not_found", "This company is not part of the public showcase.")
     return bundle
+
+
+@router.get(
+    "/companies/{cik}/stub",
+    response_model=CompanyStub,
+    response_model_by_alias=True,
+    responses=_ERRORS,
+    summary="Any company's identity and latest filings, without a key (public)",
+    description="Name, CIK, tickers, exchanges, SIC, state of incorporation, fiscal year end, "
+    "former names and the latest 10 filings, each linked to its sec.gov/Archives index. Any "
+    "company in the data, not only the showcase; no figures. A ticker, ISIN or LEI works in "
+    "place of the CIK. Stored data only, never calls the SEC. Contract: "
+    "docs/contracts/company-stub.md.",
+)
+def company_stub(
+    request: Request,
+    response: Response,
+    cik: str = Path(max_length=13),
+    db: Session = Depends(db_session),
+    settings: Settings = Depends(settings_dep),
+):
+    """P1-9: a company page never dead-ends without a key."""
+    from app.services import company_stub as stub_service
+
+    _guard(request, response)
+    try:
+        cik = normalize_cik(cik)
+    except ValueError as exc:
+        raise APIError(422, "invalid_parameter", "cik must be 1-10 digits.") from exc
+
+    def build():
+        showcase, _ = public_service.showcase_ciks(db, settings)
+        return stub_service.build(db, cik, set(showcase))
+
+    body = _cached(("stub", cik), build)
+    if body is None:
+        raise APIError(404, "company_not_found", "No company with this CIK in the data.")
+    return body
 
 
 @router.get(

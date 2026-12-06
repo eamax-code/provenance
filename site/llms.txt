@@ -155,6 +155,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/public/companies/search  Find a company by name, ticker, former name or CIK (public, at most 10)
 - GET /v1/public/companies/{cik}  Public company page bundle: profile, filings, annual facts, freshness
 - GET /v1/public/companies/{cik}/overview  Everything known about a company, for one page (public)
+- GET /v1/public/companies/{cik}/stub  Any company's identity and latest filings, without a key (public)
 - GET /v1/public/coverage  What this service covers: filers, metrics with quality, forms read, history (public)
 - GET /v1/public/events  Latest notable filings: restatements, bankruptcies, officer changes and more (public, at most 5)
 - GET /v1/public/insider-activity  Latest insider activity found in Forms 4 (public, at most 5)

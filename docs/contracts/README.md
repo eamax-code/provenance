@@ -24,6 +24,7 @@ renamed before it is built, and ui is told when it is.
 | [splits.md](splits.md) | `GET /v1/companies/{cik}/splits` | AV-7 |
 | [overview-compact.md](overview-compact.md) | `GET /v1/companies/{cik}/overview?view=compact` | AV-8 |
 | [public.md](public.md) | `/v1/public/companies` trend fields, `/v1/public/coverage` | PM 6 Dec |
+| [company-stub.md](company-stub.md) | `GET /v1/public/companies/{cik}/stub`, `/sitemap-companies.xml` | P1-9 |
 | [nonprofits.md](nonprofits.md) | `/v1/nonprofits*`, `/v1/charities*` (behind `NONPROFITS_ENABLED`) | NP-4 |
 
 Typed responses (DX-4, from 6 Dec): an endpoint whose 200 response is documented in the OpenAPI

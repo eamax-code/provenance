@@ -148,3 +148,56 @@ class PublicCompanyBundle(BaseModel):
     mapping_version: str
     notes: list[str]
     generated_at: str
+
+
+class StubSic(BaseModel):
+    code: str
+    label: str | None
+
+
+class StubFormerName(BaseModel):
+    name: str
+    from_: str | None = Field(alias="from", description="First used, when the SEC gives it")
+    to: str | None = Field(description="Last used, when the SEC gives it")
+
+    model_config = {"populate_by_name": True, "serialize_by_alias": True}
+
+
+class StubFiling(BaseModel):
+    form: str
+    form_label: str = Field(description='Plain name, e.g. "Annual report (10-K)"')
+    filed_date: str | None
+    accession_number: str
+    source_url: str = Field(description="The filing's sec.gov/Archives index")
+
+
+class StubResolved(BaseModel):
+    input: str
+    cik: str
+    name: str | None
+    matched_by: str
+
+
+class CompanyStub(BaseModel):
+    """P1-9 (docs/contracts/company-stub.md): any company's identity and latest filings,
+    keyless. No figures."""
+
+    cik: str
+    name: str = Field(description="Display name")
+    legal_name: str = Field(description="The SEC's conformed name")
+    tickers: list[str]
+    exchanges: list[str]
+    sic: StubSic | None
+    state_of_incorporation: str | None
+    fiscal_year_end: str | None = Field(description='MMDD, e.g. "0927"')
+    former_names: list[StubFormerName]
+    filings: list[StubFiling] = Field(description="The latest 10, newest first")
+    showcase: bool = Field(description="true: the company has a full public page")
+    notes: list[str]
+    # left out when empty, so the identifier middleware adds it for a ticker, ISIN or LEI (it
+    # never overwrites a key the body already has)
+    resolved: StubResolved | None = Field(
+        None,
+        exclude_if=lambda v: v is None,
+        description="Added when the path held a ticker, ISIN or LEI (AV-1)",
+    )
