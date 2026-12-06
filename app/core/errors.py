@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+REQUEST_ID_META = '<meta name="request-id" content="">'  # site/error.html's placeholder
 
 logger = logging.getLogger("app.errors")
 
@@ -77,7 +80,7 @@ def _wants_page(request: Request) -> bool:
 def install_error_handlers(app: FastAPI, pages: Path | None = None) -> None:
     """``pages`` is the static site; its not-found.html and error.html are served to browsers."""
 
-    def _page(request: Request, status: int) -> FileResponse | None:
+    def _page(request: Request, status: int) -> FileResponse | HTMLResponse | None:
         if pages is None or not _wants_page(request):
             return None
         page = pages / ("not-found.html" if status == 404 else "error.html")
@@ -86,6 +89,14 @@ def install_error_handlers(app: FastAPI, pages: Path | None = None) -> None:
         rid = getattr(request.state, "request_id", None)
         headers = {"X-Request-ID": rid} if rid else {}
         headers["Cache-Control"] = "no-store"
+        if status != 404 and rid:
+            # P2-13: the error page shows the request id for support; its script cannot read the
+            # X-Request-ID header, so the id goes into the page's own placeholder
+            html = page.read_text(encoding="utf-8")
+            if REQUEST_ID_META in html:
+                html = html.replace(REQUEST_ID_META, '<meta name="request-id" content="'
+                                    + escape(rid, quote=True) + '">', 1)  # fmt: skip
+                return HTMLResponse(html, status_code=status, headers=headers)
         return FileResponse(page, status_code=status, media_type="text/html", headers=headers)
 
     @app.exception_handler(APIError)

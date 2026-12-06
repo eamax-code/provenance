@@ -91,6 +91,11 @@ def test_unhandled_errors_show_the_error_page_to_browsers(settings):
         r = c.get("/boom-page", headers=HTML)
         assert r.status_code == 500 and "Something went wrong" in r.text
         assert "kaboom" not in r.text and r.headers["cache-control"] == "no-store"
+        # P2-13: the page carries its request id for support (the header alone is unreadable to
+        # the page's script)
+        rid = r.headers["x-request-id"]
+        assert rid.startswith("req_") and f'<meta name="request-id" content="{rid}">' in r.text
+        assert '<meta name="request-id" content="">' not in r.text
         r = c.get("/boom-page")
         assert r.status_code == 500 and r.json()["error"]["code"] == "internal_error"
 
