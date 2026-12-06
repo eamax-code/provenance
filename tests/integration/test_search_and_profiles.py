@@ -97,7 +97,7 @@ def test_profile_endpoint(client, db, sec_client, auth):
     assert body["cik"] == "0000789019" and body["markdown"].startswith("# ")
     assert body["summary"] and body["citations"]
     assert client.get("/v1/companies/123/profile", headers=auth).status_code == 404
-    assert client.get("/v1/companies/abc/profile", headers=auth).status_code == 422
+    assert client.get("/v1/companies/ab!c/profile", headers=auth).status_code == 422
 
 
 def test_search_endpoint_finds_companies_and_passages(client, db, stored_s1, auth):  # noqa: F811

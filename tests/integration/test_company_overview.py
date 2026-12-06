@@ -76,7 +76,7 @@ def test_overview_has_every_section_and_no_source_api_links(client, db, ingested
     for hidden in ("data.sec.gov", "first_detected_at", "source_updated_at", "api.gleif"):
         assert hidden not in text, hidden
     assert client.get("/v1/public/companies/789019/overview").status_code == 404  # not showcase
-    assert client.get("/v1/public/companies/abc/overview").status_code == 422
+    assert client.get("/v1/public/companies/ab!c/overview").status_code == 422
 
 
 def test_overview_statements_ratios_cover_and_point_in_time(client, db, ingested_aapl):

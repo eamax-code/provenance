@@ -119,7 +119,7 @@ def test_hit_shape_snippet_highlights_and_links(client, auth, db, stored):
 def test_errors(client, auth, db, stored):
     for params, code in (({"q": "the of"}, "invalid_query"), ({"q": '"of the"'}, "invalid_query"),
                          ({"q": "x " + " ".join(f'"a{i} b"' for i in range(9))}, "invalid_query"),
-                         ({"q": "tariffs", "cik": "abc"}, "invalid_parameter"),
+                         ({"q": "tariffs", "cik": "ab!c"}, "invalid_parameter"),
                          ({"q": "tariffs", "form": "10K;DROP"}, "invalid_parameter"),
                          ({"q": "tariffs", "section": "nope"}, "invalid_parameter"),
                          ({"q": "tariffs", "filed_from": "2026-02-01", "filed_to": "2026-01-01"},

@@ -187,7 +187,7 @@ def test_errors(client, auth, db, trades):
     for params in ({"since": "2025-01-01", "until": "2026-11-24"},
                    {"since": "2026-11-24", "until": "2026-11-01"},
                    {"role": "chair"}, {"title": "x" * 41}, {"title": ",".join("abcdefg")},
-                   {"min_value": 10, "max_value": 5}, {"cik": "abc"}):  # fmt: skip
+                   {"min_value": 10, "max_value": 5}, {"cik": "ab!c"}):  # fmt: skip
         r = _get(client, auth, **params)
         assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_parameter", params
 

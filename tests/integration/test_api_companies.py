@@ -82,7 +82,7 @@ def test_company_profile_and_not_found(client, auth, ingested_aapl, settings):
     )
     for hidden in ("source_url", "source_updated_at", "first_detected_at"):
         assert hidden not in body
-    assert client.get("/v1/companies/abc", headers=auth).status_code == 422
+    assert client.get("/v1/companies/ab!c", headers=auth).status_code == 422
     # unknown CIK with on-demand ingestion enabled -> 202 then eventually 404 (SEC returns 404)
     r = client.get("/v1/companies/999", headers=auth)
     assert r.status_code == 202 and r.json()["ingestion_status"] == "processing"

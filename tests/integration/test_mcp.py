@@ -55,6 +55,9 @@ def test_tools_return_citable_results_with_the_demo_key(client, ingested_aapl, f
     assert found["data"][0]["cik"] == "0000320193"
     res = call(client, "get_figures", {"cik": "320193", "metric": "revenue"})
     assert res["isError"] is False
+    by_ticker = call(client, "get_figures", {"cik": "aapl", "metric": "revenue"})  # AV-1
+    assert by_ticker["isError"] is False and json.loads(by_ticker["content"][0]["text"])[
+        "resolved"]["cik"] == "0000320193"  # fmt: skip
     facts = json.loads(res["content"][0]["text"])["data"]
     assert facts and all(f["source_url"].startswith("https://www.sec.gov/") for f in facts)
     assert all(f["accession_number"] for f in facts)

@@ -35,7 +35,11 @@ INSTRUCTIONS = (
 )
 MAX_TEXT = 60_000  # characters per tool result, so one call cannot flood the agent's context
 
-_CIK = {"type": "string", "description": "SEC CIK, with or without leading zeros, e.g. 320193"}
+_CIK = {
+    "type": "string",
+    "description": "The company: its SEC CIK (320193), or a ticker (AAPL, BRK.B), ISIN or LEI "
+    "(AV-1); an ambiguous ticker returns the candidates",
+}
 _METRIC = {
     "type": "string",
     "enum": list(SUPPORTED_METRICS) + list(DERIVED_METRICS),
@@ -880,15 +884,9 @@ async def call_tool(request: Request, name: str, args: dict[str, Any]) -> dict[s
     elif name == "filing_changes" and not args.get("cik"):
         raise ValueError("give cik or accession")
     if name == "private_raises" and args.get("cik"):
-        cik = str(args["cik"]).strip()
-        if not cik.isdigit() or len(cik) > 10:
-            raise ValueError("cik must be digits, e.g. 320193")
-        path = f"/v1/companies/{cik}/private-raises"
+        path = f"/v1/companies/{_company_arg(args)}/private-raises"
     if "{cik}" in path:
-        cik = str(args["cik"]).strip()
-        if not cik.isdigit() or len(cik) > 10:
-            raise ValueError("cik must be digits, e.g. 320193")
-        path = path.replace("{cik}", cik)
+        path = path.replace("{cik}", _company_arg(args))
     if "{accession}" in path:  # Q-09
         acc = str(args["accession"]).strip()
         if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", acc):
@@ -963,6 +961,17 @@ async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
         except ValueError as exc:
             return _result(rid, {"content": [{"type": "text", "text": str(exc)}], "isError": True})
     return _rpc_error(rid, -32601, f"Method not found: {method}")
+
+
+def _company_arg(args: dict) -> str:
+    """A CIK, ticker, ISIN or LEI (AV-1): the replayed request resolves it like any caller's."""
+    from app.services.identifiers import looks_like_identifier
+
+    company = str(args["cik"]).strip()
+    if not looks_like_identifier(company):
+        raise ValueError("cik must be a CIK (digits, e.g. 320193), a ticker (AAPL), an ISIN "
+                         "or an LEI")
+    return company.replace("/", "-")  # BRK/B: a slash would end the path segment
 
 
 MAX_BODY = 256 * 1024  # a JSON-RPC message is small; refuse anything larger before reading it

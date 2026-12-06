@@ -153,7 +153,7 @@ def test_filters(add_listings, client, auth, db, sec_client, fake_sec, submissio
     assert kinds("form_type=10-K") == []
     assert kinds("mic=xeta") == ["listing"]
     assert kinds("event_type=new_listing") == ["listing", "listing"]
-    for bad in ("cik=320193&mic=XPAR", "types=news", "cik=abc", "types=filing&mic=XPAR"):
+    for bad in ("cik=320193&mic=XPAR", "types=news", "cik=ab!c", "types=filing&mic=XPAR"):
         assert client.get("/v1/events?" + bad, headers=auth).status_code == 422, bad
 
 

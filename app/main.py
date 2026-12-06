@@ -58,6 +58,7 @@ from app.api import (
     routes_valuation,
     routes_watchlists,
 )
+from app.api.identifier_middleware import CompanyIdentifierMiddleware
 from app.core import rate_limits
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
@@ -327,6 +328,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         start_refresher(session_factory(), settings)
     site_dir = Path(__file__).resolve().parent.parent / "site"
+    # AV-1: a ticker, ISIN or LEI becomes the CIK before routing and the demo-scope check
+    app.add_middleware(CompanyIdentifierMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1024)  # never compresses event streams
     origins = [o.strip() for o in settings.cors_allow_origins.split(",") if o.strip()]
@@ -436,6 +439,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         components["AdminToken"] = {"type": "apiKey", "in": "header", "name": "X-Admin-Token"}
         for path, methods in schema.get("paths", {}).items():
             for method in methods.values():
+                for param in method.get("parameters", []):  # AV-1: any company identifier
+                    if param.get("name") in ("cik", "ciks") and not path.startswith("/v1/managers"):
+                        param["description"] = (
+                            "A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, "
+                            "resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)"
+                            + (", comma-separated" if param["name"] == "ciks" else "")
+                        )
                 if path.startswith("/v1/"):
                     if path in ("/v1/stats", "/v1/developer/key-requests") or path.startswith(
                         ("/v1/public/", "/v1/account")

@@ -153,7 +153,7 @@ def test_public_404s_do_not_trigger_ingestion(client, fake_sec, db, tickers_payl
     before = len(fake_sec.calls)
     r = client.get("/v1/public/companies/1318605")  # known from tickers, never ingested
     assert r.status_code == 404 and r.json()["error"]["code"] == "company_not_found"
-    assert client.get("/v1/public/companies/abc").status_code == 422
+    assert client.get("/v1/public/companies/ab!c").status_code == 422
     assert len(fake_sec.calls) == before
 
 
