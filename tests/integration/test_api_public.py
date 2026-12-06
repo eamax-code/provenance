@@ -1,4 +1,5 @@
 from app.services import public as public_service
+from tests.integration.test_section_search import stored_s1  # noqa: F401
 
 
 def _reset():
@@ -411,3 +412,17 @@ def test_identical_keyless_answers_are_computed_once(client, monkeypatch):
     assert calls == [5, 3]
     assert a.headers["Cache-Control"].startswith("public, max-age=")
     routes_public.reset_public_cache()
+
+
+def test_coverage_says_what_filing_search_can_find(client, stored_s1):  # noqa: F811
+    """P1-5: the search page says what is searchable before anyone searches."""
+    from app.api import routes_public
+    from app.services import filing_search
+
+    filing_search.reset_section_map()
+    routes_public.reset_public_cache()
+    body = client.get("/v1/public/coverage").json()
+    secs = body["search_sections"]
+    assert secs and {"section", "items", "forms", "sections", "companies"} <= set(secs[0])
+    assert sum(s["companies"] for s in secs) >= 1
+    filing_search.reset_section_map()

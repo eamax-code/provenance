@@ -276,7 +276,13 @@ def coverage(
     settings: Settings = Depends(settings_dep),
 ):
     _guard(request, response)
-    return coverage_service.stored(db, settings)
+    from app.services import filing_search
+
+    body = dict(coverage_service.stored(db, settings))
+    # P1-5: what /v1/search/filings can find, before anyone searches (the same shape as its
+    # own coverage: section, items, forms, sections, companies, first and last filed)
+    body["search_sections"] = _cached(("search_sections",), lambda: filing_search.coverage(db))
+    return body
 
 
 @router.get(
