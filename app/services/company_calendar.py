@@ -103,13 +103,26 @@ def _src(f, why: str | None = None) -> dict:
     return out
 
 
-def _deadlines(db: Session, c: Company, start: date, end: date, today: date) -> list[dict]:
-    cat = category(c.filer_category)
-    reports = list(db.scalars(select(Filing).where(
-        Filing.cik == c.cik, Filing.form_type.in_(ANNUAL + QUARTERLY + ("20-F",)),
-        Filing.report_date.is_not(None),
+def report_filings(db: Session, ciks: list[str] | None, start: date) -> dict[str, list[Filing]]:
+    """{cik: the 10-K, 10-Q and 20-F filings with a report period from 500 days before start,
+    by period}: what the deadlines are derived from (one query for many companies)."""
+    q = select(Filing).where(
+        Filing.form_type.in_(ANNUAL + QUARTERLY + ("20-F",)), Filing.report_date.is_not(None),
         Filing.report_date >= start - timedelta(days=500),  # last year's annual report too
-    ).order_by(Filing.report_date)))  # fmt: skip
+    ).order_by(Filing.cik, Filing.report_date)  # fmt: skip
+    if ciks is not None:
+        q = q.where(Filing.cik.in_(ciks))
+    out: dict[str, list[Filing]] = {}
+    for f in db.scalars(q):
+        out.setdefault(f.cik, []).append(f)
+    return out
+
+
+def _deadlines(db: Session, c: Company, start: date, end: date, today: date,
+               reports: list[Filing] | None = None) -> list[dict]:  # fmt: skip
+    cat = category(c.filer_category)
+    if reports is None:
+        reports = report_filings(db, [c.cik], start).get(c.cik, [])
     if not reports:
         return []
     is_20f = reports[-1].form_type == "20-F"

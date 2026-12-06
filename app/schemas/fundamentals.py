@@ -255,3 +255,56 @@ class CompactOverviewResponse(BaseModel):
     notes: list[str]
     notes_detail: list[NoteDetail]
     resolved: Resolved | None = None
+
+
+# ---- /v1/calendar/market (AV-9, UX P2-3) --------------------------------------------------
+
+
+class CalendarCompany(_Documented):
+    cik: str
+    name: str | None
+    ticker: str | None
+
+
+class CalendarSource(_Documented):
+    accession_number: str | None
+    form: str | None
+    filed_date: str | None
+    source_url: str | None
+
+
+class MarketCalendarItem(_Documented):
+    date: str
+    kind: Literal["earnings", "filing_deadline", "late_notice", "ipo", "split"]
+    title: str
+    derived: bool
+    expected: bool | None = Field(None, description="earnings: true for an expected date")
+    time_of_day: Literal["pre-market", "during-market", "post-market"] | None = None
+    basis: str | None = Field(None, description="The rule behind a derived date")
+    company: CalendarCompany | None = None
+    source: CalendarSource | None = None
+    form: str | None = Field(None, description="filing_deadline: 10-K, 10-Q or 20-F")
+    filer_status: str | None = Field(None, description="filing_deadline: large accelerated, …")
+    companies: int | None = Field(None, description="filing_deadline: companies due that day")
+    met: int | None = Field(None, description="filing_deadline: how many have filed")
+    period_end: str | None = None
+    upcoming: bool | None = None
+    ratio: str | None = Field(None, description="split: new:old")
+
+
+class MarketCalendarMeta(_Documented):
+    limit: int
+    offset: int
+    has_more: bool
+    total: int
+
+
+class MarketCalendarResponse(_Documented):
+    from_: str = Field(alias="from")
+    to: str
+    kinds: list[str]
+    counts: dict[str, int] = Field(description="Items per kind in the whole range")
+    data: list[MarketCalendarItem]
+    meta: MarketCalendarMeta
+    notes: list[str]
+    notes_detail: list[NoteDetail]

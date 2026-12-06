@@ -91,6 +91,8 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 ## Every GET endpoint (generated from the routes)
 - GET /v1/activists  Schedule 13D filings across companies: new, increased, decreased, exited, switched
 - GET /v1/calendar  The calendar of up to 50 companies (a watchlist kept in the browser)
+- GET /v1/calendar/market  What happens across every company in a date range: earnings, deadlines, late notices, IPOs, splits
+- GET /v1/calendar/market.ics  The market calendar as iCalendar, without a key, to subscribe to in a calendar app
 - GET /v1/chat/sessions  Your saved conversations, newest first
 - GET /v1/chat/sessions/{session_id}  One saved conversation with its messages
 - GET /v1/companies  List companies with filters (paginated)

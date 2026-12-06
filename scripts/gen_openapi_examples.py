@@ -104,6 +104,7 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/public/listings/events": ("/v1/public/listings/events", {}),
         "/v1/stats": ("/v1/stats", {}),
         "/v1/event-types": ("/v1/event-types", {}),
+        "/v1/calendar/market": ("/v1/calendar/market", {"limit": 50}),
     }
     if activist:
         out["/v1/companies/{cik}/activists"] = (f"{c}/activists".format(x=activist), {})

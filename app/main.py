@@ -673,9 +673,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         "columns (statements one row per cell); also Accept: text/csv (AV-3)",
                     })  # fmt: skip
                 if path.startswith("/v1/"):
-                    if path in ("/v1/stats", "/v1/developer/key-requests") or path.startswith(
-                        ("/v1/public/", "/v1/account")
-                    ):
+                    if path in (
+                        "/v1/stats",
+                        "/v1/developer/key-requests",
+                        "/v1/calendar/market.ics",
+                    ) or path.startswith(("/v1/public/", "/v1/account")):
                         method["security"] = []
                     elif path == "/v1/developer/api-keys" and method.get("summary", "").startswith(
                         "Create"

@@ -30,6 +30,32 @@ Parameters:
 - `kinds` (query, optional; string, max length 200): Comma-separated: filing_deadline, late_notice, lockup_expiry, quiet_period_end, annual_meeting, proposed_sale_window_end
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/calendar/market
+
+What happens across every company in a date range: earnings, deadlines, late notices, IPOs, splits
+
+Earnings releases filed (8-K Item 2.02) and expected (52 weeks after the same quarter last year, labelled), 10-K and 10-Q due dates by filer status, late notices, IPO pricings and lock-up ends, stock splits. At most 92 days; paged. As iCalendar: /v1/calendar/market.ics. Contract: docs/contracts/market-calendar.md.
+
+Parameters:
+- `from` (query, optional; string): Default: 7 days ago
+- `to` (query, optional; string): Default: 30 days ahead; at most 92 days on
+- `kinds` (query, optional; string, max length 200): Comma-separated: earnings, filing_deadline, late_notice, ipo, split (all when omitted)
+- `limit` (query, optional; integer, min 1, max 1000, default 200)
+- `offset` (query, optional; integer, min 0, max 100000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/calendar/market.ics
+
+The market calendar as iCalendar, without a key, to subscribe to in a calendar app
+
+Keyless (PM 6 Dec): a calendar app stores and syncs the URL, so an API key never goes in it; api_key in the query is refused (422), the demo key aside. Covers 7 days back to 30 ahead; kinds as /v1/calendar/market. Per-address limit.
+
+Parameters:
+- `from` (query, optional; string): From 7 days ago at the earliest
+- `to` (query, optional; string): 30 days ahead at the latest
+- `kinds` (query, optional; string, max length 200): Comma-separated: earnings, filing_deadline, late_notice, ipo, split (all when omitted)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/chat/sessions
 
 Your saved conversations, newest first
