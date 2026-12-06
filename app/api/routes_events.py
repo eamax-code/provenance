@@ -26,6 +26,7 @@ from app.core.config import Settings, plan_limits
 from app.core.errors import APIError
 from app.db.models import ApiKey, utcnow
 from app.db.session import session_factory
+from app.schemas import documented
 from app.schemas.common import ErrorEnvelope
 from app.services import dated_events, filing_events, insider_activity
 from app.services import events as feed
@@ -337,6 +338,7 @@ types_router = APIRouter(prefix="/v1", tags=["events"])
 
 @types_router.get(
     "/event-types",
+    responses={200: {"model": documented.EventTypesResponse}},
     summary="Every event type, with its label and how a type watch delivers it (public)",
     description="The registry the feed, webhooks, type watches and MCP use. delivery says how a "
     "type watch without a universe sends it: one webhook per event, or one batch an hour.",

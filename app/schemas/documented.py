@@ -1,13 +1,16 @@
-"""DX-4 phase 2: the documented 200 responses of the overview, dividends, segments, valuation
-inputs and the Q-series routes (calendar, changes, activists, comment letters, private raises,
-insider plans, fails-to-deliver, fund holders, filing sections, the insider screener and 13F
-managers).
+"""DX-4 phases 2 and 3: the documented 200 responses of the overview, dividends, segments,
+valuation inputs and the Q-series routes (calendar, changes, activists, comment letters, private
+raises, insider plans, fails-to-deliver, fund holders, filing sections, the insider screener and
+13F managers), then /v1/public, watchlists, stats, event types and chat sessions. Where a shape
+follows the data (a watchlist row's cells, a saved chat answer) the field is a free-form object
+with its description.
 
 Drafted from real responses (the local data and every response the test suite makes), then
 reviewed: a field seen only as null is typed from the code. Declared as responses={200:
 {"model": ...}} like phase 1 (app/schemas/fundamentals.py), so nothing is dropped at run time;
-the models forbid undeclared keys and tests/integration/test_response_models.py validates real
-responses against them. Contracts: docs/contracts/.
+the models forbid undeclared keys, every response a test gets from a documented route is
+validated against its model (tests/integration/_documented_check.py), and a route never validated
+fails test_zz_documented_coverage.py. Contracts: docs/contracts/.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ from app.schemas.fundamentals import (
     Resolved,
     _Documented,
 )
+from app.schemas.markets import ListingEventOut
+from app.schemas.timeline import TimelineItem
 
 
 class OverviewListing(_Documented):
@@ -2060,6 +2065,638 @@ class ManagerActivityResponse(_Documented):
     labels: CompanyActivistsResponseLabels
     notes: list[str]
     notes_detail: list[NoteDetail]
+
+
+# ---- phase 3: /v1/public, watchlists, stats, event types, chat sessions -------------------
+
+
+WATCHLIST_CELLS = (
+    "Keyed by the list's columns: a metric column holds the latest annual statement cell "
+    "(value, unit, period_end, form_type, filed_date, accession_number, source_url, source_tag) "
+    "or null; last_event a timeline item; latest_filing, holders_change and reporting_currency "
+    "their own values"
+)
+CHAT_REPLY = "The answer as POST /v1/chat returned it (its widgets follow the question)"
+
+
+class WatchlistEventItem(TimelineItem):
+    """A timeline item (as /v1/companies/{cik}/timeline) with the company it belongs to."""
+
+    cik: str
+    display_name: str | None
+
+
+class PublicCompanySearchResponseData(_Documented):
+    cik: str | None
+    display_name: str | None
+    ticker: str | None
+    exchange: str | None
+    matched_former_name: str | None
+    is_public_page: bool | None
+    match_type: str | None
+
+
+class PublicCompanySearchResponse(_Documented):
+    data: list[PublicCompanySearchResponseData]
+    notes: list[str]
+
+
+class PublicCoverageResponseUniverse(_Documented):
+    filers: int | None
+    with_facts: int | None
+    ifrs_filers: int | None
+
+
+class PublicCoverageResponseMetric(_Documented):
+    metric: str | None
+    label: str | None
+    statement: str | None
+    unit_kind: str | None
+    periods_ok_pct: float | None
+    ok_pct: float | None
+    ambiguous_pct: float | None
+    companies: int | None
+    earliest_year: int | None
+    note: str | None
+
+
+class PublicCoverageResponseRatio(_Documented):
+    metric: str | None
+    label: str | None
+    formula: str | None
+    unit: str | None
+
+
+class PublicCoverageResponseForm(_Documented):
+    label: str | None
+    forms: list[str]
+    filings: int | None
+    basis: str | None = None
+
+
+class PublicCoverageResponseHistory(_Documented):
+    earliest_filing: str | None
+    earliest_fact_year: int | None
+
+
+class PublicCoverageResponseFreshness(_Documented):
+    acceptance_to_here_median_seconds: float | None
+    filings_last_24h: int | None
+    latest_filing_date: str | None
+
+
+class PublicCoverageResponseListings(_Documented):
+    venues: int | None
+    instruments: int | None
+
+
+class PublicCoverageResponseSearchSection(_Documented):
+    section: str | None
+    items: list[str]
+    forms: list[str]
+    sections: int | None
+    companies: int | None
+    first_filed: str | None
+    last_filed: str | None
+
+
+class PublicCoverageResponse(_Documented):
+    universe: PublicCoverageResponseUniverse
+    facts_total: int | None
+    suspicious_periods: int | None
+    metrics: list[PublicCoverageResponseMetric]
+    metrics_note: str | None
+    ratios: list[PublicCoverageResponseRatio]
+    forms: list[PublicCoverageResponseForm]
+    history: PublicCoverageResponseHistory
+    freshness: PublicCoverageResponseFreshness
+    listings: PublicCoverageResponseListings
+    mapping_version: str | None
+    generated_at: str | None
+    notes: list[str]
+    search_sections: list[PublicCoverageResponseSearchSection]
+    notes_detail: list[NoteDetail]
+
+
+class PublicEventsResponseData(_Documented):
+    type: str | None
+    label: str | None
+    short_label: str | None
+    cik: str | None
+    company_name: str | None
+    ticker: str | None
+    date: str | None
+    form_type: str | None
+    form_label: str | None
+    filing_url: str | None
+
+
+class PublicEventsResponse(_Documented):
+    data: list[PublicEventsResponseData]
+    as_of: str | None
+    notes: list[str]
+
+
+class PublicInsiderActivityResponseDataOwner(_Documented):
+    owner_cik: str | None
+    name: str | None
+    role: str | None
+
+
+class PublicInsiderActivityResponseDataDetail(_Documented):
+    insiders: int | None = None
+    days: int | None = None
+    value_usd: float | None
+    first_trade: str | None = None
+    previous_purchase: str | None = None
+    shares: float | None = None
+    plan_10b5_1: bool | None = None
+
+
+class PublicInsiderActivityResponseDataPreviousValuesDetail(_Documented):
+    value_usd: float | None
+    shares: float | None
+    plan_10b5_1: bool | None
+
+
+class PublicInsiderActivityResponseDataPreviousValues(_Documented):
+    activity_date: str | None
+    owners: list[PublicInsiderActivityResponseDataOwner]
+    detail: PublicInsiderActivityResponseDataPreviousValuesDetail
+
+
+class PublicInsiderActivityResponseData(_Documented):
+    type: str | None
+    label: str | None
+    short_label: str | None
+    cik: str | None
+    activity_date: str | None
+    filing_date: str | None
+    accession_number: str | None
+    owners: list[PublicInsiderActivityResponseDataOwner]
+    detail: PublicInsiderActivityResponseDataDetail
+    filing_url: str | None
+    status: str | None
+    company_name: str | None
+    ticker: str | None
+    corrected_at: str | None = None
+    previous_values: PublicInsiderActivityResponseDataPreviousValues | None = None
+
+
+class PublicInsiderActivityResponse(_Documented):
+    data: list[PublicInsiderActivityResponseData]
+    as_of: str | None
+    notes: list[str]
+
+
+class PublicIposResponseData(_Documented):
+    cik: str | None
+    company_name: str | None
+    ticker: str | None
+    stage: str | None
+    stage_label: str | None
+    label: str | None
+    date: str | None
+    form_type: str | None
+    blank_check: bool | None
+    filing_url: str | None
+    price_low: float | None
+    price_high: float | None
+    price_final: float | None
+    currency: str | None
+    gross_proceeds: float | None
+
+
+class PublicIposResponse(_Documented):
+    data: list[PublicIposResponseData]
+    as_of: str | None
+    notes: list[str]
+
+
+class PublicIpoPipelineResponseDataMilestoneItem(_Documented):
+    form_type: str | None
+    accession_number: str | None
+    filing_date: str | None
+    source_url: str | None
+
+
+class PublicIpoPipelineResponseDataMilestones(_Documented):
+    confidential: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    filed: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    amended: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    listing: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    effective: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    priced: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    withdrawn: PublicIpoPipelineResponseDataMilestoneItem | None = None
+
+
+class PublicIpoPipelineResponseDataTerms(_Documented):
+    gross_proceeds: float | None = None
+    price_final: float | None = None
+    underwriting_discount_per_share: float | None = None
+    underwriting_discount_total: float | None = None
+    quiet_period_end: str | None = None
+    currency: str | None = None
+    exchange: str | None = None
+    ticker: str | None = None
+    underwriters: list[str] | None = None
+    shares_offered: float | None = None
+    price_low: float | None = None
+    price_high: float | None = None
+    shares_secondary: float | None = None
+    lead_underwriters: list[str] | None = None
+    lockup_days: int | None = None
+    shares_primary: float | None = None
+    closing_date: str | None = None
+    lockup_days_max: int | None = None
+    lockup_expiry: str | None = None
+
+
+class PublicIpoPipelineResponseData(_Documented):
+    cik: str | None
+    name: str | None
+    ticker: str | None
+    exchange: str | None
+    kind: str | None
+    stage: str | None
+    blank_check: bool | None
+    last_activity: str | None
+    milestones: PublicIpoPipelineResponseDataMilestones
+    terms: PublicIpoPipelineResponseDataTerms | None
+    derived_terms: list[str]
+
+
+class PublicIpoPipelineResponseCounts(_Documented):
+    confidential: int | None
+    filed: int | None
+    amended: int | None
+    effective: int | None
+    listing: int | None
+    priced: int | None
+    withdrawn: int | None
+
+
+class PublicIpoPipelineResponseWindow(_Documented):
+    activity_days: int | None = None
+    from_: str | None = Field(None, alias="from")
+    lockups_ending_within_days: int | None = None
+
+
+class PublicIpoPipelineResponse(_Documented):
+    data: list[PublicIpoPipelineResponseData]
+    counts: PublicIpoPipelineResponseCounts
+    total: int | None
+    window: PublicIpoPipelineResponseWindow
+    as_of: str | None
+    notes: list[str]
+
+
+class PublicIpoResponseMilestones(_Documented):
+    confidential: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    filed: PublicIpoPipelineResponseDataMilestoneItem
+    amended: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    listing: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    effective: PublicIpoPipelineResponseDataMilestoneItem | None = None
+    priced: PublicIpoPipelineResponseDataMilestoneItem | None = None
+
+
+class PublicIpoResponseTermItem(_Documented):
+    value: list[str] | float | str
+    evidence: str | None
+    derived: bool | None
+    form_type: str | None
+    filing_date: str | None
+    source_url: str | None
+
+
+class PublicIpoResponseTerms(_Documented):
+    gross_proceeds: PublicIpoResponseTermItem | None = None
+    price_final: PublicIpoResponseTermItem | None = None
+    underwriting_discount_per_share: PublicIpoResponseTermItem | None = None
+    underwriting_discount_total: PublicIpoResponseTermItem | None = None
+    quiet_period_end: PublicIpoResponseTermItem | None = None
+    currency: PublicIpoResponseTermItem | None = None
+    underwriters: PublicIpoResponseTermItem | None = None
+    lockup_expiry: PublicIpoResponseTermItem | None = None
+
+
+class PublicIpoResponse(_Documented):
+    cik: str | None
+    name: str | None
+    ticker: str | None
+    exchange: str | None
+    kind: str | None
+    stage: str | None
+    blank_check: bool | None
+    last_activity: str | None
+    milestones: PublicIpoResponseMilestones
+    terms: PublicIpoResponseTerms
+    notes: list[str]
+    resolved: Resolved | None = None
+
+
+class PublicListingEventsResponseVenueItem(_Documented):
+    name: str | None
+    country: str | None
+    region: str | None
+
+
+class PublicListingEventsResponse(_Documented):
+    data: list[ListingEventOut]
+    venues: dict[str, PublicListingEventsResponseVenueItem] = Field(description="Keyed by MIC")
+    generated_at: str | None
+    disclaimer: str | None
+
+
+class StatsResponseService(_Documented):
+    name: str | None
+    version: str | None
+    health: str | None
+
+
+class StatsResponseCompanies(_Documented):
+    known: int | None
+    ingested: int | None
+    with_fetch_errors: int | None
+    filed_last_12_months: int | None
+
+
+class StatsResponseFilings(_Documented):
+    total: int | None
+    with_acceptance_timestamp: int | None
+    last_12_months: int | None
+    latest_filing_date: str | None
+
+
+class StatsResponseFactsByQuality(_Documented):
+    ambiguous_mapping: int | None = None
+    ok: int | None = None
+    partial: int | None = None
+    suspicious_period: int | None = None
+    unit_doubtful: int | None = None
+    invalid_source_value: int | None = None
+
+
+class StatsResponseFactsByMetric(_Documented):
+    capex: int | None = None
+    cash_and_equivalents: int | None = None
+    cost_of_revenue: int | None = None
+    current_assets: int | None = None
+    current_liabilities: int | None = None
+    d_and_a: int | None = None
+    dividends_paid: int | None = None
+    eps_basic: int | None = None
+    eps_diluted: int | None = None
+    gross_profit: int | None = None
+    income_tax: int | None = None
+    interest_expense: int | None = None
+    long_term_debt: int | None = None
+    long_term_debt_current: int | None = None
+    net_income: int | None = None
+    net_interest_income: int | None = None
+    operating_cash_flow: int | None = None
+    operating_income: int | None = None
+    pretax_income: int | None = None
+    profit_loss: int | None = None
+    public_float: int | None = None
+    r_and_d: int | None = None
+    retained_earnings: int | None = None
+    revenue: int | None = None
+    sbc: int | None = None
+    sga: int | None = None
+    share_repurchases: int | None = None
+    shares_basic_weighted: int | None = None
+    shares_diluted_weighted: int | None = None
+    shares_outstanding: int | None = None
+    stockholders_equity: int | None = None
+    total_assets: int | None = None
+    total_liabilities: int | None = None
+
+
+class StatsResponseFacts(_Documented):
+    total: int | None
+    by_quality: StatsResponseFactsByQuality
+    by_metric: StatsResponseFactsByMetric
+
+
+class StatsResponseFreshness(_Documented):
+    last_successful_fetch_at: str | None
+    last_successful_fetch_age_seconds: int | None
+    stale_after_seconds: int | None
+    poll_interval_seconds: int | None
+
+
+class StatsResponseIngestion(_Documented):
+    last_run_status: str | None
+    last_run_started_at: str | None
+    last_run_finished_at: str | None
+    last_run_error_count: int | None
+
+
+class StatsResponseNotifications(_Documented):
+    active_watches: int | None
+    pending_deliveries: int | None
+    delivered_total: int | None
+    failed_total: int | None
+
+
+class StatsResponseListingsEventsByType(_Documented):
+    modified: int | None = None
+    new_listing: int | None = None
+    delisting: int | None = None
+    reinstated: int | None = None
+
+
+class StatsResponseListings(_Documented):
+    venues: int | None
+    instruments: int | None
+    events_by_type: StatsResponseListingsEventsByType
+    latest_event_date: str | None
+
+
+class StatsResponseQualitySnapshotCompanies(_Documented):
+    known: int | None
+    ingested: int | None
+    stale: int | None
+
+
+class StatsResponseQualitySnapshotFilings(_Documented):
+    total: int | None
+    with_acceptance_timestamp: int | None
+    duplicates: int | None
+
+
+class StatsResponseQualitySnapshotFactsByQuality(_Documented):
+    ok: int | None
+    partial: int | None
+    ambiguous_mapping: int | None
+    invalid_source_value: int | None
+
+
+class StatsResponseQualitySnapshotFacts(_Documented):
+    total: int | None
+    by_quality: StatsResponseQualitySnapshotFactsByQuality
+    with_provenance_pct: float | None
+
+
+class StatsResponseQualitySnapshotNotifications(_Documented):
+    pending: int | None
+    delivered_24h: int | None
+    failed_24h: int | None
+    oldest_pending_age_seconds: float | None
+    active_watches: int | None
+
+
+class StatsResponseQualitySnapshotLatency(_Documented):
+    filings_processed_24h: int | None
+    detect_to_process_p50_seconds: int | None
+    detect_to_process_p95_seconds: int | None
+    accept_to_detect_p50_seconds: float | None
+    accept_to_detect_p95_seconds: float | None
+
+
+class StatsResponseQualitySnapshotUniverse(_Documented):
+    active: int | None
+    due: int | None
+    disabled: int | None
+
+
+class StatsResponseQualitySnapshotListings(_Documented):
+    total: int | None
+    listed: int | None
+    events_24h: int | None
+
+
+class StatsResponseQualitySnapshot(_Documented):
+    taken_at: str | None
+    run_id: str | None
+    companies: StatsResponseQualitySnapshotCompanies
+    filings: StatsResponseQualitySnapshotFilings
+    facts: StatsResponseQualitySnapshotFacts
+    notifications: StatsResponseQualitySnapshotNotifications
+    latency: StatsResponseQualitySnapshotLatency
+    universe: StatsResponseQualitySnapshotUniverse
+    listings: StatsResponseQualitySnapshotListings
+
+
+class StatsResponse(_Documented):
+    service: StatsResponseService
+    companies: StatsResponseCompanies
+    filings: StatsResponseFilings
+    facts: StatsResponseFacts
+    freshness: StatsResponseFreshness
+    ingestion: StatsResponseIngestion
+    notifications: StatsResponseNotifications
+    listings: StatsResponseListings
+    quality_snapshot: StatsResponseQualitySnapshot | None
+    mapping_version: str | None
+    generated_at: str | None
+    cache_ttl_seconds: int | None
+    source: str | None
+    disclaimer: str | None
+
+
+class EventTypesResponseData(_Documented):
+    type: str | None
+    label: str | None
+    short_label: str | None
+    source: str | None
+    delivery: str | None
+    type_watch: bool | None
+    min_plan: str | None
+
+
+class EventTypesResponse(_Documented):
+    data: list[EventTypesResponseData]
+
+
+class WatchlistsResponseData(_Documented):
+    id: str | None
+    name: str | None
+    ciks: list[str]
+    columns: list[str]
+    created_at: str | None
+    updated_at: str | None
+
+
+class WatchlistsResponseMeta(_Documented):
+    limit: int | None
+    offset: int | None
+    has_more: bool | None
+
+
+class WatchlistsResponse(_Documented):
+    data: list[WatchlistsResponseData]
+    meta: WatchlistsResponseMeta
+
+
+class WatchlistResponse(_Documented):
+    id: str | None
+    name: str | None
+    ciks: list[str]
+    columns: list[str]
+    created_at: str | None
+    updated_at: str | None
+
+
+class WatchlistRowsResponseData(_Documented):
+    cik: str | None
+    display_name: str | None
+    ticker: str | None
+    cells: dict[str, Any] = Field(description=WATCHLIST_CELLS)
+
+
+class WatchlistRowsResponse(_Documented):
+    id: str | None
+    as_of: str | None
+    columns: list[str]
+    data: list[WatchlistRowsResponseData]
+    notes: list[str]
+
+
+class WatchlistEventsResponseMeta(_Documented):
+    limit: int | None
+    has_more: bool | None
+    next_cursor: str | None
+
+
+class WatchlistEventsResponse(_Documented):
+    id: str | None
+    as_of: str | None
+    data: list[WatchlistEventItem]
+    meta: WatchlistEventsResponseMeta
+    notes: list[str]
+
+
+class ChatSessionsResponseData(_Documented):
+    id: str | None
+    title: str | None
+    company_cik: str | None
+    created_at: str | None
+    updated_at: str | None
+
+
+class ChatSessionsResponse(_Documented):
+    data: list[ChatSessionsResponseData]
+
+
+class ChatSessionResponseMessage(_Documented):
+    role: str | None
+    content: str | None
+    created_at: str | None
+    reply: dict[str, Any] | None = Field(
+        None,
+        description=CHAT_REPLY,
+    )
+
+
+class ChatSessionResponse(_Documented):
+    id: str | None
+    title: str | None
+    company_cik: str | None
+    created_at: str | None
+    updated_at: str | None
+    messages: list[ChatSessionResponseMessage]
 
 
 # the overview's 200: the full overview, or the compact one with view=compact (AV-8)

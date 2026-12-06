@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.core.errors import APIError
 from app.core.plans import PLANS
 from app.db.models import ApiKey, Company, Filing, Watchlist, WatchlistCompany, utcnow
+from app.schemas import documented
 from app.services import intel, ratios, timeline
 from app.services.fact_normalizer import SUPPORTED_METRICS
 from app.services.sec_client import normalize_cik
@@ -133,7 +134,9 @@ def create(body: WatchlistIn, db: Session = Depends(db_session),
     return _out(db, w)
 
 
-@router.get("", summary="Your watchlists")
+@router.get(
+    "", responses={200: {"model": documented.WatchlistsResponse}}, summary="Your watchlists"
+)
 def list_(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=10_000),
           db: Session = Depends(db_session), key: ApiKey = Depends(require_api_key)):  # fmt: skip
     q = select(Watchlist).where(Watchlist.api_key_id == key.id).order_by(Watchlist.created_at)
@@ -142,7 +145,9 @@ def list_(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=
             "meta": {"limit": limit, "offset": offset, "has_more": len(rows) > limit}}  # fmt: skip
 
 
-@router.get("/{wid}", summary="A watchlist")
+@router.get(
+    "/{wid}", responses={200: {"model": documented.WatchlistResponse}}, summary="A watchlist"
+)
 def read(wid: str = Path(max_length=40), db: Session = Depends(db_session),
          key: ApiKey = Depends(require_api_key)):  # fmt: skip
     return _out(db, _get(db, key, wid))
@@ -245,7 +250,11 @@ def _row(db: Session, c: Company, columns: list[str], as_of: date | None) -> dic
             "ticker": c.ticker, "cells": cells}  # fmt: skip
 
 
-@router.get("/{wid}/rows", summary="One row per company with the list's columns")
+@router.get(
+    "/{wid}/rows",
+    responses={200: {"model": documented.WatchlistRowsResponse}},
+    summary="One row per company with the list's columns",
+)
 def rows(wid: str = Path(max_length=40), as_of: date | None = Query(None),
          db: Session = Depends(db_session), key: ApiKey = Depends(require_api_key)):  # fmt: skip
     w = _get(db, key, wid)
@@ -259,7 +268,11 @@ def rows(wid: str = Path(max_length=40), as_of: date | None = Query(None),
                       "reporting currency; a missing value is null, never 0."]}  # fmt: skip
 
 
-@router.get("/{wid}/events", summary="The timeline items of every company in the list")
+@router.get(
+    "/{wid}/events",
+    responses={200: {"model": documented.WatchlistEventsResponse}},
+    summary="The timeline items of every company in the list",
+)
 def events(wid: str = Path(max_length=40), types: str | None = Query(None, max_length=200),
            from_: date | None = Query(None, alias="from"), to: date | None = Query(None),
            as_of: date | None = Query(None), limit: int = Query(50, ge=1, le=200),

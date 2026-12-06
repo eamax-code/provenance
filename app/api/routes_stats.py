@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import db_session, enforce_ip_limit, ip_key, settings_dep
 from app.core.config import Settings
 from app.core.rate_limits import FixedWindowRateLimiter
+from app.schemas import documented
 from app.schemas.common import ErrorEnvelope
 from app.services.stats import CACHE_TTL_SECONDS, cached_stats
 
@@ -17,7 +18,7 @@ ip_limiter = FixedWindowRateLimiter(window_seconds=60, name="stats-minute")
 
 @router.get(
     "/stats",
-    responses={429: {"model": ErrorEnvelope}},
+    responses={200: {"model": documented.StatsResponse}, 429: {"model": ErrorEnvelope}},
     summary="Public service statistics (no API key)",
     description="Coverage and health counts for this deployment, cached for a short interval. "
     "No customer data, no secrets. Rate limited per client address.",

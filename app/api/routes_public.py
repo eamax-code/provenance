@@ -12,6 +12,7 @@ from app.api.dependencies import db_session, enforce_ip_limit, ip_key, settings_
 from app.core.config import Settings
 from app.core.errors import APIError
 from app.core.rate_limits import FixedWindowRateLimiter
+from app.schemas import documented
 from app.schemas.common import ErrorEnvelope
 from app.schemas.public import CompanyStub, PublicCompanyBundle, PublicPlans, ShowcaseList
 from app.services import company_overview as company_overview_service
@@ -95,7 +96,7 @@ def companies(
 
 @router.get(
     "/companies/search",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicCompanySearchResponse}},
     summary="Find a company by name, ticker, former name or CIK (public, at most 10)",
     description="Stored data only, never calls the SEC. is_public_page says whether the "
     "company has a public page.",
@@ -176,7 +177,7 @@ def company_stub(
 
 @router.get(
     "/companies/{cik}/overview",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.OverviewResponse}},
     summary="Everything known about a company, for one page (public)",
     description="Identity and SEC metadata, former names, a cited summary, filing history, key "
     "annual figures, ten fiscal years, recent filings with 8-K item titles, filing activity, "
@@ -222,7 +223,7 @@ def company_overview(
 
 @router.get(
     "/listings/events",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicListingEventsResponse}},
     summary="Recent new listings, delistings and suspensions on covered venues (public)",
 )
 def listing_events(
@@ -236,7 +237,7 @@ def listing_events(
 
 @router.get(
     "/ipos",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicIposResponse}},
     summary="Latest IPO milestones from EDGAR, newest first (public, at most 5)",
 )
 def live_ipos(
@@ -251,7 +252,7 @@ def live_ipos(
 
 @router.get(
     "/ipos/pipeline",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicIpoPipelineResponse}},
     summary="Companies going public by stage, with deal terms (public)",
     description="Stored data only, never calls the SEC. The active pipeline only: activity in "
     "the last 120 days (or lock-ups ending within 180 days with lockup_within_days), at most 200 "
@@ -273,7 +274,7 @@ def ipo_pipeline_public(
 
 @router.get(
     "/ipos/{cik}",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicIpoResponse}},
     summary="One company going public: milestones and deal terms with their evidence (public)",
 )
 def ipo_public(
@@ -302,7 +303,7 @@ def ipo_public(
 
 @router.get(
     "/coverage",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicCoverageResponse}},
     summary="What this service covers: filers, metrics with quality, forms read, history (public)",
     description="Served from a snapshot made when the quality report runs (and daily); its "
     "generated_at says when.",
@@ -331,7 +332,7 @@ def coverage(
 
 @router.get(
     "/insider-activity",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicInsiderActivityResponse}},
     summary="Latest insider activity found in Forms 4 (public, at most 5)",
 )
 def live_insider_activity(
@@ -346,7 +347,7 @@ def live_insider_activity(
 
 @router.get(
     "/events",
-    responses=_ERRORS,
+    responses={**_ERRORS, 200: {"model": documented.PublicEventsResponse}},
     summary="Latest notable filings: restatements, bankruptcies, officer changes and more "
     "(public, at most 5)",
 )

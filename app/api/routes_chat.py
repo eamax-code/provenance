@@ -24,6 +24,7 @@ from app.core.errors import APIError
 from app.core.plans import PLANS
 from app.core.rate_limits import FixedWindowRateLimiter
 from app.db.models import Company
+from app.schemas import documented
 from app.schemas.common import ErrorEnvelope
 from app.services import (
     chat_intents,
@@ -1037,13 +1038,21 @@ def _answer(body: ChatRequest, request: Request, db: Session, settings: Settings
     )
 
 
-@router.get("/sessions", summary="Your saved conversations, newest first")
+@router.get(
+    "/sessions",
+    responses={200: {"model": documented.ChatSessionsResponse}},
+    summary="Your saved conversations, newest first",
+)
 def list_sessions(db: Session = Depends(db_session), key=Depends(require_api_key), limit: int = 50):
     rows = chat_sessions.list_for(db, key.id, min(max(limit, 1), 200))
     return {"data": [chat_sessions.session_dict(r) for r in rows]}
 
 
-@router.get("/sessions/{session_id}", summary="One saved conversation with its messages")
+@router.get(
+    "/sessions/{session_id}",
+    responses={200: {"model": documented.ChatSessionResponse}},
+    summary="One saved conversation with its messages",
+)
 def get_session(
     session_id: uuid.UUID, db: Session = Depends(db_session), key=Depends(require_api_key)
 ):
