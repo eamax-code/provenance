@@ -62,7 +62,13 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (default 1: Fly, Render, or
   one Caddy in front). Entries further left are client-written and never used, so a forged
   header cannot pick a rate-limit bucket. Set it to the number of proxies that append to the
-  header (2 for a CDN in front of Fly), or 0 when nothing is in front. If the container port is
-  also reachable directly, a caller can send one forged entry as if it were the proxy's; do not
-  expose it.
+  header (2 for a CDN in front of Fly), or 0 when nothing is in front. **The hop count must equal
+  the real number of proxies, and 0 when the app is reached directly:** with the default 1 and
+  no proxy, a single client-written entry becomes the address. Production startup logs the hop
+  count as a warning to check. If the container port is also reachable directly, a caller can
+  send one forged entry as if it were the proxy's; do not expose it.
+- Scheme: without `--proxy-headers` the app does not read `X-Forwarded-Proto`. Absolute links
+  (sign-in emails, sitemaps, robots) use `PUBLIC_BASE_URL`, else the request host over https in
+  production; the session cookie is `Secure` and HSTS is sent in production whatever the scheme.
+  Webhooks and the OpenAPI document carry no absolute self-links.
 - Set `PUBLIC_BASE_URL` and `site/shell/site.json` to the chosen domain (ticket 02).

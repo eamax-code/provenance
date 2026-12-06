@@ -115,6 +115,16 @@ def client_ip(request: Request) -> str:
     return chain[-hops] if len(chain) >= hops else peer
 
 
+def public_origin(request: Request, settings: Settings) -> str:
+    """This site's origin for absolute links (sign-in emails, sitemaps): PUBLIC_BASE_URL, else
+    the request's. uvicorn no longer reads X-Forwarded-Proto (SEC-01 H-1), so behind the
+    platform's TLS proxy the request says http: production always links https."""
+    if settings.public_base_url:
+        return settings.public_base_url.rstrip("/")
+    base = str(request.base_url).rstrip("/")
+    return "https://" + base.split("://", 1)[1] if settings.is_production else base
+
+
 def ip_key(request: Request) -> str:
     """The caller's address as a rate-limit key: a salted hash, never the address itself.
 

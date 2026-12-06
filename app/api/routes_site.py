@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import db_session, settings_dep
+from app.api.dependencies import db_session, public_origin, settings_dep
 from app.core.config import Settings
 from app.services import public as public_service
 
@@ -43,7 +43,7 @@ DISALLOW = ("/v1/", "/poc/", "/mcp")
 
 
 def origin(request: Request, settings: Settings) -> str:
-    return (settings.public_base_url or str(request.base_url)).rstrip("/")
+    return public_origin(request, settings)
 
 
 @router.get("/robots.txt", response_class=PlainTextResponse)

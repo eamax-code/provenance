@@ -54,3 +54,31 @@ def test_a_spoofed_leftmost_entry_does_not_change_the_bucket(client, settings):
         settings.public_rate_limit_per_minute = 0
         settings.trusted_proxy_hops = 1
         routes_public.ip_limiter.reset()
+
+
+def test_production_links_are_https_without_proxy_headers(settings):
+    from app.api.dependencies import public_origin
+
+    req = Request({"type": "http", "scheme": "http", "server": ("api.example.org", 80),
+                   "path": "/", "headers": [(b"host", b"api.example.org")]})  # fmt: skip
+    dev = settings.model_copy(update={"app_env": "development", "public_base_url": ""})
+    prod = settings.model_copy(update={"app_env": "production", "public_base_url": ""})
+    named = prod.model_copy(update={"public_base_url": "https://provenance.example/"})
+    assert public_origin(req, dev) == "http://api.example.org"
+    assert public_origin(req, prod) == "https://api.example.org"
+    assert public_origin(req, named) == "https://provenance.example"
+
+
+def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
+    from app import main
+
+    said: list[str] = []
+    monkeypatch.setattr(main.logger, "warning", lambda msg, *a, **k: said.append(msg % a))
+    prod = settings.model_copy(update={"app_env": "production", "trusted_proxy_hops": 2,
+                                       "stats_refresh_seconds": 0})  # fmt: skip
+    main.create_app(prod)
+    text = " ".join(said)
+    assert "TRUSTED_PROXY_HOPS=2" in text and "0 when the app is reached directly" in text
+    said.clear()
+    main.create_app(settings)  # not production: nothing to say
+    assert not [m for m in said if "TRUSTED_PROXY_HOPS" in m]

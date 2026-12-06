@@ -295,6 +295,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json",
     )
     app.state.settings = settings
+    for warning in settings.startup_warnings():  # SEC-01 H-1: the proxy hop count, etc.
+        logger.warning(warning)
     if settings.app_env != "test":  # public statistics refresh in the background (P-01)
         from app.services.stats import start_refresher
 

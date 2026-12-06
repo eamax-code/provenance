@@ -207,6 +207,21 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.app_env == "production"
 
+    def startup_warnings(self) -> list[str]:
+        """Logged at startup in production: settings that are safe only if they match the
+        deployment (no secret values)."""
+        if not self.is_production:
+            return []
+        out = [
+            f"TRUSTED_PROXY_HOPS={self.trusted_proxy_hops}: client addresses are the "
+            f"X-Forwarded-For entry {self.trusted_proxy_hops} from the right; this must equal the "
+            "number of proxies in front that append to it (0 when the app is reached directly), "
+            "or a caller can choose its own rate-limit address"
+        ]
+        if not self.public_base_url:
+            out.append("PUBLIC_BASE_URL is not set: absolute links use the request host over https")
+        return out
+
     def validate_for_runtime(self) -> list[str]:
         """Return a list of human-readable configuration problems (no secret values)."""
         problems: list[str] = []

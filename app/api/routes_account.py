@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import db_session, enforce_ip_limit, ip_key, settings_dep
+from app.api.dependencies import db_session, enforce_ip_limit, ip_key, public_origin, settings_dep
 from app.core.config import Settings, plan_limits
 from app.core.errors import APIError
 from app.core.rate_limits import FixedWindowRateLimiter
@@ -71,7 +71,7 @@ def _signed_in(request: Request, db: Session = Depends(db_session)):
 
 
 def _base_url(request: Request, settings: Settings) -> str:
-    return (settings.public_base_url or str(request.base_url)).rstrip("/")
+    return public_origin(request, settings)
 
 
 def _account_out(db: Session, settings: Settings, account: Account) -> AccountOut:
