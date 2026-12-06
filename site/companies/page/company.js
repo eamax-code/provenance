@@ -1,10 +1,9 @@
-/* The company page (default layout): what the company is, how it is doing and what changed.
-   One call to /v1/public/companies/{cik}/overview, optionally as of a date. Every figure links to
-   its filing on sec.gov; missing values say "not reported"; derived values say so and list their
-   inputs. Events and leadership are information, not signals. */
+/* The company page: /v1/public/companies/{cik}/overview, optionally as of a date. Every figure links to its filing;
+   missing values say "not reported"; derived values say so. Events and leadership are information, not signals. */
 (function () {
   'use strict';
   var P = window.CompanyPage, $ = P.$, el = P.el;
+  function anchor(after) { var h = /^#([a-z][\w-]*)$/.exec(location.hash), t = h && $(h[1]); if (t && (!after || after.compareDocumentPosition(t) & 4)) t.scrollIntoView(); }
   var narrow = window.matchMedia('(max-width: 760px)');
   var data = null, tab = 'income', filingFilter = 'reports', eventFilter = 'all', eventsAll = false;
 
@@ -59,7 +58,7 @@
       var s = document.createElement('script');
       s.src = '/companies/page/company-lower.js';
       // a link to a lower section (#segments) lands there once it has been drawn
-      s.onload = function () { if (lowerData) renderLower(lowerData); var h = /^#([a-z][\w-]*)$/.exec(location.hash), t = h && $(h[1]); if (t) t.scrollIntoView(); };
+      s.onload = function () { if (lowerData) renderLower(lowerData); anchor(); };
       document.body.appendChild(s);
     };
     if ('IntersectionObserver' in window) {
@@ -176,20 +175,18 @@
     $('chart-cap').textContent = 'Revenue by fiscal year; the line is operating margin. Each bar opens its annual report.' + (d.years.some(function (y) { return y.predecessor; }) ? ' Paler bars were reported by the predecessor registrant.' : '');
   }
 
-  // dividends (Q-04): a shared module, loaded only when the page shows them; a deep link below the block re-anchors once it is drawn
+  // dividends (Q-04), lazy; a deep link below re-anchors once drawn
   var dvP; function dv() { return dvP || (dvP = new Promise(function (ok, no) { if (window.prvDividends) return ok(window.prvDividends); var sc = document.createElement('script'); sc.src = '/app/dividends.js'; sc.onload = function () { window.prvDividends ? ok(window.prvDividends) : no(); }; sc.onerror = function () { dvP = null; no(); }; document.head.appendChild(sc); })); }
-  // 11b Key statistics, lazy
-  var lazy = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); };
-  var ksP; function keystats(d) {
-    var host = $('keystats'); if (!host) return;
-    (ksP = ksP || (window.prvCsv ? Promise.resolve() : lazy('/csv.js')).then(function () { return lazy('/companies/page/keystats.js'); }))
-      .then(function () { return window.prvKeyStats.mount(host, P.cik, { asOf: d.as_of }); }).catch(function () { host.hidden = true; });
-  }
+  // lazy sections (11b, UI-C)
+  var lazy = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }, mods = {};
+  function mod(src, run) { (mods[src] = mods[src] || (window.prvCsv ? Promise.resolve() : lazy('/csv.js')).then(function () { return lazy(src); })).then(run).then(function () { anchor(); }).catch(function () {}); }
+  function keystats(d) { if ($('keystats')) mod('/companies/page/keystats.js', function () { return window.prvKeyStats.mount($('keystats'), P.cik, { asOf: d.as_of }); }); }
+  function history(d) { mod('/companies/page/history.js', function () { return Promise.all(['earnings', 'shares'].map(function (k) { return $(k) && window.prvHistory[k]($(k), P.cik, { asOf: d.as_of }); })); }); }
   /* ---- financial statements ---- */
   // P-01b: value it at the reader's price, a shared module; the price stays in the browser (a shared link carries #price=)
   function value(d) { var h = $('value'); lzs('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(P.cik, { asOf: d.as_of }).then(function (r) { if (data === d) V.mount(h, r, { cik: P.cik, level: 'h2', asOf: d.as_of, hash: location.hash, name: d.company.display_name }); }); }).catch(function () {}); }
 
-  // Q-05 fund holders (Form N-PORT): a shared module, loaded when the section nears the screen
+  // Q-05 fund holders, lazy near the screen
   function funds(d) {
     var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () {}); };
     if (!window.IntersectionObserver) return go('value');
@@ -243,7 +240,7 @@
     t.appendChild(tb);
     var pc = Object.keys(predCiks);
     box.replaceChildren(t);
-    if (tab === 'income') { var dh = el('section', { class: 'dv', 'aria-label': 'Dividends' }); box.appendChild(dh); dv().then(function (D) { return D.load(P.cik, { asOf: d.as_of }).then(function (r) { if (!dh.isConnected) return; D.block(dh, r, { cols: idx.map(function (i) { return st.fiscal_years[i]; }), basis: 'as_reported', period: 'annual', newestFirst: narrow.matches }); var h = /^#([a-z][\w-]*)$/.exec(location.hash), tg = h && $(h[1]); if (tg && dh.compareDocumentPosition(tg) & 4) tg.scrollIntoView(); }); }).catch(function () {}); }
+    if (tab === 'income') { var dh = el('section', { class: 'dv', 'aria-label': 'Dividends' }); box.appendChild(dh); dv().then(function (D) { return D.load(P.cik, { asOf: d.as_of }).then(function (r) { if (!dh.isConnected) return; D.block(dh, r, { cols: idx.map(function (i) { return st.fiscal_years[i]; }), basis: 'as_reported', period: 'annual', newestFirst: narrow.matches }); anchor(dh); }); }).catch(function () {}); }
     // K-05d: a year the successor reports keeps its own figures only; a figure it left out is blank, and the note says
     // where the predecessor's as-filed figure is (the API's words, its name linking its page)
     var gaps = sec.gap_notes || [];
@@ -339,7 +336,7 @@
 
   function render(d) {
     P.cur = (d.company && d.company.reporting_currency) || 'USD';
-    header(d); story(d); keystats(d); value(d); statements(d); events(d); filings(d); renderLower(d); funds(d);
+    header(d); story(d); keystats(d); value(d); statements(d); history(d); events(d); filings(d); renderLower(d); funds(d);
     $('asof').value = d.as_of || '';
     var picks = $('asof-picks'); picks.textContent = '';
     var ends = d.years.map(function (y) { return y; }).filter(function (y) { return y.period_end; });

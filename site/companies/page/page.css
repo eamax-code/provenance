@@ -136,3 +136,4 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
 .ks-y, .ks-p { font-size: 12px; color: var(--muted); }
 .ks-stale .ks-v { color: var(--muted); font-weight: 400; }
 .ks-np { margin: 0; }
+.h-split td { background: var(--surface); font-size: .9rem; } .h-unknown th, .h-unknown td { color: var(--muted); }

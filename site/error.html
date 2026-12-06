@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <script src="/shell/shell.js"></script>
 <!-- /shell:head -->
+<meta name="request-id" content="">
+<script src="/error.js" defer></script>
 <link rel="stylesheet" href="/app/app.css">
 <link rel="stylesheet" href="/public.css">
 <link rel="stylesheet" href="/docs.css">
@@ -76,6 +78,7 @@
     <p class="code-num" aria-hidden="true">500</p>
     <h1>Something went wrong on our side</h1>
     <p>The error has been logged. Try again in a moment; if it keeps happening, check the status page.</p>
+    <p class="req-id" id="req-id" hidden>Request id <code id="req-id-v"></code> <button type="button" class="btn small" id="req-copy">Copy for support</button></p>
     <div class="doc-cards">
       <a href="/companies/"><b>Companies</b><span>Showcase companies, no key needed</span></a>
       <a href="/developers/"><b>Developer docs</b><span>Quickstart, guides and the API reference</span></a>

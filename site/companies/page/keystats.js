@@ -53,11 +53,11 @@
         return rs.length ? el('div', { class: 'ks-g' }, [el('h3', { text: g[0] }), el('dl', {}, rs)]) : null;
       });
       host.hidden = false;
-      host.replaceChildren(
+      host.replaceChildren.apply(host, [
         el('div', { class: 'ks-h' }, [el('h2', { id: 't-ks', text: 'Key statistics' }), el('p', { class: 'muted small', text: (lfy.label ? lfy.label + ', ' : '') + 'as filed; each figure opens its filing. "d" marks a figure worked out from two filed ones.' + (cur !== 'USD' ? ' In ' + cur + ', as reported.' : '') }),
           window.prvCsv ? window.prvCsv('key-statistics-' + parseInt(cik, 10), url, b.notes) : null]),
         el('div', { class: 'ks-grid' }, groups),
-        b.not_provided_reason ? el('p', { class: 'muted small ks-np', text: 'No market figures (price, market cap, P/E): ' + b.not_provided_reason.replace(/ Use \/v1\S+ .*$/, '') + ' Type a price in "Value it at your price" below.' }) : null);
+        b.not_provided_reason ? el('p', { class: 'muted small ks-np', text: 'No market figures (price, market cap, P/E): ' + b.not_provided_reason.replace(/ Use \/v1\S+ .*$/, '') + ' Type a price in "Value it at your price" below.' }) : null].filter(Boolean));
     }).catch(function () { host.hidden = true; });
   }
   window.prvKeyStats = { mount: mount };

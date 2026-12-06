@@ -75,6 +75,8 @@ BUDGETS = {
     "fund holders module": (["app/funds.js"], 4_500),
     # Key statistics on the company page (11b, AV-8), loaded only when shown: 2.1 KB
     "key statistics module": (["companies/page/keystats.js"], 2_600),
+    # Earnings, and Shares and splits on the company page (UI-C, AV-5..7), loaded only when shown: 3.1 KB
+    "company history module": (["companies/page/history.js"], 3_200),
     "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),
