@@ -176,6 +176,7 @@ def test_cache_policy_unit():
     assert cache_policy("/mcp", "application/json") is None
     assert cache_policy("/chat.js", "text/javascript").startswith("public, max-age=3600")
     assert cache_policy("/IMG/X.JPG", "image/jpeg").startswith("public")
+    assert cache_policy("/img/footer-480.avif", "image/avif").startswith("public")  # P2-18
     assert cache_policy("/status/", "text/html; charset=utf-8") == "no-cache"
     assert cache_policy("/llms.txt", "text/plain") is None
 

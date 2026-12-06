@@ -79,29 +79,59 @@ from app.services.usage import record_usage
 
 # DX-4 phase 4: what each tag of the API reference covers
 OPENAPI_TAGS = [
-    {"name": "companies", "description": "One company: identity, filings, reported figures, "
-     "statements, overview, earnings, shares, splits, dividends and the Q-series views, each "
-     "figure with its filing."},
-    {"name": "facts", "description": "Figures across companies: screen by a metric for a "
-     "period, and the periods a screen can use."},
-    {"name": "search", "description": "Find companies by name, ticker, CIK, ISIN or LEI, and "
-     "search filing text (risk factors, MD&A)."},
-    {"name": "connections", "description": "People and links between companies: insiders, "
-     "interlocks, holders, subsidiaries, 13F managers, activists, executive pay, corporate "
-     "trees."},
-    {"name": "events", "description": "What just happened: the event feed (poll or stream) and "
-     "the event types it carries."},
-    {"name": "watches", "description": "Your watchlists, company watches, type watches, "
-     "calendars and their webhook deliveries."},
-    {"name": "ipos", "description": "Companies going public: confidential and public filings "
-     "through pricing, from EDGAR."},
-    {"name": "markets", "description": "New listings and listing events in Canada, the UK and "
-     "the EU, from each venue's own publications."},
+    {
+        "name": "companies",
+        "description": "One company: identity, filings, reported figures, "
+        "statements, overview, earnings, shares, splits, dividends and the Q-series views, each "
+        "figure with its filing.",
+    },
+    {
+        "name": "facts",
+        "description": "Figures across companies: screen by a metric for a "
+        "period, and the periods a screen can use.",
+    },
+    {
+        "name": "search",
+        "description": "Find companies by name, ticker, CIK, ISIN or LEI, and "
+        "search filing text (risk factors, MD&A).",
+    },
+    {
+        "name": "connections",
+        "description": "People and links between companies: insiders, "
+        "interlocks, holders, subsidiaries, 13F managers, activists, executive pay, corporate "
+        "trees.",
+    },
+    {
+        "name": "events",
+        "description": "What just happened: the event feed (poll or stream) and "
+        "the event types it carries.",
+    },
+    {
+        "name": "watches",
+        "description": "Your watchlists, company watches, type watches, "
+        "calendars and their webhook deliveries.",
+    },
+    {
+        "name": "ipos",
+        "description": "Companies going public: confidential and public filings "
+        "through pricing, from EDGAR.",
+    },
+    {
+        "name": "markets",
+        "description": "New listings and listing events in Canada, the UK and "
+        "the EU, from each venue's own publications.",
+    },
     {"name": "exports", "description": "Bounded bulk exports of figures, as CSV or JSON."},
-    {"name": "public", "description": "Keyless routes behind the public site: plans, coverage, "
-     "showcase companies, company stubs, IPOs and live activity. Per-address limits."},
-    {"name": "chat", "description": "Ask questions in plain language; answers cite the filings "
-     "they come from. Saved conversations."},
+    {
+        "name": "public",
+        "description": "Keyless routes behind the public site: plans, coverage, "
+        "showcase companies, company stubs, IPOs and live activity. Per-address limits.",
+    },
+    {
+        "name": "chat",
+        "description": "Ask questions in plain language; answers cite the filings "
+        "they come from. Saved conversations.",
+    },
     {"name": "developer", "description": "Your API keys, usage and account."},
     {"name": "operations", "description": "Liveness, readiness and service statistics."},
 ]
@@ -163,7 +193,8 @@ MCP_CHANNEL_HEADER = "x-provenance-channel"
 # Static files are not fingerprinted, so they are cached for an hour and then revalidated with
 # their ETag; pages are always revalidated so a deploy shows at once (GH #21).
 STATIC_MAX_AGE = 3600
-STATIC_SUFFIXES = (".css", ".js", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".woff2", ".ico")
+STATIC_SUFFIXES = (".css", ".js", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".avif", ".woff2",
+                   ".ico")  # fmt: skip
 
 
 def cache_policy(path: str, content_type: str) -> str | None:
