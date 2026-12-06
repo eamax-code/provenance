@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -58,6 +58,7 @@ from app.api import (
     routes_valuation,
     routes_watchlists,
 )
+from app.api.dependencies import strict_query
 from app.api.identifier_middleware import CompanyIdentifierMiddleware
 from app.core import rate_limits
 from app.core.config import Settings, get_settings
@@ -319,6 +320,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None,  # the reference is site/docs/, in the site's own layout
         redoc_url=None,
         openapi_url="/openapi.json",
+        # AV-2: every API route refuses query parameters it does not take (422 with the
+        # accepted list), so a typo or an unsupported format=csv never returns other data
+        dependencies=[Depends(strict_query)],
     )
     app.state.settings = settings
     for warning in settings.startup_warnings():  # SEC-01 H-1: the proxy hop count, etc.

@@ -84,7 +84,12 @@ def value_co(db):
 
 
 def test_inputs_are_filed_figures_with_concepts_periods_and_filings(client, auth, value_co):
-    r = client.get(f"/v1/companies/{CIK}/valuation-inputs?price=123", headers=auth)
+    # a price is never taken: refused like any parameter the endpoint does not have (AV-2),
+    # and the value is not repeated back
+    refused = client.get(f"/v1/companies/{CIK}/valuation-inputs?price=123", headers=auth)
+    assert refused.status_code == 422 and refused.json()["error"]["code"] == "unknown_parameter"
+    assert "123" not in refused.text
+    r = client.get(f"/v1/companies/{CIK}/valuation-inputs", headers=auth)
     body = r.json()
     assert r.status_code == 200 and "price" not in json.dumps(body).replace("price ", "")
     assert (body["currency"], body["share_basis"], body["sector_basis"]) == ("USD", "single", None)

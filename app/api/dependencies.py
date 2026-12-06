@@ -259,11 +259,16 @@ def require_reader(
     return DemoPrincipal()
 
 
+ALWAYS_ACCEPTED = {"api_key"}  # the demo key in a browser URL (require_reader reads it)
+
+
 def strict_query(request: Request) -> None:
     """Refuse query parameters the endpoint does not take (422), so a typo such as ?type= for
     ?event_type= fails loudly instead of returning unfiltered data."""
     import difflib
 
+    if not request.url.path.startswith("/v1/"):  # the site's pages keep their own parameters
+        return
     route = request.scope.get("route")
     dependant = getattr(route, "dependant", None)
     if dependant is None:
@@ -273,7 +278,7 @@ def strict_query(request: Request) -> None:
         own = {p.alias for p in d.query_params}
         return own.union(*(names(sub) for sub in d.dependencies)) if d.dependencies else own
 
-    known = names(dependant)
+    known = names(dependant) | ALWAYS_ACCEPTED
     unknown = sorted(set(request.query_params) - known)
     if unknown:
         hints = {u: difflib.get_close_matches(u, known, n=2, cutoff=0.5) for u in unknown}
