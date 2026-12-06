@@ -81,3 +81,17 @@ def test_resolve_and_check_blocks_private_resolution(monkeypatch):
     )
     with pytest.raises(UnsafeDestination):
         resolve_and_check("https://nx.example.com/")
+
+
+def test_encoded_and_site_local_addresses_are_refused_at_create():
+    # SEC-01 L-3: the create check parses a numeric host as delivery's resolver does, and
+    # refuses spellings that mean different addresses to different resolvers
+    for url in ("https://2130706433/hook", "https://0x7f.0.0.1/hook", "https://127.1/hook",
+                "https://0177.0.0.1/hook", "https://0x7f000001/hook", "https://[fec0::1]/hook",
+                "https://[::ffff:127.0.0.1]/hook", "https://[fec0::1]:8443/hook"):  # fmt: skip
+        with pytest.raises(UnsafeDestination):
+            validate_webhook_url(url)
+    assert not is_ip_allowed("fec0::1") and not is_ip_allowed("feff:ffff::1")
+    for url in ("https://93.184.216.34/hook", "https://hooks.example.com/hook",
+                "https://[2606:2800:220:1::1]/hook"):  # fmt: skip
+        assert validate_webhook_url(url) == url

@@ -41,7 +41,10 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   address. A database that served requests before this change runs
   `scripts/purge_rate_limit_identifiers.py` once.
 - **Webhooks:** private, loopback, link-local and metadata addresses are refused when a watch is
-  created, and again at delivery after DNS resolution. Delivery resolves once and connects to
+  created, and again at delivery after DNS resolution. At creation a numeric host is parsed
+  as delivery's resolver parses it, and numeric IPv4 spellings other than a plain dotted quad
+  (`2130706433`, `0x7f.0.0.1`, `127.1`) are refused, as is site-local `fec0::/10`. Delivery
+  resolves once and connects to
   the address it checked (the request carries the original Host and TLS name), so a DNS
   rebinding cannot swap in a private address between the check and the connection. Redirects
   are not followed. The test event answers only "destination did not accept the delivery",

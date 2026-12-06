@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
@@ -32,6 +33,7 @@ _BLOCKED_NETWORKS = [
         "2001:db8::/32",
         "fc00::/7",
         "fe80::/10",
+        "fec0::/10",  # site-local (deprecated, still routed privately)
         "ff00::/8",
     )
 ]
@@ -40,8 +42,26 @@ _BLOCKED_HOSTNAMES = {"localhost", "metadata.google.internal", "metadata", "inst
 _BLOCKED_SUFFIXES = (".localhost", ".local", ".internal", ".localdomain")
 
 
+# SEC-01 L-3: numeric IPv4 spellings other than a plain dotted quad ("2130706433", "0x7f.0.0.1",
+# "127.1", "0177.0.0.1") mean different addresses to different resolvers; never accepted
+_NUMERIC_IPV4 = re.compile(r"(0x[0-9a-f]*|\d+)(\.(0x[0-9a-f]*|\d+)){0,3}", re.I)
+_DOTTED_QUAD = re.compile(
+    r"(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}"
+)
+
+
 class UnsafeDestination(ValueError):
     pass
+
+
+def numeric_addresses(host: str) -> list[str] | None:
+    """The addresses a numeric host means, parsed as delivery's resolver parses it (getaddrinfo,
+    numeric only: no DNS); None for a name."""
+    try:
+        infos = socket.getaddrinfo(host, None, flags=socket.AI_NUMERICHOST)
+    except (socket.gaierror, UnicodeError):
+        return None
+    return sorted({info[4][0] for info in infos})
 
 
 @dataclass(frozen=True)
@@ -87,11 +107,10 @@ def validate_webhook_url(url: str, allow_private: bool = False, require_https: b
     if not allow_private:
         if host in _BLOCKED_HOSTNAMES or host.endswith(_BLOCKED_SUFFIXES):
             raise UnsafeDestination("Webhook host is not allowed.")
-        try:
-            literal = ipaddress.ip_address(host)
-        except ValueError:
-            literal = None
-        if literal is not None and not is_ip_allowed(host):
+        if _NUMERIC_IPV4.fullmatch(host) and not _DOTTED_QUAD.fullmatch(host):
+            raise UnsafeDestination("Webhook host must be a name or a plain IP address.")
+        numeric = numeric_addresses(host.strip("[]"))
+        if numeric is not None and not all(is_ip_allowed(a) for a in numeric):
             raise UnsafeDestination("Webhook host resolves to a disallowed address.")
     return url
 
