@@ -41,8 +41,11 @@ Reviewed 2026-11-15. Each point is checked by a test in `tests/integration/test_
   address. A database that served requests before this change runs
   `scripts/purge_rate_limit_identifiers.py` once.
 - **Webhooks:** private, loopback, link-local and metadata addresses are refused when a watch is
-  created, and again at delivery after DNS resolution. Redirects are not followed. Deliveries are
-  signed with HMAC-SHA256 under a per-watch secret.
+  created, and again at delivery after DNS resolution. Delivery resolves once and connects to
+  the address it checked (the request carries the original Host and TLS name), so a DNS
+  rebinding cannot swap in a private address between the check and the connection. Redirects
+  are not followed. The test event answers only "destination did not accept the delivery",
+  never which step failed. Deliveries are signed with HMAC-SHA256 under a per-watch secret.
 - **Errors:** one JSON envelope with a request ID; no stack traces, SQL or upstream bodies.
 
 ## Language model

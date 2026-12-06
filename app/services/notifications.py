@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.logging import log_event
 from app.core.security import derive_watch_secret, sign_webhook
-from app.core.ssrf import UnsafeDestination, resolve_and_check
+from app.core.ssrf import UnsafeDestination, pinned_request, resolve_and_check
 from app.core.timeutil import iso_z
 from app.db.models import (
     Company,
@@ -119,6 +119,7 @@ def _type_watch_deliveries(db: Session, filing: Filing, now: datetime) -> int:
 
 
 TEST_EVENT_TYPE = "sec.test"
+TEST_NOT_ACCEPTED = "destination did not accept the delivery"
 
 
 def send_test_event(settings: Settings, watch, sender: WebhookSender | None = None) -> dict:
@@ -136,8 +137,10 @@ def send_test_event(settings: Settings, watch, sender: WebhookSender | None = No
     sender = sender or WebhookSender(settings)
     outcome, status_code, error = _attempt_webhook(settings, sender, watch, _NS(event_id=event_id),
                                                    payload)  # fmt: skip
+    # SEC-01 M-1: one generic reason; which step failed (lookup, refusal, connect, timeout) would
+    # make the test a probe of addresses and ports
     return {"event_id": event_id, "delivered": outcome == "delivered", "status_code": status_code,
-            "error": error}  # fmt: skip
+            "error": None if outcome == "delivered" else TEST_NOT_ACCEPTED}  # fmt: skip
 
 
 def create_insider_deliveries(db: Session, rows: list[InsiderActivity], now=None) -> int:
@@ -372,8 +375,14 @@ class WebhookSender:
         )
 
     def send(self, url: str, body: bytes, headers: dict[str, str]) -> httpx.Response:
-        resolve_and_check(url, allow_private=self.settings.webhook_allow_private_destinations)
-        return self.http.post(url, content=body, headers=headers)
+        """Resolve once, check every address, then connect to the checked one (SEC-01 M-1);
+        redirects are never followed."""
+        target = resolve_and_check(
+            url, allow_private=self.settings.webhook_allow_private_destinations
+        )
+        pinned, host = pinned_request(url, target)
+        return self.http.post(pinned, content=body, headers={**headers, "Host": host},
+                              extensions={"sni_hostname": target.hostname})  # fmt: skip
 
 
 def deliver_pending(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 _BLOCKED_NETWORKS = [
     ipaddress.ip_network(n)
@@ -113,3 +113,16 @@ def resolve_and_check(url: str, allow_private: bool = False) -> ResolvedTarget:
             if not is_ip_allowed(addr):
                 raise UnsafeDestination("Webhook host resolves to a disallowed address.")
     return ResolvedTarget(hostname=host, port=port, addresses=addresses)
+
+
+def pinned_request(url: str, target: ResolvedTarget) -> tuple[str, str]:
+    """SEC-01 M-1: the URL rewritten to the checked address, and the Host header naming the
+    original host, so delivery connects to the address just checked (no second lookup a DNS
+    rebinding could answer differently). TLS still verifies the original name (the caller sends
+    it as the sni_hostname extension)."""
+    parts = urlsplit(url)
+    ip = ipaddress.ip_address(target.addresses[0].split("%", 1)[0])
+    host = f"[{ip}]" if ip.version == 6 else str(ip)
+    port = f":{parts.port}" if parts.port else ""
+    name = target.hostname if ":" not in target.hostname else f"[{target.hostname}]"
+    return urlunsplit((parts.scheme, host + port, parts.path, parts.query, "")), name + port
