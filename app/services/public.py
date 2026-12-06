@@ -326,7 +326,7 @@ def company_bundle(db: Session, settings: Settings, cik: str) -> PublicCompanyBu
 
 LISTINGS_ATTRIBUTION = (
     "Listing data from ESMA FIRDS, FCA FIRDS and GLEIF; Provenance is independent and not "
-    "affiliated with ESMA, the FCA, GLEIF, the CSA, TMX, the CSE or any exchange. new_listing "
+    "affiliated with ESMA, the FCA, GLEIF or any exchange. new_listing "
     "means an instrument first traded on a venue recently and is not an IPO determination."
 )
 

@@ -36,7 +36,7 @@ NOTES = [
     "each row); coverage is limited to the venues this deployment ingests.",
     "new_listing means an instrument first traded on a venue recently; it is not an IPO "
     "determination. ipo events exist only where the source states an IPO.",
-    "Independent service, not affiliated with ESMA, the FCA, the CSA, TMX or any exchange.",
+    "Independent service, not affiliated with ESMA, the FCA, GLEIF or any exchange.",
 ]
 
 
