@@ -20,6 +20,7 @@ SITEMAP_PAGES = (
     "/developers/",
     "/docs/",
     "/docs/flags/",
+    "/docs/errors/",
     "/companies/",
     "/search/",
     "/insiders/",
