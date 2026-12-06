@@ -43,6 +43,7 @@ from app.api import (
     routes_managers,
     routes_markets,
     routes_mcp,
+    routes_nonprofits,
     routes_notifications,
     routes_ownership,
     routes_people,
@@ -398,6 +399,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_managers.router)
     app.include_router(routes_watchlists.router)
     app.include_router(routes_ipos.router)
+    if settings.nonprofits_enabled:  # off until the nonprofit data is loaded (NP-4)
+        app.include_router(routes_nonprofits.router)
     app.include_router(routes_notifications.router)
     app.include_router(routes_listing_watches.router)
     app.include_router(routes_type_watches.router)

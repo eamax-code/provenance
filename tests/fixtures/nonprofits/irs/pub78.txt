@@ -1,0 +1,5 @@
+
+
+900000001|Example Community Food Bank|Springfield|IL|United States|PC
+900000006|Example Reinstated Society Inc|Austin|TX|United States|PC
+900000010|Example Lodge|Reno|NV|United States|EO,LODGE

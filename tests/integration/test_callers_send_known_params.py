@@ -87,7 +87,10 @@ def _written_urls():
 
 
 def test_every_written_api_url_uses_parameters_its_route_takes(client):
-    routes = _routes(client.app)
+    from app.api import routes_nonprofits
+
+    # routes behind a flag that is off by default (NONPROFITS_ENABLED) are documented too
+    routes = [*_routes(client.app), *routes_nonprofits.router.routes]
     bad, unmatched, checked = [], [], 0
     for where, path, names in _written_urls():
         route = next((r for r in routes if r.path_regex.match(path)), None)

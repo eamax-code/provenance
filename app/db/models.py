@@ -2027,6 +2027,248 @@ class FormDFiling(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+# --- NP-1/NP-2: nonprofits (expert_nonprofits_us_ca.md §7.1) ---------------------------------
+# Citations are text (source name and release month); bulk-file URLs are never stored. Never
+# stored: the BMF in-care-of name, 990-N officer names, addresses and emails, CRA director names,
+# filer-written programme text, Schedule B, and CRA revoked/annulled status.
+
+
+class NonprofitSourceFile(Base):
+    """Each IRS or CRA bulk file loaded: its release, publication date (Last-Modified), SHA-256
+    and the rows read, loaded and rejected. The download URL stays in loader code only."""
+
+    __tablename__ = "nonprofit_source_files"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)  # irs/eo1.csv, cra/2024/ident_..
+    source: Mapped[str] = mapped_column(Text, nullable=False)  # irs_bmf|irs_pub78|..|cra
+    release: Mapped[str] = mapped_column(Text, nullable=False)  # November 2026 | 2024 release
+    citation: Mapped[str] = mapped_column(Text, nullable=False)  # IRS EO BMF, November 2026
+    attribution: Mapped[str] = mapped_column(Text, nullable=False)
+    published: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    rows_read: Mapped[int] = mapped_column(Integer, nullable=False)
+    rows_loaded: Mapped[int] = mapped_column(Integer, nullable=False)
+    rows_rejected: Mapped[int] = mapped_column(Integer, nullable=False)
+    loaded_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class Nonprofit(Base):
+    """A US exempt organization (EIN) or a Canadian registered charity (BN). Column groups keep
+    their own source: identity_* (name and the organization's address, from the best source
+    seen: BMF, then Pub 78, revocation list, 990-N; CRA ident for Canada), bmf_*, pub78_*, cra_*.
+    The street is stored from the BMF and CRA ident only, never from the 990-N."""
+
+    __tablename__ = "nonprofits"
+    __table_args__ = (
+        Index("ix_nonprofits_bn9", "bn9"),
+        Index("ix_nonprofits_country_region", "country", "region"),
+        Index("ix_nonprofits_ntee", "ntee_code"),
+    )
+
+    np_key: Mapped[str] = mapped_column(Text, primary_key=True)  # us:382689033 | ca:...RR0001
+    country: Mapped[str] = mapped_column(String(2), nullable=False)  # US | CA
+    ein: Mapped[str | None] = mapped_column(String(9), nullable=True, unique=True)
+    bn: Mapped[str | None] = mapped_column(String(15), nullable=True, unique=True)
+    bn9: Mapped[str | None] = mapped_column(String(9), nullable=True)
+    legal_name: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_name: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF SORT_NAME
+    operating_name: Mapped[str | None] = mapped_column(Text, nullable=True)  # CRA account / DBA
+    address_line1: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address_line2: Mapped[str | None] = mapped_column(Text, nullable=True)
+    city: Mapped[str | None] = mapped_column(Text, nullable=True)
+    region: Mapped[str | None] = mapped_column(Text, nullable=True)  # state / province
+    postal_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    country_code: Mapped[str | None] = mapped_column(Text, nullable=True)  # as filed
+    identity_rank: Mapped[int] = mapped_column(Integer, nullable=False)  # 1 best (BMF / CRA)
+    identity_citation: Mapped[str] = mapped_column(Text, nullable=False)
+    identity_file: Mapped[str] = mapped_column(Text, nullable=False)
+    # IRS EO BMF codes, as filed
+    subsection: Mapped[str | None] = mapped_column(Text, nullable=True)
+    classification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    affiliation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    foundation_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deductibility_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    organization_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    activity_codes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    exempt_status_code: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF STATUS
+    group_exemption: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF GROUP
+    filing_req_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pf_filing_req_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accounting_period: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF ACCT_PD
+    ntee_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ruling_yyyymm: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF RULING
+    # the BMF amounts: "IRS master file summary, tax period YYYYMM", never a financial statement
+    bmf_tax_period: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bmf_asset_amt: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    bmf_income_amt: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    bmf_revenue_amt: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    bmf_amounts_label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bmf_citation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bmf_file: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Publication 78: eligible to receive tax-deductible contributions
+    pub78_deductibility: Mapped[str | None] = mapped_column(Text, nullable=True)  # PC, EO,LODGE
+    pub78_citation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pub78_file: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # CRA ident
+    cra_category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cra_sub_category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cra_designation: Mapped[str | None] = mapped_column(Text, nullable=True)  # A | B | C
+    cra_ident_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attribution: Mapped[str | None] = mapped_column(Text, nullable=True)  # OGL-C for Canada
+    # active (in the current BMF) | revoked (IRS list, not reinstated, not in the BMF) | unknown
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="unknown")
+    status_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status_citation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quality_status: Mapped[str] = mapped_column(Text, nullable=False, default="ok")
+    quality_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_detected_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)  # internal
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class NonprofitStatusEvent(Base):
+    """A dated status event: irs_auto_revoked, irs_reinstated (revocation list), irs_terminated
+    _990n (990-N terminated flag). Idempotent per key, event type and effective date as filed."""
+
+    __tablename__ = "nonprofit_status_events"
+    __table_args__ = (Index("ix_np_status_events_key", "np_key", "effective_date"),)
+
+    event_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    np_key: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_date_raw: Mapped[str | None] = mapped_column(Text, nullable=True)  # as filed
+    posted_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    posted_date_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
+    citation: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)
+    first_detected_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class NonprofitReturn(Base):
+    """One filed return: a 990-N e-Postcard (irs990n:EIN:YEAR) or a T3010 (cra:BN:FPE:FORMID).
+    T3010 programme areas are codes and percentages only; directors are a count only."""
+
+    __tablename__ = "nonprofit_returns"
+    __table_args__ = (Index("ix_np_returns_key_period", "np_key", "period_end"),)
+
+    return_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    np_key: Mapped[str] = mapped_column(Text, nullable=False)
+    country: Mapped[str] = mapped_column(String(2), nullable=False)
+    form_type: Mapped[str] = mapped_column(Text, nullable=False)  # 990N | T3010
+    form_id: Mapped[str | None] = mapped_column(Text, nullable=True)  # T3010 version, e.g. 27
+    tax_year: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 990-N
+    period_start: Mapped[date | None] = mapped_column(Date, nullable=True)  # null for T3010
+    period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    section_used: Mapped[str | None] = mapped_column(Text, nullable=True)  # T3010: D | 6
+    name_as_filed: Mapped[str | None] = mapped_column(Text, nullable=True)  # 990-N
+    terminated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # 990-N
+    website: Mapped[str | None] = mapped_column(Text, nullable=True)  # 990-N, never an email
+    director_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # T3010
+    program_areas: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON codes + pct
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON flags as filed
+    row_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON per source table
+    mapping_version: Mapped[str] = mapped_column(Text, nullable=False)
+    quality_status: Mapped[str] = mapped_column(Text, nullable=False, default="ok")
+    citation: Mapped[str] = mapped_column(Text, nullable=False)
+    attribution: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)
+    first_detected_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class NonprofitFinancial(Base):
+    """A T3010 financial observation, long format (§7.2, mapping np-1.0.0): a line as filed
+    (line_code, value_raw) with its normalized concept where mapped, or a derived concept
+    (derived, derivation). Values as filed, never rescaled; a blank line is no row."""
+
+    __tablename__ = "nonprofit_financials"
+    __table_args__ = (
+        Index("ix_np_financials_return", "return_key"),
+        Index("ix_np_financials_concept", "np_key", "concept", "period_end"),
+    )
+
+    observation_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    return_key: Mapped[str] = mapped_column(Text, nullable=False)
+    np_key: Mapped[str] = mapped_column(Text, nullable=False)
+    concept: Mapped[str | None] = mapped_column(Text, nullable=True)  # total_revenue, ...
+    line_code: Mapped[str | None] = mapped_column(Text, nullable=True)  # 4700
+    source_line: Mapped[str | None] = mapped_column(Text, nullable=True)  # T3010 l.4700
+    value: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    value_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    unit: Mapped[str] = mapped_column(Text, nullable=False)  # CAD | count
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    derived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    derivation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    mapping_version: Mapped[str] = mapped_column(Text, nullable=False)
+    quality_status: Mapped[str] = mapped_column(Text, nullable=False, default="ok")
+    citation: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class NonprofitCompBand(Base):
+    """T3010 Schedule 3: counts of the ten highest-paid positions per published band and the
+    full-time/part-time totals, as filed. Never names."""
+
+    __tablename__ = "nonprofit_comp_bands"
+    __table_args__ = (Index("ix_np_comp_bands_key", "np_key", "period_end"),)
+
+    return_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    np_key: Mapped[str] = mapped_column(Text, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    full_time_positions: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 300
+    band_1_39999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 305
+    band_40000_79999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 310
+    band_80000_119999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 315
+    band_120000_159999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 320
+    band_160000_199999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 325
+    band_200000_249999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 330
+    band_250000_299999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 335
+    band_300000_349999: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 340
+    band_350000_plus: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 345
+    part_time_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 370
+    part_time_compensation: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    total_compensation: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    raw: Mapped[str] = mapped_column(Text, nullable=False)  # JSON {line: as filed}
+    quality_status: Mapped[str] = mapped_column(Text, nullable=False, default="ok")
+    citation: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class NonprofitGrant(Base):
+    """A gift from a charity to a qualified donee (T3010 / T1236), as filed: a BN-to-BN edge.
+    recipient_np_key is set when the donee BN is a well-formed charity BN (existence is not
+    checked at load)."""
+
+    __tablename__ = "nonprofit_grants"
+    __table_args__ = (
+        Index("ix_np_grants_return", "return_key"),
+        Index("ix_np_grants_grantor", "np_key", "period_end"),
+        Index("ix_np_grants_recipient", "recipient_np_key"),
+    )
+
+    grant_key: Mapped[str] = mapped_column(Text, primary_key=True)  # return_key:#seq
+    return_key: Mapped[str] = mapped_column(Text, nullable=False)
+    np_key: Mapped[str] = mapped_column(Text, nullable=False)  # the grantor
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    recipient_kind: Mapped[str] = mapped_column(Text, nullable=False)  # qualified_donee
+    recipient_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recipient_bn: Mapped[str | None] = mapped_column(Text, nullable=True)  # as filed
+    recipient_np_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    associated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    city: Mapped[str | None] = mapped_column(Text, nullable=True)
+    region: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cash: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    cash_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    non_cash: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    non_cash_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    citation: Mapped[str] = mapped_column(Text, nullable=False)
+    source_file: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 from app.db import retraction as _retraction  # noqa: E402  (D-08: hide misattributed facts)
 
 _retraction._install()
