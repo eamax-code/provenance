@@ -61,6 +61,17 @@
       rows = rows.concat(d); next = m.has_more ? m.next_offset : null;
       d.forEach(function (x) { list.appendChild(row(x)); });
       if (!rows.length) { var w = range(); $('ac-sum').textContent = 'No ' + KIND[st.kind][1] + ' filed ' + A.dmy(w.since) + ' to ' + (w.until ? A.dmy(w.until) : 'today') + (st.min ? ' at ' + st.min + '% or more' : '') + (hasKey() ? '.' : ' at the showcase companies.'); }
+      // P1-6: without a key, an empty view is never the whole page: the latest 13D filings of any kind at the showcase
+      // companies follow, said as such
+      if (!rows.length && !hasKey() && !off) {
+        var y = new Date(); y.setUTCDate(y.getUTCDate() - 365);
+        A.load('/v1/activists?kind=all&since=' + iso(y) + '&limit=10').then(function (f) {
+          var fd = (f.ok && f.b && f.b.data) || [];
+          if (my !== seq || !fd.length) return;
+          $('ac-sum').textContent += ' The latest 13D filings of any kind at them, newest first:';
+          fd.forEach(function (x) { list.appendChild(row(x)); });
+        });
+      }
       else summary(next != null);
       more.hidden = next == null;
       // without a key the list covers the showcase companies only (at most 10 rows): said on every keyless view, so an

@@ -1185,12 +1185,12 @@
     }
     function search(q) {
       items = local(q); sel = 0; render();
-      clearTimeout(timer); if (q.trim().length < 1 || /^\d{4}-/.test(q)) return;
+      clearTimeout(timer); if (q.trim().length < 2 || /^\d{4}-/.test(q)) return; // compact search takes 2+ characters
       timer = setTimeout(function () {
-        var path = (X.hasKey() ? '/v1/companies/search?limit=8&q=' : '/v1/public/companies/search?q=') + encodeURIComponent(q.trim());
+        var path = (X.hasKey() ? '/v1/companies/search?view=compact&scope=us&limit=8&q=' : '/v1/public/companies/search?view=compact&scope=us&q=') + encodeURIComponent(q.trim()); // AV-10
         X.raw(path).then(function (r) {
           if (!r.ok || input.value !== q) return;
-          var cos = (r.body.data || []).filter(function (c) { return X.hasKey() || c.is_public_page !== false; }).slice(0, 8).map(function (c) { return { label: c.display_name || c.legal_name ? orgName(c.display_name || c.legal_name) : 'CIK ' + c.cik, hint: [c.ticker, c.exchange, 'CIK ' + parseInt(c.cik, 10)].filter(Boolean).join(' · ') + (c.matched_former_name ? ' · formerly ' + orgName(c.matched_former_name) : ''), fn: function () { var ck = String(parseInt(c.cik, 10)); if (palMode === 'compare') { if (ck !== S.cik && S.cmp.indexOf(ck) < 0 && S.cmp.length < 4) S.cmp.push(ck); go('compare'); return; } apply(Object.assign({}, S, { cik: ck, tab: 'overview', as_of: S.as_of }), true); } }; });
+          var cos = (r.body.data || []).filter(function (c) { return X.hasKey() || c.is_public_page !== false; }).slice(0, 8).map(function (c) { var nm = c.name || c.display_name || c.legal_name, fm = c.matched_former_name || (/former/.test(c.match_type || '') ? c.matched_name : null); return { label: nm ? orgName(nm) : 'CIK ' + c.cik, hint: [c.ticker, c.exchange, 'CIK ' + parseInt(c.cik, 10)].filter(Boolean).join(' · ') + (fm ? ' · formerly ' + orgName(fm) : ''), fn: function () { var ck = String(parseInt(c.cik, 10)); if (palMode === 'compare') { if (ck !== S.cik && S.cmp.indexOf(ck) < 0 && S.cmp.length < 4) S.cmp.push(ck); go('compare'); return; } apply(Object.assign({}, S, { cik: ck, tab: 'overview', as_of: S.as_of }), true); } }; });
           if (!X.hasKey() && !cos.length && /\S/.test(q)) cos.push({ label: 'Connect a key to search every company', hint: 'without a key the Explorer opens the showcase', fn: function () { var k = $('key-input'); if (k) k.focus(); } });
           items = cos.concat(local(q)); sel = 0; render();
         });
