@@ -35,7 +35,7 @@
 .ev summary::-webkit-details-marker { display: none; }
 .ev summary:focus-visible { outline: 3px solid var(--accent-hi); outline-offset: 3px; border-radius: 2px; }
 .ev-label { color: var(--field-soft); font-size: 14px; font-weight: 600; }
-.ev-label::after { content: " ▸"; font-size: 11px; }
+.ev-label::after { content: " ▸"; font-size: 12px; }
 .ev[open] .ev-label::after { content: " ▾"; }
 .ev-value { font-weight: 700; font-size: 17px; }
 .ev-extra { color: var(--field-soft); font-size: 14px; }

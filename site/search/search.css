@@ -1,5 +1,4 @@
-/* Search inside filings. Dense, facets on the left (a sheet on phones); hits marked in bold with an accent underline,
-   never the marker (yellow is the provenance moment); checked filters in ink, not yellow. */
+/* Search inside filings: facets left (a sheet on phones); hits in bold, never the marker yellow. */
 .fs { max-width: 1280px; margin: 0 auto; padding: 24px var(--m) 56px; font: 400 1rem/1.5 var(--face); color: var(--ink); }
 .fs-bar { display: flex; gap: 8px; align-items: stretch; max-width: 760px; }
 .fs-q { flex: 1; display: flex; }
@@ -26,7 +25,7 @@
 .fs-head { margin: 0 0 2px; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; }
 .fs-also { font-size: .85rem; font-weight: 500; color: var(--soft); }
 .fs-co { color: var(--ink); text-decoration-line: underline; text-decoration-color: var(--link-line); }
-.fs .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font: 500 11.5px var(--mono); color: var(--soft); vertical-align: 2px; }
+.fs .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font: 500 12px var(--mono); color: var(--soft); vertical-align: 2px; }
 .fs-sec { font-weight: 500; }
 .fs-meta { margin: 0 0 6px; font-size: .82rem; color: var(--soft); }
 .fs-meta .mono { font-family: var(--mono); }

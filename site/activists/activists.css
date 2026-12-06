@@ -23,7 +23,7 @@
 .ac-row .ac-who { margin-top: 2px; }
 .ac-row .ac-stake { margin-top: 2px; font-weight: 700; }
 .ac-row .ac-stake .ac-meta, .ac-row .ac-stake a { font-weight: 400; font-size: .9rem; }
-.ac .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 11.5px var(--mono); color: var(--soft); vertical-align: 2px; }
+.ac .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 12px var(--mono); color: var(--soft); vertical-align: 2px; }
 .ac .btn { min-height: 40px; margin: 14px 0 0; padding: 0 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 .9rem var(--face); cursor: pointer; }
 .ac-notes { margin: 16px 0 0; font-size: .85rem; color: var(--soft); max-width: 110ch; }
 .ac-notes a { color: var(--ink); text-decoration-line: underline; text-decoration-color: var(--link-line); }

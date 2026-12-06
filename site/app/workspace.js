@@ -1132,7 +1132,11 @@
       cos.slice(0, 8).forEach(function (c) {
         var cik = String(parseInt(c.cik, 10)), rev = c.latest_annual_revenue;
         cards.appendChild(el('li', {}, [el('a', { class: 'land-card', href: '/app/?c=' + cik, on: { click: function (e) { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); window.Workspace.open(cik); } } } }, [el('b', { text: c.display_name || orgName(c.legal_name) }), el('span', { class: 'muted small', text: [c.ticker, c.exchange].filter(Boolean).join(' · ') })]),
-          rev && rev.value != null ? el('p', { class: 'land-fig' }, [el('span', { class: 'muted small', text: 'Revenue, year ended ' + day(rev.period_end) }), el('b', { text: money(rev.value, rev.currency || rev.unit) })]) : null]));
+          rev && rev.value != null ? el('p', { class: 'land-fig' }, [el('span', { class: 'muted small', text: 'Revenue, year ended ' + day(rev.period_end) }), el('b', { text: money(rev.value, rev.currency || rev.unit) }),
+            // the list's own filed fields (pv c4b9648): YoY only against the year just before, the margin only for the same year
+            c.revenue_yoy_pct != null ? el('span', { class: 'small ' + tone('revenue', c.revenue_yoy_pct), text: pct(c.revenue_yoy_pct, true) }) : null,
+            c.operating_margin && c.operating_margin.value != null ? el('span', { class: 'muted small', text: 'Op. margin ' + pct(c.operating_margin.value) }) : null]) : null,
+          (c.revenue_history || []).length > 1 ? spark(c.revenue_history.map(function (h) { return h.value; })) : null]));
       });
     });
     X.raw('/v1/facts/screen?metric=revenue&year=' + (new Date().getFullYear() - 1) + '&limit=3', X.hasKey() ? null : 'demo').then(function (r) {

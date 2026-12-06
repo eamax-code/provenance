@@ -1,6 +1,5 @@
-/* Insider trades. A dense screener table (36 px rows, tabular figures, right-aligned numbers) with presets as tabs and
-   the filters above; one card per trade on phones. Buy and sale are words (a filled and an outlined label), never
-   green and red; flags are neutral tags with a tooltip each. No colour of its own: shell tokens only. */
+/* Insider trades: a dense table, one card per trade on phones. Buy and sale are words, never green and red; flags are
+   neutral tags with a tooltip. Shell tokens only. */
 .it { max-width: 1320px; margin: 0 auto; padding: 24px var(--m) 56px; font: 400 1rem/1.5 var(--face); color: var(--ink); }
 .it h1 { font: var(--display-weight) clamp(1.8rem, 1.2rem + 1.8vw, 2.6rem)/1.05 var(--display); letter-spacing: -0.03em; margin: 8px 0 6px; }
 .it-lede { margin: 0 0 6px; max-width: 80ch; color: var(--soft); }
@@ -26,13 +25,13 @@
 .it .tw { overflow-x: auto; }
 .it-table { width: 100%; border-collapse: collapse; font-size: .9rem; } /* tabular figures on numbers only: in the face they also widen . and , in names */
 .it-table .n, .it-filed, .it-date { font-variant-numeric: tabular-nums; }
-.it-table th { position: sticky; top: 0; background: var(--bg); text-align: left; font-size: .78rem; font-weight: 600; color: var(--soft); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.it-table th { position: sticky; top: 0; background: var(--bg); text-align: left; font-size: .75rem; font-weight: 600; color: var(--soft); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .it-table th span[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .it-table td { padding: 7px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .it-table .n { text-align: right; white-space: nowrap; }
 .it-filed, .it-date { white-space: nowrap; color: var(--soft); }
 .it-co a, .it-f a, .it-val a, .it-how a { color: var(--ink); text-decoration-line: underline; text-decoration-color: var(--link-line); }
-.it .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 11.5px var(--mono); color: var(--soft); vertical-align: 1px; }
+.it .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 12px var(--mono); color: var(--soft); vertical-align: 1px; }
 .it-who { display: block; font-weight: 600; }
 .it-role { display: block; font-size: .8rem; color: var(--soft); }
 .it-act { display: inline-block; min-width: 3.4em; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--ink); font-size: .8rem; font-weight: 700; text-align: center; }
@@ -40,7 +39,7 @@
 .it-sell { background: transparent; color: var(--ink); border-style: dashed; }
 .it-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .it-flag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); color: var(--ink); font-size: .75rem; font-weight: 600; line-height: 1.6; cursor: help; text-decoration-line: none; }
-.it-ff { flex-basis: 100%; font-size: .78rem; color: var(--soft); }
+.it-ff { flex-basis: 100%; font-size: .75rem; color: var(--soft); }
 .it-ff a { color: var(--ink); text-decoration-line: underline; text-decoration-color: var(--link-line); }
 a.it-flag { cursor: pointer; text-decoration-line: underline; text-decoration-color: var(--link-line); }
 .it-plan, .it-f { white-space: nowrap; }
@@ -51,7 +50,7 @@ a.it-flag { cursor: pointer; text-decoration-line: underline; text-decoration-co
 .it-api code { font: 12px var(--mono); color: var(--ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) {
-  .it-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--m)) 14px; padding: 0 var(--m); }
+  .it-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--m)) 14px; padding: 0 var(--m); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); } /* the fade: it scrolls (P2-15) */
   .it-presets a { flex: none; }
   .it-sheet { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 4px; background: var(--surface); }
   .it-sheet > summary { width: auto; min-height: 44px; line-height: 44px; }

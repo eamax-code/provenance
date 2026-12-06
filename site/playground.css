@@ -22,10 +22,10 @@
 .pg-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
 .pg-field { display: grid; gap: 4px; min-width: 0; align-content: start; }
 .pg-field[hidden] { display: none; }
-.pg-field label { font-family: var(--font-mono); font-size: .76rem; color: var(--fg); }
+.pg-field label { font-family: var(--font-mono); font-size: .75rem; color: var(--fg); }
 .pg-field label .req { color: var(--warn); }
 .pg-field label .loc { color: var(--muted); font-size: .75rem; }
-.pg-field small { color: var(--muted); font-size: .78rem; }
+.pg-field small { color: var(--muted); font-size: .75rem; }
 .pg-field input, .pg-field select { width: 100%; }
 .pg-tabs { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .pg-code, .pg-json { margin: 0; overflow: auto; padding: 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--font-mono); font-size: .8rem; line-height: 1.5; white-space: pre; }

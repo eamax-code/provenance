@@ -155,7 +155,6 @@
     $('fs-sum').after(box);
   }
   more.addEventListener('click', function () { run(true); });
-  // three to start from (PM, 24 Nov)
   function examples() {
     var keyed = key() !== 'demo', ex = [
       keyed ? ['“going concern”', { q: '"going concern"' }] : null,
@@ -166,5 +165,8 @@
   }
   document.body.classList.toggle('fs-empty', !st.q);
   if (st.q) run();
-  else { examples(); q.focus(); }
+  else {
+    examples(); q.focus();
+    fetch('/v1/public/coverage').then(function (r) { return r.json(); }).then(function (c) { if (!st.q && (c.search_sections || []).length) say('Searches the sections we hold: ' + covList(c.search_sections) + '; not all of EDGAR.'); }).catch(function () {});
+  }
 })();

@@ -15,7 +15,7 @@
     return n;
   }
   function sv(tag, attrs, kids) { var n = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); (kids || []).forEach(function (c) { n.appendChild(c); }); return n; }
-  if (!document.getElementById('ftd-css')) { var st = document.createElement('style'); st.id = 'ftd-css'; st.textContent = '#pane-ownership #ftd{grid-column:1/-1}#ftd .ftd-cap{margin:0 0 6px;font-size:.8rem;color:var(--soft)}#ftd .ftd-lede{margin:0;max-width:80ch;color:var(--soft);font-size:.9rem}#ftd .ftd-sum{margin:6px 0 0}#ftd .ftd-disc{margin:0;font-weight:600}#ftd .ftd-h4{margin:14px 0 2px;font-size:.95rem}#ftd .ftd-h4 span{color:var(--soft);font-weight:400}#ftd .ftd-chart{display:block;width:100%;max-width:760px;height:110px;margin:8px 0 2px}#ftd .ftd-bar{fill:var(--data-hi)}#ftd .ftd-ax{font:11px var(--face);fill:var(--soft)}#ftd .ftd-base{stroke:var(--line)}#ftd table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}#ftd th,#ftd td{padding:6px 12px 6px 0;border-bottom:1px solid var(--line-soft);text-align:left;white-space:nowrap}#ftd thead th{font-size:.78rem;color:var(--soft);font-weight:600}#ftd .n{text-align:right}#ftd .der{font-style:italic}#ftd th span[title]{text-decoration:underline dotted;cursor:help}#ftd .ftd-note{margin:6px 0 0;font-size:.85rem;color:var(--soft);max-width:90ch}@media (max-width:600px){#ftd .ftd-src{display:none}#ftd table{min-width:0}#ftd th,#ftd td{padding:5px 8px 5px 0;white-space:normal}}'; document.head.appendChild(st); }
+  if (!document.getElementById('ftd-css')) { var st = document.createElement('style'); st.id = 'ftd-css'; st.textContent = '#pane-ownership #ftd{grid-column:1/-1}#ftd .ftd-cap{margin:0 0 6px;font-size:.8rem;color:var(--soft)}#ftd .ftd-lede{margin:0;max-width:80ch;color:var(--soft);font-size:.9rem}#ftd .ftd-sum{margin:6px 0 0}#ftd .ftd-disc{margin:0;font-weight:600}#ftd .ftd-h4{margin:14px 0 2px;font-size:.95rem}#ftd .ftd-h4 span{color:var(--soft);font-weight:400}#ftd .ftd-chart{display:block;width:100%;max-width:760px;height:110px;margin:8px 0 2px}#ftd .ftd-bar{fill:var(--data-hi)}#ftd .ftd-ax{font:11px var(--face);fill:var(--soft)}#ftd .ftd-base{stroke:var(--line)}#ftd table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}#ftd th,#ftd td{padding:6px 12px 6px 0;border-bottom:1px solid var(--line-soft);text-align:left;white-space:nowrap}#ftd thead th{font-size:.75rem;color:var(--soft);font-weight:600}#ftd .n{text-align:right}#ftd .der{font-style:italic}#ftd th span[title]{text-decoration:underline dotted;cursor:help}#ftd .ftd-note{margin:6px 0 0;font-size:.85rem;color:var(--soft);max-width:90ch}@media (max-width:600px){#ftd .ftd-src{display:none}#ftd table{min-width:0}#ftd th,#ftd td{padding:5px 8px 5px 0;white-space:normal}}'; document.head.appendChild(st); }
   var key = function () { try { return localStorage.getItem('prv_api_key') || 'demo'; } catch (e) { return 'demo'; } };
   var dmy = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? +m[3] + ' ' + MON[+m[2] - 1] + ' ' + m[1] : ''; };
   var int = function (v) { return v == null ? '—' : Math.round(v).toLocaleString('en-US'); };
@@ -37,12 +37,12 @@
     var W = 760, H = 120, L = 0, B = 2, max = Math.max.apply(null, rows.map(function (r) { return r.quantity || 0; }).concat([1])), span = Math.max(1, to - from), bw = Math.max(2, Math.min(10, (W - L) / (span * 5 / 7) - 1));
     var x = function (d) { return L + (W - L - bw) * (day(d) - from) / span; }, y = function (v) { return (H - B) * (1 - v / max); };
     var bars = rows.map(function (r) {
-      var t = sv('title', {}); t.textContent = dmy(r.settlement_date) + ': ' + int(r.quantity) + ' shares outstanding' + (r.price != null ? ' · price ' + usd(r.price, 2) + ' as filed' : '') + ' · ' + ((r.source || {}).file || '');
+      var t = sv('title', {}); t.textContent = dmy(r.settlement_date) + ': ' + int(r.quantity) + ' shares failed, still unsettled' + (r.price != null ? ' · price ' + usd(r.price, 2) + ' as filed' : '') + ' · ' + ((r.source || {}).file || '');
       return sv('rect', { class: 'ftd-bar', x: x(r.settlement_date).toFixed(1), y: y(r.quantity).toFixed(1), width: bw.toFixed(1), height: Math.max(1, H - B - y(r.quantity)).toFixed(1), rx: 1 }, [t]);
     });
     var fd = new Date(from * 864e5).toISOString().slice(0, 10), td = new Date(to * 864e5).toISOString().slice(0, 10);
     // the labels are HTML under the bars, so they stay readable at any width
-    return [sv('svg', { class: 'ftd-chart', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Shares outstanding after failing to settle, by settlement date, ' + dmy(fd) + ' to ' + dmy(td) + '; the table below lists each value' }, [sv('line', { class: 'ftd-base', x1: 0, x2: W, y1: H - B, y2: H - B })].concat(bars)),
+    return [sv('svg', { class: 'ftd-chart', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Shares failed and still unsettled, by settlement date, ' + dmy(fd) + ' to ' + dmy(td) + '; the table below lists each value' }, [sv('line', { class: 'ftd-base', x1: 0, x2: W, y1: H - B, y2: H - B })].concat(bars)),
       el('p', { class: 'ftd-cap', text: dmy(fd) + ' to ' + dmy(td) + ' · tallest bar ' + int(max) + ' shares' })];
   }
 
@@ -52,11 +52,11 @@
       var v = r.value || {};
       return el('tr', { hidden: i >= 10 ? 'hidden' : null }, [el('td', { text: dmy(r.settlement_date) }), el('td', { class: 'n', text: int(r.quantity) }),
         el('td', { class: 'n', title: r.price == null ? 'Not available or under a penny in the SEC file' : null, text: r.price == null ? '—' : usd(r.price, 2) }),
-        el('td', { class: 'n der', title: v.value == null ? 'Not worked out: no price in the SEC file' : 'Derived: shares outstanding × the price in the SEC file (the previous day’s close as filed, not licensed market data)', text: usd(v.value) }),
+        el('td', { class: 'n der', title: v.value == null ? 'Not worked out: no price in the SEC file' : 'Derived: unsettled shares × the price in the SEC file (the previous day’s close as filed, not licensed market data)', text: usd(v.value) }),
         el('td', { class: 'ftd-src', text: 'SEC fails-to-deliver file ' + String((r.source || {}).file || '').replace(/\.zip$/, '') })]);
     });
-    var t = el('table', {}, [el('caption', { class: 'vh', text: 'Shares outstanding after failing to settle, newest first' }),
-      el('thead', {}, [el('tr', {}, [th('Settlement date'), th('Shares outstanding', 1, QTY), th('Price as filed', 1, 'The previous day’s close, as the SEC file gives it'), th('Value', 1, 'Derived: shares × price as filed'), el('th', { scope: 'col', class: 'ftd-src' }, ['Source'])])]), el('tbody', {}, body)]);
+    var t = el('table', {}, [el('caption', { class: 'vh', text: 'Shares failed and still unsettled, newest first' }),
+      el('thead', {}, [el('tr', {}, [th('Settlement date'), th('Shares unsettled', 1, QTY), th('Price as filed', 1, 'The previous day’s close, as the SEC file gives it'), th('Value', 1, 'Derived: shares × price as filed'), el('th', { scope: 'col', class: 'ftd-src' }, ['Source'])])]), el('tbody', {}, body)]);
     var out = [el('div', { class: 'tw' }, [t])];
     // a missing price is said once under the table, with its entry, rather than on a dash too small to tap
     if (rows.some(function (r) { return r.price == null; })) out.push(el('p', { class: 'ftd-note' }, ['— in Price: no price in the SEC file, or one under a penny; the dash is not a zero. ', el('a', { href: '/docs/flags/#ftd-price', text: 'What this means' })]));
@@ -83,7 +83,7 @@
       if (groups.length > 1) kids.push(el('h4', { class: 'ftd-h4' }, [g.symbol || g.description || 'Class', g.class_label ? el('span', { text: ' · ' + g.class_label }) : null]));
       if (!rows.length) { kids.push(el('p', { class: 'muted', text: 'No fails balance on any settlement date shown.' })); return; }
       var big = rows.reduce(function (m, x) { return x.quantity > m.quantity ? x : m; }), lt = rows[rows.length - 1];
-      kids.push(el('p', { class: 'ftd-sum' }, [el('b', { text: 'Latest: ' + int(lt.quantity) + ' shares outstanding on ' + dmy(lt.settlement_date) }), ' · a balance on ' + rows.length + ' settlement date' + (rows.length === 1 ? '' : 's') + ' shown · largest ' + int(big.quantity) + ' on ' + dmy(big.settlement_date)]));
+      kids.push(el('p', { class: 'ftd-sum' }, [el('b', { text: 'Latest: ' + int(lt.quantity) + ' shares failed, still unsettled, on ' + dmy(lt.settlement_date) }), ' · a balance on ' + rows.length + ' settlement date' + (rows.length === 1 ? '' : 's') + ' shown · largest ' + int(big.quantity) + ' on ' + dmy(big.settlement_date)]));
       kids.push.apply(kids, chart(rows, from, to)); kids.push.apply(kids, table(rows));
     });
     var cv = b.coverage || {}, m = /^(\d{4})-(\d{2})/.exec(cv.from || '');

@@ -155,7 +155,7 @@
         $('it-csv').hidden = !rows.length;
         $('it-notes').replaceChildren.apply($('it-notes'), (b.notes_detail || []).filter(function (n) { return n.audience === 'reader'; }).map(function (n) { return el('span', { text: n.text + ' ' }); })); // reader notes (N-01)
         var api = $('it-api'); api.hidden = false;
-        api.replaceChildren('The same screen from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + '/v1/insider-transactions?' + params(0).toString() + '"' }));
+        api.replaceChildren('The same screen from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + '/v1/insider-transactions' + (params(0).toString() ? '?' + params(0).toString() : '') + '"' }));
       })
       .catch(function () { if (my === seq) say('The trades could not load. Check the connection and try again.'); });
   }

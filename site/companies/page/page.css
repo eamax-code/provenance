@@ -35,9 +35,9 @@ tr:last-child td { border-bottom: 0; }
 .chart-pred { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .rev-chart a:hover .col { fill: var(--slate); }
 .rev-chart .axis { font: 11px var(--face); fill: var(--muted); }
-.rev-chart .val { font: 600 11px var(--face); fill: var(--ink); }
+.rev-chart .val { font: 600 12px var(--face); fill: var(--ink); }
 .rev-chart .margin-line { fill: none; stroke: var(--cat-2); stroke-width: 2; }
-.rev-chart .margin-label { font: 600 11px var(--face); fill: var(--ink); }
+.rev-chart .margin-label { font: 600 12px var(--face); fill: var(--ink); }
 .spark { width: 88px; height: 24px; }
 .spark polyline { fill: none; stroke: var(--slate); stroke-width: 1.6; }
 .spark circle { fill: var(--data-hi); }
@@ -48,7 +48,12 @@ tr:last-child td { border-bottom: 0; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .legend .l-rev { background: var(--cat-1); } .legend .l-m { height: 2px; background: var(--cat-2); vertical-align: 3px; }
 .state { padding: 48px clamp(16px, 2.5vw, 32px); color: var(--muted); }
-cite { font-style: normal; font-size: 11.5px; vertical-align: super; }
+cite { font-style: normal; font-size: 12px; vertical-align: super; }
+.story sup a { padding: 6px 3px; } /* the narrative's citation markers: a 24 px hit area (P2-12; their 12 px is in the page) */
+/* P2-9: the sticky name column takes the page's ground, so a row reads as one band, with a hairline at its edge */
+.co-sec table.fin .fin-name { background: var(--bg); box-shadow: 1px 0 0 var(--line); }
+/* P2-9: on desktop the dividends block's year columns sit under the statement's: the same fixed layout and first column */
+@media (min-width: 761px) { .co-sec table.fin, .co-sec .dv-table { table-layout: fixed; width: 100%; } .co-sec table.fin tr > :first-child, .co-sec .dv-table tr > :first-child { width: 34%; } } /* a 24 px hit area for the citation markers (P2-12) */
 cite a { text-decoration: none; }
 /* figures link to their filings quietly: ink with a pale underline; on hover the figure is marked, as a reader marks a 10-K (the marker is never a figure's own colour) */
 td a, .fig a, .quiet a, .kv dd a { color: inherit; text-decoration-color: var(--mist); }
@@ -58,7 +63,7 @@ td a:hover, .fig a:hover, .kv dd a:hover { background: var(--marker); color: var
 .fv-open { all: unset; cursor: pointer; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px; }
 .fv-open:hover .spark polyline { stroke: var(--accent-hi); }
 .fv-open:focus-visible, .fv-tab:focus-visible, .fv-x:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-.fv-open .spark-hint { font-size: 11.5px; color: var(--muted); }
+.fv-open .spark-hint { font-size: 12px; color: var(--muted); }
 .fv-open:hover .spark-hint { color: var(--accent-text); }
 .fv-name { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--mist); text-underline-offset: 2px; }
 .fv-name:hover { color: var(--accent-text); text-decoration-color: currentColor; }
@@ -90,7 +95,7 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
 .fv-chart .grid { stroke: var(--line-soft); }
 .fv-chart .zero { stroke: var(--stone); }
 .fv-chart .axis { font: 11.5px var(--face); fill: var(--muted); }
-.fv-chart .val { font: 600 11.5px var(--face); fill: var(--ink); }
+.fv-chart .val { font: 600 12px var(--face); fill: var(--ink); }
 .fv-chart .val.latest { font-weight: 800; }
 .fv-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; padding: 18px 24px 0; align-items: start; }
 .fv-cols h3 { font-size: 14px; font-weight: 800; margin: 0 0 8px; }

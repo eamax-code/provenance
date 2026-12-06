@@ -23,7 +23,9 @@
 // fallback that nothing on the page defines.
 // A page's documented API errors (a 403 demo scope, a 404 not read) are excused only by allowHttp [{status, url, code}]:
 // the failed request's status, URL and JSON error.code must all match; every other failed request fails.
-// WARN: skipped heading levels, touch targets under 24px, text under 12px.
+// FAIL also: a role="tablist" holding anything but role="tab" (no aria-pressed buttons, no Copy inside).
+// FAIL also (P2-12): touch targets under 24px that sit within 24px of another, text under 12px.
+// WARN: skipped heading levels.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -84,6 +86,12 @@ function audit() {
   const desc = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
 
   if (!document.documentElement.lang) fail.push('html has no lang');
+  // P2-11: a tablist holds tabs only (role="tab", chosen with aria-selected); pressed buttons and other controls belong
+  // in a role="group" toolbar
+  document.querySelectorAll('[role="tablist"]').forEach((tl) => {
+    const bad = [...tl.querySelectorAll('button, a, [role]')].filter((c) => c.getAttribute('role') !== 'tab' || c.hasAttribute('aria-pressed'));
+    if (bad.length) fail.push(`tablist "${tl.getAttribute('aria-label') || tl.id || tl.className}" holds ${bad.length} non-tab control(s), e.g. ${bad[0].tagName.toLowerCase()} "${(bad[0].textContent || '').trim().slice(0, 20)}"`);
+  });
   const mains = document.querySelectorAll('main, [role=main]');
   if (mains.length !== 1) fail.push(`${mains.length} main landmarks (want 1)`);
   const skip = [...document.querySelectorAll('a[href^="#"]')].find((a) => /skip/i.test(a.textContent));
@@ -110,7 +118,8 @@ function audit() {
     if (c.w >= 24 && c.h >= 24) return;
     if (getComputedStyle(targets[i]).display === 'inline' || targets[i].closest('p, td, dd, figcaption, small')) return;
     const crowded = cs.some((o, j) => j !== i && Math.hypot(o.x - c.x, o.y - c.y) < 24);
-    if (crowded) warn.push(`target ${Math.round(c.w)}×${Math.round(c.h)}px crowded: ${desc(targets[i])} "${name(targets[i]).slice(0, 30)}"`);
+    // P2-12 (PM, 6 Dec): a crowded target under 24 px fails, as text under 12 px does
+    if (crowded) fail.push(`target ${Math.round(c.w)}×${Math.round(c.h)}px crowded: ${desc(targets[i])} "${name(targets[i]).slice(0, 30)}"`);
   });
   for (const el of document.querySelectorAll('input:not([type=hidden]), select, textarea')) {
     if (!vis(el)) continue;
@@ -235,7 +244,7 @@ function audit() {
     const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
     const disabled = el.closest('[disabled], [aria-disabled=true]');
     if (ratio < need && !disabled) { low++; if (lowSamples.length < 6) lowSamples.push(`${ratio.toFixed(2)}:1 "${el.textContent.trim().slice(0, 32)}" (${desc(el)})`); }
-    if (size < 12 && !el.closest('pre, code')) warn.push(`text ${size}px: "${el.textContent.trim().slice(0, 30)}"`);
+    if (size < 12 && !el.closest('pre, code')) fail.push(`text ${size}px: "${el.textContent.trim().slice(0, 30)}"`);
   }
   if (low) fail.push(`${low} text element(s) under AA contrast, e.g. ${lowSamples.join('; ')}`);
   if (stray.length) fail.push(`stray text: ${stray.join('; ')}`);

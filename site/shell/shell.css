@@ -224,7 +224,7 @@ main:focus { outline: none; }
    not-advice statement and the legal links stay; the marketing tiles go. */
 .data-page .site-foot .site-tile.photo, .data-page .site-foot .site-tile.mark, .data-page .site-foot .site-tile.go, .data-page .site-foot .site-tile.live, .data-page .site-foot .site-tile.links, .data-page .site-foot .site-credits { display: none; }
 .data-page .site-foot .site-board { display: block; }
-.data-page .site-foot .site-tile.statement { max-width: 90ch; }
+.data-page .site-foot .site-tile.statement { max-width: 90ch; min-height: 0; justify-content: flex-start; }
 
 /* ---------- brand: the company seal (seal.js), decorative, in the logo's colour ---------- */
 h1 > .seal { width: 1em; height: 1em; color: var(--mark); vertical-align: -0.14em; margin-right: 0.24em; }

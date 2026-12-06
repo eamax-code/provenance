@@ -37,7 +37,7 @@
 .cx-session button.del:hover{color:var(--accent-text)}
 .cx-side-hint{font-size:12.5px;color:var(--muted);margin:8px;line-height:1.45}
 .cx-links{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 8px;font-size:12.5px}
-.cx-links a{color:var(--muted);text-decoration:none}.cx-links a:hover{color:var(--fg)}
+.cx-links a{color:var(--muted);text-decoration:none;display:inline-block;line-height:24px}.cx-links a:hover{color:var(--fg)}
 .cx-account{display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--fg);padding:8px;border-radius:12px;cursor:pointer;text-align:left;transition:background .2s}
 .cx-account:hover{background:var(--soft)}
 .cx-avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--font-display);background:var(--side-ink);color:var(--side)}
@@ -100,7 +100,7 @@
 .cx-body p{margin:0 0 10px}
 .cx-body ul{margin:4px 0 12px;padding-left:20px}
 .cx-body li{margin:4px 0}
-.cx-cite{display:inline-block;margin:0 1px 0 2px;padding:0 1px;border-radius:3px;color:var(--accent-text);font:600 .72em var(--font-body);text-decoration:none;vertical-align:super;line-height:1;transition:background .2s,color .2s}
+.cx-cite{display:inline-block;margin:0 1px 0 2px;padding:0 1px;border-radius:3px;color:var(--accent-text);font:600 12px var(--font-body);text-decoration:none;vertical-align:super;line-height:1;transition:background .2s,color .2s}
 .cx-cite:hover{text-decoration:underline}
 .cx-cite:focus-visible{outline:2px solid var(--accent-hi);outline-offset:1px}
 .cx-status{color:var(--muted);display:flex;align-items:center;gap:10px;padding-top:5px}
@@ -138,7 +138,7 @@
 .cx-change-who{margin:0;font:700 17px/1.25 var(--font-display);color:var(--fg)}
 .cx-change-role{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.35}
 .cx-change-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 0}
-.cx-tag{font:600 11.5px var(--font-body);border-radius:999px;padding:3px 10px;background:var(--mist-3);color:var(--slate-deep)}
+.cx-tag{font:600 12px var(--font-body);border-radius:999px;padding:3px 10px;background:var(--mist-3);color:var(--slate-deep)}
 .cx-tag.in{background:var(--good-soft);color:var(--good)}.cx-tag.out{background:var(--mist-3);color:var(--fg)}.cx-tag.pay{background:var(--neutral-soft);color:var(--slate-deep)}
 .cx-tag.plain{background:none;border:1px solid var(--line);color:var(--muted);font-weight:500}
 .cx-tag.warn{background:var(--warn-soft);color:var(--warn)}
@@ -160,7 +160,7 @@
 .cx-widget-sub{color:var(--muted);font-size:12.5px;margin-left:auto}
 .cx-widget-head{justify-content:flex-start}
 /* C-08: each table downloads as CSV; small, at the head's end, never in the reading line */
-.cx-dl{display:inline-flex;align-items:center;gap:4px;margin-left:auto;align-self:center;border:1px solid var(--line);background:none;color:var(--muted);border-radius:8px;padding:3px 8px;min-height:28px;font:600 11.5px var(--font-body);letter-spacing:.02em;cursor:pointer}
+.cx-dl{display:inline-flex;align-items:center;gap:4px;margin-left:auto;align-self:center;border:1px solid var(--line);background:none;color:var(--muted);border-radius:8px;padding:3px 8px;min-height:28px;font:600 12px var(--font-body);letter-spacing:.02em;cursor:pointer}
 .cx-widget-sub + .cx-dl{margin-left:0}
 .cx-dl:hover{color:var(--fg);border-color:var(--slate)}
 .cx-dl svg{width:14px;height:14px}

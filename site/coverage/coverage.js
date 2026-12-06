@@ -54,7 +54,7 @@
   var humanDates = function (t) { return String(t).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (m, y, mo, d) { return +d + ' ' + MON[+mo - 1] + ' ' + y; }); };
   var OUT = [
     [/segment/i, 'Revenue and profit by segment, geography and product, as each report tags them', '/developers/#segments'],
-    [/annual|quarterly/i, 'Financial statements and cover-page facts', '/docs'],
+    [/annual|quarterly/i, 'Financial statements and cover-page facts', '/docs/'],
     [/8-K|current/i, 'Events by item: results, restatements, auditor changes, mergers, officer changes', '/developers/#events'],
     [/insider/i, 'Insiders, their roles and their trades', '/app/'],
     [/13F/i, 'Institutional holders and their changes each quarter', '/developers/#ownership'],
@@ -68,7 +68,9 @@
     lat(f.acceptance_to_here_median_seconds);
     set('venues', int(c.listings && c.listings.venues)); set('instruments', int(c.listings && c.listings.instruments));
     var box = $('cov-metrics'); box.textContent = '';
-    var mn = $('cov-metrics-note'); if (mn) { mn.textContent = c.metrics_note || ''; mn.hidden = !c.metrics_note; }
+    // P1-16: the reader's wording when the response has one (notes_detail), the plain note otherwise
+    var rd = (c.notes_detail || []).filter(function (n) { return n.audience === 'reader' && /period|row/i.test(n.text); }).map(function (n) { return n.text; }).join(' ') || c.metrics_note || '';
+    var mn = $('cov-metrics-note'); if (mn) { mn.textContent = rd; mn.hidden = !rd; }
     var by = {}; (c.metrics || []).forEach(function (m) { (by[m.statement] = by[m.statement] || []).push(m); });
     Object.keys(STATEMENT).forEach(function (k) {
       var rows = by[k]; if (!rows || !rows.length) return;

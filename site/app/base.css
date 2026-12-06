@@ -26,7 +26,7 @@ input[type="search"], #key-input { flex: 1 1 320px; }
 .btn:hover { border-color: var(--accent-hi); }
 .btn.small { padding: 6px 10px; font-size: .85rem; }
 .company { display: grid; gap: 14px; }
-.badge { font-family: var(--font-mono); font-size: .7rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); }
+.badge { font-family: var(--font-mono); font-size: .75rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); }
 .badge.ok { color: var(--good); }
 .badge.partial, .badge.processing, .badge.stale, .badge.suspicious_period { color: var(--warn); }
 .badge.failed, .badge.unavailable, .badge.invalid_source_value { color: var(--bad); }
@@ -67,7 +67,7 @@ td.wrap { white-space: normal; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); background: var(--bg-2); }
 .chip.quiet { color: var(--muted); }
 .company .tab { white-space: nowrap; }
-.tag { display: inline-block; margin-left: 6px; font: 600 .68rem var(--font-body); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+.tag { display: inline-block; margin-left: 6px; font: 600 .75rem var(--font-body); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
 .door { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted color-mix(in srgb, var(--muted) 70%, transparent); text-underline-offset: 3px; }
 .door:hover, .door:focus-visible { text-decoration: underline solid var(--accent-hi); text-decoration-thickness: 2px; }
 .door[aria-expanded="true"], .prov-v b { position: relative; color: var(--marker-ink); background: var(--marker); border-radius: 3px; text-decoration: none; animation: prov-sweep .22s var(--ease-out) backwards; }
@@ -115,4 +115,4 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 .ct { display: grid; gap: 8px; }
 #scr-mode { margin-bottom: 10px; }
 #scr-mode { justify-self: start; }
-.ask { font-size: .78rem; white-space: nowrap; }
+.ask { font-size: .75rem; white-space: nowrap; }

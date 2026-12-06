@@ -39,16 +39,16 @@ a.mg-flag { cursor: pointer; text-decoration-line: underline; text-decoration-co
 .mg-bar { fill: var(--data-hi); fill-opacity: .4; }
 .mg-bar.cur { fill-opacity: 1; }
 .mg-ax { font: 11px var(--face); fill: var(--soft); }
-.mg-val { font: 600 11px var(--face); fill: var(--ink); }
+.mg-val { font: 600 12px var(--face); fill: var(--ink); }
 .mg .tw { overflow-x: auto; }
 .mg-table { width: 100%; border-collapse: collapse; font-size: .9rem; } /* tabular figures on numbers only: in the face they also widen . and , in names */
 .mg-table .n { font-variant-numeric: tabular-nums; }
-.mg-table th[scope=col] { text-align: left; font-size: .78rem; font-weight: 600; color: var(--soft); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mg-table th[scope=col] { text-align: left; font-size: .75rem; font-weight: 600; color: var(--soft); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .mg-table th[scope=col] span[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .mg-table th[scope=row] { text-align: left; font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line-soft); }
 .mg-table td { padding: 7px 8px; border-bottom: 1px solid var(--line-soft); }
 .mg-table .n { text-align: right; white-space: nowrap; }
-.mg .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 11.5px var(--mono); color: var(--soft); vertical-align: 1px; }
+.mg .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 12px var(--mono); color: var(--soft); vertical-align: 1px; }
 .mg-ch { font-weight: 600; }
 .mg-net { font-weight: 700; }
 .mg-more { margin: 14px 0 0; }

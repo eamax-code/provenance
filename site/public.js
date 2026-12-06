@@ -32,7 +32,7 @@
     a.appendChild(el('div', { class: 'name', text: c.display_name || c.legal_name }));
     a.appendChild(el('div', { class: 'big', text: rev ? (rev.unit === 'USD' ? '$' + fmtNum(rev.value) : /^[A-Z]{3}$/.test(rev.unit || '') ? rev.unit + '\u00a0' + fmtNum(rev.value) : fmtNum(rev.value) + ' ' + rev.unit) : 'Revenue not reported' }));
     a.appendChild(el('div', { class: 'fine', text: rev ? 'Revenue, ' + (rev.period_label || humanDay(rev.period_end)) : 'No single annual revenue figure mapped' }));
-    a.appendChild(el('div', { class: 'fine', text: lf ? 'Latest filing ' + lf.form_type + ', ' + humanDay(lf.filing_date) : 'No filings yet' }));
+    a.appendChild(el('div', { class: 'fine', text: lf ? 'Latest filing: ' + (lf.form_label || 'Form ' + lf.form_type) + ', ' + humanDay(lf.filing_date) : 'No filings yet' }));
     a.appendChild(el('div', { class: 'fine', text: fmtInt(c.filings_count) + ' filings · ' + fmtInt(c.facts_count) + ' facts' }));
     return a;
   }
@@ -80,7 +80,7 @@
       setLead('lead-latest', d.filings.latest_filing_date ? humanDay(d.filings.latest_filing_date) : 'None yet');
       setLead('lead-companies', fmtInt(d.companies.ingested));
       var kv = function (k, v) { grid.appendChild(el('div', { class: 'kv' }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: v })])); };
-      kv('US filings health', word + (word !== d.service.health ? ' (service reports ' + d.service.health + ')' : '')); kv('Version', d.service.version);
+      kv('US filings health', word + (word !== d.service.health ? ' (service reports ' + d.service.health + ')' : '')); kv('API', 'paths under /v1');
       kv('Companies', fmtInt(d.companies.ingested) + ' ingested / ' + fmtInt(d.companies.known) + ' known'); kv('Filings', fmtInt(d.filings.total) + ' (' + fmtInt(d.filings.with_acceptance_timestamp) + ' with SEC acceptance time)');
       kv('Facts', fmtInt(d.facts.total)); kv('Facts by quality', Object.keys(d.facts.by_quality).sort().map(function (k) { return k.replace(/_/g, ' ') + ' ' + fmtInt(d.facts.by_quality[k]); }).join(' · ') || '—');
       kv('Last successful SEC fetch', fmtTs(d.freshness.last_successful_fetch_at)); kv('Poll interval', d.freshness.poll_interval_seconds + ' s');
