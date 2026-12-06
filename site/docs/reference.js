@@ -266,8 +266,10 @@
     const known = GROUPS.map((g) => g[0]);
     const groups = [...GROUPS, ...[...byTag.keys()].filter((t) => !known.includes(t)).map((t) => [t, t, ""])];
     root.replaceChildren();
-    groups.forEach(([tag, title, blurb]) => {
-      const ops = byTag.get(tag);
+    // DX-4 phase 4: each group says what it holds in the spec's own words; these blurbs only where a tag has none
+    const tagText = Object.fromEntries((spec.tags || []).map((t) => [t.name, t.description]));
+    groups.forEach(([tag, title, mine]) => {
+      const ops = byTag.get(tag), blurb = tagText[tag] || mine;
       if (!ops) return;
       const sec = el("section", "ref-group");
       sec.id = `group-${tag}`;
