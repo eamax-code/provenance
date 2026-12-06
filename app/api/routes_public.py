@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import copy
+import threading
+import time
 from datetime import date
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
@@ -26,6 +29,30 @@ _ERRORS = {
     422: {"model": ErrorEnvelope},
     429: {"model": ErrorEnvelope},
 }
+
+
+PUBLIC_CACHE_SECONDS = 90  # P1-11: the same answer for every visitor, kept this long
+_memo: dict[tuple, tuple[float, object]] = {}
+_memo_lock = threading.Lock()
+
+
+def _cached(key: tuple, compute):
+    """P1-11: a keyless answer that is the same for everyone, computed once per
+    PUBLIC_CACHE_SECONDS per parameter set (each caller gets its own copy)."""
+    now = time.monotonic()
+    with _memo_lock:
+        hit = _memo.get(key)
+    if hit is not None and now - hit[0] < PUBLIC_CACHE_SECONDS:
+        return copy.deepcopy(hit[1])
+    value = compute()
+    with _memo_lock:
+        _memo[key] = (now, value)
+    return copy.deepcopy(value)
+
+
+def reset_public_cache() -> None:
+    with _memo_lock:
+        _memo.clear()
 
 
 def _guard(request: Request, response: Response) -> None:
@@ -181,7 +208,7 @@ def live_ipos(
     db: Session = Depends(db_session),
 ):
     _guard(request, response)
-    return live.public_ipos(db, limit)
+    return _cached(("ipos", limit), lambda: live.public_ipos(db, limit))
 
 
 @router.get(
@@ -200,7 +227,10 @@ def ipo_pipeline_public(
     db: Session = Depends(db_session),
 ):
     _guard(request, response)
-    return live.public_pipeline(db, days, "ipo", lockup_within_days)
+    return _cached(
+        ("pipeline", days, lockup_within_days),
+        lambda: live.public_pipeline(db, days, "ipo", lockup_within_days),
+    )
 
 
 @router.get(
@@ -277,4 +307,4 @@ def live_events(
     db: Session = Depends(db_session),
 ):
     _guard(request, response)
-    return live.public_events(db, limit)
+    return _cached(("events", limit), lambda: live.public_events(db, limit))

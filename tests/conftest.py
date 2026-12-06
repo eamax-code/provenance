@@ -271,6 +271,9 @@ def app(settings, engine, sec_client):
     )
 
     admin_fail_limiter.reset()
+    from app.api.routes_public import reset_public_cache
+
+    reset_public_cache()  # P1-11: keyless answers cached for 90 s, never across tests
     from app.services import showcase_cache
 
     for demo_limiter in (demo_all_limiter, demo_minute_limiter, demo_day_limiter):

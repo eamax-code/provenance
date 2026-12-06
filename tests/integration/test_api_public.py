@@ -390,3 +390,24 @@ def test_filtering_endpoints_refuse_unknown_parameters(client, auth, ingested_aa
 
 # A filtered feed containing only the asked type is covered by
 # test_filing_events.py::test_feed_carries_event_types_and_filters_by_them.
+
+
+def test_identical_keyless_answers_are_computed_once(client, monkeypatch):
+    """P1-11: /v1/public/events (about 3 s) is the same for every visitor: a second call within
+    the cache window does not run the query again; other parameters are their own entry."""
+    from app.api import routes_public
+    from app.services import live
+
+    calls = []
+    real = live.public_events
+    monkeypatch.setattr(live, "public_events",
+                        lambda db, limit: calls.append(limit) or real(db, limit))  # fmt: skip
+    routes_public.reset_public_cache()
+    a = client.get("/v1/public/events", params={"limit": 5})
+    b = client.get("/v1/public/events", params={"limit": 5})
+    assert a.status_code == b.status_code == 200 and a.json() == b.json()
+    assert calls == [5]
+    client.get("/v1/public/events", params={"limit": 3})
+    assert calls == [5, 3]
+    assert a.headers["Cache-Control"].startswith("public, max-age=")
+    routes_public.reset_public_cache()
