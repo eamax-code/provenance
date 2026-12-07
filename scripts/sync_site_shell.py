@@ -43,6 +43,8 @@ PAGES = (
     "contact/index.html",
     "ipos/index.html",
     "calendar/index.html",
+    "nonprofits/index.html",
+    "nonprofits/org/index.html",
     "coverage/index.html",
     "search/index.html",
     "insiders/index.html",
@@ -76,6 +78,7 @@ CANONICAL = {
     "contact/index.html": "/contact/",
     "ipos/index.html": "/ipos/",
     "calendar/index.html": "/calendar/",
+    "nonprofits/index.html": "/nonprofits/",
     "coverage/index.html": "/coverage/",
     "search/index.html": "/search/",
     "insiders/index.html": "/insiders/",
@@ -88,7 +91,15 @@ CANONICAL = {
     "legal/acceptable-use/index.html": "/legal/acceptable-use/",
     "legal/data-sources/index.html": "/legal/data-sources/",
 }
-NOINDEX = ("not-found.html", "error.html", "account/verify/index.html")
+NOINDEX = ("not-found.html", "error.html", "account/verify/index.html", "nonprofits/org/index.html")  # org: no server head yet
+# nonprofit pages (ticket 12): the footer names the IRS and the CRA, and says what the nonprofit data is not, never
+# "investment advice" (PM); the rest of the footer as everywhere
+NONPROFIT = ("nonprofits/index.html", "nonprofits/org/index.html")
+NONPROFIT_FOOTER = (
+    ("not affiliated with, endorsed by or sponsored by the SEC,", "not affiliated with, endorsed by or sponsored by the IRS, the CRA, the SEC,"),
+    ("Data comes from the SEC's EDGAR filings,", "Nonprofit data comes from the IRS and the CRA's List of charities; other data from the SEC's EDGAR filings,"),
+    ("Not investment advice; review the filing before relying on a value.", "Not a rating, and not a recommendation to give or invest."),
+)
 # utility pages carry no footer photo (P2-18): a reader there came to do one thing, and the photo is only decoration
 NO_PHOTO = ("not-found.html", "error.html", "account/index.html", "account/verify/index.html", "legal/terms/index.html",
             "legal/privacy/index.html", "legal/acceptable-use/index.html", "legal/data-sources/index.html")
@@ -141,6 +152,10 @@ def render(text: str, found: dict[str, str], page: str | None = None) -> str:
     found = dict(found)
     if page is not None and (m := meta(page, text)) is not None:
         found["meta"] = m
+    if page in NONPROFIT:
+        for old, new in NONPROFIT_FOOTER:
+            assert old in found["footer"], old  # the footer changed: update NONPROFIT_FOOTER
+            found["footer"] = found["footer"].replace(old, new)
     if page in NO_PHOTO:
         found["footer"] = re.sub(r'\n\s*<figure class="site-tile photo">.*?</figure>', "", found["footer"], flags=re.S)
     for name, body in found.items():

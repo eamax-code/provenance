@@ -1,0 +1,44 @@
+/* Nonprofits (ticket 12): search and profiles. Shell tokens only; derived values carry a word, never a colour alone. */
+.np { display: grid; gap: 16px; padding-bottom: 48px; max-width: 1100px; }
+.np-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.np-form label { display: grid; gap: 4px; font-size: .9rem; font-weight: 600; }
+.np-form label[hidden] { display: none; }
+.np-form input, .np-form select { min-height: 44px; font: inherit; font-weight: 400; }
+.np-q { flex: 1 1 320px; } .np-q input { width: 100%; }
+.np-form .btn { min-height: 44px; }
+.np-sum { margin: 0; color: var(--muted); }
+.np-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.np-results a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; border-radius: 4px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.np-results a:hover, .np-results a:focus-visible { background: var(--surface-2); }
+.np-results b { grid-column: 1; }
+.np-meta { grid-column: 1; color: var(--soft); font-size: 14px; }
+.np-tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; color: var(--soft); font-size: 13px; max-width: 32ch; }
+@media (max-width: 600px) { .np-results a { grid-template-columns: minmax(0, 1fr); } .np-tag { grid-column: 1; grid-row: auto; text-align: left; } }
+.np-notes ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: 14px; display: grid; gap: 4px; }
+.np-back { margin: 0; font-size: 14px; }
+.np-head h1 { font-size: clamp(1.9rem, 3.2vw, 2.8rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+.np-head .np-meta { display: block; margin-top: 8px; font-size: 15px; }
+.np-sec { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.np-sec h2 { font-size: 1.25rem; }
+.np-status { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.np-cite { margin: 0; color: var(--soft); font-size: 13px; }
+.np-hist { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.np-kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+@media (max-width: 600px) { .np-kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .np-kv dd { margin-bottom: 8px; } }
+.np-kv dt { color: var(--soft); } .np-kv dd { margin: 0; }
+.np-t { width: 100%; min-width: 0; border-collapse: collapse; font-size: 14px; } /* base.css gives tables 760px; these are narrow */
+.np-t th, .np-t td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; white-space: normal; }
+.np-t thead th { color: var(--soft); font-size: 13px; font-weight: 600; white-space: normal; }
+.np-t .n { text-align: right; white-space: nowrap; font-variant-numeric: normal; } /* base.css tabular figures space out commas in this face */
+.np-line { color: var(--soft); }
+.np-note { color: var(--soft); font-size: 13px; }
+.np-derived th { font-style: italic; }
+.np-year { display: block; margin-top: 8px; min-width: 0; max-width: 100%; } /* a details box sizes its content to fit it: block, never grid */
+.np-year > * + * { margin-top: 10px; }
+.np .tw { max-width: 100%; overflow-x: auto; }
+.np-year h3 { display: inline; font-size: 1.05rem; }
+.np-year > summary { cursor: pointer; padding: 6px 0; }
+.np-year[open] > summary { margin-bottom: 6px; }
+.np-year h4 { margin: 8px 0 4px; font-size: .95rem; }
+/* grid items may shrink: a wide table scrolls in its own box, never the page */
+.np > *, .np-sec > *, .np-year > * { min-width: 0; }

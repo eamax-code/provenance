@@ -45,6 +45,9 @@ BUDGETS = {
     "calendar": (["calendar/index.html", "app/base.css", "calendar/calendar.css", "calendar/calendar.js"], 14_000),
     # the header search (UI-F), loaded on first use (its button or "/"): 3.0 KB
     "site search (loaded on use)": (["shell/search.js"], 3_300),
+    # nonprofits (ticket 12, NP-4): search 10.1 KB and the profile 11.7 KB at launch
+    "nonprofit search": (["nonprofits/index.html", "app/base.css", "nonprofits/nonprofits.css", "nonprofits/nonprofits.js"], 11_000),
+    "nonprofit profile": (["nonprofits/org/index.html", "app/base.css", "nonprofits/nonprofits.css", "nonprofits/org.js"], 12_500),
     # the Explorer (/app/): its page, CSS and every script it loads except the shared shell. 133.4 KB on
     # 24 Nov after the window's new views (People, Calendar, What changed, letters and tree, What's new,
     # private raises); the budget is that plus about 10% so it stops growing unnoticed. X-22 (24 Nov): the

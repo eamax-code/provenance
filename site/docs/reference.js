@@ -45,6 +45,7 @@
     if (s.anyOf) return s.anyOf.map(typeOf).filter((t) => t !== "null").join(" or ") || "any";
     if (s.allOf && s.allOf.length === 1) return typeOf(s.allOf[0]);
     if (s.enum) return s.enum.join(" | ");
+    if (s.type === "null") return "always null"; // e.g. a Canadian charity's sec_company
     if (s.type === "array") return `array of ${typeOf(s.items || {})}`;
     if (s.title && !s.type) return s.title;
     let t = s.format ? `${s.type} (${s.format})` : s.type || "object";
