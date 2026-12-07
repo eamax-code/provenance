@@ -213,6 +213,44 @@ class ChangesResponseRiskFactorsReworded(TypedDict, total=False):
     text_before: str | None
 
 
+class CharityFinancials(TypedDict, total=False):
+    np_key: str
+    bn: str
+    name: str
+    currency: str
+    years: list[NpFinancialYear]
+    attribution: str
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+class CharityProfile(TypedDict, total=False):
+    np_key: str
+    country: str
+    bn: str
+    name: str
+    operating_name: str | None
+    location: NpLocation
+    designation: NpCode
+    category: NpCode
+    sub_category: str | None
+    status: NpStatus
+    returns: list[NpReturnYear]
+    sec_company: None
+    citation: NpCitation
+    attribution: str
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+class CharityStatus(TypedDict, total=False):
+    np_key: str
+    bn: str
+    status: NpStatus
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
 class ChatReply(TypedDict, total=False):
     company: dict[str, Any] | None
     answer: str | None
@@ -2075,9 +2113,222 @@ class MarketOut(TypedDict, total=False):
     last_seen_at: str | None
 
 
+class NonprofitRevocationsResponse(TypedDict, total=False):
+    data: list[NpRevocation]
+    meta: NpPageMeta
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+class NonprofitSearchResponse(TypedDict, total=False):
+    data: list[NpSearchHit]
+    meta: NpPageMeta
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+class NonprofitUsProfile(TypedDict, total=False):
+    np_key: str
+    country: str
+    ein: str
+    name: str
+    location: NpLocation
+    classification: NpClassification
+    pub78: NpPub78
+    status: NpStatus
+    status_history: list[NpEvent]
+    epostcard_years: list[int]
+    bmf_summary: NpBmfSummary | None
+    sec_company: NpSecCompany | None
+    citation: NpCitation
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
 class NoteDetail(TypedDict, total=False):
     text: str
     audience: Literal["reader", "developer"]
+
+
+class NpBand(TypedDict, total=False):
+    range: str
+    count: int | None
+
+
+class NpBands(TypedDict, total=False):
+    full_time_positions: int | None
+    bands: list[NpBand]
+    part_time_count: int | None
+    part_time_compensation: float | None
+    total_compensation: float | None
+    total_compensation_label: str
+
+
+class NpBmfSummary(TypedDict, total=False):
+    label: str | None
+    tax_period: str
+    assets: float | None
+    income: float | None
+    revenue: float | None
+    currency: str
+    citation: NpCitation
+
+
+class NpCitation(TypedDict, total=False):
+    text: str | None
+    url: str | None
+    hand_checked: bool
+
+
+class NpClassification(TypedDict, total=False):
+    subsection: str | None
+    classification: str | None
+    foundation_code: str | None
+    ntee_code: str | None
+    deductibility_code: str | None
+    ruling_year: int | None
+
+
+class NpCode(TypedDict, total=False):
+    code: str | None
+    label: str | None
+
+
+class NpDerived(TypedDict, total=False):
+    concept: str | None
+    value: float | None
+    value_as_filed: str | None
+    unit: str
+    quality_status: str
+    citation: NpCitation
+    derivation: str | None
+    basis: str | None
+    formula: str | None
+    inputs: list[NpInput] | None
+
+
+class NpEvent(TypedDict, total=False):
+    type: str
+    effective_date: str | None
+    posted_date: str | None
+    citation: NpCitation
+
+
+class NpFinancialYear(TypedDict, total=False):
+    period_end: str
+    lines: list[NpLine]
+    derived: list[NpDerived]
+    bands: NpBands | None
+    gifts_to_qualified_donees: list[NpGift]
+
+
+class NpGift(TypedDict, total=False):
+    recipient: str | None
+    recipient_bn: str | None
+    recipient_np_key: str | None
+    associated: bool | None
+    city: str | None
+    region: str | None
+    currency: str | None
+    cash: float | None
+    cash_as_filed: str | None
+    non_cash: float | None
+    non_cash_as_filed: str | None
+    citation: NpCitation
+
+
+class NpInput(TypedDict, total=False):
+    line: str
+    value: float
+
+
+class NpLine(TypedDict, total=False):
+    line: str | None
+    label: str | None
+    concept: str | None
+    value: float | None
+    value_as_filed: str | None
+    unit: str
+    quality_status: str
+    citation: NpCitation
+    check: NpLineCheck | None
+
+
+class NpLineCheck(TypedDict, total=False):
+    lines_sum: float
+    differs: bool
+
+
+class NpLocation(TypedDict, total=False):
+    city: str | None
+    region: str | None
+    postal_code: str | None
+    country: str
+
+
+class NpPageMeta(TypedDict, total=False):
+    limit: int
+    offset: int
+    has_more: bool
+    next_offset: int | None
+
+
+class NpProgramArea(TypedDict, total=False):
+    code: str
+    pct: float | None
+
+
+class NpPub78(TypedDict, total=False):
+    listed: bool
+    deductibility: str | None
+    text: str | None
+    citation: NpCitation | None
+
+
+class NpReturnYear(TypedDict, total=False):
+    period_end: str | None
+    form_id: str | None
+    directors_count: int | None
+    program_areas: list[NpProgramArea]
+    citation: NpCitation
+
+
+class NpRevocation(TypedDict, total=False):
+    np_key: str
+    ein: str | None
+    name: str
+    city: str | None
+    region: str | None
+    status: NpStatus
+    type: str
+    effective_date: str | None
+    posted_date: str | None
+    citation: NpCitation
+
+
+class NpSearchHit(TypedDict, total=False):
+    np_key: str
+    country: str
+    ein: str | None
+    bn: str | None
+    name: str
+    city: str | None
+    region: str | None
+    status: NpStatus
+    designation: str | None
+    latest_year_with_financials: int | None
+
+
+class NpSecCompany(TypedDict, total=False):
+    cik: str
+    name: str
+
+
+class NpStatus(TypedDict, total=False):
+    value: str | None
+    text: str
+    as_of: str | None
+    citation: NpCitation | None
 
 
 class OpenMarket(TypedDict, total=False):
@@ -5040,6 +5291,59 @@ class Operations:
 
         GET /v1/markets/"""
         return self._call("GET", "/v1/markets/", {})
+
+    def nonprofits_ca_financials(self, bn: str, *, years: str | None = None) -> CharityFinancials:
+        """A charity's T3010 figures, by year
+
+        GET /v1/charities/ca/{bn}/financials"""
+        return self._call("GET", f"/v1/charities/ca/{_seg(bn)}/financials", {"years": years})
+
+    def nonprofits_ca_profile(self, bn: str) -> CharityProfile:
+        """A Canadian registered charity (CRA)
+
+        GET /v1/charities/ca/{bn}"""
+        return self._call("GET", f"/v1/charities/ca/{_seg(bn)}", {})
+
+    def nonprofits_ca_status(self, bn: str) -> CharityStatus:
+        """A charity's registration status
+
+        GET /v1/charities/ca/{bn}/status"""
+        return self._call("GET", f"/v1/charities/ca/{_seg(bn)}/status", {})
+
+    def nonprofits_revocations(
+        self,
+        *,
+        since: str | date | None = None,
+        region: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> NonprofitRevocationsResponse:
+        """US automatic revocations (IRS)
+
+        GET /v1/nonprofit-revocations"""
+        return self._call("GET", "/v1/nonprofit-revocations", {"since": since, "region": region, "limit": limit, "offset": offset})
+
+    def nonprofits_search(
+        self,
+        *,
+        q: str | None = None,
+        country: Literal["US", "CA"] | None = None,
+        region: str | None = None,
+        status: Literal["active", "revoked", "unknown"] | None = None,
+        designation: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> NonprofitSearchResponse:
+        """Find US exempt organizations and Canadian charities
+
+        GET /v1/nonprofits/search"""
+        return self._call("GET", "/v1/nonprofits/search", {"q": q, "country": country, "region": region, "status": status, "designation": designation, "limit": limit, "offset": offset})
+
+    def nonprofits_us_profile(self, ein: str) -> NonprofitUsProfile:
+        """A US exempt organization (IRS)
+
+        GET /v1/nonprofits/{ein}"""
+        return self._call("GET", f"/v1/nonprofits/{_seg(ein)}", {})
 
     def operations_healthz(self) -> Any:
         """Process liveness

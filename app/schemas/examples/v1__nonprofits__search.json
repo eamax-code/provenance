@@ -1,0 +1,43 @@
+{
+ "path": "/v1/nonprofits/search",
+ "example": {
+  "data": [
+   {
+    "np_key": "us:251709602",
+    "country": "US",
+    "ein": "251709602",
+    "bn": null,
+    "name": "ALTON AND MILDRED CROSS SCHOLARSHIP FUND",
+    "city": "UNION CITY",
+    "region": "PA",
+    "status": {
+     "value": "active",
+     "text": "Listed in the IRS exempt organizations file (release November 2026)",
+     "as_of": "2026-11-09",
+     "citation": {
+      "text": "IRS EO BMF, November 2026",
+      "url": null,
+      "hand_checked": false
+     }
+    },
+    "designation": null,
+    "latest_year_with_financials": null
+   }
+  ],
+  "meta": {
+   "limit": 20,
+   "offset": 0,
+   "has_more": true,
+   "next_offset": 20
+  },
+  "notes": [
+   "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest."
+  ],
+  "notes_detail": [
+   {
+    "text": "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

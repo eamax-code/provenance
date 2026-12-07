@@ -1,0 +1,59 @@
+{
+ "path": "/v1/charities/ca/{bn}",
+ "example": {
+  "np_key": "ca:891577645RR0001",
+  "country": "CA",
+  "bn": "891577645RR0001",
+  "name": "100 MILE DISTRICT HOSPICE PALLIATIVE CARE SOCIETY",
+  "operating_name": "100 Mile District Hospice Palliative Care Society",
+  "location": {
+   "city": "100 MILE HOUSE",
+   "region": "BC",
+   "postal_code": "V0K2E0",
+   "country": "CA"
+  },
+  "designation": {
+   "code": "C",
+   "label": "Charitable organization"
+  },
+  "category": {
+   "code": "0100",
+   "label": null
+  },
+  "sub_category": "0099",
+  "status": {
+   "value": null,
+   "text": "Registration status is not in the CRA open data",
+   "as_of": null
+  },
+  "returns": [
+   {
+    "period_end": "2025-03-31",
+    "form_id": "27",
+    "directors_count": 10,
+    "program_areas": [],
+    "citation": {
+     "text": "CRA List of charities, 2025 release",
+     "url": null,
+     "hand_checked": false
+    }
+   }
+  ],
+  "sec_company": null,
+  "citation": {
+   "text": "CRA List of charities, 2025 release",
+   "url": null,
+   "hand_checked": false
+  },
+  "attribution": "Contains information licensed under the Open Government Licence – Canada.",
+  "notes": [
+   "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest."
+  ],
+  "notes_detail": [
+   {
+    "text": "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

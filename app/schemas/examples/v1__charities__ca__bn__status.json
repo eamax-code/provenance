@@ -1,0 +1,21 @@
+{
+ "path": "/v1/charities/ca/{bn}/status",
+ "example": {
+  "np_key": "ca:891577645RR0001",
+  "bn": "891577645RR0001",
+  "status": {
+   "value": null,
+   "text": "Registration status is not in the CRA open data",
+   "as_of": null
+  },
+  "notes": [
+   "Registration status is not in the CRA open data."
+  ],
+  "notes_detail": [
+   {
+    "text": "Registration status is not in the CRA open data.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

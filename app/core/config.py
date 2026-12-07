@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     markets_daily_enabled: bool = True
     # NP-1..4: the nonprofit and charity routes (/v1/nonprofits*, /v1/charities*). Off until the
     # data is loaded and gated: off, they are not mounted (404), not in the OpenAPI or llms.txt
-    nonprofits_enabled: bool = False
+    nonprofits_enabled: bool = True  # on since the IRS and CRA data loaded (7 Dec)
     markets_daily_hour_utc: int = 10
     # Public demo key ("demo"): read-only endpoints, showcase companies, small pages, per-IP limits
     demo_key_enabled: bool = True

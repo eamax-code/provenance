@@ -126,6 +126,11 @@ OPENAPI_TAGS = [
         "description": "New listings and listing events in the UK and the EU, from "
         "each venue's own publications.",
     },
+    {
+        "name": "nonprofits",
+        "description": "US exempt organizations (IRS files) and Canadian registered charities "
+        "(CRA T3010), each figure as the organization filed it.",
+    },
     {"name": "exports", "description": "Bounded bulk exports of figures, as CSV or JSON."},
     {
         "name": "public",
@@ -576,7 +581,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_managers.router)
     app.include_router(routes_watchlists.router)
     app.include_router(routes_ipos.router)
-    if settings.nonprofits_enabled:  # off until the nonprofit data is loaded (NP-4)
+    if settings.nonprofits_enabled:  # NP-4: on since the IRS and CRA data loaded (7 Dec)
         app.include_router(routes_nonprofits.router)
     app.include_router(routes_notifications.router)
     app.include_router(routes_listing_watches.router)

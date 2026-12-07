@@ -6,10 +6,20 @@ release month); a per-organization link appears only once it has been hand-check
 (`citation.url` is `null` and `hand_checked: false` until then). No bulk-file or API URL ever
 appears in a response. All endpoints take an API key or the demo key (lists capped at 10 rows).
 
-**Behind a flag until the data is loaded.** `NONPROFITS_ENABLED` defaults to false. While it is
-off, these routes are not mounted: they return 404 and are left out of the OpenAPI, `llms.txt`
-and MCP. It is switched on in a separate commit, after the write has passed its gate. The gate
-records are in provenance-review/2026-12-06/np/, and the write waits for 25 GB of free disk.
+**On since the data loaded (7 Dec).** `NONPROFITS_ENABLED` defaults to true; switched off,
+these routes are not mounted (404, and left out of the OpenAPI and MCP; `llms.txt` is generated
+for the default configuration and still lists them). Loaded on
+7 Dec after their gates: IRS Publication 78, the IRS EO BMF and the CRA List of charities (gate
+records in provenance-review/2026-12-06/np/, write reports in provenance-review/2026-12-07/np/).
+
+**Not loaded yet: the IRS revocation list and the Form 990-N (e-Postcard) data** (their
+hand-checks come first). Until they are, status comes only from what is loaded: a US
+organization is "Listed in the IRS exempt organizations file (release <month>)", and
+`pub78.text` is "Listed in Publication 78: eligible to receive tax-deductible gifts" where it
+is. Nothing says or implies "never revoked" or "in good standing". US responses carry the note
+"Revocation history and Form 990-N (e-Postcard) filings are not loaded yet.", and a search that
+finds nothing adds that 990-N-only filers are not loaded yet. Each note goes by itself once its
+source is loaded (from `nonprofit_source_files`).
 
 ## Endpoints
 

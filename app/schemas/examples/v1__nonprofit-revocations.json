@@ -1,0 +1,21 @@
+{
+ "path": "/v1/nonprofit-revocations",
+ "example": {
+  "data": [],
+  "meta": {
+   "limit": 20,
+   "offset": 0,
+   "has_more": false,
+   "next_offset": null
+  },
+  "notes": [
+   "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest."
+  ],
+  "notes_detail": [
+   {
+    "text": "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest.",
+    "audience": "reader"
+   }
+  ]
+ }
+}

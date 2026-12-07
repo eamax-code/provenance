@@ -106,6 +106,13 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/event-types": ("/v1/event-types", {}),
         "/v1/calendar/market": ("/v1/calendar/market", {"limit": 50}),
         "/v1/public/calendar/market": ("/v1/public/calendar/market", {"limit": 50}),
+        "/v1/nonprofits/search": ("/v1/nonprofits/search", {"q": "red cross", "country": "US"}),
+        "/v1/nonprofits/{ein}": ("/v1/nonprofits/530196605", {}),
+        "/v1/charities/ca/{bn}": ("/v1/charities/ca/891577645RR0001", {}),
+        "/v1/charities/ca/{bn}/financials": ("/v1/charities/ca/891577645RR0001/financials",
+                                             {"years": "2024"}),
+        "/v1/charities/ca/{bn}/status": ("/v1/charities/ca/891577645RR0001/status", {}),
+        "/v1/nonprofit-revocations": ("/v1/nonprofit-revocations", {}),
         "/v1/companies/search": ("/v1/companies/search",
                                  {"q": "tesco", "view": "compact", "scope": "all"}),
     }

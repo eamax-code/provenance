@@ -93,6 +93,9 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/calendar  The calendar of up to 50 companies (a watchlist kept in the browser)
 - GET /v1/calendar/market  What happens across every company in a date range: earnings, deadlines, late notices, IPOs, splits
 - GET /v1/calendar/market.ics  The market calendar as iCalendar, without a key, to subscribe to in a calendar app
+- GET /v1/charities/ca/{bn}  A Canadian registered charity (CRA)
+- GET /v1/charities/ca/{bn}/financials  A charity's T3010 figures, by year
+- GET /v1/charities/ca/{bn}/status  A charity's registration status
 - GET /v1/chat/sessions  Your saved conversations, newest first
 - GET /v1/chat/sessions/{session_id}  One saved conversation with its messages
 - GET /v1/companies  List companies with filters (paginated)
@@ -152,6 +155,9 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/markets/instruments  Listed instruments by venue, country, region, status or name
 - GET /v1/markets/instruments/{isin}  One instrument's listings across venues and its issuer
 - GET /v1/markets/issuers/{lei}  An issuer by LEI, with its listed instruments
+- GET /v1/nonprofit-revocations  US automatic revocations (IRS)
+- GET /v1/nonprofits/search  Find US exempt organizations and Canadian charities
+- GET /v1/nonprofits/{ein}  A US exempt organization (IRS)
 - GET /v1/private-raises  Form D private raises, newest first, filtered by industry, state, amount, date and exemption
 - GET /v1/public/calendar/market  The market calendar without a key, 7 days back to 30 ahead (public)
 - GET /v1/public/companies  Showcase companies this deployment has ingested (public)

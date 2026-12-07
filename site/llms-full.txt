@@ -56,6 +56,31 @@ Parameters:
 - `kinds` (query, optional; string, max length 200): Comma-separated: earnings, filing_deadline, late_notice, ipo, split (all when omitted)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/charities/ca/{bn}
+
+A Canadian registered charity (CRA)
+
+Parameters:
+- `bn` (path, required; string, pattern ^\d{9}RR\d{4}$): Business number, e.g. 118961838RR0001
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/charities/ca/{bn}/financials
+
+A charity's T3010 figures, by year
+
+Parameters:
+- `bn` (path, required; string, pattern ^\d{9}RR\d{4}$)
+- `years` (query, optional; string): Comma-separated fiscal-period-end years
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/charities/ca/{bn}/status
+
+A charity's registration status
+
+Parameters:
+- `bn` (path, required; string, pattern ^\d{9}RR\d{4}$)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/chat/sessions
 
 Your saved conversations, newest first
@@ -751,6 +776,39 @@ An issuer by LEI, with its listed instruments
 
 Parameters:
 - `lei` (path, required; string, max length 20)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/nonprofit-revocations
+
+US automatic revocations (IRS)
+
+Parameters:
+- `since` (query, optional; string): Posted on or after this date
+- `region` (query, optional; string, max length 3): State code
+- `limit` (query, optional; integer, min 1, max 100, default 20)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/nonprofits/search
+
+Find US exempt organizations and Canadian charities
+
+Parameters:
+- `q` (query, optional; string, max length 200): A name, an EIN or a CRA BN (9 or 15)
+- `country` (query, optional; string, one of US|CA, pattern ^(US|CA)$)
+- `region` (query, optional; string, max length 3): State or province code
+- `status` (query, optional; string, one of active|revoked|unknown, pattern ^(active|revoked|unknown)$): US status (CA status is not in the open data)
+- `designation` (query, optional; string, pattern ^[ABCabc]$): CRA designation: A, B or C
+- `limit` (query, optional; integer, min 1, max 100, default 20)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/nonprofits/{ein}
+
+A US exempt organization (IRS)
+
+Parameters:
+- `ein` (path, required; string, pattern ^\d{2}-?\d{7}$): EIN, 9 digits
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/private-raises

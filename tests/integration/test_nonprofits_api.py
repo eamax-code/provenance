@@ -28,8 +28,8 @@ CRA = "CRA List of charities, 2024 release"
 
 @pytest.fixture
 def settings(settings):
-    """The routes are mounted only with NONPROFITS_ENABLED (off by default, until the data is
-    loaded); this module tests them on."""
+    """The routes are mounted only with NONPROFITS_ENABLED (on by default since the data loaded,
+    7 Dec); this module tests them on, whatever the environment says."""
     return settings.model_copy(update={"nonprofits_enabled": True})
 
 
@@ -254,22 +254,24 @@ def _np_in_openapi(c) -> list[str]:
             if p.startswith(("/v1/nonprofit", "/v1/charities"))]  # fmt: skip
 
 
-def test_off_by_default_the_routes_do_not_exist(settings, engine, auth, np_rows):
-    """NONPROFITS_ENABLED off (the default): 404, not in the OpenAPI, llms.txt or MCP."""
+def test_with_the_flag_off_the_routes_do_not_exist(settings, engine, auth, np_rows):
+    """NONPROFITS_ENABLED on by default since the data loaded (7 Dec); switched off, the routes
+    404 and are in neither the OpenAPI nor MCP (llms.txt, generated for the default, lists them)."""
     from fastapi.testclient import TestClient
 
     from app.core.config import Settings
     from app.main import create_app
 
-    assert Settings.model_fields["nonprofits_enabled"].default is False
+    assert Settings.model_fields["nonprofits_enabled"].default is True
     off = settings.model_copy(update={"nonprofits_enabled": False})
     with TestClient(create_app(off)) as c:
         for path in NP_PATHS:
             params = {"q": "red"} if path.endswith("/search") else None
             assert c.get(path, params=params, headers=auth).status_code == 404, path
         assert _np_in_openapi(c) == []
+        # llms.txt is a static file generated for the default configuration (the flag on)
         text = c.get("/llms.txt").text
-        assert "/v1/nonprofits" not in text and "/v1/charities" not in text
+        assert "/v1/nonprofits/search" in text
         tools = c.post("/mcp", headers=auth, json={"jsonrpc": "2.0", "id": 1,
                                                    "method": "tools/list"}).json()  # fmt: skip
         names = " ".join(t["name"] for t in tools["result"]["tools"])

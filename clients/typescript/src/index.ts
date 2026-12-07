@@ -207,6 +207,44 @@ export interface ChangesResponseRiskFactorsReworded {
   text_before: string | null;
 }
 
+export interface CharityFinancials {
+  np_key: string;
+  bn: string;
+  name: string;
+  currency: string;
+  years: Array<NpFinancialYear>;
+  attribution: string;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
+export interface CharityProfile {
+  np_key: string;
+  country: string;
+  bn: string;
+  name: string;
+  operating_name: string | null;
+  location: NpLocation;
+  designation: NpCode;
+  category: NpCode;
+  sub_category: string | null;
+  status: NpStatus;
+  returns: Array<NpReturnYear>;
+  sec_company?: null;
+  citation: NpCitation;
+  attribution: string;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
+export interface CharityStatus {
+  np_key: string;
+  bn: string;
+  status: NpStatus;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
 export interface ChatReply {
   company: Record<string, unknown> | null;
   answer: string | null;
@@ -2114,9 +2152,222 @@ export interface MarketOut {
   last_seen_at?: string | null;
 }
 
+export interface NonprofitRevocationsResponse {
+  data: Array<NpRevocation>;
+  meta: NpPageMeta;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
+export interface NonprofitSearchResponse {
+  data: Array<NpSearchHit>;
+  meta: NpPageMeta;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
+export interface NonprofitUsProfile {
+  np_key: string;
+  country: string;
+  ein: string;
+  name: string;
+  location: NpLocation;
+  classification: NpClassification;
+  pub78: NpPub78;
+  status: NpStatus;
+  status_history: Array<NpEvent>;
+  epostcard_years: Array<number>;
+  bmf_summary: NpBmfSummary | null;
+  sec_company: NpSecCompany | null;
+  citation: NpCitation;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
 export interface NoteDetail {
   text: string;
   audience: "reader" | "developer";
+}
+
+export interface NpBand {
+  range: string;
+  count: number | null;
+}
+
+export interface NpBands {
+  full_time_positions: number | null;
+  bands: Array<NpBand>;
+  part_time_count: number | null;
+  part_time_compensation: number | null;
+  total_compensation: number | null;
+  total_compensation_label: string;
+}
+
+export interface NpBmfSummary {
+  label: string | null;
+  tax_period: string;
+  assets: number | null;
+  income: number | null;
+  revenue: number | null;
+  currency: string;
+  citation: NpCitation;
+}
+
+export interface NpCitation {
+  text: string | null;
+  url: string | null;
+  hand_checked: boolean;
+}
+
+export interface NpClassification {
+  subsection: string | null;
+  classification: string | null;
+  foundation_code: string | null;
+  ntee_code: string | null;
+  deductibility_code: string | null;
+  ruling_year: number | null;
+}
+
+export interface NpCode {
+  code: string | null;
+  label: string | null;
+}
+
+export interface NpDerived {
+  concept: string | null;
+  value: number | null;
+  value_as_filed: string | null;
+  unit: string;
+  quality_status: string;
+  citation: NpCitation;
+  derivation: string | null;
+  basis?: string | null;
+  formula?: string | null;
+  inputs?: Array<NpInput> | null;
+}
+
+export interface NpEvent {
+  type: string;
+  effective_date: string | null;
+  posted_date: string | null;
+  citation: NpCitation;
+}
+
+export interface NpFinancialYear {
+  period_end: string;
+  lines: Array<NpLine>;
+  derived: Array<NpDerived>;
+  bands: NpBands | null;
+  gifts_to_qualified_donees: Array<NpGift>;
+}
+
+export interface NpGift {
+  recipient: string | null;
+  recipient_bn: string | null;
+  recipient_np_key: string | null;
+  associated: boolean | null;
+  city: string | null;
+  region: string | null;
+  currency: string | null;
+  cash: number | null;
+  cash_as_filed: string | null;
+  non_cash: number | null;
+  non_cash_as_filed: string | null;
+  citation: NpCitation;
+}
+
+export interface NpInput {
+  line: string;
+  value: number;
+}
+
+export interface NpLine {
+  line: string | null;
+  label: string | null;
+  concept: string | null;
+  value: number | null;
+  value_as_filed: string | null;
+  unit: string;
+  quality_status: string;
+  citation: NpCitation;
+  check?: NpLineCheck | null;
+}
+
+export interface NpLineCheck {
+  lines_sum: number;
+  differs: boolean;
+}
+
+export interface NpLocation {
+  city: string | null;
+  region: string | null;
+  postal_code: string | null;
+  country: string;
+}
+
+export interface NpPageMeta {
+  limit: number;
+  offset: number;
+  has_more: boolean;
+  next_offset: number | null;
+}
+
+export interface NpProgramArea {
+  code: string;
+  pct: number | null;
+}
+
+export interface NpPub78 {
+  listed: boolean;
+  deductibility: string | null;
+  text: string | null;
+  citation: NpCitation | null;
+}
+
+export interface NpReturnYear {
+  period_end: string | null;
+  form_id: string | null;
+  directors_count: number | null;
+  program_areas: Array<NpProgramArea>;
+  citation: NpCitation;
+}
+
+export interface NpRevocation {
+  np_key: string;
+  ein: string | null;
+  name: string;
+  city: string | null;
+  region: string | null;
+  status: NpStatus;
+  type: string;
+  effective_date: string | null;
+  posted_date: string | null;
+  citation: NpCitation;
+}
+
+export interface NpSearchHit {
+  np_key: string;
+  country: string;
+  ein: string | null;
+  bn: string | null;
+  name: string;
+  city: string | null;
+  region: string | null;
+  status: NpStatus;
+  designation: string | null;
+  latest_year_with_financials: number | null;
+}
+
+export interface NpSecCompany {
+  cik: string;
+  name: string;
+}
+
+export interface NpStatus {
+  value: string | null;
+  text: string;
+  as_of: string | null;
+  citation?: NpCitation | null;
 }
 
 export interface OpenMarket {
@@ -4762,6 +5013,36 @@ export class ProvenanceClient {
   /** Venues covered in the UK and the EU, with counts (GET /v1/markets/) */
   marketsList(): Promise<MarketList> {
     return this.request("GET", `/v1/markets/`, undefined, undefined, "json") as Promise<MarketList>;
+  }
+
+  /** A charity's T3010 figures, by year (GET /v1/charities/ca/{bn}/financials) */
+  nonprofitsCaFinancials(bn: string, query: { years?: string | null } = {}): Promise<CharityFinancials> {
+    return this.request("GET", `/v1/charities/ca/${seg(bn)}/financials`, query, undefined, "json") as Promise<CharityFinancials>;
+  }
+
+  /** A Canadian registered charity (CRA) (GET /v1/charities/ca/{bn}) */
+  nonprofitsCaProfile(bn: string): Promise<CharityProfile> {
+    return this.request("GET", `/v1/charities/ca/${seg(bn)}`, undefined, undefined, "json") as Promise<CharityProfile>;
+  }
+
+  /** A charity's registration status (GET /v1/charities/ca/{bn}/status) */
+  nonprofitsCaStatus(bn: string): Promise<CharityStatus> {
+    return this.request("GET", `/v1/charities/ca/${seg(bn)}/status`, undefined, undefined, "json") as Promise<CharityStatus>;
+  }
+
+  /** US automatic revocations (IRS) (GET /v1/nonprofit-revocations) */
+  nonprofitsRevocations(query: { since?: string | null; region?: string | null; limit?: number; offset?: number } = {}): Promise<NonprofitRevocationsResponse> {
+    return this.request("GET", `/v1/nonprofit-revocations`, query, undefined, "json") as Promise<NonprofitRevocationsResponse>;
+  }
+
+  /** Find US exempt organizations and Canadian charities (GET /v1/nonprofits/search) */
+  nonprofitsSearch(query: { q?: string | null; country?: "US" | "CA" | null; region?: string | null; status?: "active" | "revoked" | "unknown" | null; designation?: string | null; limit?: number; offset?: number } = {}): Promise<NonprofitSearchResponse> {
+    return this.request("GET", `/v1/nonprofits/search`, query, undefined, "json") as Promise<NonprofitSearchResponse>;
+  }
+
+  /** A US exempt organization (IRS) (GET /v1/nonprofits/{ein}) */
+  nonprofitsUsProfile(ein: string): Promise<NonprofitUsProfile> {
+    return this.request("GET", `/v1/nonprofits/${seg(ein)}`, undefined, undefined, "json") as Promise<NonprofitUsProfile>;
   }
 
   /** Process liveness (GET /healthz) */

@@ -1,0 +1,73 @@
+{
+ "path": "/v1/nonprofits/{ein}",
+ "example": {
+  "np_key": "us:530196605",
+  "country": "US",
+  "ein": "530196605",
+  "name": "AMERICAN NATIONAL RED CROSS",
+  "location": {
+   "city": "WASHINGTON",
+   "region": "DC",
+   "postal_code": "20006-5310",
+   "country": "US"
+  },
+  "classification": {
+   "subsection": "03",
+   "classification": "1000",
+   "foundation_code": "15",
+   "ntee_code": "P210",
+   "deductibility_code": "1",
+   "ruling_year": 1938
+  },
+  "pub78": {
+   "listed": true,
+   "deductibility": "PC",
+   "text": "Listed in Publication 78: eligible to receive tax-deductible gifts",
+   "citation": {
+    "text": "IRS Publication 78 data, December 2026",
+    "url": null,
+    "hand_checked": false
+   }
+  },
+  "status": {
+   "value": "active",
+   "text": "Listed in the IRS exempt organizations file (release November 2026)",
+   "as_of": "2026-11-09",
+   "citation": {
+    "text": "IRS EO BMF, November 2026",
+    "url": null,
+    "hand_checked": false
+   }
+  },
+  "status_history": [],
+  "epostcard_years": [],
+  "bmf_summary": {
+   "label": "IRS master file summary, tax period 202506",
+   "tax_period": "202506",
+   "assets": 5052941623.0,
+   "income": 4608946426.0,
+   "revenue": 3916983933.0,
+   "currency": "USD",
+   "citation": {
+    "text": "IRS EO BMF, November 2026",
+    "url": null,
+    "hand_checked": false
+   }
+  },
+  "sec_company": null,
+  "citation": {
+   "text": "IRS EO BMF, November 2026",
+   "url": null,
+   "hand_checked": false
+  },
+  "notes": [
+   "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest."
+  ],
+  "notes_detail": [
+   {
+    "text": "Figures as each organization reported them to the IRS or the CRA. Not a rating, and not a recommendation to give or invest.",
+    "audience": "reader"
+   }
+  ]
+ }
+}
