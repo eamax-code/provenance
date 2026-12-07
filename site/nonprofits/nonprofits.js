@@ -15,7 +15,7 @@
   var ein = function (e) { return e && e.length === 9 ? e.slice(0, 2) + '-' + e.slice(2) : e; };
   var title = function (s) { return s && s === s.toUpperCase() ? s.toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }) : s; };
   var COUNTRY = { US: 'United States', CA: 'Canada' };
-  var LOOSE = { looser: 1, cut_name: 1 }; // NP-5: a hit found by dropping words from the query says so (PM)
+  var LOOSE = { looser: 1, cut_name: 1 }; // NP-5c: a response found by dropping or cutting words says so (PM); match is per response, never mixed
   var rows = [], next = null, seq = 0;
 
   function notes(b) {
@@ -28,8 +28,7 @@
     return el('li', {}, [el('a', { href: '/nonprofits/org/?id=' + encodeURIComponent(x.np_key) }, [
       el('b', { text: title(x.name) }),
       el('span', { class: 'np-meta', text: [id, place, COUNTRY[x.country] || x.country].filter(Boolean).join(' · ') }),
-      el('span', { class: 'np-tag', text: [status, x.latest_year_with_financials ? 'figures to ' + x.latest_year_with_financials : null].filter(Boolean).join(' · ') }),
-      LOOSE[x.match] ? el('span', { class: 'np-loose', text: 'Looser match: some words ignored' }) : null])]);
+      el('span', { class: 'np-tag', text: [status, x.latest_year_with_financials ? 'figures to ' + x.latest_year_with_financials : null].filter(Boolean).join(' · ') })])]);
   }
   function params(off) {
     var p = new URLSearchParams();
@@ -55,6 +54,7 @@
       rows = rows.concat(d); next = m.has_more ? m.next_offset : null;
       d.forEach(function (x) { $('np-results').appendChild(row(x)); });
       $('np-sum').textContent = rows.length ? (next != null ? 'The first ' + rows.length + ' matches.' : rows.length + ' match' + (rows.length === 1 ? '' : 'es') + '.') + (key() === 'demo' ? ' Without a key the demo key caps the rows; a free key shows every match.' : '') : 'No organization matches.';
+      if (LOOSE[r.b.match] && rows.length) $('np-sum').append(' ', el('span', { class: 'np-loose', text: 'Looser match: some words ignored' }));
       $('np-more').hidden = next == null;
       notes(r.b);
     }).catch(function () { if (my === seq) $('np-sum').textContent = 'Search is unavailable right now.'; });

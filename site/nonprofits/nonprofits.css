@@ -12,7 +12,7 @@
 .np-results a:hover, .np-results a:focus-visible { background: var(--surface-2); }
 .np-results b { grid-column: 1; }
 .np-meta { grid-column: 1; color: var(--soft); font-size: 14px; }
-.np-loose { grid-column: 1; font-size: 13px; color: var(--ink); font-style: italic; }
+.np-loose { font-style: italic; color: var(--ink); }
 .np-tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; color: var(--soft); font-size: 13px; max-width: 32ch; }
 @media (max-width: 600px) { .np-results a { grid-template-columns: minmax(0, 1fr); } .np-tag { grid-column: 1; grid-row: auto; text-align: left; } }
 .np-notes ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: 14px; display: grid; gap: 4px; }
