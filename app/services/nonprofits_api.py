@@ -22,6 +22,7 @@ from app.db.models import (
     NonprofitFinancial,
     NonprofitGrant,
     NonprofitReturn,
+    NonprofitSourceFile,
     NonprofitStatusEvent,
 )
 from app.services.nonprofits_cra import REVENUE_FORMULA, REVENUE_LINES
@@ -51,6 +52,18 @@ NOTE_BMF = dev(
     "summary, tax period YYYYMM), not a financial statement."
 )
 
+# PM 7 Dec: status only from what is loaded; until the revocation list is in, nothing says or
+# implies "never revoked" or "in good standing"
+US_ACTIVE_TEXT = "Listed in the IRS exempt organizations file (release {release})"
+PUB78_TEXT = "Listed in Publication 78: eligible to receive tax-deductible gifts"
+NOTE_NOT_LOADED = {
+    frozenset({"irs_revocations", "irs_990n"}):
+        "Revocation history and Form 990-N (e-Postcard) filings are not loaded yet.",
+    frozenset({"irs_revocations"}): "Revocation history is not loaded yet.",
+    frozenset({"irs_990n"}): "Form 990-N (e-Postcard) filings are not loaded yet.",
+}  # fmt: skip
+NOTE_990N_SEARCH = ("Organizations that file only the Form 990-N (e-Postcard) are not loaded yet, "
+                    "so small filers may not be found.")  # fmt: skip
 US_STATUS_TEXT = {
     "active": "In the IRS exempt organization master file",
     "revoked": "Exemption automatically revoked (IRS list), not reinstated",
@@ -98,10 +111,34 @@ def _citation(text: str | None) -> dict:
     return {"text": text, "url": None, "hand_checked": False}
 
 
+def _release(np: Nonprofit) -> str | None:
+    cite = np.status_citation or np.bmf_citation or ""
+    if cite.startswith("IRS EO BMF, "):
+        return cite.removeprefix("IRS EO BMF, ")
+    return np.status_as_of.strftime("%B %Y") if np.status_as_of else None
+
+
+def _status_text(np: Nonprofit) -> str:
+    if np.status == "active" and _release(np):
+        return US_ACTIVE_TEXT.format(release=_release(np))
+    return US_STATUS_TEXT.get(np.status, np.status)
+
+
+def missing_sources(db: Session) -> frozenset:
+    """The IRS sources not loaded yet (no file of theirs in nonprofit_source_files)."""
+    loaded = set(db.scalars(select(NonprofitSourceFile.source).distinct()))
+    return frozenset({"irs_revocations", "irs_990n"} - loaded)
+
+
+def _coverage(db: Session, country: str | None) -> list:
+    gone = missing_sources(db) if country in (None, "US") else frozenset()
+    return [NOTE_NOT_LOADED[gone]] if gone else []
+
+
 def _status(np: Nonprofit) -> dict:
     if np.country == "CA":
         return {"value": None, "text": CA_STATUS_TEXT, "as_of": None}
-    return {"value": np.status, "text": US_STATUS_TEXT.get(np.status, np.status),
+    return {"value": np.status, "text": _status_text(np),
             "as_of": np.status_as_of.isoformat() if np.status_as_of else None,
             "citation": _citation(np.status_citation)}  # fmt: skip
 
@@ -154,10 +191,13 @@ def search(db: Session, q: str | None, country: str | None, region: str | None,
              "designation": r.cra_designation,
              "latest_year_with_financials": latest[r.np_key].year if latest.get(r.np_key)
              else None} for r in rows]  # fmt: skip
+    notes = _notes(country) + _coverage(db, country)
+    if not data and country in (None, "US") and "irs_990n" in missing_sources(db):
+        notes.append(NOTE_990N_SEARCH)  # the empty state says why a small filer may be missing
     return with_detail({"data": data,
                         "meta": {"limit": limit, "offset": offset, "has_more": more,
                                  "next_offset": offset + limit if more else None},
-                        "notes": _notes(country)})  # fmt: skip
+                        "notes": notes})  # fmt: skip
 
 
 def _company(db: Session, ein: str | None) -> dict | None:
@@ -194,15 +234,16 @@ def us_profile(db: Session, ein: str) -> dict:
                            and np.ruling_yyyymm[:4].isdigit() else None},
         "pub78": {"listed": bool(np.pub78_deductibility),
                   "deductibility": np.pub78_deductibility,
+                  "text": PUB78_TEXT if np.pub78_deductibility else None,
                   "citation": _citation(np.pub78_citation)} if np.pub78_citation else
-                 {"listed": False, "deductibility": None, "citation": None},
+                 {"listed": False, "deductibility": None, "text": None, "citation": None},
         "status": _status(np),
         "status_history": [_event(e) for e in events],
         "epostcard_years": [y for y in epostcard if y is not None],
         "bmf_summary": bmf,
         "sec_company": _company(db, np.ein),
         "citation": _citation(np.identity_citation),
-        "notes": _notes("US") + [NOTE_BMF],
+        "notes": _notes("US") + [NOTE_BMF] + _coverage(db, "US"),
     })  # fmt: skip
 
 
@@ -345,4 +386,4 @@ def revocations(db: Session, since: date | None, region: str | None, limit: int,
     return with_detail({"data": data,
                         "meta": {"limit": limit, "offset": offset, "has_more": more,
                                  "next_offset": offset + limit if more else None},
-                        "notes": _notes("US")})  # fmt: skip
+                        "notes": _notes("US") + _coverage(db, "US")})  # fmt: skip

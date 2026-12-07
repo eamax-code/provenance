@@ -17,6 +17,7 @@ from app.db.models import (
     NonprofitFinancial,
     NonprofitGrant,
     NonprofitReturn,
+    NonprofitSourceFile,
     NonprofitStatusEvent,
 )
 from app.services import nonprofits_api as A
@@ -280,3 +281,39 @@ def test_on_the_routes_answer_and_are_documented(client, auth, np_rows):
     for path in NP_PATHS:
         params = {"q": "red"} if path.endswith("/search") else None
         assert client.get(path, params=params, headers=auth).status_code == 200, path
+
+
+def _source_file(db, source):
+    db.add(NonprofitSourceFile(name=f"irs/{source}.zip", source=source, release="November 2026",
+                               citation=f"{source}, November 2026", attribution="IRS",
+                               sha256="0" * 64, size_bytes=1, rows_read=1, rows_loaded=1,
+                               rows_rejected=0))  # fmt: skip
+    db.commit()
+
+
+def test_coverage_says_what_is_not_loaded_and_status_only_from_what_is(client, auth, db, np_rows):
+    """PM 7 Dec: until the revocation list and the 990-N data load, nothing says or implies
+    "never revoked" or "in good standing"; a note names what is missing, and a search that finds
+    nothing says 990-N filers are not loaded yet. The notes go once those sources load."""
+    b = client.get(f"/v1/nonprofits/{EIN}", headers=auth).json()
+    assert b["status"]["text"] == (
+        "Listed in the IRS exempt organizations file (release November 2026)")  # fmt: skip
+    assert b["pub78"]["text"] == A.PUB78_TEXT
+    both = "Revocation history and Form 990-N (e-Postcard) filings are not loaded yet."
+    assert both in [n["text"] for n in b["notes_detail"]]
+    text = json.dumps(b).lower()
+    assert "good standing" not in text and "never revoked" not in text
+    empty = client.get("/v1/nonprofits/search", params={"q": "zzz nothing"}, headers=auth).json()
+    assert empty["data"] == [] and A.NOTE_990N_SEARCH in empty["notes"] and both in empty["notes"]
+    found = client.get("/v1/nonprofits/search", params={"q": "red cross"}, headers=auth).json()
+    assert A.NOTE_990N_SEARCH not in found["notes"]  # only the empty state says it
+    ca = client.get("/v1/nonprofits/search", params={"country": "CA"}, headers=auth).json()
+    assert both not in ca["notes"]  # Canada: not about the IRS files
+    rev = client.get("/v1/nonprofit-revocations", headers=auth).json()
+    assert both in rev["notes"]
+    _source_file(db, "irs_revocations")
+    one = client.get(f"/v1/nonprofits/{EIN}", headers=auth).json()["notes"]
+    assert "Form 990-N (e-Postcard) filings are not loaded yet." in one and both not in one
+    _source_file(db, "irs_990n")
+    after = client.get("/v1/nonprofits/search", params={"q": "zzz nothing"}, headers=auth).json()
+    assert not [n for n in after["notes"] if "not loaded yet" in n]

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import db_session, require_reader
 from app.core.errors import APIError
+from app.schemas import nonprofits as npm
 from app.services import nonprofits_api as np_api
 
 router = APIRouter(tags=["nonprofits"])
@@ -28,7 +29,11 @@ def _years(value: str | None) -> list[int] | None:
     return [int(y) for y in value.split(",")]
 
 
-@router.get("/v1/nonprofits/search", summary="Find US exempt organizations and Canadian charities")
+@router.get(
+    "/v1/nonprofits/search",
+    responses={200: {"model": npm.NonprofitSearchResponse}},
+    summary="Find US exempt organizations and Canadian charities",
+)
 def search(
     q: str | None = Query(None, max_length=200, description="A name, an EIN or a CRA BN (9 or 15)"),
     country: str | None = Query(None, pattern="^(US|CA)$"),
@@ -45,7 +50,11 @@ def search(
     return np_api.search(db, q, country, region, status, designation, limit, offset)
 
 
-@router.get("/v1/nonprofits/{ein}", summary="A US exempt organization (IRS)")
+@router.get(
+    "/v1/nonprofits/{ein}",
+    responses={200: {"model": npm.NonprofitUsProfile}},
+    summary="A US exempt organization (IRS)",
+)
 def us_profile(
     ein: str = Path(..., pattern=r"^\d{2}-?\d{7}$", description="EIN, 9 digits"),
     db: Session = Depends(db_session),
@@ -59,7 +68,11 @@ def us_profile(
         ) from None
 
 
-@router.get("/v1/charities/ca/{bn}", summary="A Canadian registered charity (CRA)")
+@router.get(
+    "/v1/charities/ca/{bn}",
+    responses={200: {"model": npm.CharityProfile}},
+    summary="A Canadian registered charity (CRA)",
+)
 def ca_profile(
     bn: str = Path(..., pattern=_BN, description="Business number, e.g. 118961838RR0001"),
     db: Session = Depends(db_session),
@@ -71,7 +84,11 @@ def ca_profile(
         raise APIError(404, "charity_not_found", f"No registered charity with BN {bn}.") from None
 
 
-@router.get("/v1/charities/ca/{bn}/financials", summary="A charity's T3010 figures, by year")
+@router.get(
+    "/v1/charities/ca/{bn}/financials",
+    responses={200: {"model": npm.CharityFinancials}},
+    summary="A charity's T3010 figures, by year",
+)
 def ca_financials(
     bn: str = Path(..., pattern=_BN),
     years: str | None = Query(None, description="Comma-separated fiscal-period-end years"),
@@ -84,7 +101,11 @@ def ca_financials(
         raise APIError(404, "charity_not_found", f"No registered charity with BN {bn}.") from None
 
 
-@router.get("/v1/charities/ca/{bn}/status", summary="A charity's registration status")
+@router.get(
+    "/v1/charities/ca/{bn}/status",
+    responses={200: {"model": npm.CharityStatus}},
+    summary="A charity's registration status",
+)
 def ca_status(
     bn: str = Path(..., pattern=_BN),
     db: Session = Depends(db_session),
@@ -96,7 +117,11 @@ def ca_status(
         raise APIError(404, "charity_not_found", f"No registered charity with BN {bn}.") from None
 
 
-@router.get("/v1/nonprofit-revocations", summary="US automatic revocations (IRS)")
+@router.get(
+    "/v1/nonprofit-revocations",
+    responses={200: {"model": npm.NonprofitRevocationsResponse}},
+    summary="US automatic revocations (IRS)",
+)
 def revocations(
     since: date | None = Query(None, description="Posted on or after this date"),
     region: str | None = Query(None, max_length=3, description="State code"),
