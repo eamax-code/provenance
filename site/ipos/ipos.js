@@ -28,7 +28,7 @@
     ['withdrawn', 'Withdrawn', 'Registration withdrawn']
   ];
   var LABEL = {}; STAGES.forEach(function (s) { LABEL[s[0]] = s[1]; });
-  var rows = [], stage = 'all', chosen = null, everyRow = false, window_ = null;
+  var rows = [], stage = 'all', chosen = null, window_ = null;
 
   /* ---- one value that opens its sentence ---- */
   function evidence(label, shown, t, extra) {
@@ -48,8 +48,9 @@
   }
 
   /* ---- the deal card ---- */
-  function deal(cik) {
-    return json('/v1/public/ipos/' + cik).then(function (d) {
+  // body: the deal already in hand (the pipeline's featured, P1-13), so the first paint makes no second request
+  function deal(cik, body) {
+    return (body ? Promise.resolve(body) : json('/v1/public/ipos/' + cik)).then(function (d) {
       chosen = String(parseInt(d.cik, 10));
       var t = d.terms || {}, v = function (k) { return t[k] && t[k].value; }, cur = v('currency') || 'USD';
       $('deal-name').textContent = d.name;
@@ -93,8 +94,8 @@
       markChosen();
     });
   }
-  function choose(cik, scroll) {
-    deal(cik).then(function () {
+  function choose(cik, scroll, body) {
+    deal(cik, body).then(function () {
       try { var u = new URL(location.href); u.searchParams.set('cik', cik); history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
       if (scroll) $('deal').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }).catch(function (e) {
@@ -113,7 +114,7 @@
     var nav = $('stages'); nav.textContent = '';
     var btn = function (key, name, n, hint) {
       var b = el('button', { type: 'button', 'aria-pressed': String(stage === key), title: hint }, [el('span', { class: 'st-n', text: String(n) }), el('span', { class: 'st-name', text: name })]);
-      b.addEventListener('click', function () { stage = stage === key ? 'all' : key; table(); stages(counts); });
+      b.addEventListener('click', function () { stage = stage === key ? 'all' : key; stages(counts); load(0); });
       return b;
     };
     var ol = el('ol', { class: 'st-flow' });
@@ -127,20 +128,19 @@
     if (t.price_low != null && t.price_high != null) return usd(t.price_low, cur) + '–' + usd(t.price_high, cur).replace(/^\$/, '');
     return '—';
   }
+  // P1-13: the server filters and pages (stage, blank_check, limit 25 + offset); counts always cover the whole window
+  var PAGE = 25, total = 0;
   function table() {
-    var hideSpac = $('no-spac').checked;
-    var shown = rows.filter(function (r) { return (stage === 'all' || r.stage === stage) && !(hideSpac && r.blank_check); });
-    var lock = $('lockups').checked;
-    var w = window_ || {};
+    var lock = $('lockups').checked, w = window_ || {};
     var span = w.activity_days ? 'active in the last ' + w.activity_days + ' days' : '';
-    $('pipe-summary').textContent = shown.length + ' compan' + (shown.length === 1 ? 'y' : 'ies') + (stage === 'all' ? '' : ' at ' + LABEL[stage]) + (lock ? ' with a lock-up ending in the next 90 days' : (span ? ' ' + span : '') + ', newest activity first') + '. Older offerings are in the API with a free key.';
+    $('pipe-summary').textContent = total + ' compan' + (total === 1 ? 'y' : 'ies') + (stage === 'all' ? '' : ' at ' + LABEL[stage]) + (lock ? ' with a lock-up ending in the next 90 days' : (span ? ' ' + span : '') + ', newest activity first') + '. Older offerings are in the API with a free key.';
     var head = el('tr', {}, ['Company', 'Stage reached', 'Last filing', 'Price', 'Proceeds', lock ? 'Lock-up ends' : null].filter(Boolean).map(function (h, i) { return el('th', { scope: 'col', class: (i >= 3 ? 'n' : '') + (i === 4 ? ' opt' : ''), text: h }); }));
     var tb = el('tbody');
-    var more = $('pipe-more');
-    more.hidden = everyRow || shown.length <= 25;
-    more.textContent = 'Show all ' + shown.length;
-    more.onclick = function () { everyRow = true; table(); };
-    shown.slice(0, everyRow ? shown.length : 25).forEach(function (r) {
+    var more = $('pipe-more'), left = total - rows.length;
+    more.hidden = left <= 0;
+    more.textContent = 'Show ' + Math.min(PAGE, left) + ' more of ' + left;
+    more.onclick = function () { load(rows.length); };
+    rows.forEach(function (r) {
       var latest = r.milestones && r.milestones[r.stage], t = r.terms || {}, cik = String(parseInt(r.cik, 10));
       var open = el('button', { type: 'button', class: 'row-open', 'aria-label': 'Open the deal card for ' + r.name }, [r.name]);
       open.addEventListener('click', function () { choose(cik, true); });
@@ -153,33 +153,37 @@
         lock ? el('td', { class: 'n' }, [t.lockup_expiry ? day(t.lockup_expiry) : '—', el('span', { class: 'tag', text: 'derived' })]) : null
       ]));
     });
-    if (!shown.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '6', class: 'muted', text: 'No company at this stage in the period shown.' })]));
+    if (!rows.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '6', class: 'muted', text: 'No company at this stage in the period shown.' })]));
     $('pipe-table').replaceChildren(el('caption', { class: 'vh', text: 'Companies going public' }), el('thead', {}, [head]), tb);
     markChosen();
   }
   function markChosen() { document.querySelectorAll('#pipe-table tr[data-cik]').forEach(function (tr) { tr.classList.toggle('is-chosen', tr.getAttribute('data-cik') === chosen); }); }
-  function load() {
-    var lock = $('lockups').checked;
-    var url = '/v1/public/ipos/pipeline' + (lock ? '?lockup_within_days=90' : '');
-    return json(url).then(function (d) {
-      rows = d.data || []; window_ = d.window || null;
-      // P1-14: the pipeline as CSV (a public endpoint: no key), each milestone with its filing
-      $('pipe-csv').replaceChildren.apply($('pipe-csv'), rows.length && window.prvCsv ? [prvCsv('ipos', url, null, true)] : []);
-      if (!lock) stages(d.counts || {});
+  function filters() {
+    return (stage === 'all' ? '' : '&stage=' + stage) + ($('no-spac').checked ? '&blank_check=false' : '') + ($('lockups').checked ? '&lockup_within_days=90' : '');
+  }
+  var seq = 0;
+  function load(offset) {
+    offset = offset || 0;
+    var my = ++seq, base = '/v1/public/ipos/pipeline?' + filters().slice(1);
+    return json('/v1/public/ipos/pipeline?limit=' + PAGE + (offset ? '&offset=' + offset : '') + filters()).then(function (d) {
+      if (my !== seq) return d;
+      rows = offset ? rows.concat(d.data || []) : (d.data || []); window_ = d.window || window_; total = d.total != null ? d.total : rows.length;
+      // P1-14: the list as CSV (a public endpoint: no key), with the same filters, each milestone with its filing
+      $('pipe-csv').replaceChildren.apply($('pipe-csv'), rows.length && window.prvCsv ? [prvCsv('ipos', base.replace(/\?$/, ''), null, true)] : []);
+      if (!$('lockups').checked && d.counts) stages(d.counts);
       table();
       return d;
-    }).catch(function () { $('stages').replaceChildren(el('p', { class: 'muted', text: 'The pipeline is unavailable right now.' })); });
+    }).catch(function () { if (!offset) $('stages').replaceChildren(el('p', { class: 'muted', text: 'The pipeline is unavailable right now.' })); });
   }
-  $('no-spac').addEventListener('change', table);
-  $('lockups').addEventListener('change', load);
+  $('no-spac').addEventListener('change', function () { load(0); });
+  $('lockups').addEventListener('change', function () { load(0); });
 
   var want = new URLSearchParams(location.search).get('cik');
   if (want && /^\d{1,10}$/.test(want)) choose(want, false);
-  load().then(function (d) {
+  load(0).then(function (d) {
     if (want && /^\d{1,10}$/.test(want)) return;
-    // otherwise the largest priced deal in the period, by gross proceeds
-    var pick = (d && d.data || []).filter(function (r) { return r.stage === 'priced' && r.terms && r.terms.price_final != null && !r.blank_check; })
-      .sort(function (a, b) { return (b.terms.gross_proceeds || 0) - (a.terms.gross_proceeds || 0); })[0];
-    if (pick) choose(String(parseInt(pick.cik, 10)), false);
+    // otherwise the featured deal: the largest priced deal by gross proceeds, blank checks aside (the server's pick, P1-13)
+    var f = d && d.featured;
+    if (f && f.cik) choose(String(parseInt(f.cik, 10)), false, f);
   });
 })();

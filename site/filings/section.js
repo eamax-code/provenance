@@ -24,7 +24,7 @@
   var say = function (t, extra) { $('sx-text').replaceChildren.apply($('sx-text'), [el('p', { class: 'sx-state', role: 'status', text: t })].concat(extra || [])); };
   if (!ACC || !/^(1A|7)$/.test(ITEM)) { say('This address does not name a filing and an item (1A or 7).'); return; }
 
-  // the words to mark: quoted phrases as written, other words on their own (as Search matches them)
+  // words to mark, as Search matches them
   function terms(q) { var out = [], re = /"([^"]+)"|(\S+)/g, m; while ((m = re.exec(q))) { var t = (m[1] || m[2]).replace(/[^\w\s'’-]/g, '').trim(); if (t.length > 1 && !/^(and|or|not|the|of|in|a|an|to)$/i.test(t)) out.push(t); } return out; }
   function marked(text, rx) {
     if (!rx) return [text];
@@ -35,7 +35,7 @@
 
   function render(b) {
     var text = b.text || '', base = (b.offsets || {}).start || 0, subs = (b.subheadings || []).slice().sort(function (x, y) { return x.start - y.start; });
-    // the words together first ("supply chain" is one match); each word alone still marks
+    // the phrase first, then each word
     var t = terms(Q); if (t.length > 1) t.unshift(t.join(' '));
     var rx = t.length ? new RegExp('\\b(' + t.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'); }).join('|') + ')', 'gi') : null;
     // paragraphs with their start offset in text; a paragraph that is a subheading becomes a heading
@@ -108,7 +108,7 @@
     header(r.b); render(r.b);
   });
 
-  // contents as a sheet on phones: a modal; Esc, the backdrop or a choice closes it
+  // phones: contents as a modal sheet
   var sheet = $('sx-sheet');
   $('sx-tocbtn').addEventListener('click', function () { sheet.showModal(); });
   $('sx-close').addEventListener('click', function () { sheet.close(); });

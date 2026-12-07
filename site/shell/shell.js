@@ -8,7 +8,7 @@
   var canHover = window.matchMedia('(hover: hover)').matches;
   var EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
-  /* ---------- themes: dark everywhere; chat and the Explorer let a reader choose ---------- */
+  /* themes (#12) */
   var THEMES = [
     { id: 'dark', name: 'Dark', note: 'The site theme', sw: ['#141719', '#20252a', '#f3e04c'] },
     { id: 'light', name: 'Light', note: 'Grey paper, charcoal ink', sw: ['#eef2f5', '#ffffff', '#f3e04c'] },
@@ -33,7 +33,7 @@
     var lightQ = window.matchMedia('(prefers-color-scheme: light)'), follow = function () { if (lightQ.matches) doc.setAttribute('data-theme', 'light'); else doc.removeAttribute('data-theme'); };
     follow(); if (lightQ.addEventListener) lightQ.addEventListener('change', follow);
   }
-  /* The saved choice, for a page that does not wear it (the account page stays dark). */
+  /* the saved choice */
   function stored() { try { var t = localStorage.getItem(STORE); return valid(t) ? t : 'dark'; } catch (e) { return 'dark'; } }
   function remember(t) {
     try { localStorage.setItem(STORE, t); } catch (e) { /* storage blocked */ }
@@ -68,7 +68,7 @@
     host.appendChild(fs);
     return fs;
   }
-  /* The theme saved with the API key, so it follows the reader to another browser. */
+  /* the theme saved with the key */
   function profile(key, body) {
     if (!key) return Promise.resolve(null);
     var opts = { headers: { 'X-API-Key': key, Accept: 'application/json' } };
@@ -100,7 +100,7 @@
     if (!btn || !nav) return;
     var groups = Array.prototype.slice.call(nav.querySelectorAll('.site-group'));
     var desktop = window.matchMedia('(min-width: 981px)');
-    /* the page you are on: its link, and the group that holds it */
+    /* current page */
     var bare = function (x) { return x.replace(/\/$/, ''); };
     var here = bare(location.pathname.replace(/^\/companies\/\d+.*$/, '/companies/'));
     document.querySelectorAll('.site-bar a[href]').forEach(function (a) {
@@ -138,7 +138,7 @@
         if (open) unfold(g, was >= 0 && was !== gi ? (gi > was ? 1 : -1) : 0);
         syncPill();
       });
-      /* With one menu open, pointing at another group opens it, as in a menu bar. */
+      /* menu-bar hover */
       b.addEventListener('pointerenter', function () { if (canHover && desktop.matches && !g.classList.contains('open') && nav.querySelector('.site-group.open')) b.click(); });
       g.addEventListener('focusout', function (e) { if (!g.contains(e.relatedTarget)) { g.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); syncPill(); } });
     });
@@ -197,10 +197,18 @@
     load(); setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 30000);
   }
 
-  /* Samples marked data-origin show this deployment's address instead of {{BASE}}. */
+  /* data-origin: this host for {{BASE}} */
   function origins() {
     document.querySelectorAll('[data-origin]').forEach(function (el) { el.textContent = el.textContent.split('{{BASE}}').join(location.origin); });
   }
   function start() { header(); stats(); origins(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  /* UI-F: the button or "/" loads search.js once */
+  var ssP = null;
+  function ss() {
+    ssP = ssP || new Promise(function (ok, no) { var t = document.createElement('script'); t.src = '/shell/search.js'; t.onload = ok; t.onerror = function () { ssP = null; no(); }; document.head.appendChild(t); });
+    ssP.then(function () { window.prvSiteSearch.open(); }, function () {});
+  }
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-ss]')) ss(); });
+  document.addEventListener('keydown', function (e) { var a = document.activeElement; if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable))) { e.preventDefault(); ss(); } });
 })();
