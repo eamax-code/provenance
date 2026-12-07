@@ -3978,7 +3978,17 @@ export interface Split {
   effective_date: string | null;
   effective_precision: "day" | "month" | null;
   disclosed: SplitDisclosure;
+  announced?: SplitAnnounced | null;
+  xbrl?: SplitXbrl | null;
   derived: boolean;
+}
+
+export interface SplitAnnounced {
+  form: string;
+  filed_date: string;
+  accession_number: string;
+  evidence: string;
+  source_url: string;
 }
 
 export interface SplitDisclosure {
@@ -3992,6 +4002,14 @@ export interface SplitDisclosure {
 export interface SplitRef {
   ratio: string;
   effective_date: string;
+}
+
+export interface SplitXbrl {
+  ratio_value: number;
+  agrees: "direct" | "inverted";
+  accession_number: string;
+  filed_date: string | null;
+  source_url: string;
 }
 
 export interface SplitsResponse {

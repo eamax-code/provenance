@@ -18,6 +18,20 @@
      "evidence": "In May 2024, we announced a ten-for-one stock split",
      "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581025000023/0001045810-25-000023-index.html"
     },
+    "announced": {
+     "form": "8-K",
+     "filed_date": "2024-05-22",
+     "accession_number": "0001045810-24-000113",
+     "evidence": "On May 22, 2024, the Company announced a ten-for-one forward stock split, or the Stock Split, of the Company’s issued common stock to be effected through the filing of an amendment to the Company's Restated Certificate of Incorporation, or …",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581024000113/0001045810-24-000113-index.html"
+    },
+    "xbrl": {
+     "ratio_value": 10.0,
+     "agrees": "direct",
+     "accession_number": "0001045810-24-000264",
+     "filed_date": "2024-08-28",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581024000264/0001045810-24-000264-index.html"
+    },
     "derived": false
    }
   ],

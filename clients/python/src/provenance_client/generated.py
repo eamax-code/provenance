@@ -3928,7 +3928,17 @@ class Split(TypedDict, total=False):
     effective_date: str | None
     effective_precision: Literal["day", "month"] | None
     disclosed: SplitDisclosure
+    announced: SplitAnnounced | None
+    xbrl: SplitXbrl | None
     derived: bool
+
+
+class SplitAnnounced(TypedDict, total=False):
+    form: str
+    filed_date: str
+    accession_number: str
+    evidence: str
+    source_url: str
 
 
 class SplitDisclosure(TypedDict, total=False):
@@ -3942,6 +3952,14 @@ class SplitDisclosure(TypedDict, total=False):
 class SplitRef(TypedDict, total=False):
     ratio: str
     effective_date: str
+
+
+class SplitXbrl(TypedDict, total=False):
+    ratio_value: float
+    agrees: Literal["direct", "inverted"]
+    accession_number: str
+    filed_date: str | None
+    source_url: str
 
 
 class SplitsResponse(TypedDict, total=False):

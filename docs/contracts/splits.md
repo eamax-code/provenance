@@ -40,8 +40,25 @@ for. A split not yet in the list is not shown, and `/shares` marks figures befor
 jump `unknown`. A reverse split proposed as a range (between 1-for-5 and 1-for-20) is never
 listed until a filing gives the ratio.
 
-Not yet: the XBRL ratio (`StockholdersEquityNoteStockSplitConversionRatio1`) as a second source,
-the announcement 8-K beside the disclosing filing, and `kinds=split` in the calendar.
+## Second sources (AV-7 follow-ups, 7 Dec)
+
+Each split also carries two fields, each `null` when not found:
+
+- **`announced`:** the 8-K that first announced the split, quoted.
+  - It is the earliest 8-K of the company filed from 120 days before the effective date to 5 days after it whose main document names the split (its ratio and "split").
+  - A sentence that calls the split previously announced does not count; that filing reports the split rather than announcing it.
+  - Found for 76 of 105 splits.
+- **`xbrl`:** the company's own tagged ratio (`StockholdersEquityNoteStockSplitConversionRatio1`), dated within 60 days of the effective date, with its filing.
+  - `ratio_value` is the value as tagged. `agrees` is `direct` (the factor, new per old, within 0.5% for rounded reverse ratios such as 0.14286) or `inverted` (old per new).
+  - Found for 52 of 105, and all 52 agree directly. Not every filer tags it.
+- **Under `as_of`:** each is shown only if filed by that date.
+- **How the fields are built:** scripts/split_second_sources.py, with every SEC request through SecClient, writes them into app/data/splits_reviewed.csv.
+- **Gate:**
+  - The first dry run found two rules wrong: rounding, and three 8-Ks that called the split "previously announced". Both were fixed before the write.
+  - Then 30 random entries (15 announcements, 15 XBRL ratios) were checked against the documents: 30 ok.
+  - Record: provenance-review/2026-12-07/av7f_gate.txt.
+
+The calendar has listed splits (`kinds=split`) since AV-9.
 
 ## Gate (2026-12-06)
 

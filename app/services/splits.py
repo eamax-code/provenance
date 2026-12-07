@@ -22,6 +22,8 @@ NOTES = [
     "Each split is as the company's own filing states it, quoted, with that filing. Splits a "
     "filing has not yet stated, and reverse splits proposed as a range, are not shown.",
     "effective_date is as precise as the filing gives it: a day (YYYY-MM-DD) or a month (YYYY-MM).",
+    "announced is the 8-K that first announced the split, where one was found; xbrl is the "
+    "company's own tagged split ratio, a second source, where it tags one.",
 ]
 
 
@@ -40,6 +42,30 @@ def _rows(cik: str) -> list[dict]:
         return [r for r in csv.DictReader(f) if r["cik"] == cik]
 
 
+def _announced(cik: str, r: dict, as_of: date | None) -> dict | None:
+    """AV-7 follow-up: the 8-K that first announced the split (scripts/split_second_sources.py),
+    quoted; None when none was found or it was filed after as_of."""
+    acc = r.get("announced_accession")
+    if not acc or (as_of and date.fromisoformat(r["announced_filed"]) > as_of):
+        return None
+    return {"form": "8-K", "filed_date": r["announced_filed"], "accession_number": acc,
+            "evidence": r["announced_evidence"],
+            "source_url": filing_index_url(cik, acc)}  # fmt: skip
+
+
+def _xbrl(cik: str, r: dict, as_of: date | None) -> dict | None:
+    """AV-7 follow-up, a second source: the company's own XBRL split ratio
+    (StockholdersEquityNoteStockSplitConversionRatio1) in the filing that tags it; agrees is
+    direct (the factor, new per old) or inverted (old per new, as some reverse splits are
+    tagged)."""
+    acc = r.get("xbrl_accession")
+    if not acc or (as_of and r.get("xbrl_filed") and date.fromisoformat(r["xbrl_filed"]) > as_of):
+        return None
+    return {"ratio_value": float(r["xbrl_value"]), "agrees": r["xbrl_agrees"],
+            "accession_number": acc, "filed_date": r.get("xbrl_filed") or None,
+            "source_url": filing_index_url(cik, acc)}  # fmt: skip
+
+
 def build(cik: str, as_of: date | None = None) -> dict:
     data = []
     for r in _rows(cik):
@@ -56,6 +82,8 @@ def build(cik: str, as_of: date | None = None) -> dict:
             "disclosed": {"form": r["form"], "filed_date": r["filed"],
                           "accession_number": r["accession"], "evidence": _quote(r["disclosure"]),
                           "source_url": filing_index_url(cik, r["accession"])},
+            "announced": _announced(cik, r, as_of),
+            "xbrl": _xbrl(cik, r, as_of),
             "derived": False,
         })  # fmt: skip
     data.sort(key=lambda d: d["effective_date"] or d["disclosed"]["filed_date"], reverse=True)

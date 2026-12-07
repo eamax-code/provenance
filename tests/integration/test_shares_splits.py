@@ -160,3 +160,21 @@ def test_a_jump_no_reviewed_split_explains_leaves_the_basis_unknown(client, auth
     assert rows["2019-07-19"]["split_basis"] == "current" and "possible_split" not in rows[
         "2019-07-19"]  # fmt: skip
     assert rows["2019-10-18"]["split_basis"] == "current"
+
+
+def test_each_split_has_its_announcement_8k_and_xbrl_ratio_when_found():
+    """AV-7 follow-ups: the 8-K that first announced a split (not one reporting it as "previously
+    announced") and the company's own tagged ratio, a second source; as_of hides what was filed
+    after it."""
+    nvda = {d["ratio"]: d for d in splits_service.build("0001045810")["data"]}
+    ten = nvda["10:1"]
+    assert ten["announced"]["filed_date"] == "2024-05-22"
+    assert ten["announced"]["accession_number"] == "0001045810-24-000113"
+    assert "ten-for-one" in ten["announced"]["evidence"]
+    assert ten["announced"]["source_url"].startswith("https://www.sec.gov/Archives/")
+    assert ten["xbrl"]["ratio_value"] == 10.0 and ten["xbrl"]["agrees"] == "direct"
+    assert nvda["4:1"]["announced"]["filed_date"] == "2021-05-21"
+    before = {d["ratio"]: d for d in splits_service.build("0001045810", date(2024, 6, 1))["data"]}
+    assert before["4:1"]["announced"] is not None and "10:1" not in before  # disclosed later
+    mid = {d["ratio"]: d for d in splits_service.build("0001045810", date(2021, 6, 1))["data"]}
+    assert "4:1" not in mid  # the 4:1's disclosing 10-K was filed in 2022

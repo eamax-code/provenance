@@ -188,6 +188,24 @@ class SplitDisclosure(_Documented):
     source_url: str
 
 
+class SplitAnnounced(_Documented):
+    form: str
+    filed_date: str
+    accession_number: str
+    evidence: str = Field(description="The words quoted from the 8-K")
+    source_url: str
+
+
+class SplitXbrl(_Documented):
+    ratio_value: float = Field(description="As tagged: 10 for 10:1, 0.125 for 1:8")
+    agrees: Literal["direct", "inverted"] = Field(
+        description="direct: the factor (new per old); inverted: old per new"
+    )
+    accession_number: str
+    filed_date: str | None
+    source_url: str
+
+
 class Split(_Documented):
     ratio: str = Field(description="new:old shares, e.g. 10:1 or 1:7")
     numerator: int
@@ -196,6 +214,8 @@ class Split(_Documented):
     effective_date: str | None = Field(description="YYYY-MM-DD or YYYY-MM, as the filing gives it")
     effective_precision: Literal["day", "month"] | None
     disclosed: SplitDisclosure
+    announced: SplitAnnounced | None = Field(None, description="The 8-K that first announced it")
+    xbrl: SplitXbrl | None = Field(None, description="The company's own tagged ratio")
     derived: bool
 
 
