@@ -269,3 +269,24 @@ def test_the_pipeline_pages_filters_and_carries_its_featured_deal(client, db):
     assert client.get(url, params={"stage": "priced"}).json()["total"] == 3
     assert client.get(url, params={"limit": 201}).status_code == 422
     assert client.get(url, params={"stage": "rumoured"}).status_code == 422
+
+
+def test_the_ipo_list_builds_its_pipeline_once_per_window(client, auth, db, monkeypatch):
+    """ui 7 Dec: /v1/ipos rebuilt the whole pipeline on every call (about 2 s on the full data).
+    It is now kept 60 s per start date and stage, as the public lists are; pages and filters
+    reuse it."""
+    from app.services import ipo_pipeline
+
+    public_service.reset_cache()
+    _company(db, "0002130357", "Anthropic, PBC", "ANT")
+    _filing(db, "0002130357", "0002130357-26-000001", "S-1", 20)
+    db.commit()
+    real, calls = ipo_pipeline.companies, []
+    monkeypatch.setattr(ipo_pipeline, "companies",
+                        lambda *a, **k: calls.append(1) or real(*a, **k))  # fmt: skip
+    for params in ({"limit": 5}, {"limit": 1, "offset": 0}, {"kind": "ipo"}):
+        r = client.get("/v1/ipos", params=params, headers=auth)
+        assert r.status_code == 200 and r.json()["data"][0]["cik"] == "0002130357", r.text
+    assert len(calls) == 1
+    client.get("/v1/ipos", params={"stage": "filed"}, headers=auth)  # another stage: its own build
+    assert len(calls) == 2

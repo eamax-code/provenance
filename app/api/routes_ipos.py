@@ -13,6 +13,7 @@ from app.db.models import utcnow
 from app.schemas.common import PageMeta
 from app.schemas.graph import IpoList, IpoOut
 from app.services import ipo_pipeline, ipo_terms, live
+from app.services.public import cached
 
 router = APIRouter(prefix="/v1", tags=["ipos"])
 
@@ -56,7 +57,10 @@ def list_ipos(
     today = utcnow().date()
     if lockup_expiry_within_days and not since:
         start = today - timedelta(days=730)  # lock-ups run up to a year or more after pricing
-    rows = ipo_pipeline.companies(db, start, stage=stage)
+    # the pipeline build reads every IPO filing since start (about 2 s on the full data); it is
+    # the same for every caller, so it is kept as the public lists keep theirs (60 s)
+    rows = cached(f"ipos_list:{start}:{stage}",
+                  lambda: ipo_pipeline.companies(db, start, stage=stage))  # fmt: skip
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
     if lockup_expiry_within_days:
