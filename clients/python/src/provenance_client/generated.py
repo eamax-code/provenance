@@ -1764,6 +1764,15 @@ class LegalNameAsFiled(TypedDict, total=False):
     source_url: str | None
 
 
+ListingChange = TypedDict("ListingChange", {"kind": "str", "match": "str", "derived": "bool", "from": "ListingChangeSide", "to": "ListingChangeSide"}, total=False)
+
+
+class ListingChangeSide(TypedDict, total=False):
+    isin: str | None
+    mic: str
+    event_date: str | None
+
+
 class ListingDeliveryList(TypedDict, total=False):
     data: list[ListingDeliveryOut]
     meta: PageMeta
@@ -1800,6 +1809,7 @@ class ListingEventOut(TypedDict, total=False):
     source: str
     details: dict[str, Any] | None
     quality_status: str
+    change: ListingChange | None
 
 
 class ListingWatchCreate(TypedDict, total=False):

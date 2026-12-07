@@ -389,8 +389,16 @@ def public_listing_events(db: Session, limit: int = 30) -> dict:
             m.mic: {"name": m.name, "country": m.country, "region": m.region}
             for m in db.scalars(select(Market))
         }
+        from app.services.markets.pairs import changes_for
+
+        changes = changes_for(db, rows)
         return {
-            "data": [ListingEventOut.model_validate(r).model_dump(mode="json") for r in rows],
+            "data": [
+                ListingEventOut.model_validate(r)
+                .model_copy(update={"change": changes.get(r.id)})
+                .model_dump(mode="json", by_alias=True)
+                for r in rows
+            ],  # fmt: skip
             "venues": venues,
             "generated_at": _now_iso(),
             "disclaimer": LISTINGS_ATTRIBUTION,

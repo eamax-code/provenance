@@ -77,6 +77,24 @@ class InstrumentDetail(BaseModel):
     notes: list[str]
 
 
+class ListingChangeSide(BaseModel):
+    isin: str | None
+    mic: str
+    event_date: date | None
+
+
+class ListingChange(BaseModel):
+    """UX P1-12: this event and its partner are one change (docs/contracts/listing-changes.md)."""
+
+    kind: str = Field(description="isin_changed | moved_venue")
+    match: str = Field(description="isin | lei | name: what ties the two events to one issuer")
+    derived: bool = True
+    from_: ListingChangeSide = Field(alias="from", description="The delisted line")
+    to: ListingChangeSide = Field(description="The new line")
+
+    model_config = {"populate_by_name": True, "serialize_by_alias": True}
+
+
 class ListingEventOut(ORMModel):
     isin: str | None
     listing_key: str
@@ -90,6 +108,9 @@ class ListingEventOut(ORMModel):
     source: str
     details: dict | None = None
     quality_status: str
+    change: ListingChange | None = Field(
+        None, description="A delisting and a new listing of one issuer a few days apart (P1-12)"
+    )
 
     @field_validator("details", mode="before")
     @classmethod

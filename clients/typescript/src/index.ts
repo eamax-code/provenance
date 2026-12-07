@@ -1789,6 +1789,21 @@ export interface LegalNameAsFiled {
   source_url?: string | null;
 }
 
+/** UX P1-12: this event and its partner are one change (docs/contracts/listing-changes.md). */
+export interface ListingChange {
+  kind: string;
+  match: string;
+  derived?: boolean;
+  from: ListingChangeSide;
+  to: ListingChangeSide;
+}
+
+export interface ListingChangeSide {
+  isin: string | null;
+  mic: string;
+  event_date: string | null;
+}
+
 export interface ListingDeliveryList {
   data: Array<ListingDeliveryOut>;
   meta: PageMeta;
@@ -1825,6 +1840,7 @@ export interface ListingEventOut {
   source: string;
   details?: Record<string, unknown> | null;
   quality_status: string;
+  change?: ListingChange | null;
 }
 
 export interface ListingWatchCreate {

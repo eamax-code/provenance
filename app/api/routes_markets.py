@@ -254,8 +254,14 @@ def events(
     )
     rows = db.scalars(stmt).all()
     has_more = len(rows) > limit
+    from app.services.markets.pairs import changes_for
+
+    changes = changes_for(db, rows[:limit])
     return ListingEventList(
-        data=[ListingEventOut.model_validate(r) for r in rows[:limit]],
+        data=[
+            ListingEventOut.model_validate(r).model_copy(update={"change": changes.get(r.id)})
+            for r in rows[:limit]
+        ],  # fmt: skip
         meta=PageMeta(
             limit=limit,
             offset=offset,
