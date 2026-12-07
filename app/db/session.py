@@ -30,8 +30,23 @@ def make_engine(database_url: str) -> Engine:
         @event.listens_for(engine, "connect")
         def _fk_on(dbapi_conn, _record):  # pragma: no cover - trivial
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
+            # Postgres's translate(), which SQLite lacks (NP-5's name folding)
+            dbapi_conn.create_function("translate", 3, _translate, deterministic=True)
+            dbapi_conn.create_function("strpos", 2, _strpos, deterministic=True)
 
     return engine
+
+
+def _translate(value, frm, to):
+    if value is None:
+        return None
+    return value.translate(str.maketrans(frm[: len(to)], to, frm[len(to) :]))
+
+
+def _strpos(value, sub):
+    if value is None or sub is None:
+        return None
+    return value.find(sub) + 1
 
 
 def configure_engine(database_url: str) -> Engine:

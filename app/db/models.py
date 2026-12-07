@@ -2064,6 +2064,8 @@ class Nonprofit(Base):
         Index("ix_nonprofits_bn9", "bn9"),
         Index("ix_nonprofits_country_region", "country", "region"),
         Index("ix_nonprofits_ntee", "ntee_code"),
+        # NP-5: name search on the folded legal and operating names (pg_trgm; the expression is
+        # app/services/nonprofit_search.NAME_SQL, and the migration builds it on Postgres only)
     )
 
     np_key: Mapped[str] = mapped_column(Text, primary_key=True)  # us:382689033 | ca:...RR0001

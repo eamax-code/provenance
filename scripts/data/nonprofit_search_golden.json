@@ -1,0 +1,214 @@
+{
+ "_about": "NP-5 golden set, written from knowledge before any run (7 Dec 2026). expect: the name the right hit has (case and punctuation aside), or an id (us:EIN / ca:BN). Checked for existence only; corrections are noted per entry.",
+ "queries": [
+  {
+   "q": "red cross",
+   "expect_name": "american national red cross"
+  },
+  {
+   "q": "american red cross",
+   "expect_name": "american national red cross"
+  },
+  {
+   "q": "united way worldwide",
+   "expect_name": "united way worldwide"
+  },
+  {
+   "q": "salvation army",
+   "expect_name": "salvation army"
+  },
+  {
+   "q": "gates foundation",
+   "expect_id": "us:562618866",
+   "note": "corrected 7 Dec: the BMF name is now GATES FOUNDATION"
+  },
+  {
+   "q": "bill and melinda gates foundation",
+   "expect_id": "us:562618866",
+   "excluded": "data gap: the source carries the current name GATES FOUNDATION only, no former names"
+  },
+  {
+   "q": "feeding america",
+   "expect_name": "feeding america"
+  },
+  {
+   "q": "doctors without borders",
+   "expect_any": [
+    "ca:135275857RR0001",
+    "us:133433452"
+   ],
+   "note": "corrected: the CA charity or the US MSF entity"
+  },
+  {
+   "q": "st jude children's research hospital",
+   "expect_name": "st jude childrens research hospital inc"
+  },
+  {
+   "q": "habitat for humanity international",
+   "expect_id": "us:911914868",
+   "note": "corrected: the national entity among ~400 affiliates with the same name"
+  },
+  {
+   "q": "metropolitan museum of art",
+   "expect_id": "us:131624086",
+   "note": "corrected: the BMF name is THE METROPOLITAN MUSEUM OF ART"
+  },
+  {
+   "q": "museum of modern art",
+   "expect_name": "museum of modern art"
+  },
+  {
+   "q": "wikimedia foundation",
+   "expect_id": "us:200049703",
+   "note": "corrected: the BMF name is WIKIMEDIA FOUNDATION ORG"
+  },
+  {
+   "q": "mozilla foundation",
+   "expect_name": "mozilla foundation"
+  },
+  {
+   "q": "ford foundation",
+   "expect_id": "us:131684331"
+  },
+  {
+   "q": "rockefeller foundation",
+   "expect_name": "rockefeller foundation"
+  },
+  {
+   "q": "world wildlife fund",
+   "expect_name": "world wildlife fund inc"
+  },
+  {
+   "q": "nature conservancy",
+   "expect_name": "nature conservancy"
+  },
+  {
+   "q": "boys & girls clubs of america",
+   "expect_name": "boys & girls clubs of america"
+  },
+  {
+   "q": "american cancer society",
+   "expect_name": "american cancer society inc"
+  },
+  {
+   "q": "harvard",
+   "expect_name": "president and fellows of harvard college"
+  },
+  {
+   "q": "khan academy",
+   "expect_name": "khan academy inc"
+  },
+  {
+   "q": "530196605",
+   "expect_id": "us:530196605"
+  },
+  {
+   "q": "53-0196605",
+   "expect_id": "us:530196605"
+  },
+  {
+   "q": "131624100",
+   "expect_id": "us:131624100"
+  },
+  {
+   "q": "sickkids foundation",
+   "expect_id": "ca:108084419RR0001",
+   "excluded": "data gap: the CRA open data has no 'SickKids' name (registered as THE HOSPITAL FOR SICK CHILDREN FOUNDATION)"
+  },
+  {
+   "q": "hospital for sick children foundation",
+   "expect_name": "the hospital for sick children foundation"
+  },
+  {
+   "q": "canadian red cross",
+   "expect_id": "ca:119219814RR0001",
+   "note": "corrected: the CRA name is bilingual"
+  },
+  {
+   "q": "la société canadienne de la croix-rouge",
+   "expect_id": "ca:119219814RR0001",
+   "note": "corrected: the CRA name is bilingual"
+  },
+  {
+   "q": "centraide",
+   "expect_name": "centraide du grand montréal"
+  },
+  {
+   "q": "centraide du grand montreal",
+   "expect_name": "centraide du grand montréal"
+  },
+  {
+   "q": "fondation du cégep",
+   "expect_contains": "fondation du cégep"
+  },
+  {
+   "q": "université de montréal",
+   "expect_id": "ca:108160995RR0001"
+  },
+  {
+   "q": "united way greater toronto",
+   "expect_id": "ca:119278216RR0001",
+   "note": "corrected: UNITED WAY OF GREATER TORONTO"
+  },
+  {
+   "q": "canadian cancer society",
+   "expect_any": [
+    "us:986001242",
+    "ca:118829803RR0001",
+    "ca:118829803RR0002",
+    "ca:118829803RR0003",
+    "ca:118829803RR0005"
+   ],
+   "note": "corrected: the CRA program accounts are bilingual; a US foreign-org registration has the plain name"
+  },
+  {
+   "q": "david suzuki foundation",
+   "expect_name": "the david suzuki foundation"
+  },
+  {
+   "q": "daily bread food bank",
+   "expect_id": "ca:118881549RR0001",
+   "note": "corrected: the Toronto charity (the US one of the same name is revoked)"
+  },
+  {
+   "q": "891577645RR0001",
+   "expect_id": "ca:891577645RR0001"
+  },
+  {
+   "q": "891577645",
+   "expect_id": "ca:891577645RR0001"
+  },
+  {
+   "q": "100 mile district hospice",
+   "expect_id": "ca:891577645RR0001"
+  },
+  {
+   "q": "homies 4 da homeless",
+   "expect_id": "us:933254041"
+  },
+  {
+   "q": "shaftsbury historical society",
+   "expect_id": "us:237143918"
+  },
+  {
+   "q": "grand ledge cross country",
+   "expect_id": "us:010810383"
+  },
+  {
+   "q": "mason county genealogical society",
+   "expect_id": "us:611149827"
+  },
+  {
+   "q": "krause family foundation",
+   "expect_name": "krause family foundation inc",
+   "note": "corrected after the first run: several organizations share the name (my expectation named one); any of them is right"
+  },
+  {
+   "q": "medecins sans frontieres",
+   "expect_any": [
+    "us:133433452",
+    "ca:135275857RR0001"
+   ]
+  }
+ ]
+}

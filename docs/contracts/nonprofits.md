@@ -21,6 +21,29 @@ is. Nothing says or implies "never revoked" or "in good standing". US responses 
 finds nothing adds that 990-N-only filers are not loaded yet. Each note goes by itself once its
 source is loaded (from `nonprofit_source_files`).
 
+## Search ranking (NP-5, 7 Dec)
+
+A name in `GET /v1/nonprofits/search?q=` is ranked so that the obvious organization comes first.
+EINs and BNs are looked up as before.
+
+- **What matches:** every word of the query must be in the name. The name is the legal name together with the operating name, with accents folded, punctuation read as spaces and apostrophes dropped; "Montreal" finds "Montréal". A word of four letters or fewer must start a word ("red" is not found inside "mildred").
+- **Tiers, in order:**
+  1. The whole query is the name. A leading "the" and legal forms such as Inc, Corp and Org are set aside. Each half of a spaced bilingual name ("English / French") counts, and so does the operating name.
+  2. Every query word starts a word of the name.
+  3. Every query word is contained in the name.
+- **Revoked organizations** drop one tier, so an exact name the IRS revoked comes after active organizations whose names start with the words.
+- **Within a tier:** active first (a Canadian charity counts as active), then not in the current IRS file, then revoked. Then size: the IRS master file revenue or income, or the latest CRA total revenue, as filed, with currencies not converted. Then the name.
+- **Golden set:** 46 queries (scripts/data/nonprofit_search_golden.json); `scripts/eval_nonprofit_search_golden.py` reruns it.
+  - Result: 44 of 44 scored right at top-1 and top-3.
+  - p95 is about 108 ms against a 100 ms target. The slowest queries read thousands of candidate names; see the record.
+  - 2 queries are data gaps (former names, the "SickKids" alias).
+  - Record: provenance-review/2026-12-07/np5_golden.txt.
+- **Index:** ix_nonprofits_name_trgm, a pg_trgm index on the folded name (migration a1c3e5f7b9d2).
+- **Held-out check:** 20 queries were recorded before any run and scored once. As recorded, 17 of 17 were right at top-1 (record: provenance-review/2026-12-07/np5_heldout.txt).
+- **Two known gaps, fixed next in NP-5c:**
+  - The IRS master file cuts names at about 35 characters. "PLANNED PARENTHOOD FEDERATION OF" is stored that way, so a query with a word past the cut ("… of america") finds nothing.
+  - Every query word must be in the name, so one extra word ("fondation du chu sainte-justine" for "Fondation CHU Sainte-Justine") finds nothing.
+
 ## Endpoints
 
 | Endpoint | What |

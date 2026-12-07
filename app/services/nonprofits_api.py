@@ -162,26 +162,33 @@ def search(db: Session, q: str | None, country: str | None, region: str | None,
            offset: int) -> dict:  # fmt: skip
     stmt = select(Nonprofit)
     text = (q or "").strip()
-    if text:
-        digits = text.replace("-", "")
-        if _EIN.fullmatch(text) or (digits.isdigit() and len(digits) == 9):
-            stmt = stmt.where(or_(Nonprofit.ein == digits, Nonprofit.bn9 == digits))
-        elif _BN.fullmatch(text):
-            stmt = stmt.where(Nonprofit.bn == text.upper())
-        else:
-            stmt = stmt.where(Nonprofit.legal_name.ilike(f"%{text}%"))
+    filters = []
     if country:
-        stmt = stmt.where(Nonprofit.country == country)
+        filters.append(Nonprofit.country == country)
     if region:
-        stmt = stmt.where(Nonprofit.region == region.upper())
+        filters.append(Nonprofit.region == region.upper())
     if status:
-        stmt = stmt.where(Nonprofit.status == status)
+        filters.append(Nonprofit.status == status)
     if designation:
-        stmt = stmt.where(Nonprofit.cra_designation == designation.upper())
-    rows = list(db.scalars(stmt.order_by(Nonprofit.legal_name, Nonprofit.np_key)
-                           .offset(offset).limit(limit + 1)))  # fmt: skip
-    more = len(rows) > limit
-    rows = rows[:limit]
+        filters.append(Nonprofit.cra_designation == designation.upper())
+    digits = text.replace("-", "")
+    if text and not (_EIN.fullmatch(text) or (digits.isdigit() and len(digits) == 9)
+                     or _BN.fullmatch(text)):  # fmt: skip
+        # NP-5: a name is ranked (exact, then words starting words, then contained)
+        from app.services.nonprofit_search import ranked
+
+        hits = ranked(db, text, filters)
+        rows, more = hits[offset : offset + limit], len(hits) > offset + limit
+    else:
+        if text and _BN.fullmatch(text) and not digits.isdigit():  # a full 15-character BN
+            stmt = stmt.where(Nonprofit.bn == text.upper())
+        elif text:
+            stmt = stmt.where(or_(Nonprofit.ein == digits, Nonprofit.bn9 == digits))
+        rows = list(db.scalars(stmt.where(*filters).order_by(Nonprofit.legal_name,
+                                                             Nonprofit.np_key)
+                               .offset(offset).limit(limit + 1)))  # fmt: skip
+        more = len(rows) > limit
+        rows = rows[:limit]
     latest = dict(db.execute(
         select(NonprofitFinancial.np_key, func.max(NonprofitFinancial.period_end))
         .where(NonprofitFinancial.np_key.in_([r.np_key for r in rows]))
