@@ -15,6 +15,8 @@
   var ein = function (e) { return e && e.length === 9 ? e.slice(0, 2) + '-' + e.slice(2) : e; };
   var title = function (s) { return s && s === s.toUpperCase() ? s.toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }) : s; };
   var COUNTRY = { US: 'United States', CA: 'Canada' };
+  // a search row's designation is the bare CRA code (contract: NpSearchRow.designation: str); the profile's labels
+  var DESIG = { A: 'Public foundation', B: 'Private foundation', C: 'Charitable organization' };
   var LOOSE = { looser: 1, cut_name: 1 }; // NP-5c: a response found by dropping or cutting words says so (PM); match is per response, never mixed
   var rows = [], next = null, seq = 0;
 
@@ -24,7 +26,7 @@
   }
   function row(x) {
     var id = x.country === 'US' ? 'EIN ' + ein(x.ein) : 'BN ' + x.bn, place = [title(x.city), x.region].filter(Boolean).join(', ');
-    var status = x.country === 'US' ? (x.status && x.status.text) : (x.designation ? (x.designation.label || '') + ' (' + x.designation.code + ')' : null);
+    var status = x.country === 'US' ? (x.status && x.status.text) : (x.designation ? (DESIG[x.designation] ? DESIG[x.designation] + ' (' + x.designation + ')' : 'CRA designation ' + x.designation) : null);
     return el('li', {}, [el('a', { href: '/nonprofits/org/?id=' + encodeURIComponent(x.np_key) }, [
       el('b', { text: title(x.name) }),
       el('span', { class: 'np-meta', text: [id, place, COUNTRY[x.country] || x.country].filter(Boolean).join(' · ') }),
