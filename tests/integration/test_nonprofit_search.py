@@ -95,3 +95,48 @@ def test_filters_identifiers_and_no_match(settings, client, auth, db):
     assert _ids(client, auth, "zzzz nothing here") == []
     page = client.get(URL, params={"q": "red cross", "limit": 2}, headers=auth).json()
     assert len(page["data"]) == 2 and page["meta"]["has_more"] is True
+
+
+def _seed_c(db):
+    import json
+
+    _org(db, "us:421516490", "BOYS & GIRLS CLUBS OF AMERICA", revenue=200_000_000)
+    _org(db, "us:411935631", "THE RED LAKE NATION BOYS AND GIRLS CLUB OF AMERICA", revenue=5_000)
+    _org(db, "us:131624100", "MUSEUM OF MODERN ART", revenue=400_000_000)
+    _org(db, "us:136143744", "INTERNATIONAL COUNCIL OF THE MUSEUM OF MODERN ART", revenue=900_000)
+    _org(db, "us:131644147", "PLANNED PARENTHOOD FEDERATION OF", revenue=300_000_000)
+    _org(db, "us:043140903", "SOUTHBOROUGH FIREFIGHTERS ASSOCIATION OF")
+    db.flush()
+    db.query(Nonprofit).filter(Nonprofit.np_key == "us:043140903").update({"alt_names": json.dumps(
+        [{"name": "SOUTHBOROUGH FIREFIGHTERS ASSOCIATION INC", "source": "irs_990n"}])})
+    _org(db, "us:666666666", "FONDATION CHU SAINTE-JUSTINE", revenue=1_000)
+    db.commit()
+
+
+def test_optional_words_cut_names_and_the_looser_match(settings, client, auth, db):
+    """NP-5c: "the", "of", "and" (= "&") and the like are optional; a query that runs past a
+    name the master file cuts short finds it (labelled); with nothing else, a looser match drops
+    other short words (labelled). The kinds are never mixed."""
+    _seed_c(db)
+
+    def search(q):
+        return client.get(URL, params={"q": q}, headers=auth).json()
+
+    bgca = search("the boys and girls club of america")  # "&" is "and"; "the" is optional
+    assert bgca["match"] == "strict" and bgca["data"][0]["np_key"] == "us:421516490"
+    moma = search("the museum of the modern art")
+    assert moma["data"][0]["np_key"] == "us:131624100"  # exact, optional words aside
+    ppfa = search("planned parenthood federation of america")  # "america" is past the cut
+    assert ppfa["match"] == "cut_name" and ppfa["data"][0]["np_key"] == "us:131644147"
+    assert any("cuts short" in n for n in ppfa["notes"])
+    # a fuller name another IRS file gives is searched and shown as the source names it
+    fire = search("southborough firefighters association inc")
+    assert fire["match"] == "strict" and fire["data"][0]["np_key"] == "us:043140903"
+    prof = client.get("/v1/nonprofits/043140903", headers=auth).json()
+    assert prof["other_names"] == [{"name": "SOUTHBOROUGH FIREFIGHTERS ASSOCIATION INC",
+                                    "source": "IRS Form 990-N (e-Postcard) data"}]  # fmt: skip
+    # an extra short word that is not optional ("chu" is a word here; "xyz" is not in it)
+    loose = search("fondation xyz chu sainte-justine")
+    assert loose["match"] == "looser" and loose["data"][0]["np_key"] == "us:666666666"
+    assert loose["notes"][0] == "Looser match: some words ignored."
+    assert search("museum of modern art")["match"] == "strict"

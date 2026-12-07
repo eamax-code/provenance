@@ -172,12 +172,13 @@ def search(db: Session, q: str | None, country: str | None, region: str | None,
     if designation:
         filters.append(Nonprofit.cra_designation == designation.upper())
     digits = text.replace("-", "")
+    match = "strict"  # NP-5c: or cut_name / looser, when the strict search finds nothing
     if text and not (_EIN.fullmatch(text) or (digits.isdigit() and len(digits) == 9)
                      or _BN.fullmatch(text)):  # fmt: skip
         # NP-5: a name is ranked (exact, then words starting words, then contained)
-        from app.services.nonprofit_search import ranked
+        from app.services import nonprofit_search as ns
 
-        hits = ranked(db, text, filters)
+        hits, match = ns.search(db, text, filters)
         rows, more = hits[offset : offset + limit], len(hits) > offset + limit
     else:
         if text and _BN.fullmatch(text) and not digits.isdigit():  # a full 15-character BN
@@ -199,9 +200,13 @@ def search(db: Session, q: str | None, country: str | None, region: str | None,
              "latest_year_with_financials": latest[r.np_key].year if latest.get(r.np_key)
              else None} for r in rows]  # fmt: skip
     notes = _notes(country) + _coverage(db, country)
+    if match != "strict":
+        from app.services.nonprofit_search import MATCH_NOTES
+
+        notes.insert(0, MATCH_NOTES[match])
     if not data and country in (None, "US") and "irs_990n" in missing_sources(db):
         notes.append(NOTE_990N_SEARCH)  # the empty state says why a small filer may be missing
-    return with_detail({"data": data,
+    return with_detail({"data": data, "match": match,
                         "meta": {"limit": limit, "offset": offset, "has_more": more,
                                  "next_offset": offset + limit if more else None},
                         "notes": notes})  # fmt: skip
@@ -245,6 +250,7 @@ def us_profile(db: Session, ein: str) -> dict:
                   "citation": _citation(np.pub78_citation)} if np.pub78_citation else
                  {"listed": False, "deductibility": None, "text": None, "citation": None},
         "status": _status(np),
+        "other_names": _other_names(np),
         "status_history": [_event(e) for e in events],
         "epostcard_years": [y for y in epostcard if y is not None],
         "bmf_summary": bmf,
@@ -252,6 +258,15 @@ def us_profile(db: Session, ein: str) -> dict:
         "citation": _citation(np.identity_citation),
         "notes": _notes("US") + [NOTE_BMF] + _coverage(db, "US"),
     })  # fmt: skip
+
+
+def _other_names(np: Nonprofit) -> list[dict]:
+    from app.services.nonprofit_search import other_names
+
+    labels = {"irs_pub78": "IRS Publication 78 data",
+              "irs_990n": "IRS Form 990-N (e-Postcard) data"}  # fmt: skip
+    return [{"name": a["name"], "source": labels.get(a["source"], a["source"])}
+            for a in other_names(np)]  # fmt: skip
 
 
 def _event(e: NonprofitStatusEvent) -> dict:

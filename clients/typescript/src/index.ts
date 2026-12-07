@@ -2205,6 +2205,7 @@ export interface NonprofitRevocationsResponse {
 
 export interface NonprofitSearchResponse {
   data: Array<NpSearchHit>;
+  match?: string;
   meta: NpPageMeta;
   notes: Array<string>;
   notes_detail: Array<NoteDetail>;
@@ -2219,6 +2220,7 @@ export interface NonprofitUsProfile {
   classification: NpClassification;
   pub78: NpPub78;
   status: NpStatus;
+  other_names?: Array<NpOtherName>;
   status_history: Array<NpEvent>;
   epostcard_years: Array<number>;
   bmf_summary: NpBmfSummary | null;
@@ -2347,6 +2349,11 @@ export interface NpLocation {
   region: string | null;
   postal_code: string | null;
   country: string;
+}
+
+export interface NpOtherName {
+  name: string;
+  source: string;
 }
 
 export interface NpPageMeta {

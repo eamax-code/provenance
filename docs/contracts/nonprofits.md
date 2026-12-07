@@ -40,9 +40,20 @@ EINs and BNs are looked up as before.
   - Record: provenance-review/2026-12-07/np5_golden.txt.
 - **Index:** ix_nonprofits_name_trgm, a pg_trgm index on the folded name (migration a1c3e5f7b9d2).
 - **Held-out check:** 20 queries were recorded before any run and scored once. As recorded, 17 of 17 were right at top-1 (record: provenance-review/2026-12-07/np5_heldout.txt).
-- **Two known gaps, fixed next in NP-5c:**
-  - The IRS master file cuts names at about 35 characters. "PLANNED PARENTHOOD FEDERATION OF" is stored that way, so a query with a word past the cut ("… of america") finds nothing.
-  - Every query word must be in the name, so one extra word ("fondation du chu sainte-justine" for "Fondation CHU Sainte-Justine") finds nothing.
+## Search: optional words, cut names, looser matches (NP-5c, 7 Dec)
+
+- **Optional words:** "the", "of", "and" (and "&", the same word), "de", "du", "la", "le", "des", "et", "a", "an" and "for" need not be in a name to match. They still count: an exact name with them set aside is tier 0, and a name that has more of them wins only a tie after size. "the boys and girls club of america" finds BOYS & GIRLS CLUBS OF AMERICA first.
+- **Cut names:** the IRS master file cuts names at 70 characters, or at the end of its first name line, so a name ends in a word such as "OF" ("PLANNED PARENTHOOD FEDERATION OF").
+  - **Fuller names from the data:** where the 990-N or Pub 78 of the same EIN gives a fuller name, it is stored as `alt_names`, searched, and listed on the profile as `other_names` [{name, source}], exactly as the source names it. That's 40 organizations (scripts/np_alt_names.py, rerun after IRS loads).
+  - Gate: 30 checked against the source lines, 29 ok and 1 doubtful (record provenance-review/2026-12-07/np/alt_names_gate.txt).
+  - **Matching past the cut:** only when the strict search finds nothing, a query whose start (two words or more) matches a cut name finds that name. The response then says `match: "cut_name"` with the note "Matched on the start of a name the IRS master file cuts short: its words past the cut are not in the file."
+- **Looser match:** only when both find nothing, other short words (three letters or fewer) are dropped. The response says `match: "looser"` with the note "Looser match: some words ignored."
+- The kinds of match are never mixed in one response.
+- **Held-out checks:** each set was recorded before its code and scored once.
+  - Set 2 (before the optional words): 15/18 judged as the organization a person means, which led to the rule.
+  - Set 3: 18/18 judged by hand at top-1 and top-3, 14/18 by exact name equality (the four others are the right organizations under bilingual or longer legal names). 2 were absent.
+  - The 44-query golden set is still 44/44.
+  - Records: np5c_heldout.txt and np5c_heldout3.txt in provenance-review/2026-12-07.
 
 ## Endpoints
 

@@ -2076,6 +2076,9 @@ class Nonprofit(Base):
     legal_name: Mapped[str] = mapped_column(Text, nullable=False)
     sort_name: Mapped[str | None] = mapped_column(Text, nullable=True)  # BMF SORT_NAME
     operating_name: Mapped[str | None] = mapped_column(Text, nullable=True)  # CRA account / DBA
+    # NP-5c: fuller names other IRS files give a name the master file cuts short, as each source
+    # names it: JSON [{"name": ..., "source": "irs_pub78" | "irs_990n"}] (scripts/np_alt_names.py)
+    alt_names: Mapped[str | None] = mapped_column(Text, nullable=True)
     address_line1: Mapped[str | None] = mapped_column(Text, nullable=True)
     address_line2: Mapped[str | None] = mapped_column(Text, nullable=True)
     city: Mapped[str | None] = mapped_column(Text, nullable=True)

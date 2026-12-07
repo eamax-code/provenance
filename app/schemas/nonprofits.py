@@ -51,6 +51,11 @@ class NpSearchHit(_Documented):
 
 class NonprofitSearchResponse(_Documented):
     data: list[NpSearchHit]
+    match: str = Field(
+        "strict",
+        description="strict | cut_name (the query runs past a name the IRS master file cuts "
+        "short) | looser (short and stop words ignored); never mixed (NP-5c)",
+    )
     meta: NpPageMeta
     notes: list[str]
     notes_detail: list[NoteDetail]
@@ -94,6 +99,11 @@ class NpSecCompany(_Documented):
     name: str
 
 
+class NpOtherName(_Documented):
+    name: str = Field(description="As the source names it")
+    source: str
+
+
 class NonprofitUsProfile(_Documented):
     np_key: str
     country: str
@@ -103,6 +113,9 @@ class NonprofitUsProfile(_Documented):
     classification: NpClassification
     pub78: NpPub78
     status: NpStatus
+    other_names: list[NpOtherName] = Field(
+        default=[], description="NP-5c: fuller names other IRS files give a cut master-file name"
+    )
     status_history: list[NpEvent]
     epostcard_years: list[int]
     bmf_summary: NpBmfSummary | None

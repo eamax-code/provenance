@@ -1,0 +1,26 @@
+{
+ "_about": "NP-5c held-out set 3 (PM 7 Dec): 20 queries written from knowledge and recorded at 2026-12-07 13:36:10 IST, before the stop-word rule was written or run. 15 start with 'the' or contain '&', 4 long names. Scored once as built: lenient (the top name contains the expected text) and strict (the expected name itself, stop-words, legal forms and case aside). Absent organizations are reported, never corrected.",
+ "recorded_at": "2026-12-07 13:36:10 IST",
+ "queries": [
+  {"q": "the salvation army", "expect": "salvation army"},
+  {"q": "the nature conservancy", "expect": "nature conservancy"},
+  {"q": "the metropolitan opera", "expect": "metropolitan opera association"},
+  {"q": "the carter center", "expect": "carter center"},
+  {"q": "boys & girls clubs of canada", "expect": "boys and girls clubs of canada"},
+  {"q": "procter & gamble fund", "expect": "procter & gamble fund"},
+  {"q": "the rockefeller brothers fund", "expect": "rockefeller brothers fund"},
+  {"q": "the andrew w mellon foundation", "expect": "andrew w mellon foundation"},
+  {"q": "the kresge foundation", "expect": "kresge foundation"},
+  {"q": "the william and flora hewlett foundation", "expect": "william and flora hewlett foundation", "long": true},
+  {"q": "the david and lucile packard foundation", "expect": "david and lucile packard foundation", "long": true},
+  {"q": "robert wood johnson foundation", "expect": "robert wood johnson foundation"},
+  {"q": "the john d and catherine t macarthur foundation", "expect": "john d & catherine t macarthur foundation", "long": true},
+  {"q": "united way of king county", "expect": "united way of king county"},
+  {"q": "the toronto general & western hospital foundation", "expect": "toronto general & western hospital foundation", "long": true},
+  {"q": "the alzheimer society of canada", "expect": "alzheimer society of canada"},
+  {"q": "fondation du grand montréal", "expect": "fondation du grand montreal"},
+  {"q": "the art institute of chicago", "expect": "art institute of chicago"},
+  {"q": "american museum of natural history", "expect": "american museum of natural history"},
+  {"q": "the new york public library", "expect": "new york public library"}
+ ]
+}

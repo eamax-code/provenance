@@ -1,0 +1,26 @@
+{
+ "_about": "NP-5 held-out set (PM 7 Dec): 20 queries written from knowledge and recorded at 2026-12-07 13:27:14 IST, before any run; scored once on the NP-5 rules as committed for review, with no rule changes. An expected organization missing from the data is reported as absent, never corrected.",
+ "recorded_at": "2026-12-07 13:27:14 IST",
+ "queries": [
+  {"q": "american heart association", "expect_name": "american heart association inc"},
+  {"q": "march of dimes", "expect_name": "march of dimes inc"},
+  {"q": "goodwill industries international", "expect_name": "goodwill industries international inc"},
+  {"q": "save the children", "expect_name": "save the children federation inc"},
+  {"q": "fund for unicef", "expect_contains": "united states fund for unicef"},
+  {"q": "planned parenthood federation of america", "expect_name": "planned parenthood federation of america inc"},
+  {"q": "american civil liberties union foundation", "expect_name": "american civil liberties union foundation inc"},
+  {"q": "electronic frontier foundation", "expect_name": "electronic frontier foundation inc"},
+  {"q": "public broadcasting service", "expect_name": "public broadcasting service"},
+  {"q": "carnegie corporation of new york", "expect_name": "carnegie corporation of new york"},
+  {"q": "howard hughes medical institute", "expect_name": "howard hughes medical institute"},
+  {"q": "j paul getty trust", "expect_name": "j paul getty trust"},
+  {"q": "massachusetts institute of technology", "expect_name": "massachusetts institute of technology"},
+  {"q": "food banks canada", "expect_name": "food banks canada"},
+  {"q": "heart and stroke foundation of canada", "expect_contains": "heart and stroke foundation of canada"},
+  {"q": "fondation du chu sainte-justine", "expect_contains": "fondation du chu sainte justine"},
+  {"q": "université laval", "expect_contains": "universite laval"},
+  {"q": "toronto public library foundation", "expect_name": "toronto public library foundation"},
+  {"q": "united way british columbia", "expect_contains": "united way british columbia"},
+  {"q": "kids help phone", "expect_contains": "kids help phone"}
+ ]
+}

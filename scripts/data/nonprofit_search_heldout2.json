@@ -1,0 +1,26 @@
+{
+ "_about": "NP-5c held-out set (PM 7 Dec): 20 queries written from knowledge and recorded at 2026-12-07 13:30:50 IST, before NP-5c was written or run. 8 long US names (over 35 characters typed as people say them), 3 with extra stop-words, 9 others. Scored once on the NP-5c rules as built; an expected organization missing from the data is reported as absent, never corrected.",
+ "recorded_at": "2026-12-07 13:30:50 IST",
+ "queries": [
+  {"q": "national association for the advancement of colored people", "expect_contains": "advancement of colored people", "kind": "long"},
+  {"q": "american society for the prevention of cruelty to animals", "expect_contains": "american society for the prevention of cruelty to animals", "kind": "long"},
+  {"q": "national center for missing and exploited children", "expect_contains": "national center for missing", "kind": "long"},
+  {"q": "juvenile diabetes research foundation international", "expect_contains": "juvenile diabetes research foundation", "kind": "long"},
+  {"q": "make-a-wish foundation of america", "expect_contains": "make a wish foundation of america", "kind": "long"},
+  {"q": "big brothers big sisters of america", "expect_contains": "big brothers big sisters of america", "kind": "long"},
+  {"q": "national multiple sclerosis society", "expect_contains": "national multiple sclerosis society", "kind": "long"},
+  {"q": "american foundation for suicide prevention", "expect_contains": "american foundation for suicide prevention", "kind": "long"},
+  {"q": "the boys and girls club of america", "expect_contains": "boys & girls clubs of america", "kind": "stopwords"},
+  {"q": "the museum of the modern art", "expect_contains": "museum of modern art", "kind": "stopwords"},
+  {"q": "la fondation du centre hospitalier de l'université de montréal", "expect_contains": "fondation du centre hospitalier de l universite de montreal", "kind": "stopwords"},
+  {"q": "canadian national institute for the blind", "expect_contains": "canadian national institute for the blind", "kind": "other"},
+  {"q": "ontario society for the prevention of cruelty to animals", "expect_contains": "ontario society for the prevention of cruelty to animals", "kind": "other"},
+  {"q": "covenant house toronto", "expect_contains": "covenant house toronto", "kind": "other"},
+  {"q": "boys and girls clubs of canada", "expect_contains": "boys and girls clubs of canada", "kind": "other"},
+  {"q": "kiwanis club of saskatoon", "expect_contains": "kiwanis club of saskatoon", "kind": "other"},
+  {"q": "rotary club of halifax", "expect_contains": "rotary club of halifax", "kind": "other"},
+  {"q": "american kidney fund", "expect_contains": "american kidney fund", "kind": "other"},
+  {"q": "pathways to education canada", "expect_contains": "pathways to education canada", "kind": "other"},
+  {"q": "united way of the lower mainland", "expect_contains": "united way of the lower mainland", "kind": "other"}
+ ]
+}

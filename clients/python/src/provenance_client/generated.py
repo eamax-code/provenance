@@ -2166,6 +2166,7 @@ class NonprofitRevocationsResponse(TypedDict, total=False):
 
 class NonprofitSearchResponse(TypedDict, total=False):
     data: list[NpSearchHit]
+    match: str
     meta: NpPageMeta
     notes: list[str]
     notes_detail: list[NoteDetail]
@@ -2180,6 +2181,7 @@ class NonprofitUsProfile(TypedDict, total=False):
     classification: NpClassification
     pub78: NpPub78
     status: NpStatus
+    other_names: list[NpOtherName]
     status_history: list[NpEvent]
     epostcard_years: list[int]
     bmf_summary: NpBmfSummary | None
@@ -2308,6 +2310,11 @@ class NpLocation(TypedDict, total=False):
     region: str | None
     postal_code: str | None
     country: str
+
+
+class NpOtherName(TypedDict, total=False):
+    name: str
+    source: str
 
 
 class NpPageMeta(TypedDict, total=False):
