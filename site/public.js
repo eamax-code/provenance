@@ -158,6 +158,7 @@
 
   /* ---- listings page ---- */
   var EVENT = { new_listing: 'New listing', ipo: 'First admission', delisting: 'Delisted', suspended: 'Suspended', reinstated: 'Reinstated', modified: 'Details changed' };
+  var PAIRED = { isin: 'paired by the same ISIN', lei: 'paired by the issuer LEI', name: 'paired by the issuer name' };
   var SOURCE = { esma_firds: 'ESMA FIRDS', fca_firds: 'FCA FIRDS', gleif: 'GLEIF', tmx: 'TMX lists', cse: 'CSE list' };
   function listingsPage() {
     var tbl = $('listings-table'); if (!tbl) return;
@@ -166,8 +167,25 @@
       var tb = tbl.querySelector('tbody'); tb.innerHTML = '';
       if (!res.body.data.length) { setState('listings-state', 'No listing events yet. Run scripts/ingest_markets.py --all to pull the latest FIRDS deltas.'); return; }
       setState('listings-state', '');
+      // P1-12: the two halves of a change (a delisting and a new listing that pv pairs, change.derived) show once
+      var seen = {}, pairs = 0, VN = function (mic) { var x = res.body.venues[mic] || {}; return mic + (x.name ? ' · ' + x.name : '') + (x.country ? ' (' + x.country + ')' : ''); };
       res.body.data.forEach(function (e) {
-        var v = res.body.venues[e.mic] || {};
+        var c = e.change, v = res.body.venues[e.mic] || {};
+        if (c && c.from && c.to) {
+          var k = [c.kind, c.from.isin, c.from.mic, c.to.isin, c.to.mic].join('|');
+          if (seen[k]) return;
+          seen[k] = 1; pairs++;
+          var moved = c.kind === 'moved_venue';
+          tb.appendChild(el('tr', { role: 'row', class: 'lst-pair', 'data-change': c.kind }, [
+            el('td', { role: 'cell', title: 'Delisted ' + humanDay(c.from.event_date) + ', listed ' + humanDay(c.to.event_date), text: humanDay(c.to.event_date) }),
+            el('td', { role: 'cell' }, [el('span', { class: 'badge', text: moved ? 'Moved venue' : 'ISIN changed' }), ' ', el('span', { class: 'tag', title: PAIRED[c.match] || '', text: 'derived' })]),
+            el('td', { role: 'cell', class: 'wrap', text: e.issuer_name }),
+            el('td', { role: 'cell', class: 'mono', text: moved ? c.to.isin : c.from.isin + ' → ' + c.to.isin }),
+            el('td', { role: 'cell', text: moved ? 'Moved from ' + VN(c.from.mic) + ' to ' + VN(c.to.mic) : VN(c.to.mic) }),
+            el('td', { role: 'cell', class: 'wrap' }, [SOURCE[e.source] || e.source, el('br'), el('span', { class: 'muted small', text: PAIRED[c.match] || 'paired' })])
+          ]));
+          return;
+        }
         // the event date only: when we noticed a change is never shown (owner rule, 2026-11-04)
         // explicit roles: on phones each row is drawn as a card (display: grid), which would drop table semantics
         tb.appendChild(el('tr', { role: 'row' }, [
@@ -179,7 +197,7 @@
           el('td', { role: 'cell', text: SOURCE[e.source] || e.source })
         ]));
       });
-      var m = $('listings-meta'); if (m) m.textContent = res.body.data.length + ' events · generated ' + fmtTs(res.body.generated_at);
+      var m = $('listings-meta'); if (m) m.textContent = res.body.data.length + ' events' + (pairs ? ' (' + pairs + ' change' + (pairs === 1 ? '' : 's') + ' shown once, each a delisting and a new listing paired by Provenance)' : '') + ' · generated ' + fmtTs(res.body.generated_at);
     }).catch(function () { setState('listings-state', 'Live data unavailable right now.'); });
   }
 
