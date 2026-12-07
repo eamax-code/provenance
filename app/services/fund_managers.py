@@ -327,6 +327,34 @@ def same_after_split(now: float, prev: float, ratio: str | None) -> bool:
     return abs(now - prev) <= max(a, b) or abs(now - prev) < 0.001 * prev
 
 
+CHANGES = ("new", "added", "reduced", "exited")
+
+
+def classify(now: dict[str, float], before: dict[str, float], both: set[str],
+             ratio: str | None) -> dict[str, str]:  # fmt: skip
+    """Each manager's change in one security against the quarter before (shares, before
+    already split-adjusted): new, added, reduced, exited, same, or not_compared (a manager that
+    did not file holdings for both quarters is never read as adding or exiting). The counts of
+    build_activity are the counts of this map (AV-12: the drill-down lists the same managers)."""
+    out: dict[str, str] = {}
+    for f in set(now) | set(before):
+        s, b = now.get(f, 0.0), before.get(f, 0.0)
+        if s > 0 and b <= 0:
+            out[f] = "new"
+        elif f not in both:
+            out[f] = "not_compared"
+        elif s > 0 and b > 0:
+            if same_after_split(s, b, ratio):
+                out[f] = "same"
+            else:
+                out[f] = "added" if s > b else "reduced"
+        elif b > 0 and s <= 0:
+            out[f] = "exited"
+        else:
+            out[f] = "not_compared"
+    return out
+
+
 def build_activity(db: Session, period: date, write: bool = True) -> dict:
     """Most bought and sold by funds for a quarter against the quarter before."""
     prev = thirteenf.previous_quarter(period)
@@ -353,15 +381,9 @@ def build_activity(db: Session, period: date, write: bool = True) -> dict:
         factor = split[1] if split else 1.0
         before = {f: s * factor for f, s in before.items()}
         tot_now, tot_prev = sum(now.values()), sum(before.values())
-        new = sum(1 for f, s in now.items() if s > 0 and before.get(f, 0) <= 0)
-        same = [f for f, s in now.items() if f in both and before.get(f, 0) > 0 and 0 < s
-                and same_after_split(s, before[f], split[0] if split else None)]  # fmt: skip
-        same_set = set(same)
-        added = sum(1 for f, s in now.items() if f in both and before.get(f, 0) > 0
-                    and f not in same_set and s > before[f])  # fmt: skip
-        reduced = sum(1 for f, s in now.items() if f in both and 0 < s
-                      and before.get(f, 0) > 0 and f not in same_set and s < before[f])  # fmt: skip
-        exited = sum(1 for f, s in before.items() if s > 0 and f in both and now.get(f, 0) <= 0)
+        kinds = list(classify(now, before, both, split[0] if split else None).values())
+        new, added = kinds.count("new"), kinds.count("added")
+        reduced, exited = kinds.count("reduced"), kinds.count("exited")
         rows.append({"report_period": period, "issuer_cik": cik, "class_label": label,
                      "previous_period": prev, "managers_new": new, "managers_added": added,
                      "managers_reduced": reduced, "managers_exited": exited,
@@ -380,6 +402,74 @@ def build_activity(db: Session, period: date, write: bool = True) -> dict:
         _bump_stats_version(db)
         db.commit()
     return out
+
+
+def activity_managers(db: Session, period: date, issuer_cik: str, class_label: str) -> dict | None:
+    """AV-12: the managers behind one activity row (company and share class, quarter against
+    the quarter before), each with its change and the 13F-HR filings it comes from. The same
+    keys, filings in force, split check and classify as build_activity, read for this one
+    security only. CUSIPs are read internally and never returned."""
+    prev = thirteenf.previous_quarter(period)
+    cusips = [c for c, k in keymap(db, period).items() if k == (issuer_cik, class_label)]
+    if not cusips:
+        return None
+    cur_now, filed_now = current_accessions(db, period)
+    cur_prev, filed_prev = current_accessions(db, prev)
+    both = filed_now & filed_prev
+    live = {"now": {f.accession_number for fs in cur_now.values() for f in fs},
+            "prev": {f.accession_number for fs in cur_prev.values() for f in fs}}  # fmt: skip
+    shares: dict[str, dict[str, float]] = {"now": {}, "prev": {}}
+    accs: dict[str, dict[str, set[str]]] = {"now": defaultdict(set), "prev": defaultdict(set)}
+    value = [0.0, 0.0]
+    rows = db.execute(select(Holding13F.accession_number, Holding13F.filer_cik,
+                             Holding13F.shares, Holding13F.value_usd, Holding13F.report_period)
+                      .where(Holding13F.cusip.in_(cusips),
+                             Holding13F.report_period.in_((period, prev))))  # fmt: skip
+    for acc, filer, sh, val, rp in rows:
+        side = "now" if rp == period else "prev"
+        if acc not in live[side]:
+            continue
+        shares[side][filer] = shares[side].get(filer, 0.0) + float(sh)
+        accs[side][filer].add(acc)
+        value[0 if side == "now" else 1] += float(val)
+    now, before = shares["now"], shares["prev"]
+    split, maybe = split_check(issuer_cik, prev, period, sum(now.values()), sum(before.values()),
+                               *value)  # fmt: skip
+    factor = split[1] if split else 1.0
+    before = {f: s * factor for f, s in before.items()}
+    kinds = classify(now, before, both, split[0] if split else None)
+    filings = {(f.filer_cik, f.accession_number): f
+               for per in (cur_now, cur_prev) for fs in per.values() for f in fs}  # fmt: skip
+
+    def ref(filer, side):
+        out = []
+        for acc in sorted(accs[side].get(filer, ())):
+            f = filings.get((filer, acc))
+            out.append({"accession_number": acc, "form_type": f.form_type if f else None,
+                        "filed_date": f.filing_date.isoformat() if f else None,
+                        "source_url": _url(filer, acc)})  # fmt: skip
+        return out
+
+    names = {f.filer_cik: f.filer_name for per in (cur_now, cur_prev) for fs in per.values()
+             for f in fs}  # fmt: skip
+    managers = [{"manager": {"cik": f, "name": names.get(f)}, "change": k,
+                 "shares": now.get(f, 0.0), "shares_previous": before.get(f, 0.0),
+                 "filings": ref(f, "now"), "filings_previous": ref(f, "prev")}
+                for f, k in kinds.items()]  # fmt: skip
+    order = {k: i for i, k in enumerate((*CHANGES, "same", "not_compared"))}
+    managers.sort(key=lambda m: (order[m["change"]], -abs(m["shares"] - m["shares_previous"]),
+                                 m["manager"]["cik"]))  # fmt: skip
+    counts = {k: sum(1 for m in managers if m["change"] == k) for k in order}
+    return {
+        "quarter": period,
+        "previous_quarter": prev,
+        "issuer_cik": issuer_cik,
+        "class_label": class_label,
+        "split": split[0] if split else None,
+        "possible_split": maybe,
+        "counts": counts,
+        "managers": managers,
+    }
 
 
 # -- reads (the endpoints) -----------------------------------------------------------------------

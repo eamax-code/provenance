@@ -192,6 +192,34 @@ manager's change against the quarter before.
 - Only securities matched to a company here are ranked (a name as filed is not enough to add
   managers' positions together safely).
 
+## 4. `GET /v1/managers/activity/{issuer_cik}?class_label=&quarter=&change=&limit=&offset=` (AV-12)
+
+The managers behind one most bought or sold row. Each activity row carries `drill_down`: this
+path with its quarter and class label. The path uses the issuer's CIK, never a CUSIP, and no
+CUSIP appears in either response.
+
+```json
+{"quarter": "2026-09-30", "previous_quarter": "2026-06-30",
+ "issuer": {"cik": "0000789019", "name": "Microsoft Corporation", "ticker": "MSFT"},
+ "class_label": "Common stock", "change": null, "split": null, "possible_split": false,
+ "counts": {"new": 296, "added": 2819, "reduced": 2827, "exited": 108, "same": 392,
+            "not_compared": 143},
+ "data": [{"manager": {"cik": "…", "name": "…"}, "change": "new", "shares": 1200.0,
+           "shares_previous": 0.0,
+           "filings": [{"accession_number": "…", "form_type": "13F-HR", "filed_date": "…",
+                        "source_url": "https://www.sec.gov/Archives/…"}],
+           "filings_previous": []}],
+ "meta": {"limit": 50, "offset": 0, "has_more": true, "total": 6585}}
+```
+
+- **How it is built:** the same rules as the activity row, read for this one security. That means the same CUSIP keys, the 13F-HR filings in force (a restatement replaces the filing it restates, and a NEW HOLDINGS amendment adds to it), the same split check, and the same per-manager change.
+- **Counts:** `new`, `added`, `reduced` and `exited` equal the row's counts. `same` and `not_compared` (a manager that did not file holdings for both quarters) are listed but never counted.
+- **Shares:** `shares_previous` is split-adjusted when the row is.
+- **Filters and order:** `change` filters to one kind. The list runs new, added, reduced, exited, same, not_compared, then by the size of the move.
+- **Filings:** `filings` and `filings_previous` are the 13F-HR filings the shares come from, as sec.gov/Archives links.
+- **Errors and the demo key:** 404 when the company and class have no matched holdings in the quarter. The demo key covers the showcase companies only (403 `demo_scope` for others), at most 10 rows.
+- **Gate (7 Dec):** for all 5,856 activity rows of 2026-09-30, the drill-down equals the stored row: new, added, reduced, exited, holders and split. Separately, 30 random managers from those drill-downs were checked against their 13F-HR information tables on sec.gov: shares in both quarters and the change they imply. Record: provenance-review/2026-12-07/av12_check.txt.
+
 ## Errors and access
 
 - `404 manager_not_found` for a CIK with no 13F stored. `422 invalid_parameter` for a date that

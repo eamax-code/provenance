@@ -94,6 +94,8 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/insider-transactions": ("/v1/insider-transactions", {}),
         "/v1/managers": ("/v1/managers", {"q": "capital"}),
         "/v1/managers/activity": ("/v1/managers/activity", {}),
+        "/v1/managers/activity/{issuer_cik}": ("/v1/managers/activity/0000789019",
+                                               {"class_label": "Common stock", "limit": 5}),
         "/v1/public/companies/search": ("/v1/public/companies/search", {"q": "apple"}),
         "/v1/public/companies/{cik}/overview": (f"/v1/public/companies/{AAPL}/overview", {}),
         "/v1/public/coverage": ("/v1/public/coverage", {}),

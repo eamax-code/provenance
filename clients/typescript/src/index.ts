@@ -48,6 +48,34 @@ export interface ActivistsResponseMeta {
   next_offset: number | null;
 }
 
+export interface ActivityFilingRef {
+  accession_number: string;
+  form_type: string | null;
+  filed_date: string | null;
+  source_url: string;
+}
+
+export interface ActivityManager {
+  manager: ActivityManagerRef;
+  change: string;
+  shares: number;
+  shares_previous: number;
+  filings: Array<ActivityFilingRef>;
+  filings_previous: Array<ActivityFilingRef>;
+}
+
+export interface ActivityManagerRef {
+  cik: string;
+  name: string | null;
+}
+
+export interface ActivityManagersMeta {
+  limit: number;
+  offset: number;
+  has_more: boolean;
+  total: number;
+}
+
 export interface ApiKeyCreate {
   owner_email: string;
   plan?: string;
@@ -1924,6 +1952,21 @@ export interface ListingWatchOut {
   last_delivered_at: string | null;
 }
 
+export interface ManagerActivityManagersResponse {
+  quarter: string;
+  previous_quarter: string;
+  issuer: ActivistsResponseDataCompany;
+  class_label: string;
+  change: string | null;
+  split: string | null;
+  possible_split: boolean;
+  counts: Record<string, number>;
+  data: Array<ActivityManager>;
+  meta: ActivityManagersMeta;
+  notes: Array<string>;
+  notes_detail: Array<NoteDetail>;
+}
+
 export interface ManagerActivityResponse {
   quarter: string | null;
   previous_quarter: string | null;
@@ -1951,6 +1994,7 @@ export interface ManagerActivityResponseData {
   shares_change_pct: number | null;
   split_adjusted: boolean | null;
   split: string | null;
+  drill_down?: string | null;
 }
 
 export interface ManagerPortfolioResponse {
@@ -4843,6 +4887,11 @@ export class ProvenanceClient {
   /** Most bought or sold by funds in a quarter (Form 13F) (GET /v1/managers/activity) */
   connectionsFundActivity(query: { quarter?: string | null; direction?: "bought" | "sold"; min_holders?: number; limit?: number } = {}): Promise<ManagerActivityResponse> {
     return this.request("GET", `/v1/managers/activity`, query, undefined, "json") as Promise<ManagerActivityResponse>;
+  }
+
+  /** The managers and 13F-HRs behind one most bought or sold row (GET /v1/managers/activity/{issuer_cik}) */
+  connectionsFundActivityManagers(issuerCik: string, query: { class_label: string; quarter?: string | null; change?: "new" | "added" | "reduced" | "exited" | "same" | "not_compared" | null; limit?: number; offset?: number }): Promise<ManagerActivityManagersResponse> {
+    return this.request("GET", `/v1/managers/activity/${seg(issuerCik)}`, query, undefined, "json") as Promise<ManagerActivityManagersResponse>;
   }
 
   /** Registered funds and ETFs that reported holding the company on Form N-PORT (GET /v1/companies/{cik}/fund-holders) */

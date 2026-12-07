@@ -372,3 +372,42 @@ def test_each_position_cites_the_13f_it_comes_from(client, auth, db, funds):
     rows = list(csv.DictReader(io.StringIO(r.text)))
     assert len(rows) == len(body["positions"])
     assert all(x["filing__source_url"].startswith("https://www.sec.gov/Archives/") for x in rows)
+
+
+def test_each_activity_row_drills_down_to_its_managers_and_filings(client, auth, db, funds):
+    """AV-12: every most bought and sold row links to the managers behind its counts, each
+    with its change and the 13F-HR it comes from (the filings in force: a restatement, not the
+    filing it replaced); the counts are the row's; no CUSIP anywhere."""
+    import json
+
+    rows = []
+    for direction in ("bought", "sold"):
+        rows += _get(client, auth, "/v1/managers/activity", quarter="2024-06-30",
+                     direction=direction, min_holders=1).json()["data"]  # fmt: skip
+    assert rows
+    for row in rows:
+        r = client.get(row["drill_down"], headers=auth)
+        assert r.status_code == 200, (row["drill_down"], r.text)
+        b = r.json()
+        for k in ("new", "added", "reduced", "exited"):
+            assert b["counts"][k] == row[f"managers_{k}"], (row["issuer"], k)
+        text = json.dumps(b)
+        assert not any(c in text for c in (AAPL, NVDA, KO, XOM, UNM))  # never a CUSIP
+    (link,) = [r["drill_down"] for r in rows if r["issuer"]["cik"] == "0001045810"]
+    nvda = client.get(link, headers=auth).json()
+    label = nvda["class_label"]
+    by = {m["manager"]["cik"]: m for m in nvda["data"]}
+    assert nvda["split"] == "10:1"
+    assert by[M1]["change"] == "added" and by[M1]["shares_previous"] == 1000  # 100 x 10
+    assert by[M2]["change"] == "reduced"
+    assert [f["accession_number"] for f in by[M2]["filings"]] == ["0000900002-24-000003"]
+    assert by[M3]["change"] == "new" and by[M3]["filings_previous"] == []
+    assert by[M4]["change"] == "same"  # 1,000.4 against 1,000: fractional shares, not a buy
+    assert all(f["source_url"].startswith("https://www.sec.gov/Archives/")
+               for m in nvda["data"] for f in m["filings"] + m["filings_previous"])  # fmt: skip
+    only = client.get("/v1/managers/activity/1045810", params={"class_label": label,
+                      "quarter": "2024-06-30", "change": "new"}, headers=auth).json()  # fmt: skip
+    assert [m["manager"]["cik"] for m in only["data"]] == [M3] and only["meta"]["total"] == 1
+    missing = client.get("/v1/managers/activity/1045810", params={"class_label": "Preferred",
+                         "quarter": "2024-06-30"}, headers=auth)  # fmt: skip
+    assert missing.status_code == 404

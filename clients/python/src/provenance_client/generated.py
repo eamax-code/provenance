@@ -60,6 +60,34 @@ class ActivistsResponseMeta(TypedDict, total=False):
     next_offset: int | None
 
 
+class ActivityFilingRef(TypedDict, total=False):
+    accession_number: str
+    form_type: str | None
+    filed_date: str | None
+    source_url: str
+
+
+class ActivityManager(TypedDict, total=False):
+    manager: ActivityManagerRef
+    change: str
+    shares: float
+    shares_previous: float
+    filings: list[ActivityFilingRef]
+    filings_previous: list[ActivityFilingRef]
+
+
+class ActivityManagerRef(TypedDict, total=False):
+    cik: str
+    name: str | None
+
+
+class ActivityManagersMeta(TypedDict, total=False):
+    limit: int
+    offset: int
+    has_more: bool
+    total: int
+
+
 class ApiKeyCreate(TypedDict, total=False):
     owner_email: str
     plan: str
@@ -1893,6 +1921,21 @@ class ListingWatchOut(TypedDict, total=False):
     last_delivered_at: str | None
 
 
+class ManagerActivityManagersResponse(TypedDict, total=False):
+    quarter: str
+    previous_quarter: str
+    issuer: ActivistsResponseDataCompany
+    class_label: str
+    change: str | None
+    split: str | None
+    possible_split: bool
+    counts: dict[str, int]
+    data: list[ActivityManager]
+    meta: ActivityManagersMeta
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
 class ManagerActivityResponse(TypedDict, total=False):
     quarter: str | None
     previous_quarter: str | None
@@ -1920,6 +1963,7 @@ class ManagerActivityResponseData(TypedDict, total=False):
     shares_change_pct: float | None
     split_adjusted: bool | None
     split: str | None
+    drill_down: str | None
 
 
 class ManagerPortfolioResponse(TypedDict, total=False):
@@ -4906,6 +4950,21 @@ class Operations:
 
         GET /v1/managers/activity"""
         return self._call("GET", "/v1/managers/activity", {"quarter": quarter, "direction": direction, "min_holders": min_holders, "limit": limit})
+
+    def connections_fund_activity_managers(
+        self,
+        issuer_cik: str,
+        *,
+        class_label: str,
+        quarter: str | date | None = None,
+        change: Literal["new", "added", "reduced", "exited", "same", "not_compared"] | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> ManagerActivityManagersResponse:
+        """The managers and 13F-HRs behind one most bought or sold row
+
+        GET /v1/managers/activity/{issuer_cik}"""
+        return self._call("GET", f"/v1/managers/activity/{_seg(issuer_cik)}", {"class_label": class_label, "quarter": quarter, "change": change, "limit": limit, "offset": offset})
 
     def connections_fund_holders(
         self,

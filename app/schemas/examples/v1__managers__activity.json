@@ -25,7 +25,8 @@
     "shares_previous": 3698613412.0,
     "shares_change_pct": 5.05,
     "split_adjusted": false,
-    "split": null
+    "split": null,
+    "drill_down": "/v1/managers/activity/0001181412?quarter=2026-09-30&class_label=Class%20A%20common%20stock"
    }
   ],
   "labels": {

@@ -710,6 +710,19 @@ Parameters:
 - `limit` (query, optional; integer, min 1, max 100, default 50)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/managers/activity/{issuer_cik}
+
+The managers and 13F-HRs behind one most bought or sold row
+
+Parameters:
+- `issuer_cik` (path, required; string, max length 13): The company's CIK
+- `class_label` (query, required; string, max length 80): The row's share class label
+- `quarter` (query, optional; string): A quarter end; default the latest
+- `change` (query, optional; string, one of new|added|reduced|exited|same|not_compared, pattern ^(new|added|reduced|exited|same|not_compared)$)
+- `limit` (query, optional; integer, min 1, max 200, default 50)
+- `offset` (query, optional; integer, min 0, max 100000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/managers/{cik}
 
 A Form 13F manager's portfolio for a quarter, with changes

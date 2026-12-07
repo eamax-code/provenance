@@ -1,0 +1,59 @@
+{
+ "path": "/v1/managers/activity/{issuer_cik}",
+ "example": {
+  "quarter": "2026-09-30",
+  "previous_quarter": "2026-06-30",
+  "issuer": {
+   "cik": "0000789019",
+   "name": "Microsoft Corporation",
+   "ticker": "MSFT"
+  },
+  "class_label": "Common stock",
+  "change": null,
+  "split": null,
+  "possible_split": false,
+  "counts": {
+   "new": 296,
+   "added": 2819,
+   "reduced": 2827,
+   "exited": 108,
+   "same": 392,
+   "not_compared": 143
+  },
+  "data": [
+   {
+    "manager": {
+     "cik": "0001274173",
+     "name": "Janus Henderson Group Ltd."
+    },
+    "change": "new",
+    "shares": 19756009.0,
+    "shares_previous": 0.0,
+    "filings": [
+     {
+      "accession_number": "0001085146-26-000952",
+      "form_type": "13F-HR",
+      "filed_date": "2026-11-16",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1274173/000108514626000952/0001085146-26-000952-index.html"
+     }
+    ],
+    "filings_previous": []
+   }
+  ],
+  "meta": {
+   "limit": 5,
+   "offset": 0,
+   "has_more": true,
+   "total": 6585
+  },
+  "notes": [
+   "The managers counted in the most bought and sold row: new holders, and managers that filed holdings for both quarters and added, reduced or exited. same and not_compared (not filed for both quarters) are listed but not counted. Shares only,…"
+  ],
+  "notes_detail": [
+   {
+    "text": "The managers counted in the most bought and sold row: new holders, and managers that filed holdings for both quarters and added, reduced or exited. same and not_compared (not filed for both quarters) are listed but not counted. Shares only,…",
+    "audience": "reader"
+   }
+  ]
+ }
+}

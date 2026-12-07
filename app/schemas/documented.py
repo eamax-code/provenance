@@ -2060,6 +2060,9 @@ class ManagerActivityResponseData(_Documented):
     shares_change_pct: float | None
     split_adjusted: bool | None
     split: str | None
+    drill_down: str | None = Field(
+        None, description="AV-12: the API path listing the managers and 13F-HRs behind the row"
+    )
 
 
 class ManagerActivityResponse(_Documented):
@@ -2070,6 +2073,49 @@ class ManagerActivityResponse(_Documented):
     reporting_lag: str | None
     data: list[ManagerActivityResponseData]
     labels: CompanyActivistsResponseLabels
+    notes: list[str]
+    notes_detail: list[NoteDetail]
+
+
+class ActivityFilingRef(_Documented):
+    accession_number: str
+    form_type: str | None
+    filed_date: str | None
+    source_url: str
+
+
+class ActivityManagerRef(_Documented):
+    cik: str
+    name: str | None
+
+
+class ActivityManager(_Documented):
+    manager: ActivityManagerRef
+    change: str = Field(description="new | added | reduced | exited | same | not_compared")
+    shares: float
+    shares_previous: float = Field(description="Split-adjusted when the row is")
+    filings: list[ActivityFilingRef]
+    filings_previous: list[ActivityFilingRef]
+
+
+class ActivityManagersMeta(_Documented):
+    limit: int
+    offset: int
+    has_more: bool
+    total: int
+
+
+class ManagerActivityManagersResponse(_Documented):
+    quarter: str
+    previous_quarter: str
+    issuer: ActivistsResponseDataCompany
+    class_label: str
+    change: str | None
+    split: str | None
+    possible_split: bool
+    counts: dict[str, int]
+    data: list[ActivityManager]
+    meta: ActivityManagersMeta
     notes: list[str]
     notes_detail: list[NoteDetail]
 

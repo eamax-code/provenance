@@ -149,6 +149,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/listing-watches/{watch_id}/deliveries  Delivery attempts for a listing watch
 - GET /v1/managers  Form 13F managers by name or CIK
 - GET /v1/managers/activity  Most bought or sold by funds in a quarter (Form 13F)
+- GET /v1/managers/activity/{issuer_cik}  The managers and 13F-HRs behind one most bought or sold row
 - GET /v1/managers/{cik}  A Form 13F manager's portfolio for a quarter, with changes
 - GET /v1/markets/  Venues covered in the UK and the EU, with counts
 - GET /v1/markets/events  New listings, delistings, suspensions and changes
