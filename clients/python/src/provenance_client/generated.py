@@ -3419,6 +3419,25 @@ class Resolved(TypedDict, total=False):
     matched_by: str
 
 
+class ScreenCell(TypedDict, total=False):
+    """P1-17: one extra column's figure for a row, as the screen of that metric gives it."""
+    value: float | None
+    unit: str | None
+    currency: str | None
+    period_start: str | None
+    period_end: str | None
+    fiscal_year: int | None
+    form_type: str | None
+    filed_date: str | None
+    accession_number: str | None
+    source_tag: str | None
+    source_url: str | None
+    quality_status: str | None
+    mapping_version: str | None
+    derived: bool
+    registrant_cik: str | None
+
+
 class ScreenPeriods(TypedDict, total=False):
     metric: str
     period: str
@@ -3466,6 +3485,7 @@ class ScreenRow(TypedDict, total=False):
     mapping_version: str
     derived: bool
     derivation: dict[str, Any] | None
+    columns: dict[str, ScreenCell | None] | None
 
 
 class SearchCompactMeta(TypedDict, total=False):
@@ -4914,11 +4934,12 @@ class Operations:
         offset: int | None = None,
         as_of: str | date | None = None,
         include_inactive: bool | None = None,
+        columns: str | None = None,
     ) -> ScreenResult:
         """Rank one metric across all companies for a year
 
         GET /v1/facts/screen"""
-        return self._call("GET", "/v1/facts/screen", {"metric": metric, "year": year, "period": period, "quarter": quarter, "unit": unit, "order": order, "limit": limit, "offset": offset, "as_of": as_of, "include_inactive": include_inactive})
+        return self._call("GET", "/v1/facts/screen", {"metric": metric, "year": year, "period": period, "quarter": quarter, "unit": unit, "order": order, "limit": limit, "offset": offset, "as_of": as_of, "include_inactive": include_inactive, "columns": columns})
 
     def facts_screen_periods(
         self,

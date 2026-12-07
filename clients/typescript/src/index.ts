@@ -3469,6 +3469,25 @@ export interface Resolved {
   matched_by: string;
 }
 
+/** P1-17: one extra column's figure for a row, as the screen of that metric gives it. */
+export interface ScreenCell {
+  value: number | null;
+  unit: string | null;
+  currency?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+  fiscal_year?: number | null;
+  form_type?: string | null;
+  filed_date?: string | null;
+  accession_number?: string | null;
+  source_tag?: string | null;
+  source_url?: string | null;
+  quality_status?: string | null;
+  mapping_version?: string | null;
+  derived?: boolean;
+  registrant_cik?: string | null;
+}
+
 export interface ScreenPeriods {
   metric: string;
   period: string;
@@ -3516,6 +3535,7 @@ export interface ScreenRow {
   mapping_version: string;
   derived?: boolean;
   derivation?: Record<string, unknown> | null;
+  columns?: Record<string, ScreenCell | null> | null;
 }
 
 export interface SearchCompactMeta {
@@ -4690,7 +4710,7 @@ export class ProvenanceClient {
   }
 
   /** Rank one metric across all companies for a year (GET /v1/facts/screen) */
-  factsScreen(query: { metric: "revenue" | "cost_of_revenue" | "gross_profit" | "r_and_d" | "sga" | "operating_income" | "interest_expense" | "net_interest_income" | "pretax_income" | "income_tax" | "net_income" | "profit_loss" | "eps_basic" | "eps_diluted" | "shares_basic_weighted" | "shares_diluted_weighted" | "d_and_a" | "cash_and_equivalents" | "current_assets" | "total_assets" | "current_liabilities" | "total_liabilities" | "long_term_debt" | "long_term_debt_current" | "stockholders_equity" | "retained_earnings" | "operating_cash_flow" | "capex" | "dividends_paid" | "share_repurchases" | "sbc" | "shares_outstanding" | "public_float" | "gross_margin" | "operating_margin" | "net_margin" | "return_on_assets" | "return_on_equity" | "free_cash_flow" | "debt_to_equity" | "current_ratio" | "book_value_per_share"; year: number; period?: "annual" | "quarterly"; quarter?: number | null; unit?: string | null; order?: "asc" | "desc"; limit?: number; offset?: number; as_of?: string | null; include_inactive?: boolean }): Promise<ScreenResult> {
+  factsScreen(query: { metric: "revenue" | "cost_of_revenue" | "gross_profit" | "r_and_d" | "sga" | "operating_income" | "interest_expense" | "net_interest_income" | "pretax_income" | "income_tax" | "net_income" | "profit_loss" | "eps_basic" | "eps_diluted" | "shares_basic_weighted" | "shares_diluted_weighted" | "d_and_a" | "cash_and_equivalents" | "current_assets" | "total_assets" | "current_liabilities" | "total_liabilities" | "long_term_debt" | "long_term_debt_current" | "stockholders_equity" | "retained_earnings" | "operating_cash_flow" | "capex" | "dividends_paid" | "share_repurchases" | "sbc" | "shares_outstanding" | "public_float" | "gross_margin" | "operating_margin" | "net_margin" | "return_on_assets" | "return_on_equity" | "free_cash_flow" | "debt_to_equity" | "current_ratio" | "book_value_per_share"; year: number; period?: "annual" | "quarterly"; quarter?: number | null; unit?: string | null; order?: "asc" | "desc"; limit?: number; offset?: number; as_of?: string | null; include_inactive?: boolean; columns?: string | null }): Promise<ScreenResult> {
     return this.request("GET", `/v1/facts/screen`, query, undefined, "json") as Promise<ScreenResult>;
   }
 

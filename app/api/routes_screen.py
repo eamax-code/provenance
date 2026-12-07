@@ -24,6 +24,29 @@ from app.services.point_in_time import as_of_note, known_by
 router = APIRouter(prefix="/v1/facts", tags=["facts"])
 
 
+class ScreenCell(BaseModel):
+    """P1-17: one extra column's figure for a row, as the screen of that metric gives it."""
+
+    value: float | None
+    unit: str | None
+    currency: str | None = None
+    period_start: str | None = None
+    period_end: str | None = None
+    fiscal_year: int | None = None
+    form_type: str | None = None
+    filed_date: str | None = None
+    accession_number: str | None = None
+    source_tag: str | None = None
+    source_url: str | None = None
+    quality_status: str | None = None
+    mapping_version: str | None = None
+    derived: bool = False
+    registrant_cik: str | None = None
+
+
+MAX_COLUMNS = 5
+
+
 class ScreenRow(LatestRevenueCard):
     cik: str
     legal_name: str
@@ -49,6 +72,11 @@ class ScreenRow(LatestRevenueCard):
     derived: bool = False
     derivation: dict | None = Field(
         default=None, description="Derived figures only: formula and the two inputs"
+    )
+    columns: dict[str, ScreenCell | None] | None = Field(
+        default=None,
+        description="P1-17, with columns=: each extra metric for this same company and window, "
+        "by the screen's own rule (null when it has none)",
     )
 
 
@@ -348,23 +376,75 @@ def screen(
         description="D-01: also companies with no 10-K, 10-Q, 20-F or 40-F of their own "
         "in 18 months (left out by default)",
     ),  # fmt: skip
+    columns: str | None = Query(
+        None,
+        max_length=200,
+        description="P1-17: up to 5 more metrics (comma list), each row then carries them for "
+        "the same company in the same window, by the same rule, in columns",
+    ),
     db: Session = Depends(db_session),
     _key=Depends(require_reader),
 ):
     from app.services.marts import periodic_only
 
     only = None if include_inactive else (lambda col: periodic_only(col, as_of, db))
-    ratio = ratios.RATIOS.get(metric)
-    if metric not in SUPPORTED_METRICS and ratio is None:
+    _check_metric(metric, "metric")
+    if quarter is not None and period != "quarterly":
+        raise APIError(422, "invalid_parameter", "quarter needs period=quarterly.")
+    extra = list(dict.fromkeys(c.strip() for c in (columns or "").split(",") if c.strip()))
+    if len(extra) > MAX_COLUMNS:
+        raise APIError(422, "invalid_parameter", f"columns takes at most {MAX_COLUMNS} metrics.",
+                       details={"param": "columns"})  # fmt: skip
+    for c in extra:
+        _check_metric(c, "columns")
+    result = _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, only)
+    if extra:
+        _attach_columns(db, result, [c for c in extra if c != metric], year, period, quarter,
+                        as_of, only)  # fmt: skip
+    return result
+
+
+def _check_metric(metric: str, param: str) -> None:
+    if metric not in SUPPORTED_METRICS and metric not in ratios.RATIOS:
         raise APIError(
             422,
             "invalid_parameter",
-            f"metric must be one of: {', '.join(SUPPORTED_METRICS)}, or a derived figure: "
+            f"{param} must be one of: {', '.join(SUPPORTED_METRICS)}, or a derived figure: "
             f"{', '.join(ratios.DERIVED_METRICS)}.",
+            details={"param": param},
         )
+
+
+CELL_FIELDS = tuple(ScreenCell.model_fields)
+
+
+def _attach_columns(db, result: ScreenResult, extra: list[str], year, period, quarter, as_of,
+                    only) -> None:  # fmt: skip
+    """P1-17: each extra metric for the page's own companies: the screen of that metric run on
+    just those registrants, so a cell is exactly the row that metric's screen gives the company
+    (its window, its latest-filed rule, K-05 successors), not only its top ranks."""
+    filers = sorted({r.registrant_cik or r.cik for r in result.data})
+    for r in result.data:
+        r.columns = {c: None for c in extra}
+    if not filers:
+        return
+
+    def mine(col):
+        return col.in_(filers) if only is None else (only(col) & col.in_(filers))
+
+    for c in extra:
+        sub = _run(db, c, year, period, quarter, None, "desc", len(filers), 0, as_of, mine)
+        by = {row.cik: row for row in sub.data}
+        for r in result.data:
+            cell = by.get(r.cik)
+            if cell is not None:
+                r.columns[c] = ScreenCell(**{k: getattr(cell, k, None) for k in CELL_FIELDS})
+
+
+def _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, only):
+    """One screen: the derived path, the companies mart, or every observation (point in time)."""
+    ratio = ratios.RATIOS.get(metric)
     unit = unit or (default_unit(metric) if ratio is None else default_unit(ratio.numerator))
-    if quarter is not None and period != "quarterly":
-        raise APIError(422, "invalid_parameter", "quarter needs period=quarterly.")
     first_month, last_month = (1, 12) if quarter is None else (3 * quarter - 2, 3 * quarter)
     start, stop = date(year, first_month, 1), _month_after(year, last_month)
     if ratio is not None:
