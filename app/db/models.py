@@ -10,6 +10,7 @@ from sqlalchemy import (
     DDL,
     BigInteger,
     Boolean,
+    Computed,
     Date,
     Float,
     ForeignKey,
@@ -26,6 +27,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from app.db.folding import NAME_SQL
 from app.db.types import BigSerial, UTCDateTime
 
 
@@ -2064,8 +2066,8 @@ class Nonprofit(Base):
         Index("ix_nonprofits_bn9", "bn9"),
         Index("ix_nonprofits_country_region", "country", "region"),
         Index("ix_nonprofits_ntee", "ntee_code"),
-        # NP-5: name search on the folded legal and operating names (pg_trgm; the expression is
-        # app/services/nonprofit_search.NAME_SQL, and the migration builds it on Postgres only)
+        # NP-5b: name search on name_folded (pg_trgm, ix_nonprofits_name_folded_trgm; the
+        # migration builds the index on Postgres only)
     )
 
     np_key: Mapped[str] = mapped_column(Text, primary_key=True)  # us:382689033 | ca:...RR0001
@@ -2079,6 +2081,9 @@ class Nonprofit(Base):
     # NP-5c: fuller names other IRS files give a name the master file cuts short, as each source
     # names it: JSON [{"name": ..., "source": "irs_pub78" | "irs_990n"}] (scripts/np_alt_names.py)
     alt_names: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # NP-5b: the folded legal, operating and other names, stored (a generated column) so a search
+    # reads it instead of folding every candidate's names again; never written by code
+    name_folded: Mapped[str | None] = mapped_column(Text, Computed(NAME_SQL, persisted=True))
     address_line1: Mapped[str | None] = mapped_column(Text, nullable=True)
     address_line2: Mapped[str | None] = mapped_column(Text, nullable=True)
     city: Mapped[str | None] = mapped_column(Text, nullable=True)

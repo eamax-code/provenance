@@ -16,18 +16,14 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
+# accent folding and punctuation as spaces, the same in SQL (the stored name_folded column, NP-5b)
+# and Python
+from app.db.folding import FOLD_FROM, FOLD_TO
 from app.db.models import Nonprofit, NonprofitFinancial
 
-# accent folding and punctuation as spaces, the same in SQL (the index expression) and Python;
-# characters past the end of FOLD_TO are removed (apostrophes)
-FOLD_FROM = ("ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ-/,.()" + "'’")
-FOLD_TO = "AAAAAACEEEEIIIINOOOOOUUUUYaaaaaaceeeeiiiinooooouuuuyy      "
-NAME_SQL = (f"lower(translate(coalesce(legal_name, '') || ' ' || coalesce(operating_name, '') || "
-            f"' ' || coalesce(alt_names, ''), '{FOLD_FROM.replace(chr(39), chr(39) * 2)}', "
-            f"'{FOLD_TO}'))")  # fmt: skip
 _TABLE = str.maketrans(FOLD_FROM[: len(FOLD_TO)], FOLD_TO, FOLD_FROM[len(FOLD_TO):])
 LEGAL_FORMS = {"inc", "incorporated", "corp", "corporation", "ltd", "limited", "org", "co", "the",
                "llc", "foundation inc"}  # fmt: skip
@@ -122,7 +118,7 @@ def candidates(db: Session, q: str, filters: list) -> list[Nonprofit]:
     words = content(words_of(q))
     long = [w for w in words if len(w) >= 3] or words or [fold(q)]
     rare = [w for w in long if w not in COMMON] or long
-    name = literal_column(NAME_SQL)
+    name = Nonprofit.name_folded  # NP-5b: stored, so no row folds its names again per query
     # a short distinctive word is matched at a word start ("ford" is inside 44,000 names, Stanford
     # and Bradford among them); a longer one anywhere
     def has(w):

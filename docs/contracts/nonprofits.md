@@ -35,10 +35,10 @@ EINs and BNs are looked up as before.
 - **Within a tier:** active first (a Canadian charity counts as active), then not in the current IRS file, then revoked. Then size: the IRS master file revenue or income, or the latest CRA total revenue, as filed, with currencies not converted. Then the name.
 - **Golden set:** 46 queries (scripts/data/nonprofit_search_golden.json); `scripts/eval_nonprofit_search_golden.py` reruns it.
   - Result: 44 of 44 scored right at top-1 and top-3.
-  - p95 is about 108 ms against a 100 ms target. The slowest queries read thousands of candidate names; see the record.
+  - p95 was about 108 ms against a 100 ms target (NP-5); with the stored folded name (NP-5b) it is 53 ms over the golden and three held-out sets (106 queries), with every top-3 and match unchanged (record: provenance-review/2026-12-08/np5b_check.txt).
   - 2 queries are data gaps (former names, the "SickKids" alias).
   - Record: provenance-review/2026-12-07/np5_golden.txt.
-- **Index:** ix_nonprofits_name_trgm, a pg_trgm index on the folded name (migration a1c3e5f7b9d2).
+- **Index:** ix_nonprofits_name_folded_trgm, a pg_trgm index on `name_folded`, the folded legal, operating and other names stored as a generated column (NP-5b, migration d4f6b8c0e2a5; it replaced the expression index of a1c3e5f7b9d2).
 - **Held-out check:** 20 queries were recorded before any run and scored once. As recorded, 17 of 17 were right at top-1 (record: provenance-review/2026-12-07/np5_heldout.txt).
 ## Search: optional words, cut names, looser matches (NP-5c, 7 Dec)
 

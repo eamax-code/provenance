@@ -140,3 +140,18 @@ def test_optional_words_cut_names_and_the_looser_match(settings, client, auth, d
     assert loose["match"] == "looser" and loose["data"][0]["np_key"] == "us:666666666"
     assert loose["notes"][0] == "Looser match: some words ignored."
     assert search("museum of modern art")["match"] == "strict"
+
+
+def test_the_folded_name_is_stored_and_follows_every_name(db):
+    """NP-5b: name_folded is the folded legal, operating and other names, kept by the database."""
+    from app.services.nonprofit_search import fold
+
+    _org(db, "us:111111111", "CENTRE D'ÉTUDES (MONTRÉAL), INC.", op="Études-Plus")
+    db.commit()
+    org = db.get(Nonprofit, "us:111111111")
+    assert org.name_folded == "centre detudes  montreal   inc  etudes plus "
+    assert " ".join(org.name_folded.split()) == fold("CENTRE D'ÉTUDES (MONTRÉAL), INC. Études-Plus")
+    org.alt_names = '[{"name": "Centre d\'études de Montréal Foundation", "source": "irs_990n"}]'
+    db.commit()
+    db.refresh(org)
+    assert "foundation" in org.name_folded  # an update of any name refolds it
