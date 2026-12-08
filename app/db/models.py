@@ -1938,6 +1938,26 @@ class Announcement(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class Form25Notice(Base):
+    """The class of securities a Form 25 or 25-NSE removes from listing (P2-16,
+    docs/contracts/form25.md): the description as filed and the classes read from it by rules,
+    or no class and the reason."""
+
+    __tablename__ = "form25_notices"
+    __table_args__ = (Index("ix_form25_notices_cik_filed", "cik", "filing_date"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    form_type: Mapped[str] = mapped_column(Text, nullable=False)
+    filing_date: Mapped[date] = mapped_column(Date, nullable=False)
+    exchange: Mapped[str | None] = mapped_column(Text, nullable=True)  # 25-NSE only
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rule_provision: Mapped[str | None] = mapped_column(Text, nullable=True)  # 25-NSE only
+    classes: Mapped[str | None] = mapped_column(Text, nullable=True)  # comma-separated, in order
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)  # why no single class
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class CommentLetter(Base):
     """An SEC comment letter (UPLOAD) or a company's response (CORRESP), read once for its file
     number, subject, topics and whether it closes the review (D-13,

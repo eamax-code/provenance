@@ -192,10 +192,13 @@ def event_rows(
     dated = (
         select(DatedEvent, Company.legal_name, Company.ticker)
         .join(Company, Company.cik == DatedEvent.cik)
-        .where(DatedEvent.event_date >= since, DatedEvent.event_date <= (until or date.today()),
-               # the home strip shows IPO lock-ups and annual-report auditor changes only; plan
-               # and Form 144 events (D-11, D-12) and types this code does not know stay off it
-               DatedEvent.event_type.in_([LOCKUP_EXPIRY, AUDITOR_CHANGE]))
+        .where(
+            DatedEvent.event_date >= since,
+            DatedEvent.event_date <= (until or date.today()),
+            # the home strip shows IPO lock-ups and annual-report auditor changes only; plan
+            # and Form 144 events (D-11, D-12) and types this code does not know stay off it
+            DatedEvent.event_type.in_([LOCKUP_EXPIRY, AUDITOR_CHANGE]),
+        )
     )
     if cik:
         dated = dated.where(DatedEvent.cik == cik)
@@ -210,15 +213,24 @@ def event_rows(
         }))  # fmt: skip
     # newest first; on one day the more consequential first; one row per filing
     found.sort(key=lambda r: (-r[0].toordinal(), r[1]))
-    rows, seen = [], set()
+    rows, seen, delistings = [], set(), {}
     for _, _, row in found:
         accn = row.pop("_accn")
         if accn in seen:
             continue
         seen.add(accn)
         rows.append(row)
+        if row["type"] == "sec.delisting":
+            delistings[id(row)] = accn
         if len(rows) == limit:
             break
+    # P2-16: a delisting names the class of securities its Form 25 removes
+    from app.services import form25
+
+    found_security = form25.securities(db, list(delistings.values()))
+    for row in rows:
+        accn = delistings.get(id(row))
+        row["security"] = found_security[accn] if accn else None
     return rows
 
 

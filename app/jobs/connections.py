@@ -41,6 +41,7 @@ def load_new_datasets(db: Session, settings: Settings, sec: SecClient) -> list[d
 
 
 COVER_CLASSES_PER_DAY = 400  # new 10-Ks and 10-Qs a day; the backlog catches up over days
+FORM25_PER_DAY = 300  # Form 25s filed in a day: a few dozen; an exchange's batch day, a few hundred
 
 
 def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
@@ -76,6 +77,15 @@ def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
             db.rollback()
             out["errors"] += 1
             log_event(logger, logging.WARNING, "cover reports unavailable", error=str(exc))
+        try:  # P2-16: the class of securities each new Form 25 removes from listing
+            from app.services import form25
+
+            got = form25.load(db, sec, limit=FORM25_PER_DAY, disk_path=settings.sec_cache_dir)
+            out["form25"] = {k: v for k, v in got.items() if k != "rows"}
+        except SecClientError as exc:
+            db.rollback()
+            out["errors"] += 1
+            log_event(logger, logging.WARNING, "Form 25 documents unavailable", error=str(exc))
         for cik in showcase_ciks(db, settings)[0]:
             res = refresh_sources(db, sec, cik)
             out["companies"] += 1
@@ -86,9 +96,11 @@ def run(db: Session, settings: Settings, sec: SecClient | None = None) -> dict:
     log_event(logger, logging.INFO, "connections daily", **{k: v for k, v in out.items()
                                                             if k not in ("datasets",
                                                                          "fails_to_deliver",
-                                                                         "cover_classes")},
+                                                                         "cover_classes",
+                                                                         "form25")},
               datasets=len(out["datasets"]),
-              ftd_files=(out.get("fails_to_deliver") or {}).get("files_to_load"))  # fmt: skip
+              ftd_files=(out.get("fails_to_deliver") or {}).get("files_to_load"),
+              form25_stored=(out.get("form25") or {}).get("stored"))  # fmt: skip
     return out
 
 

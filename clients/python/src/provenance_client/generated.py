@@ -818,6 +818,16 @@ class CoverClasses(TypedDict, total=False):
     reason: str | None
 
 
+class DelistingSecurity(TypedDict, total=False):
+    """P2-16: the class of securities a Form 25 removes from listing (docs/contracts/form25.md)."""
+    description: str | None
+    classes: list[str]
+    security_class: str | None
+    reason: str | None
+    exchange: str | None
+    rule_provision: str | None
+
+
 class DeliveryList(TypedDict, total=False):
     data: list[DeliveryOut]
     meta: PageMeta
@@ -2647,6 +2657,7 @@ class OverviewResponseEvent(TypedDict, total=False):
     form_type: str | None
     form_label: str | None
     filing_url: str | None
+    security: DelistingSecurity | None
 
 
 class OverviewResponseFiling(TypedDict, total=False):
@@ -3406,6 +3417,7 @@ class PublicEventsResponseData(TypedDict, total=False):
     form_type: str | None
     form_label: str | None
     filing_url: str | None
+    security: DelistingSecurity | None
 
 
 class PublicInsiderActivityResponse(TypedDict, total=False):

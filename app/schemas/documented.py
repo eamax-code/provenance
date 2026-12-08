@@ -445,6 +445,23 @@ class OverviewResponseLeadership(_Documented):
     people: list[OverviewResponseLeadershipPeople]
 
 
+class DelistingSecurity(_Documented):
+    """P2-16: the class of securities a Form 25 removes from listing (docs/contracts/form25.md)."""
+
+    description: str | None = Field(description="The filing's description of the class, as filed")
+    classes: list[str] = Field(
+        description="Every class the description names, in order: common, preferred, depositary, "
+        "debt, warrants, rights, units, fund"
+    )
+    security_class: str | None = Field(description="The class when the filing names exactly one")
+    reason: str | None = Field(
+        description="Why there is no single class: several_classes, not_named, no_description, "
+        "paper, missing, not_read"
+    )
+    exchange: str | None = Field(description="The exchange named in a Form 25-NSE")
+    rule_provision: str | None = Field(description="The 25-NSE's Rule 12d2-2 provision, as filed")
+
+
 class OverviewResponseEvent(_Documented):
     type: str | None
     label: str | None
@@ -456,6 +473,9 @@ class OverviewResponseEvent(_Documented):
     form_type: str | None
     form_label: str | None
     filing_url: str | None
+    security: DelistingSecurity | None = Field(
+        description="sec.delisting only: the class its Form 25 removes; null for other types"
+    )
 
 
 class OverviewResponseIpoTermItem(_Documented):
@@ -2242,6 +2262,9 @@ class PublicEventsResponseData(_Documented):
     form_type: str | None
     form_label: str | None
     filing_url: str | None
+    security: DelistingSecurity | None = Field(
+        description="sec.delisting only: the class its Form 25 removes; null for other types"
+    )
 
 
 class PublicEventsResponse(_Documented):

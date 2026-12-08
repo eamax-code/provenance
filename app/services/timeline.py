@@ -35,8 +35,8 @@ DEFAULT_YEARS = 5
 UPCOMING_DAYS = 400  # how far ahead a derived date (a lock-up end) is shown
 QUARTERS = 8  # 13F quarters at most (the loaded 13F data sets reach back about a year)
 # Form 25 / 25-NSE (2026-11-23): an exchange often removes one class (notes) while the common
-# stock stays listed, so the label never says the company was delisted. Until the security is
-# read from the filing, the honest fallback:
+# stock stays listed, so the label never says the company was delisted. The title names the
+# classes read from the filing (P2-16, form25.title); with none named, the honest fallback:
 FORM_25 = "Form 25: a security removed from listing"
 OWN_TYPES = {"sec.auditor_change": "auditor_change", "sec.ipo_priced": "ipo"}
 
@@ -89,6 +89,13 @@ def _filings(db, cik, start, end, ref, kinds, need: int | None = None) -> list[d
 
             read_144 = set(db.scalars(select(Form144Notice.accession_number)
                                       .where(Form144Notice.accession_number.in_(accs))))
+    form25_security = {}
+    if "filing" in kinds:  # P2-16: a Form 25 item names the class of securities it removes
+        from app.services import form25
+
+        form25_security = form25.securities(
+            db, [f.accession_number for f in rows if f.form_type in form25.FORMS]
+        )
     for f in rows:
         if f.accession_number in read_144:
             continue  # shown as its proposed-sale item, with the person and the shares
@@ -97,11 +104,14 @@ def _filings(db, cik, start, end, ref, kinds, need: int | None = None) -> list[d
         if "filing" in kinds:
             top = form_events[0] if form_events else None
             title = _event_title(top) if top else form_names.form_label(f.form_type)
+            details = {"form_type": f.form_type, "items": split_items(f.items),
+                       "report_date": f.report_date.isoformat() if f.report_date else None}
+            if top == "sec.delisting" and f.accession_number in form25_security:
+                security = form25_security[f.accession_number]
+                details["security"] = security
+                title = form25.title(security) or title
             out.append(_item(cik, f.filing_date, "filing", f.accession_number, title,
-                             event_type=top, filing=f,
-                             details={"form_type": f.form_type, "items": split_items(f.items),
-                                      "report_date": f.report_date.isoformat()
-                                      if f.report_date else None}))  # fmt: skip
+                             event_type=top, filing=f, details=details))  # fmt: skip
         for t in types:
             spec = filing_events.FILING_EVENT_TYPES[t]
             kind = OWN_TYPES.get(t, "8k_item" if spec.item else None)

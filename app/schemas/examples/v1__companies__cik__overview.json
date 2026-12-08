@@ -275,7 +275,7 @@
    }
   ],
   "leadership": {
-   "since": "2023-12-07",
+   "since": "2023-12-09",
    "item_502_filings": 8,
    "changes": [
     {
@@ -366,7 +366,17 @@
     "date": "2026-11-09",
     "form_type": "25-NSE",
     "form_label": "Notice of removal from listing (Form 25-NSE)",
-    "filing_url": "https://www.sec.gov/Archives/edgar/data/320193/000135445726001062/0001354457-26-001062-index.html"
+    "filing_url": "https://www.sec.gov/Archives/edgar/data/320193/000135445726001062/0001354457-26-001062-index.html",
+    "security": {
+     "description": "Senior Notes Due 2026",
+     "classes": [
+      "debt"
+     ],
+     "security_class": "debt",
+     "reason": null,
+     "exchange": "Nasdaq Stock Market LLC",
+     "rule_provision": "17 CFR 240.12d2-2(a)(2)"
+    }
    }
   ],
   "ipo_terms": null,

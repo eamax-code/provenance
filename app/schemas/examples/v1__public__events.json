@@ -3,19 +3,20 @@
  "example": {
   "data": [
    {
-    "type": "sec.ipo_priced",
-    "label": "Initial public offering priced: the company's final prospectus (424B4)",
-    "short_label": "IPO priced",
-    "cik": "0002133939",
-    "company_name": "Football Manager SPAC Inc.",
-    "ticker": "FBLL",
-    "date": "2026-12-04",
-    "form_type": "424B4",
-    "form_label": "Final prospectus (424B4)",
-    "filing_url": "https://www.sec.gov/Archives/edgar/data/2133939/000110465926134497/0001104659-26-134497-index.html"
+    "type": "sec.change_in_control",
+    "label": "Change in control (8-K item 5.01)",
+    "short_label": "Change in control",
+    "cik": "0001882198",
+    "company_name": "ACE GREEN HOLDINGS, INC.",
+    "ticker": "AGXI",
+    "date": "2026-12-07",
+    "form_type": "8-K",
+    "form_label": "Current report (8-K)",
+    "filing_url": "https://www.sec.gov/Archives/edgar/data/1882198/000175392626002347/0001753926-26-002347-index.html",
+    "security": null
    }
   ],
-  "as_of": "2026-12-06T15:40:27.595088Z",
+  "as_of": "2026-12-08T09:15:14.462376Z",
   "notes": [
    "What each filing means comes from its form type and the 8-K items the company declared. Information, not signals or investment advice."
   ]

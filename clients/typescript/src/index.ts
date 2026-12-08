@@ -835,6 +835,16 @@ export interface CoverClasses {
   reason?: string | null;
 }
 
+/** P2-16: the class of securities a Form 25 removes from listing (docs/contracts/form25.md). */
+export interface DelistingSecurity {
+  description: string | null;
+  classes: Array<string>;
+  security_class: string | null;
+  reason: string | null;
+  exchange: string | null;
+  rule_provision: string | null;
+}
+
 export interface DeliveryList {
   data: Array<DeliveryOut>;
   meta: PageMeta;
@@ -2694,6 +2704,7 @@ export interface OverviewResponseEvent {
   form_type: string | null;
   form_label: string | null;
   filing_url: string | null;
+  security: DelistingSecurity | null;
 }
 
 export interface OverviewResponseFiling {
@@ -3453,6 +3464,7 @@ export interface PublicEventsResponseData {
   form_type: string | null;
   form_label: string | null;
   filing_url: string | null;
+  security: DelistingSecurity | null;
 }
 
 export interface PublicInsiderActivityResponse {
