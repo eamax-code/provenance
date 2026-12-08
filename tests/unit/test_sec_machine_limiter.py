@@ -34,11 +34,41 @@ def clock(monkeypatch):
 
 def test_interval_is_shared_through_the_file(tmp_path, clock):
     path = tmp_path / "rate"
-    a, b = MachineLimiter(path, 20), MachineLimiter(path, 20)  # two processes, one file
+    a, b = MachineLimiter(path, 2), MachineLimiter(path, 2)  # two processes, one file
     for limiter in (a, b, a, b, a):
         limiter.wait()
-    # the first request goes at once; each later one, from either process, waits 1/20 s
-    assert clock.slept == pytest.approx([0.05] * 4)
+    # the first request goes at once; each later one, from either process, waits 1/2 s
+    assert clock.slept == pytest.approx([0.5] * 4)
+
+
+def test_no_process_goes_above_four_a_second_whatever_it_asks(tmp_path, clock):
+    limiter = MachineLimiter(tmp_path / "rate", 20)  # asks for 20 a second
+    for _ in range(3):
+        limiter.wait()
+    assert clock.slept == pytest.approx([0.25] * 2)  # held at MACHINE_MAX_PER_SECOND
+
+
+def test_a_second_403_within_24_hours_halts_every_process(tmp_path, clock):
+    path = tmp_path / "rate"
+    MachineLimiter(path, 2).forbidden()  # the first 403: a 10-minute pause, no halt
+    other = MachineLimiter(path, 2)  # another process sharing the file
+    other.wait()
+    assert clock.slept == pytest.approx([sec_client.FORBIDDEN_PAUSE_SECONDS])
+    clock.now += 23 * 3600  # a second 403 within 24 hours
+    MachineLimiter(path, 2).forbidden()
+    with pytest.raises(sec_client.SecHalted):
+        other.wait()  # every process stops until the halt file is removed by hand
+    (tmp_path / "rate.halt").unlink()
+    other.wait()
+
+
+def test_403s_more_than_24_hours_apart_only_pause(tmp_path, clock):
+    path = tmp_path / "rate"
+    MachineLimiter(path, 2).forbidden()
+    clock.now += 25 * 3600
+    MachineLimiter(path, 2).forbidden()
+    assert not (tmp_path / "rate.halt").exists()
+    MachineLimiter(path, 2).wait()  # paused, not halted
 
 
 def test_pause_holds_every_user_of_the_file(tmp_path, clock):

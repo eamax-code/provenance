@@ -335,11 +335,18 @@ deletes data. Write what happened, when and what was done in docs/status-<date>.
   grep -h '"status": 40[3]\|"status": 429' ~/Library/Logs/provenance-track-filings.log | tail -5
   cat ~/.cache/provenance/sec-rate   # the shared limiter's state, pause included
   ```
-- **Fix:** back off; let the pause run. Never raise `SEC_MAX_REQUESTS_PER_SECOND` (8) and never
-  bypass `SecClient`. Stop the least important SEC job (E-4b+ relabels, E-5 connections) if
-  several run. Check that `SEC_USER_AGENT` carries a working contact. A 403 that keeps coming
-  back after the pause means the SEC has blocked the address: stop all SEC jobs and wait an
-  hour before one test request with `python scripts/sec_fetch.py <a filing index URL>`.
+- **Fix:** back off; let the pause run. The machine-wide budget is 4 requests a second
+  (`SEC_MAX_REQUESTS_PER_SECOND`, default 4; the limiter never goes above 4 whatever a process
+  asks). Never bypass `SecClient`, and never run bulk readers in parallel: one serial process
+  (about 2 a second at the Archives' latency). On 8 Dec 2026 four readers at about 5 a second
+  together got a 403. Stop the least important SEC job (E-4b+ relabels, E-5 connections) if
+  several run. Check that `SEC_USER_AGENT` carries a working contact.
+- **Second 403 within 24 hours:** every 403 is recorded in `~/.cache/provenance/sec-rate.403`;
+  a second one within 24 hours writes `~/.cache/provenance/sec-rate.halt`, and every process
+  then stops reading SEC (`SecHalted`), with no retry beyond the pause. The PM looks at the
+  cause first; only then is the halt file removed by hand. A 403 that keeps coming back after
+  the pause means the SEC has blocked the address: wait an hour before one test request with
+  `python scripts/sec_fetch.py <a filing index URL>`.
 
 ### Hourly tracker skipping
 
@@ -652,7 +659,7 @@ DATABASE_URL=.../provenance_migration_drill alembic upgrade +1   # repeated, tim
 | `load_fails_to_deliver.py` (after `f6a8b0c2d4e7`) | 8.5 s for 2 files (24,536 rows) | 414 files through SecClient (cached here) |
 | `locate_10k_sections.py` (after `a8c0e2f4b6d9`) | 0.7 s | from the cached documents |
 | `build_marts.py` (sets `periodic_active`, after `b9d1f3a5c7e0`) | 74.6 s | about 28 min (company marts alone about 2 min) |
-| `find_named_successors.py` (after `c1e3a5b7d9f2` and the marts) | 0.6 s | 6,867 documents: minutes from the cache (not timed exactly); at 8 requests a second, about 15 min, for documents not cached |
+| `find_named_successors.py` (after `c1e3a5b7d9f2` and the marts) | 0.6 s | 6,867 documents: minutes from the cache (not timed exactly); at about 2 requests a second (one serial reader), about an hour, for documents not cached |
 
 - Order dependencies: `find_named_successors.py` reads `mart_company.periodic_active`, so it runs
   after `build_marts.py`; until the marts build, the screen's default lists no company (D-01).

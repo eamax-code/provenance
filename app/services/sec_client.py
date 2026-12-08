@@ -43,6 +43,11 @@ class SecNotFound(SecClientError):
     pass
 
 
+class SecHalted(SecClientError):
+    """Every SEC read on this machine is stopped after a second 403 within 24 hours, until the
+    halt file is removed by hand once the cause is reviewed."""
+
+
 class SecUnavailable(SecClientError):
     pass
 
@@ -207,15 +212,60 @@ def _immutable(url: str) -> bool:
     return bool(_ARCHIVE_DOC.match(url))
 
 
+# The machine-wide budget never exceeds this, whatever a process's settings ask (8 Dec 2026: four
+# readers at about 5 a second together got a 403; the plan's fair-access budget is 4 a second).
+MACHINE_MAX_PER_SECOND = 4.0
+FORBIDDEN_PAUSE_SECONDS = 600
+HALT_WINDOW_SECONDS = 24 * 3600
+
+
 class MachineLimiter:
     """One request budget for every process on this machine that uses the SEC contact UA (SEC
-    fair access: at most 10 requests a second). The next allowed time is kept in a small file
-    under an exclusive lock; a 429 or 403 from SEC pauses every process, not only the one that
-    got it."""
+    fair access allows 10 requests a second; this machine keeps to MACHINE_MAX_PER_SECOND). The
+    next allowed time is kept in a small file under an exclusive lock; a 429 or 403 from SEC
+    pauses every process, not only the one that got it. A second 403 within 24 hours writes
+    <rate file>.halt, and every process stops reading SEC (SecHalted) until it is removed."""
 
     def __init__(self, path: str | Path, max_per_second: float) -> None:
         self.path = Path(path).expanduser()
-        self.interval = 1.0 / max_per_second
+        self.interval = 1.0 / min(max_per_second, MACHINE_MAX_PER_SECOND)
+        self.halt_path = self.path.with_name(self.path.name + ".halt")
+        self.forbidden_path = self.path.with_name(self.path.name + ".403")
+
+    def check_halt(self) -> None:
+        if self.halt_path.exists():
+            raise SecHalted(
+                f"SEC reads halted after a second 403 within 24 hours; remove {self.halt_path} "
+                "once the cause is reviewed",
+                status_code=403,
+            )
+
+    def forbidden(self) -> None:
+        """A 403 from SEC: pause every process; a second one within 24 hours halts them all."""
+        import fcntl
+
+        now = time.time()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.forbidden_path, "a+") as fh:  # under a lock: two 403s at once both count
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                seen = []
+                for x in fh.read().split():
+                    try:
+                        seen.append(float(x))
+                    except ValueError:
+                        continue
+                recent = [t for t in seen if now - t < HALT_WINDOW_SECONDS]
+                fh.seek(0)
+                fh.truncate()
+                fh.write("".join(f"{t!r}\n" for t in [*recent, now]))
+                fh.flush()
+                if recent:
+                    self.halt_path.write_text(f"403 at {now!r}; earlier 403 at {recent[-1]!r}\n")
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+        self.pause(FORBIDDEN_PAUSE_SECONDS)
 
     def _locked(self, update) -> None:
         import fcntl
@@ -239,6 +289,8 @@ class MachineLimiter:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
     def wait(self) -> None:
+        self.check_halt()
+
         def take(nxt: float) -> float:
             now = time.time()
             if nxt > now:
@@ -421,7 +473,10 @@ class SecClient:
                 )
             if resp.status_code in (403, 429) and self._machine:
                 # SEC answers 403 when the rate threshold is exceeded: every process backs off
-                self._machine.pause(600 if resp.status_code == 403 else 30)
+                if resp.status_code == 403:
+                    self._machine.forbidden()
+                else:
+                    self._machine.pause(30)
             if resp.status_code in RETRY_STATUSES:
                 if attempt >= self.settings.sec_max_retries:
                     self.metrics.errors += 1
@@ -528,6 +583,10 @@ class SecClient:
                 with self.http.stream("GET", url, headers=headers) as resp:
                     status = resp.status_code
                     self.metrics.count(url, status)
+                    if status == 403 and self._machine:
+                        self._machine.forbidden()
+                    elif status == 429 and self._machine:
+                        self._machine.pause(30)
                     if status == 304 and dest.exists():
                         self.metrics.cached += 1
                         return {
