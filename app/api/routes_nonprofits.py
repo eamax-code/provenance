@@ -5,11 +5,16 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from pathlib import Path as PathLib
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.dependencies import db_session, require_reader
+from app.api.dependencies import db_session, require_reader, settings_dep
+from app.core.config import Settings
 from app.core.errors import APIError
 from app.schemas import nonprofits as npm
 from app.services import nonprofits_api as np_api
@@ -131,3 +136,37 @@ def revocations(
     _key=Depends(require_reader),
 ) -> dict:
     return np_api.revocations(db, since, region, limit, offset)
+
+
+_ORG_ID = re.compile(r"(us):(\d{9})|(ca):(\d{9}RR\d{4})", re.I)
+_ORG_PAGE = PathLib(__file__).resolve().parents[2] / "site" / "nonprofits" / "org" / "index.html"
+
+
+@router.get("/nonprofits/org/", include_in_schema=False, response_class=HTMLResponse)
+def org_page(
+    request: Request,
+    id: str | None = Query(None, max_length=40),  # noqa: A002 - the page's own parameter
+    db: Session = Depends(db_session),
+    settings: Settings = Depends(settings_dep),
+):
+    """NP SSR head: the organization page with its title, description and canonical link
+    rendered from stored identity (search and link previews), like a company's stub page. An id
+    of no organization here is a real 404 that still serves the page (noindex), whose script
+    says so and offers the search."""
+    from app.api.routes_site import origin
+    from app.services import seo
+
+    if not _ORG_PAGE.is_file():
+        raise StarletteHTTPException(status_code=404)
+    page = _ORG_PAGE.read_text(encoding="utf-8")
+    m = _ORG_ID.fullmatch((id or "").strip())
+    head = None
+    if m is not None:
+        country, ident = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        try:
+            head = seo.nonprofit_head(db, country.lower(), ident, origin(request, settings))
+        except SQLAlchemyError:
+            raise StarletteHTTPException(status_code=503) from None
+    if head is None:
+        return HTMLResponse(page, status_code=404)  # the page's own head keeps its noindex
+    return HTMLResponse(seo.render(page, head))

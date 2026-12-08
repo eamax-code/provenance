@@ -149,6 +149,41 @@ def _stub_head(db: Session, company: Company, origin: str) -> dict:
             "jsonld": {"@context": "https://schema.org", "@graph": [org]}}  # fmt: skip
 
 
+def nonprofit_head(db: Session, country: str, ident: str, origin: str) -> dict | None:
+    """NP SSR head for /nonprofits/org/?id=us:EIN or ca:BN: identity only, from stored fields
+    (name, city and region, EIN or BN, and the IRS status line as the API words it). No filer
+    text, no street address, no figure (ticket 12 rules). None when no such organization."""
+    from app.db.models import Nonprofit
+    from app.services import nonprofits_api as np_api
+
+    if country == "us":
+        np = db.scalar(select(Nonprofit).where(Nonprofit.ein == ident))
+    else:
+        np = db.scalar(select(Nonprofit).where(Nonprofit.bn == ident.upper()))
+    if np is None:
+        return None
+    name = np.legal_name or ("EIN " + ident if country == "us" else "BN " + ident.upper())
+    place = ", ".join(x for x in (np.city, np.region) if x)
+    where = f" ({place})" if place else ""
+    if country == "us":
+        canonical = f"{origin}/nonprofits/org/?id=us:{np.ein}"
+        title = f"{name}: US tax-exempt organization · Provenance"
+        ein = f"{np.ein[:2]}-{np.ein[2:]}" if np.ein and len(np.ein) == 9 else np.ein
+        desc = f"{name}{where}, EIN {ein}. {np_api._status_text(np)}."
+        tail = " Status and IRS filings, each cited."
+        desc += tail if len(desc) + len(tail) <= DESC_MAX else ""
+    else:
+        canonical = f"{origin}/nonprofits/org/?id=ca:{np.bn}"
+        title = f"{name}: Canadian registered charity · Provenance"
+        kind = np_api.DESIGNATIONS.get(np.cra_designation or "")
+        desc = (f"{name}{where}, CRA BN {np.bn}{', ' + kind.lower() if kind else ''}. Identity "
+                "and the figures filed each year (T3010), as filed with the CRA.")  # fmt: skip
+    if len(desc) > DESC_MAX:
+        desc = desc[: DESC_MAX - 1].rsplit(" ", 1)[0] + "…"
+    return {"noindex": False, "title": title, "description": desc, "canonical": canonical,
+            "og_title": title.removesuffix(" · Provenance"), "jsonld": None}  # fmt: skip
+
+
 def _address(raw) -> dict | None:
     try:
         a = json.loads(raw) if isinstance(raw, str) else raw
@@ -164,30 +199,33 @@ def _address(raw) -> dict | None:
 
 
 def render(page: str, head: dict) -> str:
-    """The page with its head filled in for this company (or marked noindex)."""
+    """The page with its head filled in for this company or organization (or marked
+    noindex)."""
     if head.get("noindex"):
         return page.replace("</head>", '<meta name="robots" content="noindex">\n</head>', 1)
     e = html.escape
-    page = re.sub(r"<title>.*?</title>", f"<title>{e(head['title'])}</title>", page, count=1,
-                  flags=re.S)  # fmt: skip
-    page = re.sub(
+
+    def put(pattern: str, text: str, flags: int = 0) -> str:  # text never read as a template
+        return re.sub(pattern, lambda _m: text, page, count=1, flags=flags)
+
+    page = put(r"<title>.*?</title>", f"<title>{e(head['title'])}</title>", re.S)
+    page = put(
         r'<meta name="description" content="[^"]*">',
         f'<meta name="description" content="{e(head["description"])}">',
-        page,
-        count=1,
     )
-    page = re.sub(
+    page = put(
         r'<meta property="og:title" content="[^"]*">',
         f'<meta property="og:title" content="{e(head["og_title"])}">',
-        page,
-        count=1,
     )
-    page = re.sub(r'<meta property="og:description" content="[^"]*">',
-                  f'<meta property="og:description" content="{e(head["description"])}">', page,
-                  count=1)  # fmt: skip
+    page = put(
+        r'<meta property="og:description" content="[^"]*">',
+        f'<meta property="og:description" content="{e(head["description"])}">',
+    )
     page = re.sub(r'<link rel="canonical" href="[^"]*">\n?', "", page)
-    ld = json.dumps(head["jsonld"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    page = re.sub(r'<meta name="robots" content="noindex">\n?', "", page)  # a page's generic head
     extra = (f'<link rel="canonical" href="{e(head["canonical"])}">\n'
-             f'<meta property="og:url" content="{e(head["canonical"])}">\n'
-             f'<script type="application/ld+json">{ld}</script>\n')  # fmt: skip
+             f'<meta property="og:url" content="{e(head["canonical"])}">\n')  # fmt: skip
+    if head.get("jsonld"):
+        ld = json.dumps(head["jsonld"], ensure_ascii=False, separators=(",", ":"))
+        extra += f'<script type="application/ld+json">{ld.replace("</", "<\\/")}</script>\n'
     return page.replace("</head>", extra + "</head>", 1)

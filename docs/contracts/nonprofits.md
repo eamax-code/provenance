@@ -188,6 +188,27 @@ consistent are line 4700 cases: one left blank and one where the filer's total d
 The second shows $74,973 on the complete T3010, as here. Returns before 2021 cannot be checked
 online (the listing shows the last five periods).
 
+## Page head (NP SSR head, 2026-12-08)
+
+`/nonprofits/org/?id=us:EIN` or `?id=ca:BN` (BN in either case) is served with a head rendered on
+the server from stored identity, as a company's stub page is. The page body and its script are
+unchanged.
+
+- `<title>`: `{name}: US tax-exempt organization · Provenance`, or
+  `{name}: Canadian registered charity · Provenance`. The name is the legal name as stored.
+- `<meta name="description">` and `og:description` (at most 160 characters):
+  - US: `{name} ({city}, {state}), EIN 12-3456789. {status.text}.` and, when it fits,
+    ` Status and IRS filings, each cited.` `status.text` is the API's own words.
+  - CA: `{name} ({city}, {province}), CRA BN {bn}, {designation label, lower case}. Identity and
+    the figures filed each year (T3010), as filed with the CRA.`
+- `og:title`: the title without ` · Provenance`. `<link rel="canonical">` and `og:url`:
+  `{origin}/nonprofits/org/?id=us:{ein}` or `?id=ca:{BN}`.
+- The page's `noindex` is removed (it was there "until a server-rendered head exists").
+- No JSON-LD. No street address, postal code, figure, filer text or directors.
+- An id that is malformed or matches no organization gets HTTP **404**. The body is still the
+  organization page with its generic head (noindex), and its script shows "No … organization
+  with this number" with the search link. A database error gets 503.
+
 ## Not in phase 1
 
 Form 990 financials, officers and grants (phase 2); CRA revoked or annulled status; filer-written
