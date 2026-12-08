@@ -402,11 +402,13 @@ class SecClient:
     def get_json(self, url: str) -> SecResponse:
         return self._get(url, as_text=False)
 
-    def get_text(self, url: str) -> SecResponse:
-        """An EDGAR document (HTML or text) as a string in `data`, cached like JSON."""
-        return self._get(url, as_text=True)
+    def get_text(self, url: str, store: bool = True) -> SecResponse:
+        """An EDGAR document (HTML or text) as a string in `data`, cached like JSON. With store
+        False the response is read but not written to the cache (an existing entry still
+        serves): for bulk reads whose documents are parsed once and not kept (AV-14, AV-17)."""
+        return self._get(url, as_text=True, store=store)
 
-    def _get(self, url: str, as_text: bool) -> SecResponse:
+    def _get(self, url: str, as_text: bool, store: bool = True) -> SecResponse:
         cached = self._cache_read(url)
         headers: dict[str, str] = {"Accept": "text/html, text/plain"} if as_text else {}
         if cached:
@@ -534,16 +536,17 @@ class SecClient:
             payload_hash = hashlib.sha256(body_bytes).hexdigest()
             etag = resp.headers.get("ETag")
             lm_raw = resp.headers.get("Last-Modified")
-            self._cache_write(
-                url,
-                {
-                    "etag": etag,
-                    "last_modified_raw": lm_raw,
-                    "body": data,
-                    "payload_hash": payload_hash,
-                    "fetched_at": now.isoformat(),
-                },
-            )
+            if store:
+                self._cache_write(
+                    url,
+                    {
+                        "etag": etag,
+                        "last_modified_raw": lm_raw,
+                        "body": data,
+                        "payload_hash": payload_hash,
+                        "fetched_at": now.isoformat(),
+                    },
+                )
             return SecResponse(
                 url=url,
                 status_code=resp.status_code,

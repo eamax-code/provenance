@@ -1913,6 +1913,31 @@ class Form144Notice(Base):
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class Announcement(Base):
+    """AV-14: what a company announced in an 8-K (items 2.02, 1.01, 2.01, 5.02): its press
+    release's own one-line heading, or the item's label, and the release's first words from its
+    dateline (docs/contracts/announcements.md). The documents are not kept."""
+
+    __tablename__ = "announcements"
+    __table_args__ = (Index("ix_announcements_cik_filed", "cik", "filed_date"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    form_type: Mapped[str] = mapped_column(Text, nullable=False)
+    filed_date: Mapped[date] = mapped_column(Date, nullable=False)
+    items: Mapped[str | None] = mapped_column(Text, nullable=True)  # "2.02,9.01", as filed
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)  # the heading as written
+    title_basis: Mapped[str] = mapped_column(Text, nullable=False)  # exhibit_heading | item_label
+    excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    document_type: Mapped[str] = mapped_column(Text, nullable=False)  # EX-99.1 ... | 8-K
+    document_url: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    # the HTML's own headline block (bold, centred or a heading before the dateline), kept for a
+    # later gate and never served until it passes one (PM, 8 Dec 2026)
+    html_heading: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
 class CommentLetter(Base):
     """An SEC comment letter (UPLOAD) or a company's response (CORRESP), read once for its file
     number, subject, topics and whether it closes the review (D-13,

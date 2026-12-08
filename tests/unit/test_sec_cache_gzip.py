@@ -64,3 +64,9 @@ def test_the_conversion_keeps_every_byte_and_a_newer_gzip(tmp_path):
     assert mod.convert_one(older) == "kept_newer_gzip"
     with gzip.open(tmp_path / ("b" * 64 + ".json.gz"), "rt", encoding="utf-8") as fh:
         assert json.load(fh) == {"body": "new"}
+
+
+def test_a_document_read_without_store_is_not_cached(settings, fake_sec):
+    client = SecClient(settings, http=fake_sec.client(), sleep=lambda s: None)
+    client.get_text(URL, store=False)
+    assert not client._cache_path(URL).exists() and not client._legacy_cache_path(URL).exists()

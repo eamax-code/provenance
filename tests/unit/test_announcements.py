@@ -1,0 +1,120 @@
+"""AV-14: an announcement's title is the exhibit's own one-line heading, in precision mode, and
+its excerpt starts at the release's dateline (docs/contracts/announcements.md). Every case below
+is from a real exhibit that a tuning round got wrong (provenance-review/2026-12-08/av14_*.txt).
+In precision mode (PM, 8 Dec) a headline wrapped over lines, or any doubt, gives None: the
+announcement then takes its 8-K item's label, never a wrong or half title."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.services import announcements as A
+
+HEADINGS = [
+    # a headline wrapped over several all-capitals lines, with the company's name above its verb
+    ("Exhibit 99.1\nFOR IMMEDIATE RELEASE | Contact: Etienne Marcus\n(818) 871-3000\n"
+     "investorrelations@thecheesecakefactory.com\nTHE CHEESECAKE\n"
+     "FACTORY REPORTS RESULTS FOR\n"
+     "FOURTH QUARTER\nOF FISCAL 2024\nCALABASAS HILLS, Calif. – February 19, 2025 –",
+     None),
+    ("Exhibit 99.1\nMATADOR RESOURCES COMPANY\nREPORTS FIRST QUARTER 2025 RESULTS AND\n"
+     "ANNOUNCES $400 MILLION SHARE REPURCHASE PROGRAM\nAND ADJUSTMENT IN DRILLING ACTIVITY\n"
+     "DALLAS, Texas, April 23, 2025 -- Matador",
+     None),
+    # an all-capitals subhead with its own verb is not part of the headline
+    ("Exhibit 99.1\nCHIPOTLE ANNOUNCES FOURTH QUARTER\nAND FULL YEAR 2025 RESULTS\n"
+     "LAUNCHES “RECIPE FOR GROWTH” STRATEGY TO GROW TRANSACTIONS\nFULL YEAR TOTAL REVENUE",
+     None),
+    ("Exhibit 99.1\nFOR IMMEDIATE RELEASE\n"
+     "CBIZ REPORTS THIRD QUARTER AND NINE MONTH 2025 RESULTS\n"
+     "THIRD QUARTER HIGHLIGHTS:\n• TOTAL REVENUE OF $693.8M",
+     "CBIZ REPORTS THIRD QUARTER AND NINE MONTH 2025 RESULTS"),
+    # EDGAR's own description is not the release's heading
+    ("Exhibit 99.1 PRESS RELEASE, DATED AUGUST 6, 2025, OF ENERSYS REGARDING FINANCIAL\n"
+     "RESULTS FOR THE FIRST QUARTER FISCAL 2026\n"
+     "EnerSys Reports First Quarter Fiscal 2026 Results\n"
+     "Delivers Net Sales of $893M", None),  # the next line is short: it could be a wrap
+    ("EX-99.1\nsgireports1q2026results.htm\nSGI REPORTS FIRST QUARTER 2026 RESULTS\nDocument\n"
+     "SOMNIGROUP INTERNATIONAL INC. REPORTS FIRST QUARTER 2026 RESULTS\n- First Quarter",
+     "SOMNIGROUP INTERNATIONAL INC. REPORTS FIRST QUARTER 2026 RESULTS"),
+    # boilerplate with a colon; a contact block; ".com" in a headline is not a contact
+    ("Exhibit 99.1\nFOR IMMEDIATE RELEASE:\nDATE: August 5, 2026\nInvestor Relations | Media "
+     "Relations\nCONTACT: Michael Pici | CONTACT: Lori Lecker\nKennametal Reports Fiscal 2026 and "
+     "Fourth Quarter Results\n• Q4 sales of $737 million",
+     "Kennametal Reports Fiscal 2026 and Fourth Quarter Results"),
+    ("EX-99.1\nDocument\nNeighborhood Intelligence Reports Core E-Commerce Growth of 9%, Led by "
+     "75% "
+     "Growth at Overstock.com\nGross Margin Performance Positioned for Improvement\n"
+     "NASHVILLE, Tennessee - November 5, 2026 - Neighborhood Intelligence",
+     "Neighborhood Intelligence Reports Core E-Commerce Growth of 9%, Led by 75% Growth at "
+     "Overstock.com"),
+    # wraps: "AND ...", a year, a lower-case line, a cut ending, a semicolon
+    ("Exhibit 99.1\nUPS RELEASES 4Q 2025 EARNINGS\nAND PROVIDES 2026 GUIDANCE\n• Consolidated",
+     None),
+    ("EXHIBIT 99.1\nAstrana Health, Inc. Reports Second Quarter\n2025 Results\nCompany to Host "
+     "Conference Call on Thursday,", None),
+    ("Exhibit 99.1\nMedtronic reports strong third quarter\nfiscal 2026 results with highest "
+     "enterprise revenue growth\nGALWAY, Ireland – February 17, 2026 –",
+     None),
+    ("Exhibit 99.1\nE V E R C O R E\nEVERCORE REPORTS SECOND QUARTER 2026 RESULTS;\nQUARTERLY "
+     "DIVIDEND OF $0.89 PER SHARE\nSecond Quarter Results | Year to Date Results",
+     None),
+    ("Exhibit 99.1\nNEWS RELEASE\nOncor Communications: 877.426.1616\nONCOR\nREPORTS THIRD QUARTER "
+     "2025 RESULTS\nDALLAS (November 5, 2025) — Oncor", None),
+    # a date in the headline that is not a dateline; a dateline on the headline's line
+    ("EX-99.1\nDocument\nWARNER MUSIC GROUP CORP. REPORTS RESULTS FOR FISCAL FOURTH QUARTER AND "
+     "FULL YEAR ENDED SEPTEMBER 30, 2025\nFinancial Highlights",
+     "WARNER MUSIC GROUP CORP. REPORTS RESULTS FOR FISCAL FOURTH QUARTER AND FULL YEAR ENDED "
+     "SEPTEMBER 30, 2025"),
+    ("EX-99.1\na3q25fgearningsrelease_f\nF&G Annuities & Life Reports Third Quarter 2025 Results "
+     "Des Moines, Iowa – (November 6, 2025) – F&G Annuities",
+     None),
+    ("EX-99.1\nearningsrelease3q26unh\n1 UnitedHealth Group Reports Third Quarter 2026 Results • "
+     "Third Quarter 2026 Revenues of $112.7 Billion\n2 Continuing",
+     None),
+    # a letter to shareholders has no headline: the item label is used instead
+    ("Exhibit 99.1\nApril 17, 2025\nFellow shareholders,\n• We are off\nOur summary results, and "
+     "forecast for Q2, are below.", None),
+    ("EX-99.1\nMarch 18, 2024\nDear Shareholders\nThis is my first note\nIn layman’s terms, the "
+     "process is that the committee reports.", None),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "title"), HEADINGS)
+def test_headings_found_wrong_in_the_tuning_rounds_stay_fixed(text, title):
+    assert A.heading(text) == title
+
+
+EXCERPTS = [
+    # the dateline with ")" or ":" after its date; a page header and a call notice are not one
+    ("Exhibit 99.1\nAtmos Energy Corporation Reports Earnings for Fiscal 2026 Third Quarter;\n"
+     "Reaffirms Fiscal 2026 Guidance\nDALLAS (August 5, 2026) - Atmos Energy Corporation "
+     "(NYSE: ATO) "
+     "today reported consolidated results", "DALLAS (August 5, 2026) - Atmos Energy"),
+    ("Exhibit 99.1\nROLLINS, INC. REPORTS SECOND QUARTER 2026 FINANCIAL RESULTS\n"
+     "99th Consecutive "
+     "Quarter of Revenue Growth\nATLANTA, GEORGIA, July 22, 2026: Rollins, Inc. (NYSE:ROL) "
+     "reported",
+     "ATLANTA, GEORGIA, July 22, 2026: Rollins"),
+    ("Exhibit 99.1\nSIX FLAGS ENTERTAINMENT CORPORATION REPORTS 2024 FOURTH QUARTER RESULTS\n"
+     "Feb. 27, 2025 Page 2\nCHARLOTTE, N.C. (Feb. 27, 2025 ) -- Six Flags Entertainment "
+     "Corporation "
+     "today reported", "CHARLOTTE, N.C. (Feb. 27, 2025 ) -- Six Flags"),
+    # a date line above the headline is not where the excerpt starts
+    ("Exhibit 99.1\nFOR IMMEDIATE RELEASE\nThursday, July 31, 2025\nTitan International, Inc. "
+     "Reports Second Quarter Financial Results\nWEST CHICAGO, ILLINOIS, July 31, 2025 - Titan "
+     "International, Inc. today reported", "WEST CHICAGO, ILLINOIS, July 31, 2025 - Titan"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "start"), EXCERPTS)
+def test_excerpts_found_wrong_in_the_tuning_rounds_stay_fixed(text, start):
+    excerpt = A.excerpt(text, A.heading(text))
+    assert excerpt.startswith(start), excerpt
+    assert len(excerpt) <= A.MAX_EXCERPT
+
+
+def test_a_long_excerpt_is_cut_at_a_word_and_marked():
+    text = "Exhibit 99.1\nAcme Reports Results\nTOWN, Ohio, May 1, 2026 – " + "word " * 100
+    excerpt = A.excerpt(text, A.heading(text))
+    assert len(excerpt) <= 300 and excerpt.endswith("word…")
