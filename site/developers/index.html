@@ -1000,7 +1000,7 @@ curl -s "{{BASE}}/v1/markets/instruments?q=Exosens&amp;region=europe" -H "X-API-
 
       <section id="mcp" aria-labelledby="mcp-h">
         <h2 id="mcp-h">MCP server</h2>
-        <p>Claude, ChatGPT and agent frameworks that speak the Model Context Protocol can use Provenance as a set of tools: find a company, read its overview, get figures (with <code>as_of</code>), list filings, rank companies, search filing text, follow the event feed, see new listings, follow companies going public, map a company's insiders, 5% holders and subsidiaries with their trades, list its institutional holders from 13F, and break its revenue down by segment. Every result keeps the filing link and accession number, so the agent can cite it. Without a key, the demo key's limits apply.</p>
+        <p>Claude, ChatGPT and agent frameworks that speak the Model Context Protocol can use Provenance as tools. Every result keeps the filing link and accession number, so the agent can cite it. Without a key, the demo key's limits apply.</p>
         <div class="code" data-tabs>
           <div class="code-tabs" role="tablist" aria-label="Client">
             <button type="button" role="tab" aria-selected="true">Claude Code</button>
@@ -1026,9 +1026,28 @@ curl -s "{{BASE}}/v1/markets/instruments?q=Exosens&amp;region=europe" -H "X-API-
 }</code></pre>
 <pre role="tabpanel" hidden><code>URL        {{BASE}}/mcp
 Transport  Streamable HTTP (POST, JSON responses)
-Auth       X-API-Key: YOUR_KEY   or   Authorization: Bearer YOUR_KEY</code></pre>
+Auth       X-API-Key: YOUR_KEY   or   Authorization: Bearer YOUR_KEY
+Toolsets   {{BASE}}/mcp?toolsets=core,ownership   or   X-MCP-Toolsets: core,ownership</code></pre>
         </div>
         <p>Then ask, for example: "What was Microsoft's operating income in each of the last three fiscal years, and which filings report it?"</p>
+        <h3 id="mcp-toolsets">Toolsets</h3>
+        <p>A connection lists the <b>core</b> tools unless it asks for more, so an agent's context starts at about 1,900 tokens. Every tool can be called by name whether it is listed or not, and <code>list_toolsets</code> (always listed) says what each set holds.</p>
+        <div class="table-wrap"><table class="doc-table">
+          <thead><tr><th scope="col">Toolset</th><th scope="col">Tools</th></tr></thead>
+          <tbody>
+            <tr><td><code>core</code> (listed by default)</td><td>search_companies, company_overview, get_figures, company_statements, list_filings, company_timeline</td></tr>
+            <tr><td><code>financials</code></td><td>company_profile, company_dividends, company_segments, company_earnings, company_shares, company_splits, rank_companies</td></tr>
+            <tr><td><code>ownership</code></td><td>company_connections, insider_transactions, institutional_ownership, company_fund_holders, screen_insider_trades, insider_plans, search_managers, manager_portfolio, fund_activity, company_activists, activist_stakes, executive_pay, corporate_tree</td></tr>
+            <tr><td><code>filings</code></td><td>filing_changes, filing_section, search_filings, comment_letters, company_form25, company_fails_to_deliver, private_raises</td></tr>
+            <tr><td><code>events</code></td><td>recent_events, listing_events, company_calendar, market_calendar, companies_going_public</td></tr>
+          </tbody>
+        </table></div>
+        <p>To list more, add them to the address, <code data-origin>{{BASE}}/mcp?toolsets=core,ownership</code> (or <code>all</code>), or send the header <code>X-MCP-Toolsets: core,ownership</code>. Unknown names are ignored.</p>
+        <h3 id="mcp-company">One company argument</h3>
+        <p>Every tool about one company takes <code>company</code>: a CIK (<code>320193</code>), a ticker (<code>AAPL</code>, <code>BRK.B</code>), an ISIN or an LEI. The older <code>cik</code> still works. An ambiguous ticker returns the candidates. <code>manager_portfolio</code> takes the manager's <code>cik</code>.</p>
+        <h3 id="mcp-results">Results</h3>
+        <p>Each result comes as text and as <code>structuredContent</code>, and each tool lists an <code>outputSchema</code> (the full schema is its route's in <a href="/docs/">the API reference</a>). A company result says what <code>company</code> resolved to, so the agent can check it asked about the right one:</p>
+        <div class="code"><pre><code>"resolved_from": {"input": "aapl", "cik": "0000320193", "name": "Apple Inc.", "matched_by": "ticker"}</code></pre></div>
       </section>
 
       <section id="sheets" aria-labelledby="sheets-h">
