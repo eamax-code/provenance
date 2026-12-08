@@ -103,6 +103,16 @@
   }
   narrow.addEventListener && narrow.addEventListener('change', function () { if (data) statements(data); });
 
+  // P2-16: what a Form 25 removed, as filed; only common or depositary speaks to the shares (form25.md)
+  var CLASS = { common: 'common stock', preferred: 'preferred stock', depositary: 'depositary shares', debt: 'debt', warrants: 'warrants', rights: 'rights', units: 'units', fund: 'fund shares' };
+  var WHY = { not_read: 'The filing is read the day after it is filed.', paper: 'A paper filing, with no document to read.', missing: 'The document is not in the SEC Archives.' };
+  function removed(s) {
+    if (!s) return null;
+    var c = s.classes || [], names = c.map(function (k) { return CLASS[k] || k; });
+    var t = s.description ? 'Removed: “' + s.description + '”' + (names.length ? ' (' + names.join(', ') + ')' : '') + (s.exchange ? ', from ' + s.exchange : '') + '.' : WHY[s.reason] || 'The filing does not describe the security.';
+    return c.length && c.indexOf('common') < 0 && c.indexOf('depositary') < 0 ? t + ' This filing does not name the common stock.' : t;
+  }
+
   /* ---- events timeline ---- */
   function events(d) {
     var list = d.events || [], box = $('event-list'), chips = $('event-chips');
@@ -126,7 +136,8 @@
         el('time', { datetime: e.date, text: P.date(e.date) }),
         el('span', { class: 'ev-what' }, [el('b', { text: e.short_label }), el('span', { class: 'muted' }, [e.label].concat(
           // an auditor change in the annual report links the 8-K item 4.01 that announced it, as one event
-          e.linked_event && e.linked_event.source_url ? ['. Announced in ', srcLink('an 8-K (item 4.01) on ' + P.date(e.linked_event.filing_date), e.linked_event.source_url, 'Opens the filing on sec.gov'), '.'] : []))]),
+          e.linked_event && e.linked_event.source_url ? ['. Announced in ', srcLink('an 8-K (item 4.01) on ' + P.date(e.linked_event.filing_date), e.linked_event.source_url, 'Opens the filing on sec.gov'), '.'] : []).concat(
+          e.security ? ['. ', el('span', { class: 'ev-sec', text: removed(e.security) })] : []))]),
         srcLink(e.form_type, e.filing_url, 'Opens the filing on sec.gov')
       ]));
     });

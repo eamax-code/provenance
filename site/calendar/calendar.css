@@ -56,3 +56,7 @@ a.cal-src { color: var(--accent-text); }
 @media (max-width: 760px) { .cal-mday { min-height: 64px; padding: 4px; } .cal-mcounts .cal-k { padding: 0 4px; } .cal-mhead span { padding: 2px; } }
 .cal-days { display: grid; gap: 20px; }
 .cal-cut { margin: 0; padding: 10px 12px; border-left: 3px solid var(--accent-hi); background: var(--surface); border-radius: 4px; }
+/* UI-G: the kind filters keep their drawn size until the events arrive */
+.cal-kinds:empty { min-height: 40px; min-width: 592px; }
+@media (max-width: 760px) { .cal-kinds:empty { min-width: 0; flex-basis: 100%; } }
+@media (max-width: 600px) { .cal-kinds:empty { min-height: 86px; } }

@@ -503,7 +503,11 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 /* UI-G (load-time layout shift): what the API fills keeps its space while it loads, so nothing in view moves: the
    Explorer's landing at its drawn height; the directory cards, the listings table and the coverage metrics a screen */
 #explore, #company { min-height: 100vh; align-content: start; }
-#listings-meta:empty::before { content: "\a0"; }
+.pub-head .breadcrumb:empty::before { content: "\a0"; }
+#status-kv:empty { min-height: 254px; }
+@media (max-width: 1100px) { #status-kv:empty { min-height: 387px; } }
+@media (max-width: 800px) { #status-kv:empty { min-height: 498px; } }
+@media (max-width: 600px) { #status-kv:empty { min-height: 900px; } }
 #dir-grid:empty, .panel:has(#listings-table tbody:empty), #cov-metrics:has(> p.muted:only-child) { min-height: 100vh; align-content: start; }
 #ws-landing:empty { min-height: 545px; } .land-cards:empty { min-height: 350px; } .ws-head:has(> p.muted:only-child) { min-height: 68px; }
 @media (max-width: 1000px) { #ws-landing:empty { min-height: 681px; } .land-cards:empty { min-height: 486px; } }

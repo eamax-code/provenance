@@ -332,11 +332,21 @@
     // P-01b: value it at the reader's price, from filed figures; nothing typed is sent
     var val = el('section', { class: 'ov-val val', hidden: 'hidden' }), vCik = S.cik;
     lz('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(vCik, { asOf: S.as_of }).then(function (r) { if (S.cik === vCik && val.isConnected) V.mount(val, r, { cik: vCik, level: 'h3', asOf: S.as_of, hash: priceHash, name: (d.company || {}).display_name || orgName((d.company || {}).legal_name || '') }); }); }).catch(function () {});
+  // P2-16 (docs/contracts/form25.md): what a Form 25 removed, the filing's own words and the classes it names. Only
+  // common stock (or depositary shares) speaks to the shares; any other class says the filing does not name them
+  var CLASS = { common: 'common stock', preferred: 'preferred stock', depositary: 'depositary shares', debt: 'debt', warrants: 'warrants', rights: 'rights', units: 'units', fund: 'fund shares' };
+  var WHY = { not_read: 'The filing is read the day after it is filed.', paper: 'A paper filing, with no document to read.', missing: 'The document is not in the SEC Archives.' };
+  function removed(s) {
+    if (!s) return null;
+    var c = s.classes || [], names = c.map(function (k) { return CLASS[k] || k; });
+    var t = s.description ? 'Removed: “' + s.description + '”' + (names.length ? ' (' + names.join(', ') + ')' : '') + (s.exchange ? ', from ' + s.exchange : '') + '.' : WHY[s.reason] || 'The filing does not describe the security.';
+    return c.length && c.indexOf('common') < 0 && c.indexOf('depositary') < 0 ? t + ' This filing does not name the common stock.' : t;
+  }
     // events: the API's own labels (a Form 25 says what it is), information, not signals
     var evs = (d.events || []).slice(0, 7);
     var events = el('section', { class: 'ov-ev', 'aria-labelledby': 'ov-ev-h' }, [
       el('div', { class: 'ov-h' }, [el('h3', { id: 'ov-ev-h', text: 'Latest events' }), el('button', { type: 'button', class: 'linkish', text: 'Timeline', on: { click: function () { go('timeline'); } } })]),
-      evs.length ? el('ul', { class: 'ov-list' }, evs.map(function (e) { return el('li', {}, [el('time', { datetime: e.date, text: day(e.date) }), el('span', {}, [e.short_label || e.label]), ARCHIVE.test(e.filing_url || '') ? el('a', { href: e.filing_url, target: '_blank', rel: 'noopener', title: e.label, text: e.form_type + ' ↗' }) : null]); })) : el('p', { class: 'muted', text: 'No events in the filings loaded.' }),
+      evs.length ? el('ul', { class: 'ov-list' }, evs.map(function (e) { return el('li', {}, [el('time', { datetime: e.date, text: day(e.date) }), el('span', {}, [e.short_label || e.label, e.security ? el('span', { class: 'muted small ov-sec', text: ' · ' + removed(e.security) }) : null]), ARCHIVE.test(e.filing_url || '') ? el('a', { href: e.filing_url, target: '_blank', rel: 'noopener', title: e.label, text: e.form_type + ' ↗' }) : null]); })) : el('p', { class: 'muted', text: 'No events in the filings loaded.' }),
       el('p', { class: 'muted small ov-foot', text: 'Information, not signals. Not investment advice.' })
     ]);
     // ownership summary

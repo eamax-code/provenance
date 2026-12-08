@@ -113,7 +113,16 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 #watchlists-view:not([hidden]) { display: block; }
 #ws-landing:not(:empty) ~ #gate-showcase { display: none; }
 #explore, #company { min-height: 100vh; align-content: start; }
-#listings-meta:empty::before { content: "\a0"; }
+#status-kv:empty { min-height: 254px; }
+@media (max-width: 1100px) {#status-kv:empty { min-height: 387px; }
+
+}
+@media (max-width: 800px) {#status-kv:empty { min-height: 498px; }
+
+}
+@media (max-width: 600px) {#status-kv:empty { min-height: 900px; }
+
+}
 #dir-grid:empty, .panel:has(#listings-table tbody:empty), #cov-metrics:has(> p.muted:only-child) { min-height: 100vh; align-content: start; }
 #ws-landing:empty { min-height: 545px; }
 @media (max-width: 1000px) {#ws-landing:empty { min-height: 681px; }
