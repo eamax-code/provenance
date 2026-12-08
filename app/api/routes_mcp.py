@@ -77,11 +77,10 @@ TOOLS: dict[str, dict[str, Any]] = {
     # profile it used to call is company_profile
     "company_overview": {
         "title": "Company overview (key statistics)",
-        "description": "About thirty filed figures for one company in one call: revenue, "
-        "income, cash flow and balance items for its latest fiscal year (with the change from "
-        "the year before), margins and returns, trailing twelve months and the cover share "
-        "count, each with its period and filing (source_url, accession_number). A figure from "
-        "an older fiscal year is marked stale. No price, market cap or multiple.",
+        "description": "About thirty filed figures in one call: the latest fiscal year's "
+        "revenue, income, cash flow and balance items (with the year-before change), margins, "
+        "returns, trailing twelve months and the cover share count, each with its period and "
+        "filing. An older year's figure is marked stale. No price, market cap or multiple.",
         "path": "/v1/companies/{cik}/overview",
         "params": {"fields": "fields", "as_of": "as_of"},
         "fixed": {"view": "compact"},
@@ -89,8 +88,11 @@ TOOLS: dict[str, dict[str, Any]] = {
             "type": "object",
             "properties": {
                 "cik": _CIK,
-                "fields": {"type": "string", "description": "Comma-separated fields to return, "
-                           "e.g. revenue,net_margin,revenue_ttm (all when omitted)"},
+                "fields": {
+                    "type": "string",
+                    "description": "Comma-separated fields to return, "
+                    "e.g. revenue,net_margin,revenue_ttm (all when omitted)",
+                },
                 "as_of": _DATE,
             },  # fmt: skip
             "required": ["cik"],
@@ -186,15 +188,23 @@ TOOLS: dict[str, dict[str, Any]] = {
         "by that date. Information about what funds reported, not signals. Not investment "
         "advice.",
         "path": "/v1/companies/{cik}/fund-holders",
-        "params": {"since": "since", "until": "until", "as_of": "as_of", "sort": "sort",
-                   "limit": "limit"},  # fmt: skip
+        "params": {
+            "since": "since",
+            "until": "until",
+            "as_of": "as_of",
+            "sort": "sort",
+            "limit": "limit",
+        },  # fmt: skip
         "schema": {
             "type": "object",
             "properties": {
                 "cik": _CIK,
                 "since": {**_DATE, "description": "Report dates on or after (YYYY-MM-DD)"},
-                "until": {**_DATE, "description": "Report dates on or before (YYYY-MM-DD); "
-                          "default the latest report date with holdings"},  # fmt: skip
+                "until": {
+                    **_DATE,
+                    "description": "Report dates on or before (YYYY-MM-DD); "
+                    "default the latest report date with holdings",
+                },  # fmt: skip
                 "as_of": _DATE,
                 "sort": {"type": "string", "enum": list(nport.SORTS), "default": "value"},
                 "limit": _LIMIT,
@@ -206,10 +216,10 @@ TOOLS: dict[str, dict[str, Any]] = {
         "title": "Financial statements",
         "description": "A whole income statement, balance sheet or cash flow statement for up "
         "to 20 fiscal years (or 80 quarters): one row per line item, one cell per period, each "
-        "value with its filing (source_url, accession_number, form_type, filed_date, source_tag, "
-        "mapping_version). Values are as reported; derived rows (margins, free cash flow) and "
-        "derived quarters say derived and list their inputs. A row with split_break mixes share "
-        "bases across two adjacent years. as_of uses only figures filed by that date.",
+        "value with its filing (source_url, accession_number and more). Values are as reported; "
+        "derived rows (margins, free cash flow) and derived quarters say derived and list their "
+        "inputs. A row with split_break mixes share bases across two adjacent years. as_of uses "
+        "only figures filed by that date.",
         "path": "/v1/companies/{cik}/statements/{statement}",
         "params": {"period": "period", "periods": "periods", "as_of": "as_of"},
         "schema": {
@@ -244,8 +254,12 @@ TOOLS: dict[str, dict[str, Any]] = {
             "properties": {
                 "cik": _CIK,
                 "period": {"type": "string", "enum": ["annual", "quarterly"], "default": "annual"},
-                "periods": {"type": "integer", "minimum": 1, "maximum": 80,
-                            "description": "Up to 20 annual, 80 quarterly"},
+                "periods": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 80,
+                    "description": "Up to 20 annual, 80 quarterly",
+                },
                 "as_of": _DATE,
             },  # fmt: skip
             "required": ["cik"],
@@ -299,15 +313,24 @@ TOOLS: dict[str, dict[str, Any]] = {
         "5%), amended. Each row cites its filing (source_url). Information, not signals; not "
         "investment advice.",
         "path": "/v1/activists",
-        "params": {"since": "since", "until": "until", "kind": "kind",
-                   "min_percent": "min_percent", "limit": "limit", "offset": "offset"},
+        "params": {
+            "since": "since",
+            "until": "until",
+            "kind": "kind",
+            "min_percent": "min_percent",
+            "limit": "limit",
+            "offset": "offset",
+        },
         "schema": {
             "type": "object",
             "properties": {
                 "since": _DATE,
                 "until": _DATE,
-                "kind": {"type": "string", "enum": ["new", "increased", "decreased", "exited",
-                                                    "switched", "all"], "default": "new"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["new", "increased", "decreased", "exited", "switched", "all"],
+                    "default": "new",
+                },
                 "min_percent": {"type": "number", "minimum": 5, "maximum": 100},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
                 "offset": {"type": "integer", "minimum": 0, "maximum": 5000, "default": 0},
@@ -407,8 +430,11 @@ TOOLS: dict[str, dict[str, Any]] = {
         "schema": {
             "type": "object",
             "properties": {
-                "accession": {"type": "string", "pattern": r"^\d{10}-\d{2}-\d{6}$",
-                              "description": "One 10-K, e.g. 0000320193-26-000026"},
+                "accession": {
+                    "type": "string",
+                    "pattern": r"^\d{10}-\d{2}-\d{6}$",
+                    "description": "One 10-K, e.g. 0000320193-26-000026",
+                },
                 "item": {"type": "string", "enum": ["1A", "7"]},
             },
             "required": ["accession", "item"],
@@ -673,7 +699,10 @@ TOOLS: dict[str, dict[str, Any]] = {
         "schema": {
             "type": "object",
             "properties": {
-                "cik": _CIK,
+                "cik": {
+                    "type": "string",
+                    "description": "The manager's SEC CIK (search_managers finds it)",
+                },  # fmt: skip
                 "quarter": _DATE,
                 "as_of": _DATE,
                 "sort": {"type": "string", "enum": ["value", "change", "name"]},
@@ -823,17 +852,225 @@ TOOLS: dict[str, dict[str, Any]] = {
 }
 
 
-def tool_list() -> list[dict[str, Any]]:
-    return [
-        {
+# AV-15: the earnings, shares, splits, market calendar and Form 25 tools
+TOOLS.update({
+    "company_earnings": {
+        "title": "Earnings releases",
+        "description": "A company's reported results by quarter or year: revenue, net income and "
+        "EPS from its filings, each with the release or report it came from. No estimates.",
+        "path": "/v1/companies/{cik}/earnings",
+        "params": {"period": "period", "limit": "limit", "as_of": "as_of"},
+        "schema": {"type": "object", "properties": {
+            "cik": _CIK, "period": {"type": "string", "enum": ["quarterly", "annual"]},
+            "limit": _LIMIT, "as_of": _DATE}, "required": ["cik"]},
+    },
+    "company_shares": {
+        "title": "Shares outstanding",
+        "description": "Shares outstanding over time as the company reports them (cover page and "
+        "statements), each with its filing; split-adjusted where a split is known.",
+        "path": "/v1/companies/{cik}/shares",
+        "params": {"period": "period", "from": "from", "as_of": "as_of"},
+        "schema": {"type": "object", "properties": {
+            "cik": _CIK, "period": {"type": "string", "enum": ["quarterly", "annual"]},
+            "from": _DATE, "as_of": _DATE}, "required": ["cik"]},
+    },
+    "company_splits": {
+        "title": "Stock splits",
+        "description": "Each stock split as the company's own filing states it, quoted, with its "
+        "announcement 8-K and the XBRL ratio where found.",
+        "path": "/v1/companies/{cik}/splits",
+        "params": {"as_of": "as_of"},
+        "schema": {"type": "object", "properties": {"cik": _CIK, "as_of": _DATE},
+                   "required": ["cik"]},
+    },
+    "market_calendar": {
+        "title": "Market calendar",
+        "description": "What happens across every company in a date range (at most 92 days): "
+        "earnings releases filed and expected, filing deadlines, late notices, IPOs, splits.",
+        "path": "/v1/calendar/market",
+        "params": {"from": "from", "to": "to", "kinds": "kinds", "limit": "limit"},
+        "schema": {"type": "object", "properties": {
+            "from": _DATE, "to": _DATE,
+            "kinds": {"type": "string",
+                      "description": "earnings,filing_deadline,late_notice,ipo,split"},
+            "limit": _LIMIT}},
+    },
+    "company_form25": {
+        "title": "Form 25 notices",
+        "description": "Each Form 25 removing a class of securities from an exchange, with the "
+        "class as filed (notes, warrants, preferred ...). Only a common stock class means the "
+        "shares left the exchange.",
+        "path": "/v1/companies/{cik}/form25",
+        "params": {"as_of": "as_of", "limit": "limit"},
+        "schema": {"type": "object", "properties": {"cik": _CIK, "as_of": _DATE, "limit": _LIMIT},
+                   "required": ["cik"]},
+    },
+})  # fmt: skip
+
+# AV-15: the company argument is `company` (a CIK, ticker, ISIN or LEI); `cik` still works
+_COMPANY = {"type": "string",
+            "description": "CIK (320193), ticker (AAPL), ISIN or LEI; an ambiguous ticker lists "
+            "the candidates"}  # fmt: skip
+for _t in TOOLS.values():
+    _props = _t["schema"]["properties"]
+    if _props.get("cik") is _CIK:
+        _t["schema"]["properties"] = {
+            ("company" if k == "cik" else k): (_COMPANY if k == "cik" else v)
+            for k, v in _props.items()}  # fmt: skip
+        _t["schema"]["required"] = ["company" if r == "cik" else r
+                                    for r in _t["schema"].get("required", [])]  # fmt: skip
+        _t["company_arg"] = True
+
+# AV-15: toolsets. tools/list shows the core set unless the connection asks for more
+# (/mcp?toolsets=core,ownership, or all; or the X-MCP-Toolsets header); every tool can be called.
+TOOLSETS: dict[str, tuple[str, list[str]]] = {
+    "core": ("Find a company, its key figures, statements, filings and timeline",
+             ["search_companies", "company_overview", "get_figures", "company_statements",
+              "list_filings", "company_timeline"]),
+    "financials": ("Profile, dividends, segments, earnings, shares, splits and rankings",
+                   ["company_profile", "company_dividends", "company_segments",
+                    "company_earnings", "company_shares", "company_splits", "rank_companies"]),
+    "ownership": ("Insiders, 13F managers, fund holders, activists, pay and the corporate tree",
+                  ["company_connections", "insider_transactions", "institutional_ownership",
+                   "company_fund_holders", "screen_insider_trades", "insider_plans",
+                   "search_managers", "manager_portfolio", "fund_activity", "company_activists",
+                   "activist_stakes", "executive_pay", "corporate_tree"]),
+    "filings": ("Filing text, changes, search, comment letters, Form 25, fails-to-deliver, "
+                "private raises",
+                ["filing_changes", "filing_section", "search_filings", "comment_letters",
+                 "company_form25", "company_fails_to_deliver", "private_raises"]),
+    "events": ("Recent events, listing events, company and market calendars, IPOs",
+               ["recent_events", "listing_events", "company_calendar", "market_calendar",
+                "companies_going_public"]),
+}  # fmt: skip
+DEFAULT_TOOLSETS = ("core",)
+LIST_TOOLSETS = {
+    "name": "list_toolsets",
+    "title": "List toolsets",
+    "description": "More tools, by topic (financials, ownership, filings, events). Any tool "
+    "can be called by name.",
+    "inputSchema": {"type": "object", "properties": {}},
+    "outputSchema": {"type": "object", "properties": {"toolsets": {"type": "array"},
+                                                      "enabled": {"type": "array"},
+                                                      "how": {"type": "string"}}},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}  # fmt: skip
+
+
+def enabled_toolsets(request: Request) -> list[str]:
+    raw = request.query_params.get("toolsets") or request.headers.get("x-mcp-toolsets") or ""
+    asked = [t.strip().lower() for t in raw.split(",") if t.strip()]
+    if "all" in asked:
+        return list(TOOLSETS)
+    return [t for t in asked if t in TOOLSETS] or list(DEFAULT_TOOLSETS)
+
+
+def list_toolsets(request: Request) -> dict[str, Any]:
+    on = enabled_toolsets(request)
+    return {
+        "toolsets": [
+            {"name": n, "description": d, "tools": tools, "enabled": n in on}
+            for n, (d, tools) in TOOLSETS.items()
+        ],  # fmt: skip
+        "enabled": on,
+        "how": "Connect with /mcp?toolsets=" + ",".join(TOOLSETS) + " (or all) to list them; "
+        "any tool can be called by name without listing it.",
+    }
+
+
+def _json_types(p: dict) -> list[str]:
+    if "type" in p:
+        t = p["type"]
+        return t if isinstance(t, list) else [t]
+    if "$ref" in p or "allOf" in p:
+        return ["object"]
+    out: list[str] = []
+    for alt in p.get("anyOf") or p.get("oneOf") or []:
+        for t in _json_types(alt):
+            if t not in out:
+                out.append(t)
+    return out
+
+
+def _response_refs(app, path: str) -> list[str]:
+    """The names of the documented (DX-4) models of a GET route's 200, from the app's OpenAPI
+    (two when the route answers in a full or a compact view)."""
+    op = (app.openapi().get("paths", {}).get(path) or {}).get("get") or {}
+    content = (op.get("responses", {}).get("200") or {}).get("content", {})
+    schema = (content.get("application/json") or {}).get("schema", {})
+    alts = schema.get("anyOf") or schema.get("oneOf") or [schema]
+    return [x["$ref"].rsplit("/", 1)[-1] for x in alts if "$ref" in x]
+
+
+def _tool_refs(app, name: str) -> list[str]:
+    """The models a tool gets back: a tool that always asks for the compact view gets only it."""
+    refs = _response_refs(app, TOOLS[name]["path"])
+    if (TOOLS[name].get("fixed") or {}).get("view") == "compact":
+        refs = [r for r in refs if r.startswith("Compact")] or refs
+    return refs
+
+
+def route_models(app, name: str) -> list[type]:
+    """The pydantic models a tool's route documents for its 200."""
+    from pydantic import BaseModel
+
+    wanted, found, todo = set(_tool_refs(app, name)), {}, [BaseModel]
+    while todo:
+        cls = todo.pop()
+        todo.extend(cls.__subclasses__())
+        if cls.__name__ in wanted and cls.__module__.startswith("app."):
+            found.setdefault(cls.__name__, cls)
+    return [found[r] for r in _tool_refs(app, name) if r in found]
+
+
+def output_schema(app, name: str) -> dict[str, Any] | None:
+    """A compact JSON Schema of the tool's result, from its route's documented model (DX-4): the
+    top-level fields and their JSON types (nested objects and arrays as such), so tools/list stays
+    small; the full model is the route's schema in /openapi.json. Company tools add
+    resolved_from."""
+    cache = app.state.__dict__.setdefault("mcp_output_schemas", {})
+    if name in cache:
+        return cache[name]
+    tool = TOOLS[name]
+    comps = app.openapi()["components"]["schemas"]
+    props: dict[str, dict] = {}
+    open_ended = False  # a compact view adds each field asked for as a key of its own
+    for ref in _tool_refs(app, name):
+        open_ended = open_ended or comps[ref].get("additionalProperties") is True
+        for k, p in comps[ref].get("properties", {}).items():
+            types = props.setdefault(k, {"types": []})["types"]
+            types.extend(t for t in _json_types(p) if t not in types)
+    schema = None
+    if props:
+        out = {k: ({"type": v["types"][0] if len(v["types"]) == 1 else v["types"]}
+                   if v["types"] else {}) for k, v in props.items()}  # fmt: skip
+        if tool.get("company_arg"):  # the API's `resolved` is moved to resolved_from
+            out.pop("resolved", None)
+            out["resolved_from"] = {"type": "object"}
+        schema = {"type": "object", "properties": out}
+        if open_ended:
+            schema["additionalProperties"] = True
+    cache[name] = schema
+    return schema
+
+
+def tool_list(request: Request) -> list[dict[str, Any]]:
+    names = [n for ts in enabled_toolsets(request) for n in TOOLSETS[ts][1]]
+    out = []
+    for name in names:
+        t = TOOLS[name]
+        item = {
             "name": name,
             "title": t["title"],
             "description": t["description"],
             "inputSchema": t["schema"],
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
         }
-        for name, t in TOOLS.items()
-    ]
+        schema = output_schema(request.app, name)
+        if schema:
+            item["outputSchema"] = schema
+        out.append(item)
+    return [*out, LIST_TOOLSETS]
 
 
 def _rpc_error(rid: Any, code: int, message: str) -> dict[str, Any]:
@@ -892,10 +1129,18 @@ def _text(payload: Any) -> str:
 async def call_tool(request: Request, name: str, args: dict[str, Any]) -> dict[str, Any]:
     tool = TOOLS[name]
     schema = tool["schema"]
-    missing = [k for k in schema.get("required", []) if args.get(k) in (None, "")]
+    args = dict(args)
+    if tool.get("company_arg"):  # AV-15: `company`, and `cik` as it was before
+        if "cik" in args and "company" not in args:
+            args["company"] = args.pop("cik")
+        if args.get("company") not in (None, ""):
+            args["cik"] = args.pop("company")
+    known = set(schema["properties"]) | ({"cik"} if tool.get("company_arg") else set())
+    missing = [k for k in schema.get("required", [])
+               if args.get("cik" if k == "company" else k) in (None, "")]  # fmt: skip
     if missing:
         raise ValueError(f"missing argument: {', '.join(missing)}")
-    unknown = sorted(set(args) - set(schema["properties"]))
+    unknown = sorted(set(args) - known)
     if unknown:
         raise ValueError(f"unknown argument: {', '.join(unknown)}")
     path = tool["path"]
@@ -946,7 +1191,18 @@ async def call_tool(request: Request, name: str, args: dict[str, Any]) -> dict[s
             "content": [{"type": "text", "text": f"{err.get('code', r.status_code)}: {message}"}],
             "isError": True,
         }
-    return {"content": [{"type": "text", "text": _text(body)}], "isError": False}
+    if isinstance(body, dict) and tool.get("company_arg") and args.get("cik") not in (None, ""):
+        resolved = body.pop("resolved", None)  # the API's own resolution of a ticker, ISIN, LEI
+        raw = str(args["cik"]).strip()
+        if resolved is None and raw.isdigit() and len(raw) <= 10:
+            resolved = {"input": raw, "cik": raw.zfill(10), "matched_by": "cik"}
+        if resolved is not None:
+            body = {**body, "resolved_from": resolved}
+    text = _text(body)
+    result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": False}
+    if isinstance(body, dict):
+        result["structuredContent"] = json.loads(text)  # the same object the text holds
+    return result
 
 
 async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
@@ -972,9 +1228,13 @@ async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
     if method == "ping":
         return _result(rid, {})
     if method == "tools/list":
-        return _result(rid, {"tools": tool_list()})
+        return _result(rid, {"tools": tool_list(request)})
     if method == "tools/call":
         name = params.get("name")
+        if name == "list_toolsets":
+            body = list_toolsets(request)
+            return _result(rid, {"content": [{"type": "text", "text": _dumps(body)}],
+                                 "structuredContent": body, "isError": False})  # fmt: skip
         if name not in TOOLS:
             return _rpc_error(rid, -32602, f"Unknown tool: {name}")
         args = params.get("arguments") or {}
@@ -993,8 +1253,9 @@ def _company_arg(args: dict) -> str:
 
     company = str(args["cik"]).strip()
     if not looks_like_identifier(company):
-        raise ValueError("cik must be a CIK (digits, e.g. 320193), a ticker (AAPL), an ISIN "
-                         "or an LEI")
+        raise ValueError(
+            "cik must be a CIK (digits, e.g. 320193), a ticker (AAPL), an ISIN or an LEI"
+        )
     return company.replace("/", "-")  # BRK/B: a slash would end the path segment
 
 

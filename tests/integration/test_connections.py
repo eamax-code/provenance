@@ -245,7 +245,8 @@ def test_reloading_a_quarter_replaces_its_rows(db, connected):
 def test_mcp_tools_reach_the_graph(client, connected):
     import json
 
-    tools = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()
+    listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    tools = client.post("/mcp?toolsets=ownership", json=listing).json()
     names = {t["name"] for t in tools["result"]["tools"]}
     assert {"company_connections", "insider_transactions"} <= names
     body = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",

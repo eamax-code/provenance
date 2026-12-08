@@ -13,7 +13,8 @@
 
 ## MCP server (for AI agents)
 - POST /mcp  Model Context Protocol, Streamable HTTP transport, JSON responses. Send your key as X-API-Key or Authorization: Bearer; without one the demo key and its limits apply.
-- Tools: search_companies, company_profile, company_overview (as_of), get_figures (as_of), company_connections (as_of), insider_transactions (as_of), institutional_ownership (as_of), company_fund_holders (as_of), company_statements (as_of), company_dividends (as_of), company_activists (as_of), company_fails_to_deliver (as_of), activist_stakes, company_timeline (as_of), executive_pay (as_of), insider_plans (as_of), filing_changes (as_of), filing_section, company_calendar, corporate_tree, comment_letters, private_raises, company_segments (as_of), companies_going_public, list_filings, rank_companies (as_of), screen_insider_trades (as_of), search_managers, manager_portfolio (as_of), fund_activity, search_filings (as_of), recent_events, listing_events. Each result keeps source_url and accession_number; cite them.
+- Tools: search_companies, company_profile, company_overview (as_of), get_figures (as_of), company_connections (as_of), insider_transactions (as_of), institutional_ownership (as_of), company_fund_holders (as_of), company_statements (as_of), company_dividends (as_of), company_activists (as_of), company_fails_to_deliver (as_of), activist_stakes, company_timeline (as_of), executive_pay (as_of), insider_plans (as_of), filing_changes (as_of), filing_section, company_calendar, corporate_tree, comment_letters, private_raises, company_segments (as_of), companies_going_public, list_filings, rank_companies (as_of), screen_insider_trades (as_of), search_managers, manager_portfolio (as_of), fund_activity, search_filings (as_of), recent_events, listing_events, company_earnings (as_of), company_shares (as_of), company_splits (as_of), market_calendar, company_form25 (as_of). Each result keeps source_url and accession_number; cite them.
+- Toolsets: tools/list shows the core tools; add ?toolsets=financials,ownership,filings,events (or all) to the URL, or call list_toolsets. Any tool can be called by name. A company argument takes a CIK, ticker, ISIN or LEI; each result has structuredContent (matching the tool's outputSchema) and resolved_from.
 - Claude Code: claude mcp add --transport http provenance https://THIS-HOST/mcp --header "X-API-Key: YOUR_KEY"
 
 ## Endpoints
@@ -112,6 +113,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/companies/{cik}/facts  Reported financial figures, each with its filing; as_of for point in time
 - GET /v1/companies/{cik}/fails-to-deliver  The SEC's fails-to-deliver for the company's shares, by settlement date
 - GET /v1/companies/{cik}/filings  A company's SEC filings, newest first, with links
+- GET /v1/companies/{cik}/form25  Form 25 notices: the class of securities each one removes from listing
 - GET /v1/companies/{cik}/freshness  How fresh a company's data is: last fetch, latest filing, status
 - GET /v1/companies/{cik}/fund-holders  Registered funds and ETFs that reported holding the company on Form N-PORT
 - GET /v1/companies/{cik}/graph  A company's connections as nodes and edges, each edge with its filing

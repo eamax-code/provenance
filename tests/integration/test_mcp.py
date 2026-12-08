@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 
 
-def rpc(client, method, params=None, rid=1, headers=None):
+def rpc(client, method, params=None, rid=1, headers=None, path="/mcp"):
     body = {"jsonrpc": "2.0", "id": rid, "method": method}
     if params is not None:
         body["params"] = params
-    return client.post("/mcp", json=body, headers=headers or {})
+    return client.post(path, json=body, headers=headers or {})
 
 
 def call(client, name, arguments, headers=None):
@@ -38,12 +38,14 @@ def test_initialize_and_list_tools(client):
     )
     note = client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
     assert note.status_code == 202 and note.content == b""
-    tools = {t["name"]: t for t in rpc(client, "tools/list").json()["result"]["tools"]}
+    tools = {t["name"]: t for t in rpc(client, "tools/list", path="/mcp?toolsets=all").json()[
+        "result"]["tools"]}  # fmt: skip
     assert set(tools) >= {"search_companies", "company_overview", "get_figures", "list_filings",
                           "recent_events", "listing_events", "rank_companies"}  # fmt: skip
     for t in tools.values():
         assert t["inputSchema"]["type"] == "object" and t["annotations"]["readOnlyHint"] is True
     assert "as_of" in tools["get_figures"]["inputSchema"]["properties"]
+    assert "company" in tools["get_figures"]["inputSchema"]["required"]  # AV-15
     assert rpc(client, "ping").json()["result"] == {}
 
 
@@ -56,8 +58,11 @@ def test_tools_return_citable_results_with_the_demo_key(client, ingested_aapl, f
     res = call(client, "get_figures", {"cik": "320193", "metric": "revenue"})
     assert res["isError"] is False
     by_ticker = call(client, "get_figures", {"cik": "aapl", "metric": "revenue"})  # AV-1
-    assert by_ticker["isError"] is False and json.loads(by_ticker["content"][0]["text"])[
-        "resolved"]["cik"] == "0000320193"  # fmt: skip
+    got = json.loads(by_ticker["content"][0]["text"])  # AV-15: the resolution is resolved_from
+    assert by_ticker["isError"] is False and "resolved" not in got
+    assert got["resolved_from"]["cik"] == "0000320193"
+    assert got["resolved_from"]["matched_by"] == "ticker"
+    assert by_ticker["structuredContent"] == got
     facts = json.loads(res["content"][0]["text"])["data"]
     assert facts and all(f["source_url"].startswith("https://www.sec.gov/") for f in facts)
     assert all(f["accession_number"] for f in facts)

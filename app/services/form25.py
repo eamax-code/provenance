@@ -311,3 +311,27 @@ def title(security: dict) -> str | None:
         return None
     said = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     return f"Form 25: {said} removed from listing"
+
+
+def for_company(db: Session, cik: str, as_of=None, limit: int = 50, offset: int = 0) -> dict:
+    """A company's Form 25 notices, newest first (docs/contracts/form25.md)."""
+    q = select(Form25Notice).where(Form25Notice.cik == cik)
+    if as_of:
+        q = q.where(Form25Notice.filing_date <= as_of)
+    q = q.order_by(Form25Notice.filing_date.desc(), Form25Notice.accession_number.desc())
+    rows = list(db.scalars(q.offset(offset).limit(limit + 1)))
+    data = [{
+        "accession_number": r.accession_number, "form_type": r.form_type,
+        "filing_date": r.filing_date.isoformat(),
+        "source_url": (f"https://www.sec.gov/Archives/edgar/data/{int(r.cik)}/"
+                       f"{r.accession_number.replace('-', '')}/{r.accession_number}-index.html"),
+        "security": as_security(r),
+    } for r in rows[:limit]]  # fmt: skip
+    return {"cik": cik, "data": data,
+            "meta": {"limit": limit, "offset": offset, "has_more": len(rows) > limit},
+            "notes": [NOTE]}  # fmt: skip
+
+
+NOTE = ("A Form 25 removes one or more classes of securities from an exchange; a class other than "
+        "the common stock (or depositary shares) does not mean the company left the exchange. "
+        "The description is as filed; the classes are read from it by rules.")  # fmt: skip

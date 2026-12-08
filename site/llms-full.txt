@@ -271,6 +271,19 @@ Parameters:
 - `since` (query, optional; string): Only filings with filing_date >= since
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/companies/{cik}/form25
+
+Form 25 notices: the class of securities each one removes from listing
+
+Each Form 25 or 25-NSE with its description of the class as filed and the classes read from it; a class other than the common stock does not mean the company left the exchange. Contract: docs/contracts/form25.md.
+
+Parameters:
+- `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
+- `as_of` (query, optional; string): Only notices filed by this date
+- `limit` (query, optional; integer, min 1, max 200, default 50)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/companies/{cik}/freshness
 
 How fresh a company's data is: last fetch, latest filing, status

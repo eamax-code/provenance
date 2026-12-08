@@ -75,6 +75,7 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/companies/{cik}/shares": (f"{c}/shares".format(x="0001045810"),
                                        {"from": "2023-01-01"}),
         "/v1/companies/{cik}/splits": (f"{c}/splits".format(x="0001045810"), {}),
+        "/v1/companies/{cik}/form25": (f"{c}/form25".format(x=AAPL), {"limit": 3}),
         "/v1/companies/{cik}/overview": (f"{c}/overview".format(x=AAPL), {}),
         "/v1/companies/{cik}/dividends": (f"{c}/dividends".format(x=AAPL), {}),
         "/v1/companies/{cik}/segments": (f"{c}/segments".format(x=AAPL), {}),

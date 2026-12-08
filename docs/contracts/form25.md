@@ -18,6 +18,27 @@ Every delisting event (`type: "sec.delisting"`) gains a `security` object:
 `/v1/events` (the live feed) is unchanged: an event enters it when the filing is detected,
 before the class is read.
 
+### `GET /v1/companies/{cik}/form25` (AV-15)
+
+A company's Form 25 notices, newest first, with the same `security` object. Parameters: `as_of`
+(filed by that date), `limit` (1–200, default 50), `offset`. 404 for an unknown company; a company
+with none returns `data: []`. Also the MCP tool `company_form25`.
+
+```json
+{"cik": "0000320193",
+ "data": [{"accession_number": "0001354457-26-001062", "form_type": "25-NSE",
+           "filing_date": "2026-11-09",
+           "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000135445726001062/0001354457-26-001062-index.html",
+           "security": {"description": "Senior Notes Due 2026", "classes": ["debt"],
+                        "security_class": "debt", "reason": null,
+                        "exchange": "Nasdaq Stock Market LLC",
+                        "rule_provision": "17 CFR 240.12d2-2(a)(2)"}}],
+ "meta": {"limit": 3, "offset": 0, "has_more": true},
+ "notes": ["A Form 25 removes one or more classes of securities from an exchange; ..."]}
+```
+
+Apple's response (`limit` 3; one row shown), the route's example in `/openapi.json`.
+
 ```json
 {"type": "sec.delisting", "label": "A class of securities removed from listing on an exchange (Form 25)",
  "short_label": "Form 25 listing removal", "date": "2026-12-07", "form_type": "25-NSE",

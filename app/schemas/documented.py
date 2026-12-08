@@ -2801,3 +2801,25 @@ class ChatSessionResponse(_Documented):
 
 # the overview's 200: the full overview, or the compact one with view=compact (AV-8)
 OVERVIEW_200 = Union[OverviewResponse, CompactOverviewResponse]  # noqa: UP007
+
+
+class Form25NoticeItem(_Documented):
+    accession_number: str
+    form_type: str
+    filing_date: str
+    source_url: str = Field(description="The filing index, an SEC Archives link")
+    security: DelistingSecurity
+
+
+class Form25Meta(_Documented):
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class Form25Response(_Documented):
+    cik: str
+    data: list[Form25NoticeItem]
+    meta: Form25Meta
+    notes: list[str]
+    resolved: Resolved | None = None

@@ -137,8 +137,7 @@ def test_the_daily_load_takes_new_files_once(db, tmp_path):
 
 
 BANNED = ("short squeeze", "squeeze", "naked short", "naked")
-SEC_SENTENCE = ("are not evidence of abusive short selling or \\u201cnaked\\u201d short "
-                "selling")
+SEC_SENTENCE = "are not evidence of abusive short selling or \\u201cnaked\\u201d short selling"
 
 
 def test_mcp_and_chat_quote_the_running_balance_and_never_squeeze_or_naked(client, auth, db):
@@ -146,7 +145,7 @@ def test_mcp_and_chat_quote_the_running_balance_and_never_squeeze_or_naked(clien
     the running-balance label every time and never says "short squeeze" or "naked short"."""
     _seed(db)
     tools = {t["name"]: t for t in client.post(
-        "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        "/mcp?toolsets=filings", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
         headers=auth).json()["result"]["tools"]}  # fmt: skip
     desc = tools["company_fails_to_deliver"]["description"].lower()
     assert "running balance" in desc and not any(w in desc for w in BANNED)

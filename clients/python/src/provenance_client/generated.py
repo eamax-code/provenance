@@ -1334,6 +1334,28 @@ class Flows(TypedDict, total=False):
     not_filed: int
 
 
+class Form25Meta(TypedDict, total=False):
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class Form25NoticeItem(TypedDict, total=False):
+    accession_number: str
+    form_type: str
+    filing_date: str
+    source_url: str
+    security: DelistingSecurity
+
+
+class Form25Response(TypedDict, total=False):
+    cik: str
+    data: list[Form25NoticeItem]
+    meta: Form25Meta
+    notes: list[str]
+    resolved: Resolved | None
+
+
 class FreshnessOut(TypedDict, total=False):
     cik: str
     last_successful_fetch_at: str | None
@@ -4764,6 +4786,19 @@ class Operations:
 
         GET /v1/companies/{cik}/filings"""
         return self._call("GET", f"/v1/companies/{_seg(cik)}/filings", {"limit": limit, "offset": offset, "form_type": form_type, "since": since})
+
+    def companies_form25_notices(
+        self,
+        cik: str,
+        *,
+        as_of: str | date | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> Form25Response:
+        """Form 25 notices: the class of securities each one removes from listing
+
+        GET /v1/companies/{cik}/form25"""
+        return self._call("GET", f"/v1/companies/{_seg(cik)}/form25", {"as_of": as_of, "limit": limit, "offset": offset})
 
     def companies_freshness(self, cik: str) -> FreshnessOut:
         """How fresh a company's data is: last fetch, latest filing, status

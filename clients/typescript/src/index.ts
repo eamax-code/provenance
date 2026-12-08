@@ -1354,6 +1354,28 @@ export interface Flows {
   not_filed?: number;
 }
 
+export interface Form25Meta {
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface Form25NoticeItem {
+  accession_number: string;
+  form_type: string;
+  filing_date: string;
+  source_url: string;
+  security: DelistingSecurity;
+}
+
+export interface Form25Response {
+  cik: string;
+  data: Array<Form25NoticeItem>;
+  meta: Form25Meta;
+  notes: Array<string>;
+  resolved?: Resolved | null;
+}
+
 export interface FreshnessOut {
   cik: string;
   last_successful_fetch_at: string | null;
@@ -4834,6 +4856,11 @@ export class ProvenanceClient {
   /** A company's SEC filings, newest first, with links (GET /v1/companies/{cik}/filings) */
   companiesFilings(cik: string, query: { limit?: number; offset?: number; form_type?: string | null; since?: string | null } = {}): Promise<FilingList> {
     return this.request("GET", `/v1/companies/${seg(cik)}/filings`, query, undefined, "json") as Promise<FilingList>;
+  }
+
+  /** Form 25 notices: the class of securities each one removes from listing (GET /v1/companies/{cik}/form25) */
+  companiesForm25Notices(cik: string, query: { as_of?: string | null; limit?: number; offset?: number } = {}): Promise<Form25Response> {
+    return this.request("GET", `/v1/companies/${seg(cik)}/form25`, query, undefined, "json") as Promise<Form25Response>;
   }
 
   /** How fresh a company's data is: last fetch, latest filing, status (GET /v1/companies/{cik}/freshness) */

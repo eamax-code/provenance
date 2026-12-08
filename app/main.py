@@ -35,6 +35,7 @@ from app.api import (
     routes_events,
     routes_exports,
     routes_fails_to_deliver,
+    routes_form25,
     routes_fund_holders,
     routes_graph,
     routes_insider_screener,
@@ -565,6 +566,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handlers(app, site_dir if site_dir.is_dir() else None)
 
     app.include_router(routes_companies.router)
+    app.include_router(routes_form25.router)
     app.include_router(routes_graph.router)
     app.include_router(routes_ownership.router)
     app.include_router(routes_timeline.router)

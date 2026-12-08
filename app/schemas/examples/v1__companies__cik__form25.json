@@ -1,0 +1,32 @@
+{
+ "path": "/v1/companies/{cik}/form25",
+ "example": {
+  "cik": "0000320193",
+  "data": [
+   {
+    "accession_number": "0001354457-26-001062",
+    "form_type": "25-NSE",
+    "filing_date": "2026-11-09",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000135445726001062/0001354457-26-001062-index.html",
+    "security": {
+     "description": "Senior Notes Due 2026",
+     "classes": [
+      "debt"
+     ],
+     "security_class": "debt",
+     "reason": null,
+     "exchange": "Nasdaq Stock Market LLC",
+     "rule_provision": "17 CFR 240.12d2-2(a)(2)"
+    }
+   }
+  ],
+  "meta": {
+   "limit": 3,
+   "offset": 0,
+   "has_more": true
+  },
+  "notes": [
+   "A Form 25 removes one or more classes of securities from an exchange; a class other than the common stock (or depositary shares) does not mean the company left the exchange. The description is as filed; the classes are read from it by rules…"
+  ]
+ }
+}

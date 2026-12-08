@@ -308,7 +308,8 @@ def _no_internal(body) -> None:
 
 def test_mcp_fund_holders_tool_returns_the_endpoint_as_filed(client, auth, holders):
     rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-    tools = {t["name"]: t for t in client.post("/mcp", json=rpc, headers=auth).json()["result"]
+    headers = {**auth, "X-MCP-Toolsets": "ownership"}
+    tools = {t["name"]: t for t in client.post("/mcp", json=rpc, headers=headers).json()["result"]
              ["tools"]}  # fmt: skip
     desc = tools["company_fund_holders"]["description"]
     assert "never add classes or funds together" in desc and "Not investment advice" in desc

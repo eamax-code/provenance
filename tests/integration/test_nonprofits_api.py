@@ -197,8 +197,10 @@ def test_a_filed_total_that_is_not_its_lines_sum_says_so(client, auth, np_rows, 
     """PM 6 Dec rule 2: the filed 4700 stays the total; the sum of its lines sits beside it."""
     f, y = _year(client, auth)  # fixture: 4700 = 158,851, one revenue line 4570 = 120
     lines = {x["line"]: x for x in y["lines"]}
-    assert lines["4700"]["value"] == 158851 and lines["4700"]["check"] == {"lines_sum": 120,
-                                                                           "differs": True}
+    assert lines["4700"]["value"] == 158851 and lines["4700"]["check"] == {
+        "lines_sum": 120,
+        "differs": True,
+    }
     assert ("reader", A.NOTE_TOTAL_DIFFERS) in {(n["audience"], n["text"])
                                                 for n in f["notes_detail"]}  # fmt: skip
     # within $1 of its lines: no check, no note
@@ -241,7 +243,8 @@ def test_both_compensation_figures_are_labelled(client, auth, np_rows, db):
     assert l4880["value"] == 237718
     assert y["bands"]["total_compensation"] == 2377181
     assert y["bands"]["total_compensation_label"] == (
-        "Schedule 3 line 390: total compensation for all positions")
+        "Schedule 3 line 390: total compensation for all positions"
+    )
 
 
 NP_PATHS = ("/v1/nonprofits/search", f"/v1/nonprofits/{EIN}", f"/v1/charities/ca/{BN}",
@@ -272,7 +275,7 @@ def test_with_the_flag_off_the_routes_do_not_exist(settings, engine, auth, np_ro
         # llms.txt is a static file generated for the default configuration (the flag on)
         text = c.get("/llms.txt").text
         assert "/v1/nonprofits/search" in text
-        tools = c.post("/mcp", headers=auth, json={"jsonrpc": "2.0", "id": 1,
+        tools = c.post("/mcp?toolsets=all", headers=auth, json={"jsonrpc": "2.0", "id": 1,
                                                    "method": "tools/list"}).json()  # fmt: skip
         names = " ".join(t["name"] for t in tools["result"]["tools"])
         assert "nonprofit" not in names and "charit" not in names
