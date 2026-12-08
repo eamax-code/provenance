@@ -51,18 +51,21 @@
     try { history.replaceState(null, '', location.pathname + '?' + q.toString() + '#screener'); } catch (e) {}
   }
 
-  /* ---- data: the ranked metric, then each column for the same calendar year ---- */
+  /* ---- data: the ranked metric with up to 5 more on each row (P1-17, docs/contracts/screen-columns.md: one request);
+     a sixth metric and on, each from its own screen for the same calendar year ---- */
   var cache = {}, seq = 0;
-  function screen(metric, order, limit) {
-    var k = [metric, S.sy, order, limit, S.si ? 'i' : '', X.hasKey() ? 'k' : 'd'].join('|');
-    if (!cache[k]) cache[k] = X.raw('/v1/facts/screen?metric=' + metric + '&year=' + S.sy + '&period=annual&order=' + order + '&limit=' + limit + (S.si ? '&include_inactive=true' : ''), X.hasKey() ? null : 'demo').then(function (r) { return r.ok ? r.body : { error: r.status, body: r.body }; });
+  function screen(metric, order, limit, cols) {
+    cols = cols || [];
+    var k = [metric, S.sy, order, limit, S.si ? 'i' : '', X.hasKey() ? 'k' : 'd', cols.join(',')].join('|');
+    if (!cache[k]) cache[k] = X.raw('/v1/facts/screen?metric=' + metric + '&year=' + S.sy + '&period=annual&order=' + order + '&limit=' + limit + (S.si ? '&include_inactive=true' : '') + (cols.length ? '&columns=' + cols.join(',') : ''), X.hasKey() ? null : 'demo').then(function (r) { return r.ok ? r.body : { error: r.status, body: r.body }; });
     return cache[k];
   }
   function load() {
     var my = ++seq, keyed = X.hasKey(), lim = keyed ? 200 : 10;
     $('scr-out').replaceChildren(el('p', { class: 'muted', text: 'Ranking every company that filed ' + label(S.sm).toLowerCase() + ' for ' + S.sy + '…' }));
     var need = []; S.sc.concat(S.sf.map(function (f) { return f.m; })).forEach(function (c) { (D[c] ? [D[c][1], D[c][2]] : [c]).forEach(function (m) { if (m !== S.sm && need.indexOf(m) < 0) need.push(m); }); });
-    Promise.all([screen(S.sm, S.so, lim)].concat(need.map(function (m) { return screen(m, 'desc', lim); }))).then(function (res) {
+    var inRow = need.slice(0, 5), more = need.slice(5);
+    Promise.all([screen(S.sm, S.so, lim, inRow)].concat(more.map(function (m) { return screen(m, 'desc', lim); }))).then(function (res) {
       if (my !== seq) return;
       var main = res[0];
       if (!main || main.error) {
@@ -70,10 +73,10 @@
         $('scr-out').replaceChildren(el('p', { class: 'muted' }, demoBusy ? ['Without a key the screener runs on the shared demo key, which is busy right now. Try again in a minute, or ', el('a', { href: '/account/', text: 'connect a free key' }), '.'] : demoOut ? ['Without a key the screener runs on the shared demo key, which has reached today\u2019s limit. ', el('a', { href: '/account/', text: 'Connect a free key' }), ' to rank every company.'] : [main && main.error === 429 ? 'Too many requests just now. Try again in a minute.' : 'The screen is unavailable right now.']));
         return;
       }
-      var by = {}; need.forEach(function (m, i) { var b = res[i + 1]; by[m] = {}; ((b && b.data) || []).forEach(function (r) { by[m][r.cik] = r; }); });
+      var by = {}; more.forEach(function (m, i) { var b = res[i + 1]; by[m] = {}; ((b && b.data) || []).forEach(function (r) { by[m][r.cik] = r; }); });
       var rows = (main.data || []).map(function (r) {
         var cells = {}; cells[S.sm] = r;
-        need.forEach(function (m) { cells[m] = by[m][r.cik] || null; });
+        need.forEach(function (m) { cells[m] = (inRow.indexOf(m) > -1 ? (r.columns || {})[m] : by[m][r.cik]) || null; });
         Object.keys(D).forEach(function (d) { var a = cells[D[d][1]] || (D[d][1] === S.sm ? r : null), b = cells[D[d][2]] || (D[d][2] === S.sm ? r : null); cells[d] = a && b && b.value > 0 && a.accession_number === b.accession_number && a.unit === b.unit ? { value: 100 * a.value / b.value, unit: '%', derived: true, accession_number: a.accession_number, source_url: a.source_url, form_type: a.form_type, filed_date: a.filed_date, period_end: a.period_end } : null; });
         return { r: r, cells: cells };
       });

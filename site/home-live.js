@@ -1,5 +1,5 @@
 /* Home page, live parts: one company's latest revenue with its filing record, and the newest
-   EDGAR registrations and 8-K events. Stored data only; every link goes to the filing on sec.gov.
+   EDGAR registrations and filing events (8-K items, Form 25s and more, each named by its form; P1-11). Stored data only; every link goes to the filing on sec.gov.
    Without script the page keeps the figure built into it and the strip says it is loading. */
 (function () {
   'use strict';
@@ -106,7 +106,7 @@
     });
   }
   list('edgar-ipos', '/v1/public/ipos?limit=5', function (r) { return r.stage_label + (r.blank_check ? ' (blank check)' : ''); }, 'No registrations in the last 30 days.');
-  list('edgar-events', '/v1/public/events?limit=5', function (r) { return r.short_label; }, 'No 8-K events in the last 14 days.');
+  list('edgar-events', '/v1/public/events?limit=5', function (r) { return r.short_label; }, 'No filing events in the last 14 days.');
 
   /* ---- pricing: every number from site/plans.json, the copy of the one plan table ---- */
   var tiers = $('tiers');
