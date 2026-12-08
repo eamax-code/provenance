@@ -148,6 +148,15 @@ def parts() -> dict[str, str]:
     }
 
 
+def compact(footer: str) -> str:
+    """A data page's footer (budget item 1, 8 Dec): the statement, word for word, and the legal links only. The other
+    tiles and the credits were hidden there by CSS; now they are left out of the HTML."""
+    statement = re.search(r'\n\s*<div class="site-tile statement">.*?\n\s*</div>', footer, re.S)
+    legal = re.search(r'\n\s*<nav class="site-legal".*?</nav>', footer, re.S)
+    assert statement and legal, "the footer changed: update compact()"
+    return f'<footer class="site-foot">\n  <div class="site-board">{statement.group(0)}\n  </div>{legal.group(0)}\n</footer>'
+
+
 def render(text: str, found: dict[str, str], page: str | None = None) -> str:
     found = dict(found)
     if page is not None and (m := meta(page, text)) is not None:
@@ -158,6 +167,8 @@ def render(text: str, found: dict[str, str], page: str | None = None) -> str:
             found["footer"] = found["footer"].replace(old, new)
     if page in NO_PHOTO:
         found["footer"] = re.sub(r'\n\s*<figure class="site-tile photo">.*?</figure>', "", found["footer"], flags=re.S)
+    if re.search(r'<body class="[^"]*\bdata-page\b', text):
+        found["footer"] = compact(found["footer"])
     for name, body in found.items():
         pattern = re.compile(rf"<!-- shell:{name} -->.*?<!-- /shell:{name} -->", re.S)
         block = f"<!-- shell:{name} -->\n{body}\n<!-- /shell:{name} -->"

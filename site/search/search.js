@@ -63,28 +63,7 @@
   }
   $('fs-form').addEventListener('submit', function (e) { e.preventDefault(); st.q = shaped().slice(0, 200); q.value = st.q; run(); });
 
-  var hitsBox = $('fs-hits'), more = $('fs-more'), seq = 0, next = 0, shown = 0, lastAcc = null;
-  function marked(snippet, hl) {
-    var out = [], at = 0;
-    (hl || []).slice().sort(function (a, b) { return a[0] - b[0]; }).forEach(function (h) {
-      if (h[0] < at || h[1] > snippet.length || h[1] <= h[0]) return;
-      if (h[0] > at) out.push(snippet.slice(at, h[0]));
-      out.push(el('b', { class: 'fs-m', text: snippet.slice(h[0], h[1]) })); at = h[1];
-    });
-    if (at < snippet.length) out.push(snippet.slice(at));
-    return out;
-  }
-  function hit(h) {
-    var f = h.filing || {}, sec = h.section || {}, link = ARCHIVE.test(f.source_url || '') ? el('a', { href: f.source_url, target: '_blank', rel: 'noopener', text: 'Open the document on sec.gov ↗' }) : null;
-    var same = lastAcc && lastAcc === f.accession_number; lastAcc = f.accession_number;
-    var co = el('a', { href: '/app/?c=' + parseInt(h.cik, 10), class: 'fs-co', text: h.company || 'CIK ' + h.cik });
-    var head = same ? el('p', { class: 'fs-head fs-also' }, ['Also in this filing · ', el('span', { text: sec.title || sec.item || '' })])
-      : el('h2', { class: 'fs-head' }, [co, h.ticker ? el('span', { class: 'tag', text: h.ticker }) : null, ' · ' + (f.form || '') + ' filed ' + day(f.filed_date) + ' · ', el('span', { class: 'fs-sec', text: sec.title || sec.item || '' })]);
-    return el('li', { class: 'fs-hit' + (same ? ' fs-fold' : '') }, [head,
-      same ? null : el('p', { class: 'fs-meta' }, [el('span', { class: 'mono', text: f.accession_number || '' }), link ? ' · ' : '', link]),
-      el('p', { class: 'fs-snip' }, marked(h.snippet || '', h.highlights)),
-      /^10k:(1A|7)$/.test(sec.item || '') && f.accession_number ? el('p', { class: 'fs-read' }, [el('a', { href: '/filings/' + f.accession_number + '/' + sec.item.slice(4) + '/?q=' + encodeURIComponent(st.q) + (typeof h.section_offset === 'number' ? '&o=' + h.section_offset : ''), text: 'Read the whole section' })]) : null]);
-  }
+  var hitsBox = $('fs-hits'), more = $('fs-more'), seq = 0, next = 0, shown = 0;
   function coverage(cov) {
     if (!cov || !cov.length) return 'searches the filing sections this service holds, not all of EDGAR';
     return 'searches the sections we hold: ' + covList(cov) + '; not all of EDGAR';
@@ -93,6 +72,10 @@
   var what = $('fs-what'); what.open = !(window.matchMedia && matchMedia('(max-width: 760px)').matches);
   function covList(cov) { var bit = { annual_report: '10-K risk factors and MD&A for ', prospectus: 'prospectuses for ', earnings_release: 'earnings releases for ', '8k_officers': 'officer-change 8-Ks for ' };
     return cov.map(function (c) { return (bit[c.section] || c.section + ' for ') + Number(c.companies).toLocaleString('en-US') + ' companies'; }).join(', '); }
+  // the hit renderer and the exact-phrase and widen-the-search lines (search-hits.js) load with the first search, in
+  // parallel with its request (budget item 1, 8 Dec): the empty page never needs them
+  var hitsP = null;
+  function hits() { return hitsP || (hitsP = new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = '/search/search-hits.js'; sc.onload = function () { window.prvSearchHits ? ok(window.prvSearchHits) : no(); }; sc.onerror = function () { hitsP = null; no(); }; document.head.appendChild(sc); })); }
   function run(append) {
     syncUrl();
     if (!append) ['fs-exact', 'fs-try'].forEach(function (i) { if ($(i)) $(i).remove(); });
@@ -100,11 +83,12 @@
     if (hitsBox.id !== 'fs-hits') { var ol = el('ol', { class: 'fs-hits', id: 'fs-hits' }); hitsBox.replaceWith(ol); hitsBox = ol; }
     document.body.classList.remove('fs-empty');
     var my = ++seq, off = append ? next : 0;
-    if (!append) { hitsBox.textContent = ''; shown = 0; lastAcc = null; var ww = loose(); $('fs-h').textContent = /"/.test(st.q) ? 'Filings that say: ' + st.q : ww ? 'Filings with the words ' + ww.map(function (t) { return '“' + t + '”'; }).join(' and ') : 'Filings that say “' + st.q + '”'; document.title = st.q + ' · Search inside filings · Provenance'; say('Searching…'); }
+    if (!append) { hitsBox.textContent = ''; shown = 0; var ww = loose(); $('fs-h').textContent = /"/.test(st.q) ? 'Filings that say: ' + st.q : ww ? 'Filings with the words ' + ww.map(function (t) { return '“' + t + '”'; }).join(' and ') : 'Filings that say “' + st.q + '”'; document.title = st.q + ' · Search inside filings · Provenance'; say('Searching…'); }
     more.hidden = true; if (!append) what.hidden = true;
-    fetch('/v1/search/filings?' + query(off).toString() + '&limit=' + LIMIT, { headers: { Accept: 'application/json', 'X-API-Key': key() } })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); })
-      .then(function (r) {
+    Promise.all([fetch('/v1/search/filings?' + query(off).toString() + '&limit=' + LIMIT, { headers: { Accept: 'application/json', 'X-API-Key': key() } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); }), hits()])
+      .then(function (rr) {
+        var r = rr[0], H = rr[1];
         if (my !== seq) return;
         if (!r.ok) {
           var e = (r.b && r.b.error) || {};
@@ -116,13 +100,13 @@
         }
         var b = r.b, hits = b.hits || [], m = b.meta || {};
         if (!append) facets(b.coverage);
-        hits.forEach(function (h) { hitsBox.appendChild(hit(h)); }); shown += hits.length;
+        if (!append) H.reset(); hits.forEach(function (h) { hitsBox.appendChild(H.hit(h)); }); shown += hits.length;
         next = m.next_offset || off + hits.length;
         more.hidden = !m.has_more || next > MAXOFF;
         var sort = st.sort === 'relevance' ? 'most relevant first' : 'newest filing first', asof = st.filed_to ? ' · as known on ' + day(st.filed_to) : '';
         if (!shown) say('No stored section matches this search. It ' + coverage(b.coverage) + '.');
         else say(shown + ' section' + (shown === 1 ? '' : 's') + ' shown' + (m.has_more ? (next > MAXOFF ? ', more than 500: narrow the search to see the rest' : ', more below') : '') + ' · ' + sort + asof + ' · not all of EDGAR.');
-        if (shown) exact(); else recover();
+        if (shown) H.exact(); else H.recover();
         what.hidden = !shown || !(b.coverage && b.coverage.length);
         if (!what.hidden) $('fs-what-p').textContent = 'Searches the sections we hold: ' + covList(b.coverage) + '.';
         $('fs-cov').textContent = (b.notes || []).filter(function (n) { return !/not every filing on EDGAR/.test(n); }).join(' ');
@@ -134,26 +118,6 @@
   }
   // 2+ words unquoted, no or/-word: the words, else null
   function loose() { var w = st.q.split(/\s+/).filter(Boolean); return w.length > 1 && !/"/.test(st.q) && !w.some(function (t) { return /^(or|-.*)$/i.test(t); }) ? w : null; }
-  function exact() {
-    var w = loose(), ex = $('fs-exact');
-    if (ex) ex.remove();
-    if (!w) return;
-    var p = '"' + w.join(' ') + '"', u = query(0); u.set('q', p);
-    var a = el('a', { href: '/search/?' + u.toString(), text: 'Search the exact phrase “' + w.join(' ') + '”?' });
-    a.addEventListener('click', function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); st.q = q.value = p; run(); });
-    $('fs-sum').after(el('p', { class: 'fs-exact', id: 'fs-exact' }, [a]));
-  }
-  // no hit (P1-5): the summary says what is searched; these widen it
-  function recover() {
-    var w = st.q.replace(/"/g, '').split(/\s+/).filter(function (t) { return t && !/^(or|-.*)$/i.test(t); }), t = [];
-    var go = function (text, q, keep) { var u = keep ? query(0) : new URLSearchParams(); u.set('q', q); return el('li', {}, [el('a', { href: '/search/?' + u.toString(), text: text })]); };
-    if (st.cik || st.form.length || st.section || st.filed_from || st.filed_to) t.push(go('Search again without the filters', st.q));
-    if (/"/.test(st.q) && w.length > 1) t.push(go('Search the words, not the exact phrase', w.join(' '), 1));
-    if (w.length > 1) t.push(go('Match any of the words', w.join(' or '), 1));
-    var box = el('div', { id: 'fs-try' }, [t.length ? el('ul', { class: 'fs-ex', 'aria-label': 'Ways to widen the search' }, t) : null,
-      key() === 'demo' ? el('p', { class: 'fs-exact' }, ['The demo key searches the showcase companies only. ', el('a', { href: '/account/', text: 'A free key' }), ' searches every company we hold.']) : null]);
-    $('fs-sum').after(box);
-  }
   more.addEventListener('click', function () { run(true); });
   function examples() {
     var keyed = key() !== 'demo', ex = [
@@ -163,6 +127,7 @@
     var ul = el('ul', { class: 'fs-ex', 'aria-label': 'Example searches' }, ex.map(function (e) { return el('li', {}, [el('a', { href: '/search/?' + new URLSearchParams(e[1]).toString(), text: e[0] })]); }));
     hitsBox.replaceWith(ul); hitsBox = ul;
   }
+  window.prvSearch = { $: $, el: el, st: st, query: query, day: day, key: key, loose: loose, run: function () { run(); }, q: q, ARCHIVE: ARCHIVE };
   document.body.classList.toggle('fs-empty', !st.q);
   if (st.q) run();
   else {

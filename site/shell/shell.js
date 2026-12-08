@@ -173,13 +173,13 @@
 
   /* ---------- footer: live coverage from /v1/stats ---------- */
   function stats() {
+    // a data page's compact footer has no figures tile: the load still runs once there
     var box = document.getElementById('live-facts');
-    if (!box) return;
     var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
-    var set = function (name, v) { box.querySelectorAll('[data-stat="' + name + '"]').forEach(function (el) { el.textContent = v; }); };
+    var set = function (name, v) { if (box) box.querySelectorAll('[data-stat="' + name + '"]').forEach(function (el) { el.textContent = v; }); };
     var show = function (id, on) { var el = document.getElementById(id); if (el) el.hidden = !on; };
     function load() {
-      fetch(box.getAttribute('data-source'), { headers: { Accept: 'application/json' } })
+      fetch(box ? box.getAttribute('data-source') : '/v1/stats', { headers: { Accept: 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (d) {
           set('companies', fmt(d.companies.ingested)); set('filings', fmt(d.filings.total)); set('facts', fmt(d.facts.total));
@@ -194,7 +194,7 @@
     }
     // once on every page (the mapping version, the shell:stats listeners); again every 30 s only while the figures
     // show and the tab is in view (P1-7)
-    load(); setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 30000);
+    load(); if (box) setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 30000);
   }
 
   /* data-origin: this host for {{BASE}} */

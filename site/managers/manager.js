@@ -41,27 +41,13 @@
     return out;
   }
   function who(i) { i = i || {}; return i.cik ? [el('a', { href: '/app/?c=' + parseInt(i.cik, 10) + '&tab=ownership', text: i.name }), i.ticker ? el('span', { class: 'tag', text: i.ticker }) : null] : [el('span', { title: 'Name as filed on Forms 13F; not matched to a company here', text: i.name || '—' })]; }
-  function hist(h, cur) {
-    var fig = $('mg-hist'), rows = (h || []).slice().reverse(); fig.hidden = rows.length < 2; if (fig.hidden) return;
-    var W = 560, H = 120, pad = 18, bw = Math.min(56, (W - 8) / rows.length - 8), max = Math.max.apply(null, rows.map(function (r) { return r.value_usd || 0; })) || 1;
-    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + (H + pad)); svg.setAttribute('class', 'mg-hchart'); svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'Reported value by quarter: ' + rows.map(function (r) { return qn(r.quarter) + ' ' + (r.value_usd == null ? 'not added up' : big(r.value_usd)); }).join(', '));
-    rows.forEach(function (r, i) {
-      var x = 4 + i * (bw + 8), v = r.value_usd, h2 = v == null ? 0 : Math.max(2, (H - 16) * v / max), g = document.createElementNS(NS, 'g');
-      var rect = document.createElementNS(NS, 'rect'); rect.setAttribute('x', x); rect.setAttribute('y', H - h2); rect.setAttribute('width', bw); rect.setAttribute('height', h2); rect.setAttribute('rx', 2); rect.setAttribute('class', 'mg-bar' + (r.quarter === cur ? ' cur' : ''));
-      var t = document.createElementNS(NS, 'title'); t.textContent = qn(r.quarter) + ': ' + (v == null ? 'values look reported in thousands; not added up' : big(v)) + ', ' + int(r.positions) + ' positions'; rect.appendChild(t); g.appendChild(rect);
-      var lab = document.createElementNS(NS, 'text'); lab.setAttribute('x', x + bw / 2); lab.setAttribute('y', H + 13); lab.setAttribute('text-anchor', 'middle'); lab.setAttribute('class', 'mg-ax'); lab.textContent = rows.length <= 6 ? qn(r.quarter) : !i || r.quarter.slice(0, 4) !== rows[i - 1].quarter.slice(0, 4) ? r.quarter.slice(0, 4) : ''; g.appendChild(lab); // more than six quarters: each year once
-      if (v != null && r.quarter === cur) { var vl = document.createElementNS(NS, 'text'); vl.setAttribute('x', x + bw / 2); vl.setAttribute('y', H - h2 - 4); vl.setAttribute('text-anchor', 'middle'); vl.setAttribute('class', 'mg-val'); vl.textContent = big(v); g.appendChild(vl); }
-      svg.appendChild(g);
-    });
-    fig.replaceChildren(fig.querySelector('figcaption') || el('figcaption', { text: 'Reported value by quarter' }), svg);
-  }
   function load(append) {
     if (!CIK) { $('mg-state').textContent = 'No manager CIK in the address.'; return; }
     syncUrl(); var my = ++seq; if (!append) { off = 0; shown = 0; }
-    fetch('/v1/managers/' + CIK + '?sort=' + st.sort + (st.quarter ? '&quarter=' + st.quarter : '') + '&limit=100&offset=' + off, { headers: { Accept: 'application/json', 'X-API-Key': key() } })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); })
-      .then(function (r) {
+    Promise.all([fetch('/v1/managers/' + CIK + '?sort=' + st.sort + (st.quarter ? '&quarter=' + st.quarter : '') + '&limit=100&offset=' + off, { headers: { Accept: 'application/json', 'X-API-Key': key() } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); }), parts()])
+      .then(function (rr) {
+        var r = rr[0], P = rr[1];
         if (my !== seq) return;
         var e = (r.b && r.b.error) || {};
         if (!r.ok) { $('mg-state').hidden = false; $('mg-state').textContent = r.status === 404 ? (e.message || 'No Form 13F is stored for this CIK.') : r.status === 403 && e.code === 'demo_scope' ? 'The demo key opens the showcase companies’ managers only. Connect a free key in the Explorer to open every manager’s 13F portfolio.' : r.status === 403 ? (e.message || 'This key cannot open that portfolio.') : r.status === 422 ? (e.message || 'That quarter is not loaded for this manager.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The manager could not load. Check the connection and try again.'; return; }
@@ -76,25 +62,13 @@
           $('mg-q').textContent = 'Quarter ending ' + dmy(b.quarter);
           if (b.labels && b.labels.disclaimer) $('mg-disc').textContent = b.labels.disclaimer;
           var sel = $('mg-quarter'); sel.replaceChildren.apply(sel, (b.history || []).map(function (h) { return el('option', { value: h.quarter, text: dmy(h.quarter) }); })); sel.value = b.quarter;
-          var fl = [];
-          if (f.value_scale_suspect) fl.push(flag('Values look reported in thousands; left out of totals', 'This 13F’s values look 1,000 times too small, as if still reported in thousands after 2023. They are shown as filed and left out of totals, shares of the portfolio and rankings.', null, 'thousands'));
-          if (f.confidential_omitted) fl.push(flag('Some positions confidential; missing here as on EDGAR', 'The manager asked the SEC for confidential treatment of some positions, so they are not in this 13F.'));
-          $('mg-flags').replaceChildren.apply($('mg-flags'), fl); $('mg-flags').hidden = !fl.length;
+          P.flags(f);
           var tile = function (label, v, prev) { return el('div', {}, [el('b', { text: v }), el('span', { text: label + (prev ? ' · ' + prev + ' the quarter before' : '') })]); };
-          // a quarter with only a 13F notice: its holdings are on the managers the notice names (PM copy)
-          var nt = !!b.notice_only, nb = $('mg-notice');
-          nb.hidden = !nt; $('mg-totals').hidden = nt; $('mg-portfolio').hidden = nt;
-          if (nt) nb.replaceChildren(el('p', {}, [el('b', { text: 'Files notices only. Its holdings are reported by:' }), ' ', el('a', { href: '/docs/flags/#notice-only', text: 'What this means' })]),
-            el('ul', {}, (b.reported_by || []).map(function (x) { return el('li', {}, [x.cik && x.files_holdings_here ? el('a', { href: '/managers/' + parseInt(x.cik, 10) + '/', text: x.name }) : x.name]); })),
-            el('p', {}, ['The notice: ', arch((f.form || '13F-NT') + ' filed ' + dmy(f.filed_date) + ' ↗', f.source_url, (f.form || '13F-NT') + ' on sec.gov')]));
+          P.notice(b, f);
           $('mg-totals').replaceChildren(tile('reported value of positions', big(t.value_usd), t.previous_value_usd != null ? big(t.previous_value_usd) : null), tile('positions', int(t.positions), t.previous_positions != null ? int(t.previous_positions) : null), tile('matched to companies here', int(t.matched_positions), null));
-          hist(b.history, b.quarter);
+          P.hist(b.history, b.quarter);
           $('mg-pos').replaceChildren(el('caption', { class: 'sr-only', text: 'Positions, ' + qn(b.quarter) }), el('thead', {}, [el('tr', {}, [el('th', { scope: 'col', text: 'Company' }), el('th', { scope: 'col', class: 'n', text: 'Shares' }), el('th', { scope: 'col', class: 'n', text: 'Value' }), el('th', { scope: 'col', class: 'n' }, [el('span', { title: 'Derived: the position’s value over the reported value of all positions', text: '% of portfolio' })]), el('th', { scope: 'col', text: 'Change since ' + qn(b.previous_quarter) })])]), el('tbody', { id: 'mg-pos-b' }));
-          var ex = b.exited || [];
-          $('mg-exited-s').hidden = !ex.length;
-          $('mg-ex-sum').textContent = ex.length + ' position' + (ex.length === 1 ? '' : 's') + ' held at ' + dmy(b.previous_quarter) + ' and not at ' + dmy(b.quarter) + '.';
-          $('mg-exited').replaceChildren(el('thead', {}, [el('tr', {}, [el('th', { scope: 'col', text: 'Company' }), el('th', { scope: 'col', class: 'n', text: 'Shares before' }), el('th', { scope: 'col', class: 'n', text: 'Value before' })])]),
-            el('tbody', {}, ex.map(function (x) { return el('tr', {}, [el('th', { scope: 'row' }, who(x.issuer).concat([common(x.class_label) ? null : el('span', { class: 'mg-flag', title: 'Share class', text: x.class_label })])), el('td', { class: 'n', text: int(x.shares_previous) }), el('td', { class: 'n', text: big(x.value_previous_usd) })]); })));
+          P.exited(b);
           $('mg-notes').textContent = (b.notes_detail ? b.notes_detail.filter(function (n) { return n.audience === 'reader'; }).map(function (n) { return n.text; }) : b.notes || []).join(' '); // reader notes (N-01)
           var api = $('mg-api'); api.hidden = false; api.replaceChildren('The same portfolio from the API: ', el('code', { text: 'curl -H "X-API-Key: $KEY" "' + location.origin + '/v1/managers/' + CIK + '?quarter=' + b.quarter + '&sort=' + st.sort + '"' }));
           // P1-14: the first page of positions as CSV, each row with its 13F-HR (pv AV-4 filing__*); only with rows
@@ -110,5 +84,10 @@
       })
       .catch(function () { if (my === seq) $('mg-state').textContent = 'The manager could not load. Check the connection and try again.'; });
   }
+  // the value-by-quarter chart, the sold-out table, the notice-only block and the flags (manager-parts.js) load with
+  // the first request, in parallel with it (budget item 1, 8 Dec)
+  window.prvManager = { $: $, el: el, dmy: dmy, qn: qn, int: int, big: big, flag: flag, arch: arch, who: who, common: common, NS: NS };
+  var partsP = null;
+  function parts() { return partsP || (partsP = new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = '/managers/manager-parts.js'; sc.onload = function () { window.prvManagerParts ? ok(window.prvManagerParts) : no(); }; sc.onerror = function () { partsP = null; no(); }; document.head.appendChild(sc); })); }
   load();
 })();

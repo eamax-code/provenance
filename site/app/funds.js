@@ -61,7 +61,7 @@
     var rest = ns.filter(function (t) { return t !== disc && t !== dates; });
     if (o.onCount) o.onCount(total);
     var src = (cov.files || []).length ? el('p', { class: 'fh-src', text: 'Source: the SEC’s Form N-PORT data sets, ' + (cov.files.length > 1 ? qtr(cov.files[0]) + ' to ' + qtr(cov.files[cov.files.length - 1]) : qtr(cov.files[0])) + ' (' + cov.files.join(', ') + '), as filed.' + (data.length ? ' Each row opens its filing.' : '') }) : null;
-    if (!data.length) { host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: disc })].concat(rest.map(function (t) { return el('p', { class: 'fh-p fh-dates', text: t }); }), [src])); return; }
+    if (!data.length) { host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: disc })].concat(rest.map(function (t) { return el('p', { class: 'fh-p fh-dates', text: t }); }), src ? [src] : [])); return; }
     var sort = o.sort || 'value', shown = data.length, has = !!(b.meta || {}).has_more, nm = o.name || String;
     var body = el('tbody', {}, data.map(function (x) { return row(x, nm); }));
     var sorter = el('span', { class: 'fh-sort', role: 'group', 'aria-label': 'Sort funds' }, [['value', 'Value'], ['pct_of_fund', '% of fund']].map(function (s) {
@@ -83,7 +83,7 @@
     host.replaceChildren.apply(host, [o.head, el('p', { class: 'fh-p', text: disc }), el('p', { class: 'fh-p fh-dates', text: dates }),
       el('div', { class: 'fh-bar' }, [count, el('span', {}, ['Sort by ', sorter])]),
       el('div', { class: 'tw' }, [el('table', { class: 'fh-t' }, [el('thead', {}, [el('tr', {}, ['Fund', 'Report date', 'Shares', 'Value (USD)', '% of fund', 'Filing'].map(function (h, i) { return el('th', { scope: 'col', class: i > 1 && i < 5 ? 'n' : null, text: h }); }))]), body])]),
-      more].concat(rest.map(function (t) { return el('p', { class: 'fh-p', text: t }); }), [src]));
+      more].concat(rest.map(function (t) { return el('p', { class: 'fh-p', text: t }); }), src ? [src] : []));
   }
   window.prvFunds = { load: load, block: block };
 })();

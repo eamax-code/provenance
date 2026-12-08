@@ -34,6 +34,8 @@ BUDGETS = {
     "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 8_500),
     # the figure view (issue #10) left the first load on 24 Nov: page.js loads it on first open
     "company page, figure view (loaded on open)": (["companies/page/figure-view.js"], 5_500),
+    # budget item 1 (8 Dec): the statements, events, filings and API panel, loaded once the first screen is drawn: 4.5 KB
+    "company page, middle sections (loaded after the first screen)": (["companies/page/company-mid.js"], 5_000),
     # chat: 25.3 KB on 23 Nov with C-01/C-02 (figure chips, how, hand-off); 27.3 KB on 24 Nov with C-08
     # (CSV per table, a link per answer, a visible Copy), so the budget went to 28 KB
     # B-G1 (25 Nov): chat and ipos raised to their real first loads, app/app.css counted (no new
@@ -63,6 +65,8 @@ BUDGETS = {
     # Search inside filings (Q-01, 24 Nov): 9.2 KB when added
     # Q-09 (25 Nov): Read the whole section on Item 1A/7 hits
     "search": (["search/index.html", "search/search.css", "search/search.js"], 10_800),
+    # budget item 1 (8 Dec): the hit renderer and the lines under the summary, loaded with the first search: 1.8 KB
+    "search hits (loaded with the first search)": (["search/search-hits.js"], 2_000),
     # Q-09 (25 Nov, PM-approved): a 10-K item as filed, 8.8 KB at launch
     # Q-09 + a11y: matches announced to screen readers (pre-launch checklist)
     "filing section": (["filings/section.html", "filings/section.css", "filings/section.js"], 9_400),
@@ -72,6 +76,8 @@ BUDGETS = {
     "managers": (["managers/index.html", "managers/managers.css", "managers/managers.js"], 10_000),
     # +150 for the footer photo's AVIF/WebP sources (P2-18, 6 Dec)
     "manager": (["managers/manager.html", "managers/managers.css", "managers/manager.js"], 11_150),
+    # budget item 1 (8 Dec): the value chart, flags, notice-only block and sold-out table, loaded with the request: 2.0 KB
+    "manager parts (loaded with the request)": (["managers/manager-parts.js"], 2_300),
     # Q-04 dividends block, a shared lazy module (25 Nov): 4.1 KB gzipped at launch
     "dividends": (["app/dividends.js"], 5_000),
     # Q-07 activist stakes (25 Nov, PM-approved): the Explorer's lazy module 4.8 KB, the page 13.2 KB
