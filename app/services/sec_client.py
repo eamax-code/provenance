@@ -359,25 +359,42 @@ class SecClient:
         )  # fmt: skip
 
     # -- cache -------------------------------------------------------------------------
+    # The cache is gzipped JSON (<sha256 of the URL>.json.gz, about 11 times smaller); entries
+    # written before 8 Dec 2026 are plain <sha256>.json and are still read (scripts/
+    # gzip_sec_cache.py converts them).
     def _cache_path(self, url: str) -> Path:
         name = hashlib.sha256(url.encode("utf-8")).hexdigest()
-        return self._cache_dir / f"{name}.json"
+        return self._cache_dir / f"{name}.json.gz"
+
+    def _legacy_cache_path(self, url: str) -> Path:
+        return self._cache_path(url).with_suffix("")  # <sha256>.json
 
     def _cache_read(self, url: str) -> dict | None:
+        import gzip
+
         path = self._cache_path(url)
-        if not path.exists():
-            return None
         try:
-            return json.loads(path.read_text("utf-8"))
-        except (OSError, ValueError):
+            if path.exists():
+                with gzip.open(path, "rt", encoding="utf-8") as fh:
+                    return json.load(fh)
+            legacy = self._legacy_cache_path(url)
+            if legacy.exists():
+                return json.loads(legacy.read_text("utf-8"))
+        except (OSError, ValueError, EOFError):
             return None
+        return None
 
     def _cache_write(self, url: str, entry: dict) -> None:
+        import gzip
+
         try:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
-            tmp = self._cache_path(url).with_suffix(".tmp")
-            tmp.write_text(json.dumps(entry), "utf-8")
-            tmp.replace(self._cache_path(url))
+            path = self._cache_path(url)
+            tmp = path.with_name(path.name + ".tmp")
+            with gzip.open(tmp, "wt", encoding="utf-8") as fh:
+                json.dump(entry, fh)
+            tmp.replace(path)
+            self._legacy_cache_path(url).unlink(missing_ok=True)  # never a stale plain copy
         except OSError as exc:  # cache is best effort
             log_event(logger, logging.WARNING, "sec cache write failed", error=str(exc))
 

@@ -311,8 +311,11 @@ deletes data. Write what happened, when and what was done in docs/status-<date>.
   df -h ..                       # the host disk that holds Docker and the backups
   docker exec provenance-local-pg psql -U provenance -c "select pg_size_pretty(pg_database_size('provenance'))"
   ```
-- **Fix:** stop the loads first. Free host space (old files in `.sec_cache/`, `.markets_cache/` and
-  `.sec_bulk/` can be fetched again; keep the newest backup). Grow Docker Desktop's disk image if
+- **Fix:** stop the loads first. Free host space (old files in `.markets_cache/` and `.sec_bulk/`
+  can be fetched again; keep the newest backup). `.sec_cache/` is gzipped JSON
+  (`<sha256 of the URL>.json.gz`, about 11 times smaller than the plain `.json` written before
+  8 Dec 2026, which is still read): run `scripts/gzip_sec_cache.py` to convert plain entries
+  rather than delete them, since refetching costs hours at the fair-access rate. Grow Docker Desktop's disk image if
   it is the limit. Never delete database rows to make room. Afterwards `VACUUM (ANALYZE)` the
   tables a failed load touched.
 
