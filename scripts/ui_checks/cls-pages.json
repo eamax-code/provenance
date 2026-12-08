@@ -1,0 +1,26 @@
+{
+  "_note": "UI-G (8 Dec): every data page (<body class=\"data-page\">) loaded fresh, CLS from layout-shift entries without recent input over 5 s; over 0.1 fails, the aim is 0.05. 'file' ties each line to its HTML so a new data page cannot be left out.",
+  "pages": [
+    { "file": "companies/index.html", "path": "/companies/" },
+    { "file": "companies/page/snapshot.html", "path": "/companies/320193" },
+    { "file": "search/index.html", "path": "/search/" },
+    { "file": "search/index.html", "path": "/search/?q=tariff" },
+    { "file": "filings/section.html", "path": "/filings/0000320193-26-000026/1A/" },
+    { "file": "insiders/index.html", "path": "/insiders/" },
+    { "file": "managers/index.html", "path": "/managers/" },
+    { "file": "managers/manager.html", "path": "/managers/1067983/" },
+    { "file": "activists/index.html", "path": "/activists/" },
+    { "file": "ipos/index.html", "path": "/ipos/" },
+    { "file": "calendar/index.html", "path": "/calendar/" },
+    { "file": "listings/index.html", "path": "/listings/" },
+    { "file": "nonprofits/index.html", "path": "/nonprofits/" },
+    { "file": "nonprofits/index.html", "path": "/nonprofits/?q=red%20cross" },
+    { "file": "nonprofits/org/index.html", "path": "/nonprofits/org/?id=us:530196605" },
+    { "file": "coverage/index.html", "path": "/coverage/" },
+    { "file": "status/index.html", "path": "/status/" },
+    { "file": "docs/flags/index.html", "path": "/docs/flags/" },
+    { "file": "docs/errors/index.html", "path": "/docs/errors/" },
+    { "file": "app/index.html", "path": "/app/" },
+    { "file": "app/index.html", "path": "/app/?c=320193" }
+  ]
+}

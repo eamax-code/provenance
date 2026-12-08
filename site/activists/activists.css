@@ -4,8 +4,11 @@
 .ac { max-width: 1240px; margin: 0 auto; padding: 24px var(--m) 56px; font: 400 1rem/1.5 var(--face); color: var(--ink); }
 .ac h1 { font: var(--display-weight) clamp(1.8rem, 1.2rem + 1.8vw, 2.6rem)/1.05 var(--display); letter-spacing: -0.03em; margin: 8px 0 6px; }
 .ac-lede { margin: 0 0 10px; max-width: 80ch; color: var(--soft); }
-.ac .ac-disc { margin: 0 0 2px; }
-.ac > .ac-cov { margin: 0 0 18px; }
+.ac .ac-disc { margin: 0 0 2px; font-weight: 600; }
+/* the shared module's styles for these two lines (app/activists.js), here too so the first paint already has them (UI-G) */
+.ac > .ac-cov { margin: 0 0 18px; font-size: .85rem; color: var(--soft); max-width: 90ch; }
+.ac-cov a { color: var(--ink); text-decoration-line: underline; text-decoration-color: var(--link-line); text-underline-offset: 2px; }
+.ac-rows.is-loading { min-height: 100vh; } /* UI-G: the list keeps a screen while it loads */
 .ac-tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; border-bottom: 1px solid var(--line); margin: 8px 0 12px; }
 .ac-tabs button { min-height: 42px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--soft); font: 700 1.05rem var(--face); cursor: pointer; }
 .ac-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent-hi); }

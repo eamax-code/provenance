@@ -51,13 +51,14 @@
   function draw(off) {
     syncUrl(); var my = ++seq, list = $('ac-rows'), more = $('ac-more'), p = path(off);
     [].forEach.call(document.querySelectorAll('.ac-tabs [role=tab]'), function (t) { var on = t.getAttribute('data-kind') === st.kind; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
-    if (!off) { rows = []; list.textContent = ''; $('ac-sum').textContent = 'Loading…'; }
+    if (!off) { rows = []; list.textContent = ''; $('ac-sum').textContent = 'Loading…'; list.classList.add('is-loading'); }
     more.hidden = true;
     A.load(p.full).then(function (r) {
       if (my !== seq) return;
-      if (!r.ok) { $('ac-sum').textContent = r.status === 404 ? 'Activist stakes are not available on this server yet.' : why(r); return; }
+      if (!r.ok) { list.classList.remove('is-loading'); $('ac-sum').textContent = r.status === 404 ? 'Activist stakes are not available on this server yet.' : why(r); return; }
       var b = r.b, d = b.data || [], m = b.meta || {};
-      $('ac-disc').replaceWith(Object.assign(A.disclaimer(b), { id: 'ac-disc' })); $('ac-cov').replaceWith(Object.assign(A.coverage(b), { id: 'ac-cov' }));
+      // the API's wording replaces the page's only where it differs, so an unchanged line never reflows (UI-G)
+      [['ac-disc', A.disclaimer(b)], ['ac-cov', A.coverage(b)]].forEach(function (x) { var o = $(x[0]); if (o.textContent !== x[1].textContent) o.replaceWith(Object.assign(x[1], { id: x[0] })); });
       rows = rows.concat(d); next = m.has_more ? m.next_offset : null;
       d.forEach(function (x) { list.appendChild(row(x)); });
       if (!rows.length) { var w = range(); $('ac-sum').textContent = 'No ' + KIND[st.kind][1] + ' filed ' + A.dmy(w.since) + ' to ' + (w.until ? A.dmy(w.until) : 'today') + (st.min ? ' at ' + st.min + '% or more' : '') + (hasKey() ? '.' : ' at the showcase companies.'); }
@@ -67,12 +68,14 @@
         var y = new Date(); y.setUTCDate(y.getUTCDate() - 365);
         A.load('/v1/activists?kind=all&since=' + iso(y) + '&limit=10').then(function (f) {
           var fd = (f.ok && f.b && f.b.data) || [];
-          if (my !== seq || !fd.length) return;
+          if (my !== seq) return;
+          list.classList.remove('is-loading');
+          if (!fd.length) return;
           $('ac-sum').textContent += ' The latest 13D filings of any kind at them, newest first:';
           fd.forEach(function (x) { list.appendChild(row(x)); });
         });
       }
-      else summary(next != null);
+      else { summary(next != null); list.classList.remove('is-loading'); }
       more.hidden = next == null;
       // without a key the list covers the showcase companies only (at most 10 rows): said on every keyless view, so an
       // empty list is never read as "no stakes were filed"

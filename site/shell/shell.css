@@ -226,6 +226,9 @@ picture { display: contents; } picture > source { display: none; }
 
 /* Data pages (company, directory, status) close with a compact footer: the independence and
    not-advice statement and the legal links; sync_site_shell leaves the other tiles out of their HTML. */
+/* UI-G: a data page draws below the first screen's fold before its footer, so content arriving from the API never
+   pushes a footer already in view (load-time layout shift) */
+.data-page main:not(:has(#explore)) { min-height: 100vh; align-content: start; } /* the Explorer keeps it per view (app.css) */
 .data-page .site-foot .site-board { display: block; }
 .data-page .site-foot .site-tile.statement { max-width: 90ch; min-height: 0; justify-content: flex-start; }
 

@@ -112,6 +112,19 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 .prov-in { display: grid; gap: 2px; }
 #watchlists-view:not([hidden]) { display: block; }
 #ws-landing:not(:empty) ~ #gate-showcase { display: none; }
+#explore, #company { min-height: 100vh; align-content: start; }
+#listings-meta:empty::before { content: "\a0"; }
+#dir-grid:empty, .panel:has(#listings-table tbody:empty), #cov-metrics:has(> p.muted:only-child) { min-height: 100vh; align-content: start; }
+#ws-landing:empty { min-height: 545px; }
+@media (max-width: 1000px) {#ws-landing:empty { min-height: 681px; }
+
+}
+@media (max-width: 600px) {#ws-landing:empty { min-height: 780px; }
+
+}
+@media (max-width: 420px) {#ws-landing:empty { min-height: 930px; }
+
+}
 .ct { display: grid; gap: 8px; }
 #scr-mode { margin-bottom: 10px; }
 #scr-mode { justify-self: start; }
