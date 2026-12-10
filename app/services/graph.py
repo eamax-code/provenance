@@ -111,10 +111,12 @@ class Ctx:
         self.db = db
         self.as_of = as_of
         self.today = as_of or date.today()
+        self.keep_ended = False  # history reads ended edges too; the plain graph never shows them
         self._companies: dict[str, Company | None] = {}
         self._cusips: dict[str, list[str]] = {}
         self._cusip_cik: dict[str, str] | None = None
         self._subs: dict[str, dict | None] = {}
+        self._subnums: dict[tuple, dict] = {}
         self._departures: set[str] | None = None
         self._is13f: dict[str, bool] = {}
         self._pre: set[str] = set()  # companies whose rows below were read in one go
@@ -158,6 +160,7 @@ class Ctx:
         if d:
             q = q.where(BeneficialOwner.filing_date <= d)
         for r in self.db.scalars(q.order_by(BeneficialOwner.filing_date,
+                                            BeneficialOwner.accession_number,
                                             BeneficialOwner.position)):  # fmt: skip
             for c in {r.holder_cik, r.filer_cik} & set(want):
                 self._held[c].append(r)
@@ -199,10 +202,16 @@ class Ctx:
         q = select(BeneficialOwner).where(BeneficialOwner.subject_cik.in_(want))
         if d:
             q = q.where(BeneficialOwner.filing_date <= d)
-        for r in db.scalars(q.order_by(BeneficialOwner.filing_date, BeneficialOwner.position)):
+        for r in db.scalars(
+            q.order_by(
+                BeneficialOwner.filing_date,
+                BeneficialOwner.accession_number,
+                BeneficialOwner.position,
+            )
+        ):
             self._bo[r.subject_cik].append(r)
         q = select(Form25Notice).where(Form25Notice.cik.in_(want))
-        if d:
+        if d:  # as_of: what the filings showed by that date (PM, 10 Dec)
             q = q.where(Form25Notice.filing_date <= d)
         for n in db.scalars(q.order_by(Form25Notice.filing_date.desc())):
             self._f25[n.cik].append(n)
@@ -294,6 +303,22 @@ class Ctx:
             self._subs[cik] = subsidiaries.latest(self.db, cik, self.as_of)
         return self._subs[cik]
 
+    def sub_numbers(self, cik: str, full: bool = False) -> dict[str, tuple[int, Subsidiary]]:
+        """subsidiary_numbers; today (no as_of) the latest list alone gives the numbers of the
+        names on it, without reading the older lists."""
+        full = full or self.as_of is not None
+        key = (cik, full)
+        if key not in self._subnums:
+            if full:
+                self._subnums[key] = subsidiary_numbers(self.db, cik)
+            else:
+                lst = self.subsidiary_list(cik)
+                nums: dict[str, tuple[int, Subsidiary]] = {}
+                for r in lst["rows"] if lst else []:
+                    nums.setdefault(sub_key(r.name), (r.position, r))
+                self._subnums[key] = nums
+        return self._subnums[key]
+
     def companies(self, ciks) -> dict[str, Company]:
         want = [c for c in set(ciks) if c not in self._companies]
         for i in range(0, len(want), 1000):
@@ -371,9 +396,9 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
     if kind == "org":
         if g.get("orgpos"):
             parent = _cik(g["orgcik"])
-            r = db.scalar(select(Subsidiary).where(Subsidiary.cik == parent,
-                                                   Subsidiary.position == int(g["orgpos"]))
-                          .order_by(Subsidiary.filing_date.desc()).limit(1))  # fmt: skip
+            pos = int(g["orgpos"])
+            r = next((row for n, row in subsidiary_numbers(db, parent).values() if n == pos),
+                     None)  # fmt: skip
             if r is None:
                 raise NodeNotFound(node_id)
             return {
@@ -443,6 +468,30 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
     raise BadNode(node_id)
 
 
+# rule 12d2-2(a)(1)-(4): the class was called for redemption, redeemed or paid at maturity,
+# substituted (a merger or conversion) or its rights extinguished; (b) exchange removal and (c)
+# issuer withdrawal are delistings only, and the security still exists (PM SME, 10 Dec)
+_CEASED = re.compile(r"12d2-2\s*\(a\)\s*\([1-4]\)")
+
+
+def class_ceased(n: Form25Notice) -> bool:
+    """A Form 25 that ends the security itself, not only its listing."""
+    return bool(n.rule_provision and _CEASED.search(n.rule_provision))
+
+
+def f25_issues_edge(n: Form25Notice, source: str, target: str) -> dict | None:
+    """as_of is what the filings we hold showed by that date (PM, 10 Dec). A Form 25 is the
+    first filing we hold that names its class, so the class is shown from the Form 25's filed
+    date (since; history's from_basis first_loaded), and never before it. A class that ceased
+    under 12d2-2(a)(1)-(4) had ended by that filing: no edge on any date. The listing a Form 25
+    removes was never shown by an earlier filing we hold, so no listed_on edge comes from it
+    (G-1g reads the 10-K/10-Q cover's 12(b) classes for real listing spans)."""
+    if class_ceased(n):
+        return None
+    cite = citation(n.cik, n.accession_number, n.form_type, n.filing_date)
+    return edge("issues", source, target, cite, since=n.filing_date, last_seen=n.filing_date)
+
+
 def security_f25_node(n: Form25Notice) -> dict:
     return {
         "id": f"security:{n.cik}:{n.accession_number}",
@@ -498,8 +547,10 @@ def _departed(ctx: Ctx, issuer: str, names: list[str]) -> dict[str, dict]:
 
 
 def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
-    """[(issuer, owner, edge kind, latest row showing it, all rows showing it)] for roles in
-    force on the date: shown on a filing within two years and not ended by an 8-K."""
+    """[(issuer, owner, edge kind, latest row showing it, all rows showing it, the owner's latest
+    row at the issuer)] for roles in force on the date: shown on a filing within two years and
+    not ended by an 8-K. A later filing without the box does not end a role: filers tick these
+    boxes inconsistently (20% of such drops are ticked again later; PM, 10 Dec)."""
     by_pair: dict[tuple, list] = defaultdict(list)
     for r in rows:
         by_pair[(r.issuer_cik, r.owner_cik)].append(r)
@@ -508,8 +559,18 @@ def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
         for flag, kind in ROLE_EDGES:
             shown = [r for r in rs if getattr(r, flag)]
             if shown and (ctx.today - shown[-1].filing_date).days <= 365 * INSIDER_YEARS:
-                out.append((issuer, owner, kind, shown[-1], shown))
+                out.append((issuer, owner, kind, shown[-1], shown, rs[-1]))
     return out
+
+
+def box_attrs(issuer: str, kind: str, latest) -> dict:
+    """box_on_latest_filing: whether the owner's latest Form 3/4/5 at the issuer (by the date)
+    ticks this role's box; when not, latest_filing cites it. A fact about that filing, not an
+    end (PM, 10 Dec)."""
+    flag = dict((k, f) for f, k in ROLE_EDGES)[kind]
+    on = bool(getattr(latest, flag))
+    return {"box_on_latest_filing": on, "latest_filing": None if on else citation(
+        issuer, latest.accession_number, latest.form_type, latest.filing_date)}  # fmt: skip
 
 
 def insiders_of(ctx: Ctx, cik: str) -> dict[str, list]:
@@ -518,7 +579,7 @@ def insiders_of(ctx: Ctx, cik: str) -> dict[str, list]:
     ctx.companies({r[1] for r in roles})  # owners that are companies, in one query
     gone = _departed(ctx, cik, sorted({r[3].owner_name for r in roles}))
     out: dict[str, list] = defaultdict(list)
-    for issuer, owner, kind, last, shown in sorted(  # newest first; the owner breaks a tie
+    for issuer, owner, kind, last, shown, latest in sorted(  # newest first; owner breaks a tie
             roles, key=lambda x: (x[3].filing_date, x[1]), reverse=True):  # fmt: skip
         if last.owner_name in gone and kind != "ten_pct_owner_of":
             continue
@@ -526,8 +587,8 @@ def insiders_of(ctx: Ctx, cik: str) -> dict[str, list]:
         cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
         out[kind].append((edge(kind, nb["id"], f"company:{issuer}", cite,
                                since=shown[0].filing_date, last_seen=last.filing_date,
-                               title=last.officer_title if kind == "officer_of" else None),
-                          nb))  # fmt: skip
+                               title=last.officer_title if kind == "officer_of" else None,
+                               **box_attrs(issuer, kind, latest)), nb))  # fmt: skip
     return out
 
 
@@ -544,13 +605,14 @@ def roles_of(ctx: Ctx, owner: str, me: str) -> dict[str, list]:
         comp = comps.get(issuer)
         if comp is None:
             continue
-        for _, _, kind, last, shown in rs:
+        for _, _, kind, last, shown, latest in rs:
             if last.owner_name in gone and kind != "ten_pct_owner_of":
                 continue
             cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
             out[kind].append((edge(kind, me, f"company:{issuer}", cite,
                                    since=shown[0].filing_date, last_seen=last.filing_date,
-                                   title=last.officer_title if kind == "officer_of" else None),
+                                   title=last.officer_title if kind == "officer_of" else None,
+                                   **box_attrs(issuer, kind, latest)),
                               company_node(comp)))  # fmt: skip
     for kind in out:
         out[kind].sort(key=lambda p: (p[0]["last_seen"] or "", p[0]["target"]), reverse=True)
@@ -607,7 +669,13 @@ def stakes_by(ctx: Ctx, holder_cik: str, me: str) -> list:
         )
         if ctx.as_of:
             q = q.where(BeneficialOwner.filing_date <= ctx.as_of)
-        rows = ctx.db.scalars(q.order_by(BeneficialOwner.filing_date, BeneficialOwner.position))
+        rows = ctx.db.scalars(
+            q.order_by(
+                BeneficialOwner.filing_date,
+                BeneficialOwner.accession_number,
+                BeneficialOwner.position,
+            )
+        )
     latest: dict[str, list] = {}
     for r in rows:
         cur = latest.get(r.subject_cik)
@@ -641,20 +709,25 @@ def subsidiaries_of(ctx: Ctx, cik: str) -> list:
     lst = ctx.subsidiary_list(cik)
     if not lst:
         return []
+    nums = ctx.sub_numbers(cik)
+    firsts = {}  # name key -> its numbered row: one edge per subsidiary, matched by that row
+    for r in lst["rows"]:
+        firsts.setdefault(sub_key(r.name), r)
     matched = (
         ctx._named
-        if cik in ctx._pre
-        else company_graph._companies_named(ctx.db, [r.name for r in lst["rows"]])
+        if cik in ctx._pre and ctx.as_of is None
+        else company_graph._companies_named(ctx.db, [nums[k][1].name for k in firsts])
     )
     cite = citation(cik, lst["accession_number"], lst["form_type"], lst["filing_date"])
     out = []
-    for r in lst["rows"]:
-        comp = matched.get(r.name)
+    for k, r in firsts.items():
+        n, first = nums[k]
+        comp = matched.get(first.name)
         if comp is not None and comp.cik != cik:
             nb = company_node(comp)
         else:
             nb = {
-                "id": f"org:{cik}:{r.position}",
+                "id": f"org:{cik}:{n}",
                 "kind": "org",
                 "label": _unnumbered(r.name),
                 "attrs": {"jurisdiction": r.jurisdiction} if r.jurisdiction else {},
@@ -680,11 +753,64 @@ def _unnumbered(name: str) -> str:
     return re.sub(r"^\s*\(?\d{1,4}[.)]\s+", "", name or "") or name
 
 
+# trailing notes on an Exhibit 21 name that never tell two subsidiaries apart: ownership, status,
+# (in)direct, footnote marks. A country, state, series or branch in parentheses is part of the
+# name: "Honeywell Limited (Hong Kong)" is not "Honeywell Limited" (gate seed 20261258)
+_SUB_NOTE = re.compile(
+    r"(?:\s*(?:\([^()]*\d+(?:\.\d+)?\s*%[^()]*\)"  # (50%), (50% owned), (100% ownership)
+    r"|\((?:dormant|inactive|non-operating|non-consolidated|superseded|shelf entity"
+    r"|(?:in|under) (?:members' |creditors' )?(?:voluntary )?liquidation|in receivership"
+    r"|dissolved(?: [\d/.-]+)?|(?:in)?direct(?:ly)?(?: (?:owned|held))?|wholly[- ]owned"
+    r"|from [a-z]+ \d{1,2}, \d{4}|cont\.?|continued|note:[^()]*)\)"  # status, dates, notes
+    r"|\(\d{1,2}\)|\([a-z]\)|\(\*+\)|\(#\)|\*+|#|[†‡]|\[(?:\d{1,2}|[a-z])\]))+\s*$",
+    re.I,
+)
+
+
+def sub_key(name: str) -> str:
+    """An Exhibit 21 name as matched across lists: without trailing notes, so "SUBSIDIARY LLC
+    (indirect)" is the same subsidiary, and "Alpha Ltd (Australia)" is not "Alpha Ltd"."""
+    from app.services.subsidiaries import _norm
+
+    n = _SUB_NOTE.sub("", name or "")
+    return _norm(n or name or "")
+
+
+def subsidiary_numbers(db: Session, cik: str) -> dict[str, tuple[int, Subsidiary]]:
+    """{name key: (n, row)} over every Exhibit 21 list of the parent, so org:<cik>:<n> names one
+    subsidiary on every date (plain and history agree, 10 Dec): n is the name's position in the
+    latest list; a name only in older lists is numbered after the latest list's last position,
+    most recent list first. row is the name's first row in the latest list holding it."""
+    out: dict[str, tuple[int, Subsidiary]] = {}
+    older: list[tuple[str, Subsidiary]] = []
+    latest, base, seen = None, 0, set()
+    for r in db.scalars(select(Subsidiary).where(Subsidiary.cik == cik).order_by(
+            Subsidiary.filing_date.desc(), Subsidiary.accession_number.desc(),
+            Subsidiary.position)):  # fmt: skip
+        latest = latest or r.accession_number
+        k = sub_key(r.name)
+        if k in seen:
+            continue
+        seen.add(k)
+        if r.accession_number == latest:
+            out[k] = (r.position, r)
+            base = max(base, r.position + 1)
+        else:
+            older.append((k, r))
+    for i, (k, r) in enumerate(older):
+        out[k] = (base + i, r)
+    return out
+
+
 def parent_of(ctx: Ctx, parent: str, position: int, me: str) -> list:
 
     lst = ctx.subsidiary_list(parent)
     comp = ctx.companies([parent]).get(parent)
-    if not lst or comp is None or not any(r.position == position for r in lst["rows"]):
+    if not lst or comp is None:
+        return []
+    key = next((k for k, (n, _) in ctx.sub_numbers(parent, full=True).items() if n == position),
+               None)  # fmt: skip
+    if key is None or not any(sub_key(r.name) == key for r in lst["rows"]):
         return []
     cite = citation(parent, lst["accession_number"], lst["form_type"], lst["filing_date"])
     return [
@@ -870,14 +996,14 @@ def securities_of(ctx: Ctx, c: Company) -> list:
         notices = ctx._f25[c.cik]
     else:
         q = select(Form25Notice).where(Form25Notice.cik == c.cik)
-        if ctx.as_of:
+        if ctx.as_of:  # filed by the date: never a later Form 25 (no look-ahead)
             q = q.where(Form25Notice.filing_date <= ctx.as_of)
         notices = ctx.db.scalars(q.order_by(Form25Notice.filing_date.desc()))
     for n in notices:
         nb = security_f25_node(n)
-        cite = citation(n.cik, n.accession_number, n.form_type, n.filing_date)
-        out.append((edge("issues", f"company:{c.cik}", nb["id"], cite, until=n.filing_date,
-                         last_seen=n.filing_date), nb))  # fmt: skip
+        e = f25_issues_edge(n, f"company:{c.cik}", nb["id"])
+        if e is not None:
+            out.append((e, nb))
     if c.lei:
         for li in _listings(ctx, ListedInstrument.issuer_lei == c.lei):
             nb = {
@@ -890,13 +1016,21 @@ def securities_of(ctx: Ctx, c: Company) -> list:
     return out
 
 
+def listing_start(li: ListedInstrument):
+    return li.admission_approved_date or li.first_trade_date or li.admission_requested_date
+
+
 def _listings(ctx: Ctx, cond) -> list:
+    """Listings in force on the date (admitted by it, not terminated by it); with keep_ended
+    (history), every listing."""
     q = select(ListedInstrument).where(cond, ListedInstrument.isin.is_not(None))
     rows = list(ctx.db.scalars(q))
+    if ctx.keep_ended:
+        return rows
     d = ctx.today
     keep = []
     for li in rows:
-        start = li.admission_approved_date or li.first_trade_date or li.admission_requested_date
+        start = listing_start(li)
         if start and start > d:
             continue
         if li.termination_date and li.termination_date <= d:
@@ -910,8 +1044,8 @@ def _listing_edge(kind: str, source: str, target: str, li: ListedInstrument, cik
     # the issuer's latest SEC filing as the anchor and the venue's record as `other`
     return edge(kind, source, target, {"form": None, "filed_date": None, "accession_number": None,
                                        "url": None, "other": li.source_url},
-                since=li.admission_approved_date or li.first_trade_date,
-                until=li.termination_date, mic=li.mic, symbol=li.symbol)  # fmt: skip
+                since=listing_start(li), until=li.termination_date, mic=li.mic,
+                symbol=li.symbol)  # fmt: skip
 
 
 def latest_filing_cite(ctx: Ctx, cik: str) -> dict | None:
@@ -921,6 +1055,21 @@ def latest_filing_cite(ctx: Ctx, cik: str) -> dict | None:
     f = ctx.db.scalar(q.order_by(Filing.filing_date.desc(), Filing.accession_number.desc())
                       .limit(1))  # fmt: skip
     return citation(cik, f.accession_number, f.form_type, f.filing_date) if f else None
+
+
+def first_filing_cites(ctx: Ctx, ciks) -> dict[str, dict]:
+    """{cik: citation of its first periodic filing held}: located_in and same_ein are shown from
+    that filing on (the plain response needs a filing by the date), history's span starts there."""
+    ciks = sorted(set(ciks))
+    out: dict[str, dict] = {}
+    for i in range(0, len(ciks), 1000):
+        for f in ctx.db.execute(select(Filing.cik, Filing.accession_number, Filing.form_type,
+                                       Filing.filing_date).where(
+                Filing.cik.in_(ciks[i:i + 1000]), Filing.form_type.in_(PERIODIC_FORMS))
+                .order_by(Filing.cik, Filing.filing_date, Filing.accession_number)):  # fmt: skip
+            if f.cik not in out:
+                out[f.cik] = citation(f.cik, f.accession_number, f.form_type, f.filing_date)
+    return out
 
 
 def place_of(c: Company) -> str | None:
@@ -1126,12 +1275,11 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
         else:
             n = ctx.db.get(Form25Notice, g["f25acc"])
             comp = ctx.companies([n.cik]).get(n.cik) if n else None
-            if comp is not None:
-                by["issues"] = [(edge("issues", f"company:{comp.cik}", node["id"],
-                                      citation(n.cik, n.accession_number, n.form_type,
-                                               n.filing_date),
-                                      until=n.filing_date, last_seen=n.filing_date),
-                                 company_node(comp))]  # fmt: skip
+            # filed by the date, and not a class that ceased (f25_issues_edge); no listed_on
+            if comp is not None and n.filing_date <= ctx.today:
+                e = f25_issues_edge(n, f"company:{comp.cik}", node["id"])
+                if e is not None:
+                    by["issues"] = [(e, company_node(comp))]
     elif kind == "place":
         got, total = companies_in(ctx, g["place"], node["id"], cap)
         by["located_in"] = got
@@ -1141,6 +1289,10 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
         np = ctx.db.get(Nonprofit, g["np"])
         if np is not None:
             by["same_ein"] = company_of_ein(ctx, np, node["id"])
+    if not ctx.keep_ended:  # in force on the date: until is after it (or none)
+        d = ctx.today.isoformat()
+        by = {k: [(e, nb) for e, nb in v if not (e.get("until") and e["until"] <= d)]
+              for k, v in by.items()}  # fmt: skip
     by = {k: v for k, v in by.items() if v}
     available = {k: extra_total.get(k, len(v)) for k, v in by.items()}
     kept = _share(by, cap)
@@ -1267,7 +1419,11 @@ def _history(ctx: Ctx, center: dict, kinds, edge_kinds, limit: int) -> dict:
     from app.services import graph_history
 
     ok = _filters(kinds, edge_kinds)
-    pairs, available, kept_by, coverage = graph_history.history_expand(ctx, center, limit - 1)
+    # the neighbours the plain response keeps today come first under the cap
+    plain, _, _ = expand(Ctx(ctx.db, None), center, limit - 1)
+    prefer = {nb["id"] for _, nb in plain}
+    pairs, available, kept_by, coverage = graph_history.history_expand(ctx, center, limit - 1,
+                                                                        prefer)  # fmt: skip
     nodes = {center["id"]: center}
     edges: dict[str, dict] = {}
     omitted: dict[str, int] = defaultdict(int)
@@ -1301,7 +1457,10 @@ def _history(ctx: Ctx, center: dict, kinds, edge_kinds, limit: int) -> dict:
         "ordering": "nodes by edge_count in this response, then label; a count, not a score",
         "notes": NOTES + ["History: each edge's spans say when a filing first showed it and the "
                           "filing (or rule) that ended it; before coverage[kind].from nothing "
-                          "is loaded for that kind."],
+                          "is loaded for that kind.",
+                          "Under the cap, history keeps first what is in force today; at an "
+                          "earlier date, holders that were largest then may sit beyond the cap "
+                          "(the as_of response at that date shows them)."],
     }  # fmt: skip
 
 

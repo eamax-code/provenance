@@ -2928,7 +2928,8 @@ class KnowledgeGraphNeighborhoodResponse(_Documented):
     coverage: dict[str, dict[str, str | None]] | None = Field(
         None,
         description="History mode: where each edge kind's history starts (from: a period for 13F "
-        "and N-PORT, with from_filed, the first filed date loaded; null for issues)",
+        "and N-PORT, with from_filed, the first filed date loaded; for issues, the first Form 25 "
+        "held)",
     )
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]

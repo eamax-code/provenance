@@ -3,13 +3,16 @@ that was ever in force around a node, each with its spans: when a filing first s
 the filing (or the rule) that ended it. Depth 1. The time scrubber filters spans locally.
 
 Span ends (to_basis):
-- filing: a filing shows the end (a Form 3/4/5 without the role, an 8-K departure, the next
+- filing: a filing shows the end (an 8-K departure, the next
   13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G
   below 5%, a Form 25);
-- two_years_without_filing: an insider role with no departure on file; `to` is the last filing
-  plus two years;
-- not_reported: a 13F manager that filed nothing for the next quarter; `to` is that quarter's
-  end.
+- two_years_without_filing: an insider role with no departure on file; shown through the day two
+  years after its last filing, `to` the day after;
+- not_reported: a rule end, not a filed one: a 13F manager with no report for the quarter in
+  force by its deadline (`to` is the deadline), or an N-PORT report older than the plain
+  response's 400-day window (`to` is report_date + 401 days).
+Plain and history agree (PM, 10 Dec): on every date, the edges in force here are the plain
+(as_of) response's edges, read by the same rules.
 Before a kind's `coverage` date nothing can be read: it means not loaded, not absent."""
 
 from __future__ import annotations
@@ -32,6 +35,11 @@ from app.db.models import (
 from app.services import graph as G
 
 TWO_YEARS = timedelta(days=365 * G.INSIDER_YEARS)
+# the plain response shows a role through the day two years after its last filing; the span
+# ends the day after (plain and history agree, 10 Dec)
+TWO_YEARS_END = TWO_YEARS + timedelta(days=1)
+# an N-PORT report older than the plain response's window is no longer in force
+NPORT_WINDOW_END = timedelta(days=G.NPORT_WINDOW_DAYS + 1)
 COMPLETE_QUARTER_SHARE = (
     0.5  # a 13F quarter counts as loaded with half the busiest quarter's filers
 )
@@ -93,8 +101,9 @@ def _replay(obs: list[tuple], cite) -> list[dict]:
                 if held:
                     on = f
                 else:
-                    off = f  # None: a period with no report
-            latest, held_now, applied = period, held, True
+                    off = f  # None: a rule end (no report by the deadline, a stale report)
+            latest, held_now = period, held
+            applied = applied or f is not None  # a rule end is not a filing we hold
         if held_now and not was:
             start = (d, on, "filing" if seen else "first_loaded")
         elif was and not held_now:
@@ -139,9 +148,10 @@ def _departure(ctx: G.Ctx, issuer: str, name_as_filed: str):
 
 
 def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> list[dict]:
-    """Spans of one role from one owner's filings at one issuer (date order). from_basis is
-    "filing" when a Form 3 starts the role or an earlier filing by the owner at the issuer did
-    not show it (or showed it ended), else "first_loaded"."""
+    """Spans of one role from one owner's filings at one issuer (date order), as the plain
+    response reads them: shown on a filing, ended by an 8-K departure or two years after the
+    last filing showing it. from_basis is "filing" when a Form 3 starts the role or an earlier
+    filing by the owner at the issuer did not show it, else "first_loaded"."""
     out, start, last, before, gap = [], None, None, False, False
     fb = "first_loaded"
     for r in rows:
@@ -151,7 +161,7 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                 out.append(
                     span(
                         start.filing_date,
-                        last.filing_date + TWO_YEARS,
+                        last.filing_date + TWO_YEARS_END,
                         _cite_row(start, issuer),
                         None,
                         "two_years_without_filing",
@@ -166,17 +176,17 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                 fb = "filing" if shown else "first_loaded"
                 gap = False
             last = r
-        elif start is not None:  # a filing by the same owner that no longer shows the role
-            out.append(span(start.filing_date, r.filing_date, _cite_row(start, issuer),
-                            _cite_row(r, issuer), "filing", fb))  # fmt: skip
-            start = None
+        # a filing by the same owner without the box does not end the role (box_on_latest_filing
+        # says so): filers tick these boxes inconsistently (PM, 10 Dec)
         before = True
     if start is not None:
+        when = None
         if departure is not None and flag != "is_ten_percent_owner":
             from app.services import leadership
 
             when = leadership.effective_date(departure.effective) or departure.filing_date
-        if departure is not None and flag != "is_ten_percent_owner" and when > start.filing_date:
+        # a departure ends the role unless the two-year rule ended it first
+        if when is not None and start.filing_date < when < last.filing_date + TWO_YEARS_END:
             out.append(span(start.filing_date, when, _cite_row(start, issuer),
                             G.citation(issuer, departure.accession_number, "8-K",
                                        departure.filing_date), "filing", fb))  # fmt: skip
@@ -184,7 +194,7 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
             out.append(
                 span(
                     start.filing_date,
-                    last.filing_date + TWO_YEARS,
+                    last.filing_date + TWO_YEARS_END,
                     _cite_row(start, issuer),
                     None,
                     "two_years_without_filing",
@@ -224,6 +234,8 @@ def _role_edges(ctx: G.Ctx, rows, center_is_issuer: bool, me: str) -> dict[str, 
                 title = next((r.officer_title for r in reversed(rs) if r.is_officer), None)
                 if title:
                     e["attrs"]["title"] = title
+            e["attrs"].update({k: v for k, v in G.box_attrs(issuer, kind, rs[-1]).items()
+                               if v is not None})  # the latest filing held  # fmt: skip
             out[kind].append((e, nb))
     for kind in out:
         out[kind].sort(key=lambda p: (p[0]["spans"][-1]["from"] or "", p[0]["id"]), reverse=True)
@@ -293,31 +305,63 @@ def stake_spans(schedules: list[tuple], subject: str) -> tuple[list[dict], float
     return _nonempty(out), top
 
 
+def _merge(spans: list[dict]) -> list[dict]:
+    """One edge's spans from several groups, joined where they meet or overlap."""
+    out: list[dict] = []
+    for x in sorted(spans, key=lambda x: (x["from"] or "", x["to"] or "9999")):
+        last = out[-1] if out else None
+        if last and last["to"] is not None and (x["from"] or "") <= last["to"]:
+            if x["to"] is None or x["to"] > last["to"]:
+                last.update(to=x["to"], citation_to=x["citation_to"], to_basis=x["to_basis"])
+        elif last and last["to"] is None:
+            continue
+        else:
+            out.append(dict(x))
+    return out
+
+
 def stakes_in_history(ctx: G.Ctx, cik: str) -> list:
+    """Stakes in the company, grouped as the plain response groups them
+    (beneficial_owners.holders: per filer, its latest schedule in force), each schedule's
+    holder node as that schedule names it: an edge is in force while the group's latest
+    schedule names that holder at or above 5% (plain and history agree, 10 Dec)."""
     from app.services import beneficial_owners as bo
 
     rows = list(ctx.db.scalars(select(BeneficialOwner).where(BeneficialOwner.subject_cik == cik)
                                .order_by(BeneficialOwner.filing_date,
                                          BeneficialOwner.position)))  # fmt: skip
-    by_holder: dict[str, list] = defaultdict(list)
-    names: dict[str, tuple] = {}
+    groups: dict[str, list] = defaultdict(list)  # filer -> [(first row, pct, holder cik, main)]
     for acc_rows in _group(rows).values():
         main = bo._main(acc_rows)
-        h = main.holder_cik or acc_rows[0].filer_cik
-        if not h:
-            continue
-        by_holder[h] += acc_rows
-        names[h] = (main.holder_name, main.holder_type)
-    ctx.companies(by_holder)
-    ctx.filers_13f(by_holder)
+        key = acc_rows[0].filer_cik or main.holder_cik or main.holder_name.lower()
+        pct = max((float(r.percent) for r in acc_rows if r.percent is not None), default=None)
+        groups[key].append((acc_rows[0], pct, main.holder_cik or acc_rows[0].filer_cik, main))
+    ciks = {h for g in groups.values() for _, _, h, _ in g if h}
+    ctx.companies(ciks)
+    ctx.filers_13f(ciks)
+    spans_of: dict[str, list] = defaultdict(list)
+    nodes, top = {}, defaultdict(float)
+    for scheds in groups.values():
+        scheds.sort(key=lambda x: (x[0].filing_date, x[0].accession_number))
+        ids = []
+        for _r, _pct, h, main in scheds:
+            nb = G.holder_node(ctx, h, main.holder_name, main.holder_type) if h else None
+            ids.append(nb["id"] if nb else None)
+            if nb:
+                nodes[nb["id"]] = nb  # the latest schedule's naming wins the label
+        for nid in dict.fromkeys(i for i in ids if i):
+            mine = [
+                (r, pct if i == nid else 0.0) for (r, pct, _, _), i in zip(scheds, ids, strict=True)
+            ]
+            sp, t = stake_spans(mine, cik)
+            spans_of[nid] += sp
+            top[nid] = max(top[nid], t or 0)
     out = []
-    for h, hrows in by_holder.items():
-        spans, top = stake_spans(_schedules(hrows), cik)
-        if not spans:
-            continue
-        nb = G.holder_node(ctx, h, *names[h])
-        out.append((hedge("activist_stake", nb["id"], f"company:{cik}", spans,
-                          percent=top), nb))  # fmt: skip
+    for nid, sp in spans_of.items():
+        sp = _merge(sp)
+        if sp:
+            out.append((hedge("activist_stake", nid, f"company:{cik}", sp,
+                              percent=top[nid] or None), nodes[nid]))  # fmt: skip
     out.sort(key=lambda p: (-(p[0]["attrs"].get("percent") or 0), p[0]["id"]))
     return out
 
@@ -325,7 +369,8 @@ def stakes_in_history(ctx: G.Ctx, cik: str) -> list:
 def stakes_by_history(ctx: G.Ctx, holder: str, me: str) -> list:
     rows = list(ctx.db.scalars(select(BeneficialOwner).where(
         (BeneficialOwner.holder_cik == holder) | (BeneficialOwner.filer_cik == holder))
-        .order_by(BeneficialOwner.filing_date, BeneficialOwner.position)))  # fmt: skip
+        .order_by(BeneficialOwner.filing_date, BeneficialOwner.accession_number,
+                  BeneficialOwner.position)))  # fmt: skip
     by_subject: dict[str, list] = defaultdict(list)
     for r in rows:
         by_subject[r.subject_cik].append(r)
@@ -352,16 +397,7 @@ def _group(rows) -> dict[str, list]:
 # -- Exhibit 21 -----------------------------------------------------------------------------------
 
 
-def _sub_key(name: str) -> str:
-    """A subsidiary's name for matching across lists: without trailing notes such as
-    "(indirect)", "(1)" or "*" ("SUZANO PACKAGING LLC (indirect)" is still SUZANO PACKAGING LLC;
-    G-1b gate, 10 Dec)."""
-    import re
-
-    from app.services.subsidiaries import _norm
-
-    n = re.sub(r"(?:\s*(?:\([^()]{0,40}\)|\*+|\[\d+\]))+\s*$", "", name or "")
-    return _norm(n or name or "")
+_sub_key = G.sub_key
 
 
 def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
@@ -377,16 +413,14 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     order = sorted(lists.values(), key=lambda rs: (rs[0].filing_date, rs[0].accession_number))
     if not order:
         return [], None
-    names = {}
-    for rs in order:
-        for r in rs:
-            names[_norm(r.name)] = r  # the latest row for each name
-    matched = company_graph._companies_named(ctx.db, [r.name for r in names.values()])
+    nums = ctx.sub_numbers(cik, full=True)  # org:<cik>:<n>, as the plain response numbers them
+    matched = company_graph._companies_named(ctx.db, [r.name for _, r in nums.values()])
+    keysets = [{_norm(r.name) for r in rs} for rs in order]
     out = []
-    for key, last in names.items():
+    for key, (n_id, last) in nums.items():
         spans, start = [], None
         for n, rs in enumerate(order):
-            present = any(_norm(r.name) == key for r in rs)
+            present = key in keysets[n]
             cite = G.citation(cik, rs[0].accession_number, rs[0].form_type, rs[0].filing_date)
             if present and start is None:  # not in an earlier list held: a filing shows it
                 start = (rs[0].filing_date, cite, "filing" if n else "first_loaded")
@@ -404,7 +438,7 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
             nb = G.company_node(comp)
         else:
             nb = {
-                "id": f"org:{cik}:{last.position}",
+                "id": f"org:{cik}:{n_id}",
                 "kind": "org",
                 "label": G._unnumbered(last.name),
                 "attrs": {"jurisdiction": last.jurisdiction} if last.jurisdiction else {},
@@ -465,24 +499,56 @@ def _complete_quarters(ctx: G.Ctx) -> list[date]:
     return sorted(q for q, n in rows if n >= top * COMPLETE_QUARTER_SHARE)
 
 
-def _quarter_spans(present: list[tuple], quarters: list[date], filed: dict, holder: str,
-                   cite_of, steps: dict | None = None) -> list[dict]:  # fmt: skip
-    """steps: {quarter: [(filing, held after it)]}, every holdings filing of the holder for that
-    quarter in filing order (an original, then its amendments), so a restatement never replaces
-    its original's date (fix gate, seed 20261251). Without steps, present ([(quarter, filing)]
-    for the quarters holding it) and filed ({quarter: filing}) give one step per quarter. A
-    quarter with no 13F holdings report, after the holder's first, ends a span at the quarter's
-    end (not_reported)."""
-    if steps is None:
-        have = dict(present)
-        steps = {q: [(have.get(q, f), q in have)] for q, f in filed.items()}
-    first = min(steps) if steps else None
+def all_quarters(ctx: G.Ctx) -> list[date]:
+    return _memoised("13f_all_quarters", lambda: _all_quarters(ctx))
+
+
+def _all_quarters(ctx: G.Ctx) -> list[date]:
+    """Every quarter end from the first 13F period loaded through the quarter in force today
+    (thirteenf.complete_quarter), filed for or not: the quarters the plain response steps
+    through."""
+    from app.services import thirteenf
+
+    first = ctx.db.scalar(select(func.min(Filing13F.report_period)).where(
+        Filing13F.form_type.in_(thirteenf.HOLDINGS_FORMS)))  # fmt: skip
+    last = thirteenf.complete_quarter(date.today(), thirteenf.loaded_through(ctx.db))
+    if first is None or last is None:
+        return []
+    out, q, first = [], last, thirteenf.quarter_ends(first)
+    while q >= first:
+        out.append(q)
+        q = thirteenf.previous_quarter(q)
+    return out[::-1]
+
+
+def _quarter_spans(steps: dict, quarters: list[date], cite_of) -> list[dict]:
+    """The served rule (graph.managers_of; plain and history agree, PM 10 Dec): on date d the
+    quarter in force is the latest whose 13F deadline has passed by d, and a manager holds what
+    its filings for that quarter made by d put in force. steps: {quarter: [(filing, held after
+    it)]}, every holdings filing of the quarter in filing order (an original, then amendments).
+    A quarter comes into force on its deadline with the filings made by then (so a span's from
+    is max(deadline, filed date), cited to the filing); a later filing for it counts on its own
+    date until the next quarter's deadline. No filing for the quarter by its deadline ends a
+    span there (not_reported, a rule end), and a late filing restarts it."""
+    from app.services.thirteenf import due_date
+
+    if not steps:
+        return []
+    first = min(steps)
     obs = []
     for q in quarters:
-        if q in steps:
-            obs += [(f.filing_date, q, held, f) for f, held in steps[q]]
-        elif first is not None and q > first:
-            obs.append((q, q, False, None))
+        if q < first:
+            continue
+        due, seq = due_date(q), steps.get(q, [])
+        by_due = [s for s in seq if s[0].filing_date <= due]
+        f, held = None, False
+        if by_due:  # cited to the first filing of the state in force at the deadline: the
+            k, held = len(by_due) - 1, by_due[-1][1]  # original, not a restatement repeating it
+            while k > 0 and by_due[k - 1][1] == held:
+                k -= 1
+            f = by_due[k][0]
+        obs.append((due, q, held, f))
+        obs += [(f.filing_date, q, held, f) for f, held in seq if f.filing_date > due]
     return _replay(obs, cite_of)
 
 
@@ -507,15 +573,19 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     from app.services import thirteenf
 
     codes = ctx.cusips(cik)
-    quarters = complete_quarters(ctx)
+    complete, quarters = complete_quarters(ctx), all_quarters(ctx)
+    start = complete[0] if complete else None
     if not codes or not quarters:
-        return [], quarters[0] if quarters else None
+        return [], start
     value: dict[tuple, float] = defaultdict(float)  # (accession) -> value of this issuer
+    shares: dict[str, float] = defaultdict(float)
     acc_filer: dict[str, str] = {}
-    for acc, filer, val in ctx.db.execute(select(
-            Holding13F.accession_number, Holding13F.filer_cik, Holding13F.value_usd).where(
+    for acc, filer, val, sh in ctx.db.execute(select(
+            Holding13F.accession_number, Holding13F.filer_cik, Holding13F.value_usd,
+            Holding13F.shares).where(
             Holding13F.cusip.in_(codes), Holding13F.report_period.in_(quarters))):  # fmt: skip
         value[acc] += float(val or 0)
+        shares[acc] += float(sh or 0)
         acc_filer[acc] = filer
     filers = sorted(set(acc_filer.values()))
     per: dict[tuple, list] = defaultdict(list)
@@ -541,7 +611,9 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
         for k in range(len(fs)):  # the in-force set after each filing (original, amendments)
             cur = _in_force(fs[: k + 1])
             held = sum(value.get(f.accession_number, 0.0) for f in cur)
-            h = any(f.accession_number in value for f in cur) and held > 0
+            # as thirteenf.effective_positions: the in-force filings' shares add to more than 0
+            # (a 0 value as filed still counts)
+            h = sum(shares.get(f.accession_number, 0.0) for f in cur) > 0
             seq.append((fs[k], h))
             if h:
                 top[filer] = max(top[filer], held)
@@ -550,12 +622,15 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
         names[filer] = fs[-1].filer_name
     out = []
     ctx.hist_total["holds"] = len(present)
-    for filer in sorted(present, key=lambda f: (-top[f], f))[: ctx.hist_cap]:
+    ranked = sorted(present, key=lambda f: (-top[f], f))
+    keep = ranked[: ctx.hist_cap] + [f for f in ranked[ctx.hist_cap :]
+                                     if f"fund:{f}" in ctx.hist_prefer]  # fmt: skip
+    for filer in keep:  # the largest ever, and every manager the plain response keeps today
 
         def cite(f, h=filer):
             return G.citation(h, f.accession_number, f.form_type, f.filing_date)
 
-        spans = _quarter_spans([], quarters, {}, filer, cite, steps[filer])
+        spans = _quarter_spans(steps[filer], quarters, cite)
         if not spans:  # held only in a late filing for an older quarter: never in force
             continue
         nb = {
@@ -565,7 +640,7 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
             "attrs": {"fund_kind": "manager"},
         }
         out.append((hedge("holds", nb["id"], f"company:{cik}", spans, value_usd=top[filer]), nb))
-    return out, quarters[0]
+    return out, start
 
 
 def portfolio_history(ctx: G.Ctx, filer: str, me: str) -> tuple[list, date | None]:
@@ -573,7 +648,7 @@ def portfolio_history(ctx: G.Ctx, filer: str, me: str) -> tuple[list, date | Non
     replayed in filing order (an original, then its amendments) with the in-force set after it."""
     from app.services import fund_managers, thirteenf
 
-    quarters = complete_quarters(ctx)
+    complete, quarters = complete_quarters(ctx), all_quarters(ctx)
     cmap = ctx.cusip_cik()
     by_q: dict[date, list] = defaultdict(list)
     for f in ctx.db.execute(select(Filing13F.accession_number, Filing13F.form_type,
@@ -609,15 +684,15 @@ def portfolio_history(ctx: G.Ctx, filer: str, me: str) -> tuple[list, date | Non
     for issuer in sorted(top, key=lambda i: (-top[i], i)):
         if issuer not in comps:
             continue
-        steps = {q: [(f, value.get(issuer, 0) > 0) for f, value in seq] for q, seq in seqs.items()}
-        spans = _quarter_spans([], quarters, {}, filer,
+        steps = {q: [(f, issuer in value) for f, value in seq] for q, seq in seqs.items()}
+        spans = _quarter_spans(steps, quarters,
                                lambda f: G.citation(filer, f.accession_number, f.form_type,
-                                                    f.filing_date), steps)  # fmt: skip
+                                                    f.filing_date))  # fmt: skip
         if not spans:
             continue
         out.append((hedge("holds", me, f"company:{issuer}", spans, value_usd=top[issuer]),
                     G.company_node(comps[issuer])))  # fmt: skip
-    return out, quarters[0] if quarters else None
+    return out, complete[0] if complete else None
 
 
 # -- N-PORT by report ---------------------------------------------------------------------------
@@ -641,15 +716,13 @@ def _nport_coverage(ctx: G.Ctx) -> date | None:
 
 
 def _series_reports(ctx: G.Ctx, series: list[str]) -> dict[str, list]:
-    """{series: every report filed for it since coverage starts, an original and any amendment,
-    in filing order}. An amended N-PORT restates the whole report, so each filing's holdings are
-    the report in force from its date; the replay keeps the original's date (fix gate)."""
+    """{series: every report loaded for it, an original and any amendment, in filing order}.
+    Reports before coverage starts count too, as the plain response counts them (plain and
+    history agree, 10 Dec). An amended N-PORT restates the whole report, so each filing's
+    holdings are the report in force from its date; the replay keeps the original's date."""
     by: dict[str, list] = defaultdict(list)
-    start = ctx.nport_start if hasattr(ctx, "nport_start") else None
     for i in range(0, len(series), 1000):
         q = select(NportFund).where(NportFund.series_id.in_(series[i : i + 1000]))
-        if start:
-            q = q.where(NportFund.report_date >= start)
         for f in ctx.db.scalars(q):
             by[f.series_id].append(f)
     return {
@@ -657,7 +730,11 @@ def _series_reports(ctx: G.Ctx, series: list[str]) -> dict[str, list]:
     }
 
 
-def _report_spans(reports: list, holding: set[str], value: dict[str, float]) -> list[dict]:
+def _report_spans(reports: list, holding: set[str], window: bool) -> list[dict]:
+    """window: the issuer's view (graph.fund_holders_of), where a series' latest report counts
+    only within NPORT_WINDOW_DAYS of the date. Its span ends on the day the report leaves the
+    window (to_basis not_reported, a rule end), and a report filed after it would have left the
+    window is never in force. A series' own holdings (graph.series_holdings) have no window."""
     from app.services.nport import _archives
 
     def cite(f):
@@ -668,7 +745,13 @@ def _report_spans(reports: list, holding: set[str], value: dict[str, float]) -> 
             "url": _archives(f.registrant_cik, f.accession_number),
         }
 
-    obs = [(f.filing_date, f.report_date, f.accession_number in holding, f) for f in reports]
+    obs = [
+        (f.filing_date, f.report_date, f.accession_number in holding, f)
+        for f in reports
+        if not (window and f.filing_date >= f.report_date + NPORT_WINDOW_END)
+    ]
+    if window:
+        obs += [(p + NPORT_WINDOW_END, p, False, None) for p in {f.report_date for f in reports}]
     return _replay(obs, cite)
 
 
@@ -684,13 +767,15 @@ def fund_holders_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     for acc, val, sid in rows:
         holding[sid].add(acc)
         top[sid] = max(top[sid], float(val or 0))
-    reports = _series_reports(ctx, sorted(holding, key=lambda s: (-top[s], s))[: ctx.hist_cap * 2])
-    out = []
     ranked = sorted(holding, key=lambda s: (-top[s], s))
+    keep = ranked[: ctx.hist_cap * 2] + [s for s in ranked[ctx.hist_cap * 2 :]
+                                         if f"fund:{s}" in ctx.hist_prefer]  # fmt: skip
+    reports = _series_reports(ctx, keep)
+    out = []
     ctx.hist_total["fund_holds"] = len(ranked)
-    for sid in ranked[: ctx.hist_cap * 2]:  # a series may have no report since coverage starts
+    for sid in keep:  # the largest ever, and every series the plain response keeps today
         rs = reports.get(sid, [])
-        spans = _report_spans(rs, holding[sid], {})
+        spans = _report_spans(rs, holding[sid], window=True)
         if not spans:
             continue
         nb = {
@@ -724,7 +809,7 @@ def series_history(ctx: G.Ctx, series_id: str, me: str) -> tuple[list, date | No
     for cik in sorted(holding, key=lambda c: (-top[c], c)):
         if cik not in comps:
             continue
-        spans = _report_spans(reports, holding[cik], {})
+        spans = _report_spans(reports, holding[cik], window=False)
         if spans:
             out.append((hedge("fund_holds", me, f"company:{cik}", spans, value_usd=top[cik]),
                         G.company_node(comps[cik])))  # fmt: skip
@@ -735,35 +820,70 @@ def series_history(ctx: G.Ctx, series_id: str, me: str) -> tuple[list, date | No
 
 
 def securities_history(ctx: G.Ctx, c: Company) -> list:
+    """Form 25 classes from their filed date (first_loaded), as the plain response shows them
+    (graph.f25_issues_edge: no look-ahead; a class that ceased under 12d2-2(a) has no span)."""
     out = []
     for n in ctx.db.scalars(select(Form25Notice).where(Form25Notice.cik == c.cik)
                             .order_by(Form25Notice.filing_date.desc())):  # fmt: skip
         nb = G.security_f25_node(n)
-        out.append((hedge("issues", f"company:{c.cik}", nb["id"], [span(
-            None, n.filing_date, None, G.citation(n.cik, n.accession_number, n.form_type,
-                                                  n.filing_date), "filing")]), nb))  # fmt: skip
+        e = G.f25_issues_edge(n, f"company:{c.cik}", nb["id"])
+        if e is not None:
+            out.append((dated(e), nb))
+    if c.lei:  # international listings by LEI: admitted to terminated, as the plain response
+        ctx.keep_ended = True
+        try:
+            pairs = [p for p in G.securities_of(ctx, c) if p[1]["id"].startswith("security:")
+                     and p[0]["citation"].get("accession_number") is None]  # fmt: skip
+        finally:
+            ctx.keep_ended = False
+        out += [(dated(e), nb) for e, nb in pairs]
     return out
 
 
-def timeless(pairs: list) -> list:
-    """located_in and same_ein: not point-in-time; one open span with the edge's citation."""
+def dated(e: dict) -> dict:
+    """An edge with since and until (a listing; a Form 25 class from its filed date) as one
+    span."""
+    e = dict(e)
+    since = date.fromisoformat(e["since"]) if e.get("since") else None
+    until = date.fromisoformat(e["until"]) if e.get("until") else None
+    # a listing's admission is its start ("filing"); a Form 25 is only the first filing we hold
+    # naming its class ("first_loaded")
+    fb = "first_loaded" if e["citation"].get("accession_number") else "filing"
+    e["spans"] = [span(since, until, e["citation"] if since else None,
+                       e["citation"] if until else None, "filing" if until else None,
+                       fb)]  # fmt: skip
+    e["since"] = e["until"] = e["last_seen"] = None
+    return e
+
+
+def timeless(ctx: G.Ctx, pairs: list) -> list:
+    """located_in and same_ein: not point-in-time. The plain response shows them once the
+    company has a periodic filing by the date, so the one span starts at its first periodic
+    filing held (first_loaded) and stays open (plain and history agree, 10 Dec)."""
+    firsts = G.first_filing_cites(ctx, [e["source"].split(":", 1)[1] for e, _ in pairs])
     out = []
     for e, nb in pairs:
         e = dict(e)
-        e["spans"] = [span(None, None, e["citation"])]
+        f = firsts.get(e["source"].split(":", 1)[1])
+        frm = date.fromisoformat(f["filed_date"]) if f else None
+        e["spans"] = [span(frm, None, f or e["citation"], from_basis="first_loaded")]
         e["since"] = e["until"] = e["last_seen"] = None
         out.append((e, nb))
     return out
 
 
-def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, dict]:
-    """(kept pairs, available per kind, kept_by, coverage) for one node, every edge ever."""
+def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = None
+                   ) -> tuple[list, dict, dict, dict]:  # fmt: skip
+    """(kept pairs, available per kind, kept_by, coverage) for one node, every edge ever. prefer:
+    the neighbours the plain response keeps today, kept first in each kind so history never
+    drops a node the plain response shows (PM, 10 Dec)."""
     kind, g = G.parse(node["id"])
     by: dict[str, list] = {}
     coverage: dict[str, dict] = {}
     order: dict[str, str] = {}
     saved, ctx.as_of, ctx.today = ctx.as_of, None, date.today()
     ctx.hist_cap, ctx.hist_total = cap, {}
+    ctx.hist_prefer = prefer or set()  # kept past the per-kind pre-cut too
 
     def cov(k, d):
         if d is not None:
@@ -797,10 +917,10 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, 
             by["fund_holds"], d = fund_holders_history(ctx, cik)
             cov("fund_holds", d)
             by["issues"] = securities_history(ctx, c)
-            if by["issues"]:
-                coverage["issues"] = {"from": None}  # a Form 25 gives only the end
-            by["located_in"] = timeless(G.located(ctx, c))
-            by["same_ein"] = timeless(G.same_ein(ctx, c))
+            cov("issues", ctx.db.scalar(select(func.min(Form25Notice.filing_date)).where(
+                Form25Notice.cik == c.cik)))  # the first Form 25 held  # fmt: skip
+            by["located_in"] = timeless(ctx, G.located(ctx, c))
+            by["same_ein"] = timeless(ctx, G.same_ein(ctx, c))
             order.update(holds="value_usd as filed (largest in any span)",
                          fund_holds="value_usd as filed (largest in any span)",
                          activist_stake="percent as filed (largest in any span)")  # fmt: skip
@@ -828,22 +948,35 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, 
             order.update(holds="value_usd as filed (largest in any span)",
                          fund_holds="value_usd as filed (largest in any span)")  # fmt: skip
         else:  # security, place, nonprofit: the plain edges carry no history of their own
-            pairs, _, _ = G.expand_uncached(ctx, node, cap)
+            ctx.keep_ended = True  # an ended listing or security is part of the history
+            try:
+                pairs, _, _ = G.expand_uncached(ctx, node, cap)
+            finally:
+                ctx.keep_ended = False
             by = defaultdict(list)
             for e, nb in pairs:
-                if e["kind"] == "issues" and e.get("until"):
-                    e = dict(e)
-                    e["spans"] = [span(None, date.fromisoformat(e["until"]), None,
-                                       e["citation"], "filing")]  # fmt: skip
-                    by[e["kind"]].append((e, nb))
+                if e["kind"] in ("located_in", "same_ein"):
+                    by[e["kind"]] += timeless(ctx, [(e, nb)])
+                elif e.get("since") or e.get("until"):  # a listing; a Form 25 class
+                    by[e["kind"]].append((dated(e), nb))
                 else:
-                    by[e["kind"]] += timeless([(e, nb)])
+                    e = dict(e)
+                    e["spans"] = [span(None, None, e["citation"])]
+                    e["since"] = e["until"] = e["last_seen"] = None
+                    by[e["kind"]].append((e, nb))
     finally:
         ctx.as_of = saved
         ctx.today = saved or date.today()
     by = {k: v for k, v in by.items() if v}
     available = {k: max(len(v), ctx.hist_total.get(k, 0)) for k, v in by.items()}
-    kept = G._share(by, cap)
-    kept_by = {k: order.get(k, "most recent span") for k in by
+    # what the plain response keeps today is kept first, whatever its kind (the kinds share the
+    # cap differently once ended edges count), then the rest shares what is left
+    first_pairs = {k: [p for p in v if prefer and p[1]["id"] in prefer] for k, v in by.items()}
+    rest = {k: [p for p in v if not (prefer and p[1]["id"] in prefer)] for k, v in by.items()}
+    room = max(0, cap - sum(len(v) for v in first_pairs.values()))
+    shared = G._share(rest, room)
+    kept = {k: first_pairs[k] + shared.get(k, []) for k in by}
+    first = "in force today first (as the plain response keeps), then "
+    kept_by = {k: first + order.get(k, "most recent span") for k in by
                if available[k] > len(kept.get(k, []))}  # fmt: skip
     return [p for k in by for p in kept.get(k, [])], available, kept_by, coverage

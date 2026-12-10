@@ -3,6 +3,11 @@
 Status: **contract** (2026-12-10). Built only from tables the API already serves; no new
 data is read for it. For the three.js page (G-2) and API callers.
 
+**`as_of` is what the filings we hold showed by that date** (PM, 10 Dec). Every response (plain,
+`as_of`, history) reads each edge from the filings filed on or before the date, by the rules in
+the table below, never from a later filing. The page says it the same way: "Each connection as
+its filings showed it on that date."
+
 ## Endpoints
 
 - `GET /v1/graph/neighborhood`, keyed; the demo key is limited to the showcase companies and
@@ -43,7 +48,7 @@ Ids are typed, `kind:key`:
 | `security` | `security:US0378331005` (ISIN), or `security:0000320193:0001354457-26-001062` (the class a Form 25 names: issuer CIK and the Form 25's accession number) | the class or instrument as filed |
 | `place` | `place:US-CA`, `place:CA-ON`, `place:GB` | the state, province or country |
 | `nonprofit` | `nonprofit:us:530196605`, `nonprofit:ca:118961838RR0001` | the legal name |
-| `org` | `org:0001336528` (an organization with an SEC CIK that is not a company here, such as a 13D/G filer) or `org:0000320193:<n>` (the n-th subsidiary in that parent's Exhibit 21, when it matches no company) | the name as filed or listed |
+| `org` | `org:0001336528` (an organization with an SEC CIK that is not a company here, such as a 13D/G filer) or `org:0000320193:<n>` (a subsidiary in that parent's Exhibit 21 lists, when it matches no company: n is its position in the latest list; a name only in older lists is numbered after the latest list's last position, most recent list first, so one subsidiary has one id on every date. A new list renumbers; stable name-based ids are ticket G-1e) | the name as filed or listed |
 
 ```json
 {"id": "company:0000320193", "kind": "company", "label": "Apple Inc.",
@@ -72,15 +77,15 @@ Ids are typed, `kind:key`:
 
 | kind | source → target | from | in force on `as_of` when |
 |---|---|---|---|
-| `officer_of`, `director_of`, `ten_pct_owner_of` | person or company → company | Forms 3, 4 and 5 reporting-owner relationships | a filing on or before `as_of` shows it, and the role has not ended by `as_of`. A role ends at an 8-K item 5.02 departure (its date is `until`), or after two years without a filing: insiders do not file when they leave. This is the rule `/v1/companies/{cik}/graph` already uses. `last_seen` says when the role was last shown |
-| `holds` | fund (13F manager) → company | 13F holdings matched to the issuer by CUSIP | it is in the manager's latest 13F quarter filed by `as_of`; attrs `quarter`, `shares` and `value_usd` as filed |
-| `fund_holds` | fund (N-PORT series) → company | N-PORT holdings matched to the issuer | it is in the series' latest N-PORT report filed by `as_of`; attrs `report_date`, `balance` and `value_usd` as filed |
+| `officer_of`, `director_of`, `ten_pct_owner_of` | person or company → company | Forms 3, 4 and 5 reporting-owner relationships | a filing on or before `as_of` shows it, and the role has not ended by `as_of`. A role ends at an 8-K item 5.02 departure (its date is `until`), or two years after the last filing showing it (shown through that day): insiders do not file when they leave. `last_seen` says when the role was last shown. A later filing without the box does not end it (filers tick these boxes inconsistently); `box_on_latest_filing` says whether the owner's latest Form 3/4/5 at the issuer filed by `as_of` ticks the role's box, and when it does not, `latest_filing` (form, filed date, accession, Archives URL) cites that filing. It is a flag on the latest filing, not a departure, and never ends or changes a span |
+| `holds` | fund (13F manager) → company | 13F holdings matched to the issuer by CUSIP | one quarter for every manager: the latest quarter whose filing deadline has passed by `as_of` (45 days after the quarter ends, moved to the next business day when that is a weekend or US federal holiday: Rule 0-3(a)) (and that the loaded data reaches); the manager's holdings filings for that quarter made by `as_of`, after amendment precedence, list it (a 0 value as filed counts). A manager with no report for that quarter by `as_of` has no edge. attrs `quarter`, `shares` and `value_usd` as filed |
+| `fund_holds` | fund (N-PORT series) → company | N-PORT holdings matched to the issuer | it is in the series' latest N-PORT report filed by `as_of`, when that report's `report_date` is within 400 days of `as_of` (an older report is no longer in force); attrs `report_date`, `balance` and `value_usd` as filed. From a series (`fund:S…`), its latest report holds, without the 400-day window |
 | `subsidiary_of` | company or org → company | Exhibit 21 | it is listed in the parent's latest Exhibit 21 filed by `as_of`; attrs `jurisdiction` as listed |
-| `activist_stake` | person, company or fund → company | Schedules 13D and 13G | the holder's latest 13D/G for the issuer filed by `as_of` reports a stake; attrs `form`, `percent` as filed |
-| `issues` | company → security | Form 25 (a removed class), international listings (by LEI) | listings: admitted on or before `as_of` and not terminated by it. Form 25: before the Form 25's date (`until`; `since` unknown) |
-| `listed_on` | security → place (the venue's country) | international listings | as for `issues`; attrs `mic`, `symbol` |
-| `located_in` | company → place | the business address on the company's filings | current address only, not point-in-time: `point_in_time: false` on the edge |
-| `same_ein` | company ↔ nonprofit | the EIN on the company's filings and the IRS file | no dates |
+| `activist_stake` | person, company or fund → company | Schedules 13D and 13G | per filer, its latest 13D/G for the issuer filed by `as_of` reports a stake at or above 5% (as `beneficial_owners.holders` groups them); the holder is as that schedule names it (its CIK and type), so a holder named as an adviser and later as an individual changes node; attrs `form`, `percent` as filed |
+| `issues` | company → security | Form 25 (a removed class), international listings (by LEI) | listings: admitted on or before `as_of` and not terminated by it. Form 25 (rule 12d2-2): the Form 25 is the first filing we hold that names its class, so the class is shown from its filed date (`since`), never before it. Under (b) exchange removal, (c) issuer withdrawal, an issuer-filed Form 25 or no provision, the security still exists: in force from the filed date, `until` null. Under (a)(1)–(4) (the class called for redemption, redeemed or paid at maturity, substituted in a merger or conversion, or its rights extinguished) the class had ceased by the filing that first names it: no edge on any date (the Form 25 stays on the filings and securities pages). Real spans before a delisting come with ticket G-1g (the 10-K/10-Q cover's 12(b) classes) |
+| `listed_on` | security → place (the venue's country) | international listings | admitted on or before `as_of` and not terminated by it; attrs `mic`, `symbol`. A Form 25 gives no `listed_on`: the listing it removes was never shown by an earlier filing we hold (G-1g). A delisting takes effect 10 days after the Form 25 is filed (12d2-2(d)(1)) |
+| `located_in` | company → place | the business address on the company's filings | current address only, not point-in-time: `point_in_time: false` on the edge; shown once the company has a periodic filing (10-K, 10-Q, 20-F, 40-F, 8-K and amendments) filed by `as_of` |
+| `same_ein` | company ↔ nonprofit | the EIN on the company's filings and the IRS file | no dates; shown once the company has a periodic filing filed by `as_of`, as `located_in` |
 
 - Every edge carries `since`, `until` and `last_seen` where known (null otherwise), `attrs`,
   `derived: false`, and a `citation` that is the filing's sec.gov/Archives index page. For
@@ -111,8 +116,11 @@ force around the node, each with its `spans`.
 
 - An edge is in force on date d when `from <= d` (or `from` is null) and (`to` is null or
   `d < to`).
-- `from` is the date of the filing that first shows the edge. It is null when the start is not
-  known: a Form 25 class was listed until that filing, from an unknown date.
+- `from` is the date the edge comes into force: the date of the filing that first shows it,
+  except for 13F holdings, where `from` = max(the quarter's 45-day deadline, the filed date)
+  (a quarter is in force from its deadline; `citation_from` is still the filing), and for
+  `located_in` and `same_ein`, where it is the company's first periodic filing held. A Form 25
+  class starts at the Form 25's filed date (`first_loaded`).
 - `from_basis` (10 Dec) says what `from` rests on:
   - `"filing"`: a filing shows the start. Either an earlier filing we hold of the same kind did
     not show it (the same 13F manager's or N-PORT series' earlier report, an earlier Exhibit 21,
@@ -131,35 +139,53 @@ force around the node, each with its `spans`.
 
 | to_basis | means | citation_to |
 |---|---|---|
-| `filing` | a filing shows the end: a Form 3/4/5 by the owner at the issuer without the role, an 8-K item 5.02 departure, the next 13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G below 5%, a Form 25 | that filing |
-| `two_years_without_filing` | an insider role with no departure on file; `to` is the last filing plus two years | null |
-| `not_reported` | the 13F manager filed no 13F holdings report (13F-HR) for the next quarter; `to` is that quarter's end | null |
+| `filing` | a filing shows the end: an 8-K item 5.02 departure, the next 13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G below 5% | that filing |
+| `two_years_without_filing` | an insider role with no departure on file; it is shown through the day two years after its last filing, and `to` is the day after | null |
+| `not_reported` | a rule end, not a filed one: the 13F manager filed no holdings report for the quarter in force by its 45-day deadline (`to` is the deadline; a late report restarts the edge on its filed date), or the N-PORT series' latest report left the 400-day window (`to` is `report_date` plus 401 days). A client shows it as a gap, not an exit | null |
 
 - 13F and N-PORT: consecutive periods merge into one span, and a gap opens a new one. For an
   insider role, two years without a filing opens a new span.
-- 13F and N-PORT history replays what `as_of` shows (10 Dec): on each date, the latest period
-  reported by then is the one in force. Every filing for a period counts on its own date, in
-  filing order (the original, then each amendment with the holdings it puts in force), so a
-  span starts at the original that first shows a position, even when a restatement follows.
+- 13F and N-PORT history replays what `as_of` shows (10 Dec). 13F: on each date, the quarter in
+  force is the latest whose deadline has passed (one quarter for every manager, as the plain
+  response), with that quarter's filings made by then; a later filing for it counts on its own
+  date until the next quarter's deadline. N-PORT: each series' latest report period filed by
+  then, within the 400-day window. Every filing for a period counts in filing order (the
+  original, then each amendment with the holdings it puts in force), so a span cites the
+  original that first shows a position, even when a restatement follows.
   The filings of one date are netted: an original filed without a position and its restatement
   with it on the same day neither end nor restart the span. A late filing for an older period (a 13F-HR/A, or an
   amended N-PORT) never reopens or closes a span, whatever its type. That includes a "new
   holdings" 13F-HR/A filed late for an old quarter: it never changes that quarter's span. The
   history is point-in-time, not the amended picture of each quarter.
-- Exhibit 21 names are matched across lists without trailing notes, so "SUBSIDIARY LLC
-  (indirect)" is the same subsidiary.
-- `located_in` and `same_ein` carry one span, `{"from": null, "to": null}`
-  (`point_in_time: false`).
+- Exhibit 21 names are matched across lists without trailing notes: ownership percentages,
+  status (dormant, inactive, dissolved, in liquidation, in receivership, non-operating,
+  superseded), (in)direct or wholly owned, "(NOTE: …)", "(From <date>)", "(continued)", and
+  footnote marks such as (1), (a), [a], *, #. So "SUBSIDIARY LLC (indirect)" is the same
+  subsidiary. A qualifier in parentheses is part of the name: "Honeywell Limited (Hong Kong)",
+  "BOC Limited (Australia)" and "TPG Pace Sponsor (Series W)" are each their own subsidiary
+  (gate seed 20261258).
+- `located_in` and `same_ein` carry one open span from the company's first periodic filing held
+  (`from_basis` `first_loaded`; `point_in_time: false`). An international listing's span runs
+  from its admission to its termination, as the plain response.
 - `coverage` gives, per edge kind, where history starts (`{"holds": {"from": "2025-09-30",
   "from_filed": "2025-11-07"}, ...}`). Before it nothing is loaded, which is not the same as
   absent:
   - 13F: `from` is the first quarter loaded for at least half the busiest quarter's managers (a
-    period end). `from_filed` is the first filing date loaded for that quarter, in the spans' own
-    terms: spans start on filing dates, so nothing is in force before `from_filed`.
+    period end). `from_filed` is the first filing date loaded for that quarter; nothing is in
+    force before it (a span starts at max(deadline, filed date)). Quarters loaded before
+    `from` (for fewer managers) are replayed too, as the plain response reads them.
   - N-PORT: the same rule, by series and report quarter, with `from_filed`.
   - insiders and Exhibit 21: their first filing held for that company;
   - `activist_stake`: the first 13D/G held for that company;
-  - `issues`: `{"from": null}`. A Form 25 gives only the end, so the start is never known.
+  - `issues`: the first Form 25 held for that company.
+- Plain and history agree (10 Dec): on any date, the history's edges in force equal the plain
+  (`as_of`) response's edges, when no cap binds. Every rule above is read the same way by both:
+  the 13F quarter, the N-PORT window, a role's two years and departures, stakes per
+  filer, subsidiary numbering, the first periodic filing. A test checks every span boundary,
+  and a scan over 300 centres at three dates (provenance-review/2026-12-10/g1/). Under the cap, history keeps first every node
+  the plain response keeps today, then fills by its kind's order (largest value in any span);
+  `kept_by` says so. At an earlier date, the holders largest then may sit beyond the cap (the
+  `as_of` response at that date shows them); `notes` says so.
 - Caps: the node cap applies to the union. Holdings are kept by the largest value as filed in
   any span, and stakes by the largest percent (`kept_by`).
 - Measured: cold p95 139 ms on 29 random centres; about 450–650 ms for the largest
@@ -218,7 +244,13 @@ force around the node, each with its `spans`.
   - `found: true` with `complete: false`: the path given is real and as short as any found, but
     others of the same length may exist.
   - `found: false` with `complete: false`: no path was ruled out beyond `searched_hops`.
-- `as_of` is point-in-time by the rules in the table. With no `as_of`, today.
+- `as_of` is point-in-time by the rules in the table. With no `as_of`, today. Every response
+  (plain, `as_of`, the history's spans) uses one rule: an edge is in force on date d when its
+  start is on or before d (or unknown) and it has not ended by d (`until` after d, or none);
+  an edge that has ended is not returned. No response reads a filing made after its date.
+- `listed_on` points to the country (`place:FR`, `place:US`); the venue is in the edge
+  attributes: `mic` for listings. (Venues as nodes of their
+  own are ticket G-1f.)
 - No sums, rankings or scores across nodes. Figures only as their source endpoint serves them, on
   the edge.
 - Gate: 30 random edges hand-checked against their filing, at most 1 wrong; 10 random path

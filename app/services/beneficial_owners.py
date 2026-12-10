@@ -224,7 +224,11 @@ def holders(db: Session, cik: str, as_of: date | None = None, below: bool = Fals
     if as_of:
         stmt = stmt.where(BeneficialOwner.filing_date <= as_of)
     by_acc: dict[str, list[BeneficialOwner]] = {}
-    for r in db.scalars(stmt.order_by(BeneficialOwner.filing_date, BeneficialOwner.position)):
+    for r in db.scalars(
+        stmt.order_by(
+            BeneficialOwner.filing_date, BeneficialOwner.accession_number, BeneficialOwner.position
+        )
+    ):
         by_acc.setdefault(r.accession_number, []).append(r)
     latest: dict[str, list[BeneficialOwner]] = {}
     for rows in by_acc.values():  # filing date order: later filings replace earlier ones

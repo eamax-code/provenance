@@ -297,6 +297,15 @@ def previous_quarter(q: date) -> date:
     return quarter_ends(q.replace(day=1))
 
 
+def due_date(quarter: date) -> date:
+    """A quarter's 13F filing deadline: 45 days after it ends, moved to the next business day
+    when that falls on a weekend or US federal holiday (Exchange Act Rule 0-3(a)). Q4 2025's
+    fell on Saturday 14 Feb 2026, then Presidents' Day: due Tuesday 17 Feb."""
+    from app.services.company_calendar import next_business_day
+
+    return next_business_day(quarter + timedelta(days=DEADLINE_DAYS))
+
+
 def complete_quarter(anchor: date, loaded: date | None) -> date | None:
     """The latest quarter whose filing deadline has passed by anchor and that the loaded data
     reaches."""
@@ -304,7 +313,7 @@ def complete_quarter(anchor: date, loaded: date | None) -> date | None:
         return None
     limit = min(anchor, loaded)
     q = quarter_ends(limit)
-    while q + timedelta(days=DEADLINE_DAYS) > limit:
+    while due_date(q) > limit:
         q = previous_quarter(q)
     return q
 

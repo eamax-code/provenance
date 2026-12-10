@@ -26,7 +26,7 @@ ranking that uses value, with a note. Shares are unaffected.
 
 **Reporting lag.** Managers file Form 13F up to 45 days after each quarter end, so holdings are
 as of the quarter end, not today. Every response carries `reporting_lag` (that sentence, for the
-page to show). A quarter is shown once its 45-day filing deadline has passed and the loaded data
+page to show). A quarter is shown once its 45-day filing deadline has passed (moved to the next business day when it falls on a weekend or US federal holiday, Rule 0-3(a); 10 Dec) and the loaded data
 reaches it.
 When 13F holdings or the CUSIP-to-company links changed after the statistics (changes, the
 thousands check, the activity list) were last built, the portfolio and activity responses add a
