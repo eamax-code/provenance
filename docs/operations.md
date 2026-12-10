@@ -135,9 +135,19 @@ lost with the local database in it; the only copy was a hand-made dump from 15 d
   that `pg_restore --list` can read it, then keeps the newest `KEEP` (default 3). With
   `PG_CONTAINER` set it dumps through `docker exec`; otherwise it uses `DATABASE_URL`.
   About 75 seconds and 1.4 GB for the local database (November 2026).
-- **Local schedule:** launchd job `com.eamax.provenance.backup-db` runs it daily at 04:15 into
-  `apps/provenance-backups/` (log `~/Library/Logs/provenance-backup-db.log`). Remove with
+- **Local schedule:** launchd job `com.eamax.provenance.backup-db` runs
+  `~/.config/provenance/backup-db.sh` daily at 04:15 into `apps/provenance-backups/` (log
+  `~/Library/Logs/provenance-backup-db.log`). The repository copy is
+  `scripts/launchd/backup-db.sh`; install with
+  `cp scripts/launchd/backup-db.sh ~/.config/provenance/backup-db.sh`. Remove with
   `launchctl bootout gui/$(id -u)/com.eamax.provenance.backup-db`.
+- **Local pruning:** a launchd job may write and remove a file in `~/Documents` by its path but may
+  not list the folder ("Operation not permitted"). The old glob prune therefore never matched
+  ("no matches found" in the log) and removed nothing, so dumps piled up. Since 10 Dec 2026 the job
+  records each dump it writes in `~/.config/provenance/backup-dumps.txt` and removes the oldest
+  beyond `KEEP=3` by that recorded path. Hand-made dumps (`pre-*.dump` and any other name) are
+  never recorded and never removed. Test: `tests/unit/test_backup_prune.py`, which uses an
+  unreadable folder to stand in for launchd.
 - **Production:** nightly dump to object storage with 14-day retention, plus the provider's
   snapshots; one restore drill before launch (launch plan I-06).
 
@@ -163,6 +173,32 @@ python scripts/build_marts.py
 Check afterwards: `alembic current` reports head, `/readyz` is ready, and the status page shows
 filings from today. Everything except accounts, API keys, watches, deliveries and usage can be
 rebuilt from public sources; the `.sec_cache` directory is disposable.
+
+## Long-running jobs: run them detached
+
+The review server (:8771), SEC reader passes and long gates run detached from the terminal or
+agent session that starts them. On 8 Dec 2026 a session ended and killed all three, and nothing
+moved for 44 hours. `scripts/detach.sh` starts a job in its own session and process group
+(`os.setsid`) under `nohup`. It writes `LOGDIR/NAME.log` and `LOGDIR/NAME.pid`, refuses to start
+when the PID file names a live process, and prints the PID and the process group.
+
+```sh
+L=../provenance-review/$(date -u +%F)   # logs and PID files next to the day's records
+set -a; source ~/.config/provenance/local.env; set +a   # the job inherits this environment
+scripts/detach.sh srv8771 $L --cwd /path/to/export-tree -- \
+  .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8771
+ps -o pid,ppid,pgid -p "$(cat $L/srv8771.pid)"   # its own pgid (= its pid), parent 1
+kill -- -"$(cat $L/srv8771.pid)"                  # stop it and anything it started
+```
+
+- The review server runs from an export of the commit it serves (`git archive <commit>`), with
+  `APP_ENV=development LLM_ENABLED=true ON_DEMAND_INGESTION_ENABLED=false STATS_REFRESH_SECONDS=0
+  PUBLIC_RATE_LIMIT_PER_MINUTE=3000 DEMO_RATE_LIMIT_PER_MINUTE=1000 DEMO_REQUESTS_PER_DAY=50000`
+  and the showcase CIK list sourced.
+- A reader pass is started the same way (one SEC reader at a time). Its `--out` record resumes
+  where it stopped. Pass an explicit `--since`/`--until` when resuming, so `--days` does not move
+  the window.
+- Before saying a job is running, check `ps -o pgid` shows its own process group.
 
 ## Monitoring
 
