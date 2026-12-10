@@ -60,3 +60,25 @@ def test_every_sec_reader_shares_one_mounted_sec_state():
         state = env["SEC_STATE_DIR"]
         assert f"secstate:{state}" in svc["volumes"], name
         assert env["SEC_RATE_FILE"].rsplit("/", 1)[0] == state, name
+
+
+def test_the_database_loads_the_tuned_conf_read_only():
+    # P2 (PM, 10 Dec): the CPX32's Postgres sizes live in deploy/postgresql.conf, mounted
+    # read-only and loaded as the config file; about 80 pooled connections at the worst moment
+    yaml = pytest.importorskip("yaml")
+    db = yaml.safe_load((DEPLOY / "compose.prod.yml").read_text())["services"]["db"]
+    assert db["command"] == ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    assert "./postgresql.conf:/etc/postgresql/postgresql.conf:ro" in db["volumes"]
+    conf = dict(re.findall(r"^(\w+)\s*=\s*(\S+)", (DEPLOY / "postgresql.conf").read_text(), re.M))
+    assert conf["listen_addresses"] == "'*'"  # the compose network only: db publishes no port
+    assert int(conf["max_connections"]) >= 100 and conf["shared_buffers"] == "2GB"
+    assert conf["random_page_cost"] == "1.1" and conf["work_mem"] == "16MB"
+
+
+def test_staging_publishes_only_loopback_and_keeps_its_env_file_out_of_git():
+    staging = (DEPLOY / "compose.staging.yml").read_text()
+    ports = re.findall(r'^\s*-\s*"([^"]+:\d+)"', staging, re.M)
+    assert ports and all(p.startswith("127.0.0.1:") for p in ports), ports
+    assert "env_file: !override .env.staging" in staging
+    ignore = (DEPLOY.parent / ".gitignore").read_text()
+    assert re.search(r"^\.env\.\*$|^deploy/\.env\.staging$|^\.env\*$", ignore, re.M), "env ignored"

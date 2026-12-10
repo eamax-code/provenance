@@ -1,0 +1,18 @@
+# Local staging (P2): the production stack on this Mac with its own project name (and so its own
+# volumes), Caddy on plain http at a loopback port, the same image, Postgres conf and guard.
+#   docker compose -p provenance-staging -f deploy/compose.prod.yml -f deploy/compose.staging.yml \
+#     --env-file deploy/.env.staging up -d
+# deploy/.env.staging is made on this Mac (never committed) and names the same settings as
+# deploy/.env.prod.example, with SITE_DOMAIN=:80 and PUBLIC_BASE_URL=https://staging.localhost.
+services:
+  app:
+    env_file: !override .env.staging
+  migrate:
+    env_file: !override .env.staging
+  scheduler:
+    env_file: !override .env.staging
+  current8k:
+    env_file: !override .env.staging
+  caddy:
+    ports: !override
+      - "127.0.0.1:8791:80"  # http only: TLS is production's
