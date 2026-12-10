@@ -4,7 +4,7 @@ sec.gov/Archives, point-in-time as_of, no person location ever, no scores, cappe
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -391,9 +391,18 @@ def test_history_spans_end_at_the_filing_that_shows_the_end(client, auth, db):
             "citation_from": None,
             "citation_to": f25["spans"][0]["citation_to"],
             "to_basis": "filing",
+            "from_basis": None,  # the start is never known from a Form 25
         }
     ]
     assert "fund_holds" in g["coverage"] and "subsidiary_of" in g["coverage"]
+    # from_basis: Beta was in the first list held (its start may be earlier); an original 13G is
+    # filed on crossing 5%; the series held Apple in the first report loaded
+    assert beta["spans"][-1]["from_basis"] == "first_loaded"
+    assert stake["spans"][-1]["from_basis"] == "filing"
+    assert fund["spans"][-1]["from_basis"] == "first_loaded"
+    assert g["coverage"]["issues"] == {"from": None}
+    assert g["coverage"]["activist_stake"] == {"from": "2025-02-01"}
+    assert g["coverage"]["fund_holds"]["from_filed"] == (r1 + timedelta(days=50)).isoformat()
 
 
 def test_13f_quarter_spans_end_by_filing_or_not_reported():
@@ -443,3 +452,269 @@ def test_subsidiary_names_match_across_lists_without_trailing_notes(a, b, same):
     from app.services.graph_history import _sub_key
 
     assert (_sub_key(a) == _sub_key(b)) is same
+
+
+# ---- G-1b fix (10 Dec): spans replay what as_of shows ------------------------------------------
+
+
+def _n(acc, form, filed):
+    from types import SimpleNamespace as N
+
+    return N(accession_number=acc, form_type=form, filing_date=filed)
+
+
+def test_pershing_square_late_13f_restatement_never_reopens_or_inverts_a_span():
+    # Pershing Square at Apple (ui, 10 Dec): the Q4 2025 position is only in a 13F-HR/A filed
+    # 2026-11-12, after the Q1 2026 report (2026-05-11) without it. Built in quarter order and
+    # dated by filing, it gave a span ending six months before it began, overlapping the next.
+    from app.services import graph_history as H
+
+    q = [date(2025, 9, 30), date(2025, 12, 31), date(2026, 3, 31), date(2026, 6, 30),
+         date(2026, 9, 30)]  # fmt: skip
+    f = {q[0]: _n("0001374170-25-000050", "13F-HR", date(2025, 11, 14)),
+         q[1]: _n("0001374170-26-000088", "13F-HR/A", date(2026, 11, 12)),
+         q[2]: _n("0001374170-26-000023", "13F-HR", date(2026, 5, 11)),
+         q[3]: _n("0001374170-26-000069", "13F-HR", date(2026, 8, 12)),
+         q[4]: _n("0001374170-26-000090", "13F-HR", date(2026, 11, 13))}  # fmt: skip
+    spans = H._quarter_spans([(q[1], f[q[1]]), (q[3], f[q[3]])], q, f, "0001374170",
+                             lambda x: {"accession_number": x.accession_number})  # fmt: skip
+    assert H.span_problems([{"id": "e", "spans": spans}]) == []
+    assert [(s["from"], s["to"], s["citation_from"]["accession_number"],
+             s["citation_to"]["accession_number"], s["to_basis"], s["from_basis"])
+            for s in spans] == [("2026-08-12", "2026-11-13", "0001374170-26-000069",
+                                 "0001374170-26-000090", "filing", "filing")]  # fmt: skip
+    # held only in the late restatement: never in force on any date, so no span (and no edge)
+    only_late = H._quarter_spans([(q[1], f[q[1]])], q, f, "0001374170", lambda x: x)
+    assert only_late == []
+
+
+def test_a_late_nport_amendment_for_an_older_period_never_reopens_a_span():
+    from types import SimpleNamespace as N
+
+    from app.services import graph_history as H
+
+    def rep(acc, period, filed):
+        return N(accession_number=acc, report_date=period, filing_date=filed, form="NPORT-P",
+                 registrant_cik="0000000001")  # fmt: skip
+
+    reports = [rep("r1", date(2025, 9, 30), date(2025, 11, 20)),
+               rep("r2a", date(2025, 12, 31), date(2026, 6, 1)),  # amended late, holds it
+               rep("r3", date(2026, 3, 31), date(2026, 5, 20)),
+               rep("r4", date(2026, 6, 30), date(2026, 8, 20))]  # fmt: skip
+    spans = H._report_spans(reports, {"r2a", "r4"}, {})
+    assert H.span_problems([{"id": "e", "spans": spans}]) == []
+    assert [(s["from"], s["to"], s["from_basis"]) for s in spans] == [
+        ("2026-08-20", None, "filing")
+    ]
+
+
+def test_span_problems_finds_inverted_empty_and_overlapping_spans():
+    from app.services import graph_history as H
+
+    def s(a, b):
+        return {"from": a, "to": b}
+
+    assert (
+        H.span_problems(
+            [
+                {
+                    "id": "ok",
+                    "spans": [s("2025-01-01", "2025-06-01"), s("2025-07-01", None), s(None, None)],
+                }
+            ]
+        )
+        == []
+    )
+    assert [p[0] for p in H.span_problems([
+        {"id": "inv", "spans": [s("2026-11-12", "2026-05-11")]},
+        {"id": "empty", "spans": [s("2026-01-01", "2026-01-01")]},
+        {"id": "ovl", "spans": [s("2026-01-01", "2026-06-01"), s("2026-03-01", None)]},
+        {"id": "open", "spans": [s("2026-01-01", None), s("2026-03-01", "2026-04-01")]}])] == [
+        "inverted_or_empty", "inverted_or_empty", "overlap", "overlap"]  # fmt: skip
+
+
+def test_from_basis_says_whether_a_filing_shows_the_start_or_it_is_the_first_loaded():
+    from app.services import graph_history as H
+
+    q = [date(2025, 9, 30), date(2025, 12, 31), date(2026, 3, 31)]
+    f = {d: _n(f"a{i}", "13F-HR", d + timedelta(days=40)) for i, d in enumerate(q)}
+    cite = lambda x: {"accession_number": x.accession_number}  # noqa: E731
+    # held in the first quarter loaded: the true start may be earlier
+    (first,) = H._quarter_spans([(q[0], f[q[0]]), (q[1], f[q[1]])], q, f, "m", cite)
+    assert first["from_basis"] == "first_loaded"
+    # absent in the first quarter, held from the second: a filing shows the start
+    (later,) = H._quarter_spans([(q[1], f[q[1]])], q, f, "m", cite)
+    assert later["from_basis"] == "filing"
+
+
+def test_every_history_span_holds_the_invariant_and_says_its_from_basis(client, auth):
+    from app.services import graph_history as H
+
+    g = hist(client, auth, f"company:{AAPL}", limit=300)
+    assert H.span_problems(g["edges"]) == []
+    for e in g["edges"]:
+        for s in e["spans"]:
+            assert s["from_basis"] in (("filing", "first_loaded") if s["from"] else (None,)), (
+                e["id"],
+                s,
+            )
+    assert "issues" not in g["coverage"] or g["coverage"]["issues"] == {"from": None}
+
+
+def test_a_role_shown_and_dropped_on_the_same_day_is_never_in_force():
+    # two Forms 4 on one day, one with the director box and one without (scan, 10 Dec)
+    from types import SimpleNamespace as N
+
+    from app.services import graph_history as H
+
+    def row(acc, d, director):
+        return N(accession_number=acc, form_type="4", filing_date=d, is_director=director)
+
+    d = date(2024, 3, 19)
+    rows = [row("a1", d, True), row("a2", d, False), row("a3", date(2024, 7, 17), True)]
+    spans = H.role_spans(N(today=date(2025, 1, 1)), rows, "is_director", "0001739174", None)
+    assert H.span_problems([{"id": "e", "spans": spans}]) == []
+    assert [(s["from"], s["to"], s["from_basis"]) for s in spans] == [
+        ("2024-07-17", None, "filing")
+    ]
+
+
+def test_13f_original_and_its_restatement_are_both_replayed_in_filing_order():
+    # the fix gate (seed 20261251): a restatement replaced its original's date. Bank of America
+    # held Valmont in its Q3 2025 original (filed 2025-11-14) and in the restatement (2026-02-03);
+    # Aberdeen held Franklin Covey in its Q3 2026 original (2026-11-06) and its restatement
+    from app.services import graph_history as H
+
+    cite = lambda x: {"accession_number": x.accession_number}  # noqa: E731
+    q3, q4 = date(2025, 9, 30), date(2025, 12, 31)
+    orig, restated = _n("bofa-orig", "13F-HR", date(2025, 11, 14)), _n(
+        "bofa-restated", "13F-HR/A", date(2026, 2, 3))  # fmt: skip
+    q4f = _n("bofa-q4", "13F-HR", date(2026, 2, 10))
+    steps = {q3: [(orig, True), (restated, True)], q4: [(q4f, True)]}
+    (s,) = H._quarter_spans([], [q3, q4], {}, "0000070858", cite, steps=steps)
+    assert (s["from"], s["to"], s["citation_from"], s["from_basis"]) == (
+        "2025-11-14",
+        None,
+        {"accession_number": "bofa-orig"},
+        "first_loaded",
+    )
+    q2, q3b = date(2026, 6, 30), date(2026, 9, 30)
+    steps = {q2: [(_n("ab-q2", "13F-HR", date(2026, 7, 31)), False)],
+             q3b: [(_n("ab-orig", "13F-HR", date(2026, 11, 6)), True),
+                   (_n("ab-restated", "13F-HR/A", date(2026, 11, 10)), True)]}  # fmt: skip
+    (s,) = H._quarter_spans([], [q2, q3b], {}, "0001716774", cite, steps=steps)
+    assert (s["from"], s["citation_from"], s["from_basis"]) == (
+        "2026-11-06",
+        {"accession_number": "ab-orig"},
+        "filing",
+    )
+    # a restatement that drops the position ends the span on its own date
+    steps = {q3: [(orig, True), (_n("drop", "13F-HR/A", date(2026, 1, 20)), False)],
+             q4: [(q4f, False)]}  # fmt: skip
+    (s,) = H._quarter_spans([], [q3, q4], {}, "0000070858", cite, steps=steps)
+    assert (s["from"], s["to"], s["citation_to"], s["to_basis"]) == (
+        "2025-11-14",
+        "2026-01-20",
+        {"accession_number": "drop"},
+        "filing",
+    )
+
+
+def test_an_nport_original_and_its_amendment_are_both_replayed(client, auth, db):
+    from app.db.models import NportFund, NportHolding
+
+    p = TODAY - timedelta(days=150)
+    for acc, form, filed in (
+        ("0000000902-26-000001", "NPORT-P", p + timedelta(days=50)),
+        ("0000000902-26-000002", "NPORT-P/A", p + timedelta(days=90)),
+    ):
+        db.add(NportFund(accession_number=acc, form=form, filing_date=filed, report_date=p,
+                         registrant_cik="0000000902", registrant_name="T",
+                         series_id="S000000010", series_name="Amended Fund", net_assets=1,
+                         source_file="2026q3_nport.zip"))  # fmt: skip
+        db.add(NportHolding(accession_number=acc, holding_id="1", cik=AAPL, matched_by="cusip",
+                            cusip="037833100", issuer_name="Apple", title="COM", balance=1,
+                            unit="NS", currency_code="USD", value_usd=100, percentage=1,
+                            payoff_profile="Long", asset_cat="EC"))  # fmt: skip
+    db.commit()
+    g = hist(client, auth, f"company:{AAPL}")
+    e = next(e for e in g["edges"] if e["source"] == "fund:S000000010")
+    assert [(s["from"], s["citation_from"]["accession_number"]) for s in e["spans"]] == [
+        ((p + timedelta(days=50)).isoformat(), "0000000902-26-000001")
+    ]  # the original's date
+
+
+def test_a_new_holdings_amendment_adds_and_never_ends_the_originals_positions():
+    # PM SME check (10 Dec): a NEW HOLDINGS 13F-HR/A only adds to the original; replayed as a
+    # replacement it would end every position it does not repeat, then restart them next quarter
+    from types import SimpleNamespace as N
+
+    from app.services import graph_history as H
+
+    def f(acc, filed, amendment=None):
+        return N(accession_number=acc, form_type="13F-HR/A" if amendment else "13F-HR",
+                 filing_date=filed, amendment_type=amendment)  # fmt: skip
+
+    orig, added = f("orig", date(2025, 11, 14)), f("added", date(2025, 12, 1), "NEW HOLDINGS")
+    assert [x.accession_number for x in H._in_force([orig, added])] == ["orig", "added"]
+    restated = f("restated", date(2025, 12, 1), "RESTATEMENT")
+    assert [x.accession_number for x in H._in_force([orig, restated])] == ["restated"]
+    # the original holds Apple; the NEW HOLDINGS amendment lists only other names
+    value = {"orig": 100.0}
+    seq = []
+    for k, x in enumerate([orig, added]):
+        cur = H._in_force([orig, added][: k + 1])
+        seq.append((x, any(c.accession_number in value for c in cur)))
+    q3, q4 = date(2025, 9, 30), date(2025, 12, 31)
+    steps = {q3: seq, q4: [(f("q4", date(2026, 2, 12)), True)]}
+    spans = H._quarter_spans([], [q3, q4], {}, "m", lambda x: x.accession_number, steps=steps)
+    assert [(s["from"], s["to"]) for s in spans] == [("2025-11-14", None)]
+    assert H.span_problems([{"id": "e", "spans": spans}]) == []
+
+
+def test_span_problems_flags_an_amendment_end_followed_by_a_restart_within_a_quarter():
+    from app.services import graph_history as H
+
+    a = {"from": "2025-11-14", "to": "2025-12-01", "citation_to": {"form": "13F-HR/A"}}
+    b = {"from": "2026-02-12", "to": None}
+    assert [p[0] for p in H.span_problems([{"id": "e", "spans": [a, b]}])] == ["amendment_flap"]
+    a["citation_to"] = {"form": "13F-HR"}  # an ordinary report: a real end and a real restart
+    assert H.span_problems([{"id": "e", "spans": [a, b]}]) == []
+    a["citation_to"] = {"form": "13F-HR/A"}
+    b["from"] = "2026-05-15"  # more than a quarter later
+    assert H.span_problems([{"id": "e", "spans": [a, b]}]) == []
+
+
+def test_filings_of_one_date_are_netted_so_a_same_day_restatement_never_ends_a_span():
+    # the second fix gate (seed 20261253): JPMorgan held Princeton from its Q4 2025 report; on
+    # 2026-05-13 it filed its Q1 original without it and a restatement with it, the same day
+    from app.services import graph_history as H
+
+    cite = lambda x: x.accession_number  # noqa: E731
+    q4, q1 = date(2025, 12, 31), date(2026, 3, 31)
+    steps = {q4: [(_n("q4", "13F-HR", date(2026, 2, 11)), True)],
+             q1: [(_n("q1-orig", "13F-HR", date(2026, 5, 13)), False),
+                  (_n("q1-restated", "13F-HR/A", date(2026, 5, 13)), True)]}  # fmt: skip
+    spans = H._quarter_spans([], [q4, q1], {}, "0000019617", cite, steps=steps)
+    assert [(s["from"], s["to"], s["citation_from"]) for s in spans] == [("2026-02-11", None, "q4")]
+
+
+def test_a_role_reopened_after_two_years_without_a_filing_is_first_loaded():
+    # FIG LLC at NextNav (seed 20261253): a Form 3 in 2021, then a Form 4 in 2025. The two-year
+    # rule closes the first span; no filing shows the second one starting, so its true start may
+    # be earlier
+    from types import SimpleNamespace as N
+
+    from app.services import graph_history as H
+
+    rows = [N(accession_number="f3", form_type="3", filing_date=date(2021, 10, 28),
+              is_ten_percent_owner=True),
+            N(accession_number="f4", form_type="4", filing_date=date(2025, 3, 31),
+              is_ten_percent_owner=True)]  # fmt: skip
+    spans = H.role_spans(
+        N(today=date(2026, 1, 1)), rows, "is_ten_percent_owner", "0001865631", None
+    )
+    assert [(s["from"], s["to_basis"], s["from_basis"]) for s in spans] == [
+        ("2021-10-28", "two_years_without_filing", "filing"),
+        ("2025-03-31", None, "first_loaded"),
+    ]

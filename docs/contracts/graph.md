@@ -104,14 +104,27 @@ force around the node, each with its `spans`.
 "spans": [{"from": "2025-11-12", "to": "2026-05-12",
            "citation_from": {"form": "13F-HR", "filed_date": "2025-11-12", "accession_number": "...", "url": "https://www.sec.gov/Archives/..."},
            "citation_to": {"form": "13F-HR", "filed_date": "2026-05-12", "accession_number": "...", "url": "..."},
-           "to_basis": "filing"},
-          {"from": "2026-08-14", "to": null, "citation_from": {...}, "citation_to": null, "to_basis": null}]
+           "to_basis": "filing", "from_basis": "first_loaded"},
+          {"from": "2026-08-14", "to": null, "citation_from": {...}, "citation_to": null, "to_basis": null,
+           "from_basis": "filing"}]
 ```
 
 - An edge is in force on date d when `from <= d` (or `from` is null) and (`to` is null or
   `d < to`).
 - `from` is the date of the filing that first shows the edge. It is null when the start is not
   known: a Form 25 class was listed until that filing, from an unknown date.
+- `from_basis` (10 Dec) says what `from` rests on:
+  - `"filing"`: a filing shows the start. Either an earlier filing we hold of the same kind did
+    not show it (the same 13F manager's or N-PORT series' earlier report, an earlier Exhibit 21,
+    an earlier Form 3/4/5 by the owner at the issuer), or the filing is the start itself (a
+    Form 3, an original 13D/G filed on crossing 5%).
+  - `"first_loaded"`: it is in the first filing we hold for it, so the true start may be
+    earlier ("in force from at least this date"). A role span reopened after two years without
+    a filing is `first_loaded` too: no filing shows a new start.
+  - `null` when `from` is null.
+- Every span has `from` before `to`, and the spans of one edge never overlap
+  (`graph_history.span_problems`, a test and a gate scan). A role shown and dropped on the same
+  day by two filings was never in force and has no span.
 - `to` is null while the edge is in force.
 
 `to_basis` says how a span ended:
@@ -124,15 +137,29 @@ force around the node, each with its `spans`.
 
 - 13F and N-PORT: consecutive periods merge into one span, and a gap opens a new one. For an
   insider role, two years without a filing opens a new span.
+- 13F and N-PORT history replays what `as_of` shows (10 Dec): on each date, the latest period
+  reported by then is the one in force. Every filing for a period counts on its own date, in
+  filing order (the original, then each amendment with the holdings it puts in force), so a
+  span starts at the original that first shows a position, even when a restatement follows.
+  The filings of one date are netted: an original filed without a position and its restatement
+  with it on the same day neither end nor restart the span. A late filing for an older period (a 13F-HR/A, or an
+  amended N-PORT) never reopens or closes a span, whatever its type. That includes a "new
+  holdings" 13F-HR/A filed late for an old quarter: it never changes that quarter's span. The
+  history is point-in-time, not the amended picture of each quarter.
 - Exhibit 21 names are matched across lists without trailing notes, so "SUBSIDIARY LLC
   (indirect)" is the same subsidiary.
 - `located_in` and `same_ein` carry one span, `{"from": null, "to": null}`
   (`point_in_time: false`).
-- `coverage` gives, per edge kind, where history starts (`{"holds": {"from": "2025-09-30"},
-  ...}`). Before it nothing is loaded, which is not the same as absent:
-  - 13F: from the first quarter loaded for at least half the busiest quarter's managers;
-  - N-PORT: the same rule, by series and report quarter;
-  - insiders and Exhibit 21: their first filing held for that company.
+- `coverage` gives, per edge kind, where history starts (`{"holds": {"from": "2025-09-30",
+  "from_filed": "2025-11-07"}, ...}`). Before it nothing is loaded, which is not the same as
+  absent:
+  - 13F: `from` is the first quarter loaded for at least half the busiest quarter's managers (a
+    period end). `from_filed` is the first filing date loaded for that quarter, in the spans' own
+    terms: spans start on filing dates, so nothing is in force before `from_filed`.
+  - N-PORT: the same rule, by series and report quarter, with `from_filed`.
+  - insiders and Exhibit 21: their first filing held for that company;
+  - `activist_stake`: the first 13D/G held for that company;
+  - `issues`: `{"from": null}`. A Form 25 gives only the end, so the start is never known.
 - Caps: the node cap applies to the union. Holdings are kept by the largest value as filed in
   any span, and stakes by the largest percent (`kept_by`).
 - Measured: cold p95 139 ms on 29 random centres; about 450–650 ms for the largest

@@ -1888,7 +1888,7 @@ class KnowledgeGraphNeighborhoodResponse(TypedDict, total=False):
     depth: int
     as_of: str | None
     history: bool
-    coverage: dict[str, dict[str, str]] | None
+    coverage: dict[str, dict[str, str | None]] | None
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]
     truncated: bool
@@ -1923,7 +1923,7 @@ class KnowledgeGraphPath(TypedDict, total=False):
 KnowledgeGraphPathResponse = TypedDict("KnowledgeGraphPathResponse", {"from": "str", "to": "str", "as_of": "str", "max_hops": "int", "found": "bool", "complete": "bool", "searched_hops": "int", "paths": "list[KnowledgeGraphPath]", "notes": "list[str]"}, total=False)
 
 
-KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str | None", "to": "str | None", "citation_from": "KnowledgeGraphCitation | None", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None"}, total=False)
+KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str | None", "to": "str | None", "citation_from": "KnowledgeGraphCitation | None", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None", "from_basis": "str | None"}, total=False)
 
 
 class LatestFilingCard(TypedDict, total=False):

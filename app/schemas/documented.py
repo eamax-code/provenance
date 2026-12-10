@@ -2885,6 +2885,10 @@ class KnowledgeGraphSpan(_Documented):
     to_basis: str | None = Field(
         description="filing, two_years_without_filing or not_reported; null while in force"
     )
+    from_basis: str | None = Field(
+        description="filing (a filing shows the start) or first_loaded (in the first filing held, "
+        "so the true start may be earlier); null when from is null"
+    )
 
 
 class KnowledgeGraphNode(_Documented):
@@ -2921,8 +2925,10 @@ class KnowledgeGraphNeighborhoodResponse(_Documented):
     depth: int
     as_of: str | None
     history: bool = False
-    coverage: dict[str, dict[str, str]] | None = Field(
-        None, description="History mode: where each edge kind's history starts (from)"
+    coverage: dict[str, dict[str, str | None]] | None = Field(
+        None,
+        description="History mode: where each edge kind's history starts (from: a period for 13F "
+        "and N-PORT, with from_filed, the first filed date loaded; null for issues)",
     )
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]

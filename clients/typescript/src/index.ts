@@ -1913,7 +1913,7 @@ export interface KnowledgeGraphNeighborhoodResponse {
   depth: number;
   as_of: string | null;
   history?: boolean;
-  coverage?: Record<string, Record<string, string>> | null;
+  coverage?: Record<string, Record<string, string | null>> | null;
   nodes: Array<KnowledgeGraphNode>;
   edges: Array<KnowledgeGraphEdge>;
   truncated: boolean;
@@ -1963,6 +1963,7 @@ export interface KnowledgeGraphSpan {
   citation_from: KnowledgeGraphCitation | null;
   citation_to: KnowledgeGraphCitation | null;
   to_basis: string | null;
+  from_basis: string | null;
 }
 
 export interface LatestFilingCard {

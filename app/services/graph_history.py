@@ -37,9 +37,73 @@ COMPLETE_QUARTER_SHARE = (
 )
 
 
-def span(frm, to, cite_from, cite_to=None, basis=None) -> dict:
+def span(frm, to, cite_from, cite_to=None, basis=None, from_basis=None) -> dict:
+    """from_basis: "filing" (a filing shows the start: an earlier loaded filing of the same kind
+    did not have it, a Form 3 starts the role, a first 13D/G crosses 5%) or "first_loaded" (in
+    the first filing held for it, so the true start may be earlier); null when from is null."""
     return {"from": frm.isoformat() if frm else None, "to": to.isoformat() if to else None,
-            "citation_from": cite_from, "citation_to": cite_to, "to_basis": basis}  # fmt: skip
+            "citation_from": cite_from, "citation_to": cite_to, "to_basis": basis,
+            "from_basis": from_basis if frm else None}  # fmt: skip
+
+
+def span_problems(edges: list[dict]) -> list[tuple]:
+    """What no history may show (G-1b fix, 10 Dec): a span ending on or before its start, or two
+    spans of one edge overlapping. Checked by the tests and the gate scan."""
+    out = []
+    for e in edges:
+        sp = e.get("spans") or []
+        for x in sp:
+            if x["from"] and x["to"] and x["to"] <= x["from"]:
+                out.append(("inverted_or_empty", e["id"], x["from"], x["to"]))
+        dated = sorted((x for x in sp if x["from"]), key=lambda x: x["from"])
+        for a, b in zip(dated, dated[1:], strict=False):
+            if a["to"] is None or b["from"] < a["to"]:
+                out.append(("overlap", e["id"], a["from"], a["to"], b["from"], b["to"]))
+            elif ((a.get("citation_to") or {}).get("form") or "").endswith("/A") and (
+                date.fromisoformat(b["from"]) - date.fromisoformat(a["to"])
+            ).days <= 100:  # ended by an amendment, back within a quarter: a NEW HOLDINGS
+                # amendment read as a replacement would do this (PM SME check, 10 Dec)
+                out.append(("amendment_flap", e["id"], a["from"], a["to"], b["from"], b["to"]))
+    return out
+
+
+def _nonempty(spans: list[dict]) -> list[dict]:
+    """Without spans that end on or before their start (a role shown and dropped on the same
+    day by two Forms 4): such a span was never in force."""
+    return [x for x in spans if not (x["from"] and x["to"] and x["to"] <= x["from"])]
+
+
+def _replay(obs: list[tuple], cite) -> list[dict]:
+    """Spans as as_of shows them over time (G-1b fix, 10 Dec). obs: (date, period, held, filing
+    or None for a period with no report). At each date the latest period reported is the one in
+    force, so a late filing for an older period (a 13F-HR/A or an amended N-PORT, of any type)
+    never reopens or closes a span; spans come out in order and never overlap. The filings of
+    one date are netted: only the state before the date and after it count, so an original and
+    its same-day restatement never end and restart a span (second fix gate, seed 20261253)."""
+    from itertools import groupby
+
+    out, start, latest, seen = [], None, None, False
+    held_now = False
+    for d, group in groupby(sorted(obs, key=lambda o: (o[0], o[1])), key=lambda o: o[0]):
+        was, on, off, applied = held_now, None, None, False
+        for _, period, held, f in group:
+            if latest is not None and period < latest:
+                continue  # an older period, superseded by a later report already in force
+            latest, held_now, applied = period, held, True
+            if held:
+                on = on or f  # the first filing of the date that shows it
+            else:
+                off = f  # the last filing of the date without it (None: not reported)
+        if held_now and not was:
+            start = (d, on, "filing" if seen else "first_loaded")
+        elif was and not held_now:
+            end_cite, basis = (cite(off), "filing") if off is not None else (None, "not_reported")
+            out.append(span(start[0], d, cite(start[1]), end_cite, basis, start[2]))
+            start = None
+        seen = seen or applied
+    if start is not None:
+        out.append(span(start[0], None, cite(start[1]), from_basis=start[2]))
+    return out
 
 
 def hedge(kind: str, source: str, target: str, spans: list[dict], **attrs) -> dict:
@@ -74,11 +138,15 @@ def _departure(ctx: G.Ctx, issuer: str, name_as_filed: str):
 
 
 def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> list[dict]:
-    """Spans of one role from one owner's filings at one issuer (date order)."""
-    out, start, last = [], None, None
+    """Spans of one role from one owner's filings at one issuer (date order). from_basis is
+    "filing" when a Form 3 starts the role or an earlier filing by the owner at the issuer did
+    not show it (or showed it ended), else "first_loaded"."""
+    out, start, last, before, gap = [], None, None, False, False
+    fb = "first_loaded"
     for r in rows:
         if getattr(r, flag):
             if start is not None and r.filing_date - last.filing_date > TWO_YEARS:
+                gap = True  # the next span reopens after the rule closed this one
                 out.append(
                     span(
                         start.filing_date,
@@ -86,24 +154,31 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                         _cite_row(start, issuer),
                         None,
                         "two_years_without_filing",
+                        fb,
                     )
                 )
                 start = None
             if start is None:
                 start = r
+                # a reopen after two years without a filing: no filing shows a new start
+                shown = (before and not gap) or (r.form_type or "").startswith("3")
+                fb = "filing" if shown else "first_loaded"
+                gap = False
             last = r
         elif start is not None:  # a filing by the same owner that no longer shows the role
             out.append(span(start.filing_date, r.filing_date, _cite_row(start, issuer),
-                            _cite_row(r, issuer), "filing"))  # fmt: skip
+                            _cite_row(r, issuer), "filing", fb))  # fmt: skip
             start = None
+        before = True
     if start is not None:
         if departure is not None and flag != "is_ten_percent_owner":
             from app.services import leadership
 
             when = leadership.effective_date(departure.effective) or departure.filing_date
+        if departure is not None and flag != "is_ten_percent_owner" and when > start.filing_date:
             out.append(span(start.filing_date, when, _cite_row(start, issuer),
                             G.citation(issuer, departure.accession_number, "8-K",
-                                       departure.filing_date), "filing"))  # fmt: skip
+                                       departure.filing_date), "filing", fb))  # fmt: skip
         elif ctx.today - last.filing_date > TWO_YEARS:
             out.append(
                 span(
@@ -112,11 +187,12 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                     _cite_row(start, issuer),
                     None,
                     "two_years_without_filing",
+                    fb,
                 )
             )
         else:
-            out.append(span(start.filing_date, None, _cite_row(start, issuer)))
-    return out
+            out.append(span(start.filing_date, None, _cite_row(start, issuer), from_basis=fb))
+    return _nonempty(out)
 
 
 def _role_edges(ctx: G.Ctx, rows, center_is_issuer: bool, me: str) -> dict[str, list]:
@@ -191,25 +267,29 @@ def _schedules(rows) -> list[tuple]:
 def stake_spans(schedules: list[tuple], subject: str) -> tuple[list[dict], float | None]:
     from app.services.beneficial_owners import THRESHOLD
 
-    out, start, top = [], None, None
+    out, start, top, before = [], None, None, False
+    fb = "first_loaded"
     for r, pct in schedules:
         above = pct is None or pct >= float(THRESHOLD)
         if above:
             top = max(top or 0, pct or 0) or top
             if start is None:
-                start = r
+                start = r  # an original schedule is filed on crossing 5%; an amendment is not
+                original = not (r.form_type or "").endswith("/A")
+                fb = "filing" if before or original else "first_loaded"
         elif start is not None:
             out.append(span(start.filing_date, r.filing_date,
                             G.citation(subject, start.accession_number, start.form_type,
                                        start.filing_date, start.source_url),
                             G.citation(subject, r.accession_number, r.form_type, r.filing_date,
-                                       r.source_url), "filing"))  # fmt: skip
+                                       r.source_url), "filing", fb))  # fmt: skip
             start = None
+        before = True
     if start is not None:
         out.append(span(start.filing_date, None, G.citation(
             subject, start.accession_number, start.form_type, start.filing_date,
-            start.source_url)))  # fmt: skip
-    return out, top
+            start.source_url), from_basis=fb))  # fmt: skip
+    return _nonempty(out), top
 
 
 def stakes_in_history(ctx: G.Ctx, cik: str) -> list:
@@ -304,16 +384,20 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     out = []
     for key, last in names.items():
         spans, start = [], None
-        for rs in order:
+        for n, rs in enumerate(order):
             present = any(_norm(r.name) == key for r in rs)
             cite = G.citation(cik, rs[0].accession_number, rs[0].form_type, rs[0].filing_date)
-            if present and start is None:
-                start = (rs[0].filing_date, cite)
+            if present and start is None:  # not in an earlier list held: a filing shows it
+                start = (rs[0].filing_date, cite, "filing" if n else "first_loaded")
             elif not present and start is not None:
-                spans.append(span(start[0], rs[0].filing_date, start[1], cite, "filing"))
+                spans.append(span(start[0], rs[0].filing_date, start[1], cite, "filing",
+                                  start[2]))  # fmt: skip
                 start = None
         if start is not None:
-            spans.append(span(start[0], None, start[1]))
+            spans.append(span(start[0], None, start[1], from_basis=start[2]))
+        spans = _nonempty(spans)
+        if not spans:
+            continue
         comp = matched.get(last.name)
         if comp is not None and comp.cik != cik:
             nb = G.company_node(comp)
@@ -348,6 +432,22 @@ def _memoised(key: str, fn):
     return val
 
 
+def first_filed(ctx: G.Ctx, kind: str, start: date | None) -> date | None:
+    """The first filed date loaded for a period-based kind (ui, 10 Dec): coverage gives the
+    period ("from") and this ("from_filed"), so a client never guesses the filing lag."""
+    if start is None:
+        return None
+    from app.services import thirteenf
+
+    if kind == "holds":
+        q = select(func.min(Filing13F.filing_date)).where(
+            Filing13F.report_period == start, Filing13F.form_type.in_(thirteenf.HOLDINGS_FORMS)
+        )
+    else:
+        q = select(func.min(NportFund.filing_date)).where(NportFund.report_date >= start)
+    return _memoised(f"first_filed:{kind}:{start}", lambda: ctx.db.scalar(q))
+
+
 def complete_quarters(ctx: G.Ctx) -> list[date]:
     return _memoised("13f_quarters", lambda: _complete_quarters(ctx))
 
@@ -365,26 +465,24 @@ def _complete_quarters(ctx: G.Ctx) -> list[date]:
 
 
 def _quarter_spans(present: list[tuple], quarters: list[date], filed: dict, holder: str,
-                   cite_of) -> list[dict]:  # fmt: skip
-    """present: [(quarter, filing)] for the quarters holding it; filed: {quarter: filing of the
-    holder that quarter} for every quarter the holder filed."""
-    have = dict(present)
-    out, start = [], None
+                   cite_of, steps: dict | None = None) -> list[dict]:  # fmt: skip
+    """steps: {quarter: [(filing, held after it)]}, every holdings filing of the holder for that
+    quarter in filing order (an original, then its amendments), so a restatement never replaces
+    its original's date (fix gate, seed 20261251). Without steps, present ([(quarter, filing)]
+    for the quarters holding it) and filed ({quarter: filing}) give one step per quarter. A
+    quarter with no 13F holdings report, after the holder's first, ends a span at the quarter's
+    end (not_reported)."""
+    if steps is None:
+        have = dict(present)
+        steps = {q: [(have.get(q, f), q in have)] for q, f in filed.items()}
+    first = min(steps) if steps else None
+    obs = []
     for q in quarters:
-        if q in have:
-            if start is None:
-                start = (q, have[q])
-        elif start is not None:
-            f = filed.get(q)
-            if f is not None:
-                out.append(span(start[1].filing_date, f.filing_date, cite_of(start[1]), cite_of(f),
-                                "filing"))  # fmt: skip
-            else:
-                out.append(span(start[1].filing_date, q, cite_of(start[1]), None, "not_reported"))
-            start = None
-    if start is not None:
-        out.append(span(start[1].filing_date, None, cite_of(start[1])))
-    return out
+        if q in steps:
+            obs += [(f.filing_date, q, held, f) for f, held in steps[q]]
+        elif first is not None and q > first:
+            obs.append((q, q, False, None))
+    return _replay(obs, cite_of)
 
 
 def _in_force(fs: list) -> list:
@@ -434,24 +532,31 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     for i in range(0, len(filers), 1000):
         for f in ctx.db.execute(fq.where(Filing13F.filer_cik.in_(filers[i : i + 1000]))):
             per[(f.filer_cik, f.report_period)].append(f)
-    present: dict[str, list] = defaultdict(list)
-    filed: dict[str, dict] = defaultdict(dict)
-    names, top = {}, defaultdict(float)
+    steps: dict[str, dict] = defaultdict(dict)  # filer -> {quarter: [(filing, held after it)]}
+    names, top, present = {}, defaultdict(float), set()
     for (filer, q), fs in per.items():
-        cur = _in_force(fs)
-        filed[filer][q] = cur[-1]
-        names[filer] = cur[-1].filer_name
-        held = sum(value.get(f.accession_number, 0.0) for f in cur)
-        if any(f.accession_number in value for f in cur) and held > 0:
-            present[filer].append((q, cur[-1]))
-            top[filer] = max(top[filer], held)
+        fs = sorted(fs, key=lambda f: (f.filing_date, f.accession_number))
+        seq = []
+        for k in range(len(fs)):  # the in-force set after each filing (original, amendments)
+            cur = _in_force(fs[: k + 1])
+            held = sum(value.get(f.accession_number, 0.0) for f in cur)
+            h = any(f.accession_number in value for f in cur) and held > 0
+            seq.append((fs[k], h))
+            if h:
+                top[filer] = max(top[filer], held)
+                present.add(filer)
+        steps[filer][q] = seq
+        names[filer] = fs[-1].filer_name
     out = []
     ctx.hist_total["holds"] = len(present)
     for filer in sorted(present, key=lambda f: (-top[f], f))[: ctx.hist_cap]:
-        present[filer].sort(key=lambda x: x[0])
-        spans = _quarter_spans(present[filer], quarters, filed[filer], filer,
-                               lambda f, h=filer: G.citation(h, f.accession_number, f.form_type,
-                                                             f.filing_date))  # fmt: skip
+
+        def cite(f, h=filer):
+            return G.citation(h, f.accession_number, f.form_type, f.filing_date)
+
+        spans = _quarter_spans([], quarters, {}, filer, cite, steps[filer])
+        if not spans:  # held only in a late filing for an older quarter: never in force
+            continue
         nb = {
             "id": f"fund:{filer}",
             "kind": "fund",
@@ -463,36 +568,52 @@ def managers_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
 
 
 def portfolio_history(ctx: G.Ctx, filer: str, me: str) -> tuple[list, date | None]:
-    from app.services import fund_managers
+    """A 13F manager's holdings over the loaded quarters, every holdings filing of each quarter
+    replayed in filing order (an original, then its amendments) with the in-force set after it."""
+    from app.services import fund_managers, thirteenf
 
     quarters = complete_quarters(ctx)
     cmap = ctx.cusip_cik()
-    present: dict[str, list] = defaultdict(list)
+    by_q: dict[date, list] = defaultdict(list)
+    for f in ctx.db.execute(select(Filing13F.accession_number, Filing13F.form_type,
+                                   Filing13F.filing_date, Filing13F.amendment_type,
+                                   Filing13F.report_period).where(
+            Filing13F.filer_cik == filer, Filing13F.report_period.in_(quarters),
+            Filing13F.form_type.in_(thirteenf.HOLDINGS_FORMS))):  # fmt: skip
+        by_q[f.report_period].append(f)
+    per_acc: dict[str, dict[str, float]] = {}  # accession -> {issuer: value}
+    for fs in by_q.values():
+        for f in fs:
+            v: dict[str, float] = defaultdict(float)
+            for cusip, p in fund_managers._positions(ctx.db, [f.accession_number]).items():
+                if (issuer := cmap.get(cusip)) is not None:
+                    v[issuer] += p["value"]
+            per_acc[f.accession_number] = v
+    seqs: dict[date, list] = {}  # quarter -> [(filing, {issuer: value in force after it})]
     top: dict[str, float] = defaultdict(float)
-    filed = {}
-    for q in quarters:
-        cur, _ = fund_managers.current_accessions(ctx.db, q, filer=filer)
-        fs = cur.get(filer)
-        if not fs:
-            continue
-        filed[q] = fs[-1]
-        pos = fund_managers._positions(ctx.db, [f.accession_number for f in fs])
-        value: dict[str, float] = defaultdict(float)
-        for cusip, p in pos.items():
-            issuer = cmap.get(cusip)
-            if issuer:
-                value[issuer] += p["value"]
-        for issuer, v in value.items():
-            present[issuer].append((q, fs[-1]))
-            top[issuer] = max(top[issuer], v)
-    comps = ctx.companies(present)
+    for q, fs in by_q.items():
+        fs = sorted(fs, key=lambda f: (f.filing_date, f.accession_number))
+        seq = []
+        for k in range(len(fs)):
+            value: dict[str, float] = defaultdict(float)
+            for f in _in_force(fs[: k + 1]):
+                for issuer, v in per_acc[f.accession_number].items():
+                    value[issuer] += v
+            seq.append((fs[k], value))
+            for issuer, v in value.items():
+                top[issuer] = max(top[issuer], v)
+        seqs[q] = seq
+    comps = ctx.companies(top)
     out = []
-    for issuer in sorted(present, key=lambda i: (-top[i], i)):
+    for issuer in sorted(top, key=lambda i: (-top[i], i)):
         if issuer not in comps:
             continue
-        spans = _quarter_spans(present[issuer], quarters, filed, filer,
+        steps = {q: [(f, value.get(issuer, 0) > 0) for f, value in seq] for q, seq in seqs.items()}
+        spans = _quarter_spans([], quarters, {}, filer,
                                lambda f: G.citation(filer, f.accession_number, f.form_type,
-                                                    f.filing_date))  # fmt: skip
+                                                    f.filing_date), steps)  # fmt: skip
+        if not spans:
+            continue
         out.append((hedge("holds", me, f"company:{issuer}", spans, value_usd=top[issuer]),
                     G.company_node(comps[issuer])))  # fmt: skip
     return out, quarters[0] if quarters else None
@@ -519,21 +640,20 @@ def _nport_coverage(ctx: G.Ctx) -> date | None:
 
 
 def _series_reports(ctx: G.Ctx, series: list[str]) -> dict[str, list]:
-    """{series: [its reports, one per report date (the latest filed), in date order]}."""
-    by: dict[str, dict] = defaultdict(dict)
+    """{series: every report filed for it since coverage starts, an original and any amendment,
+    in filing order}. An amended N-PORT restates the whole report, so each filing's holdings are
+    the report in force from its date; the replay keeps the original's date (fix gate)."""
+    by: dict[str, list] = defaultdict(list)
     start = ctx.nport_start if hasattr(ctx, "nport_start") else None
     for i in range(0, len(series), 1000):
         q = select(NportFund).where(NportFund.series_id.in_(series[i : i + 1000]))
         if start:
             q = q.where(NportFund.report_date >= start)
         for f in ctx.db.scalars(q):
-            cur = by[f.series_id].get(f.report_date)
-            if cur is None or (f.filing_date, f.accession_number) > (
-                cur.filing_date,
-                cur.accession_number,
-            ):
-                by[f.series_id][f.report_date] = f
-    return {s: [d[k] for k in sorted(d)] for s, d in by.items()}
+            by[f.series_id].append(f)
+    return {
+        s: sorted(fs, key=lambda f: (f.filing_date, f.accession_number)) for s, fs in by.items()
+    }
 
 
 def _report_spans(reports: list, holding: set[str], value: dict[str, float]) -> list[dict]:
@@ -547,17 +667,8 @@ def _report_spans(reports: list, holding: set[str], value: dict[str, float]) -> 
             "url": _archives(f.registrant_cik, f.accession_number),
         }
 
-    out, start = [], None
-    for f in reports:
-        if f.accession_number in holding:
-            if start is None:
-                start = f
-        elif start is not None:
-            out.append(span(start.filing_date, f.filing_date, cite(start), cite(f), "filing"))
-            start = None
-    if start is not None:
-        out.append(span(start.filing_date, None, cite(start)))
-    return out
+    obs = [(f.filing_date, f.report_date, f.accession_number in holding, f) for f in reports]
+    return _replay(obs, cite)
 
 
 def fund_holders_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
@@ -656,6 +767,9 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, 
     def cov(k, d):
         if d is not None:
             coverage[k] = {"from": d.isoformat()}
+            if k in ("holds", "fund_holds"):
+                f = first_filed(ctx, k, d)
+                coverage[k]["from_filed"] = f.isoformat() if f else None
 
     try:
         if kind == "company":
@@ -667,6 +781,14 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, 
                 for k in ("officer_of", "director_of", "ten_pct_owner_of"):
                     cov(k, rows[0].filing_date)
             by["activist_stake"] = stakes_in_history(ctx, cik)
+            cov(
+                "activist_stake",
+                ctx.db.scalar(
+                    select(func.min(BeneficialOwner.filing_date)).where(
+                        BeneficialOwner.subject_cik == cik
+                    )
+                ),
+            )
             by["subsidiary_of"], d = subsidiary_history(ctx, cik)
             cov("subsidiary_of", d)
             by["holds"], d = managers_history(ctx, cik)
@@ -674,6 +796,8 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int) -> tuple[list, dict, dict, 
             by["fund_holds"], d = fund_holders_history(ctx, cik)
             cov("fund_holds", d)
             by["issues"] = securities_history(ctx, c)
+            if by["issues"]:
+                coverage["issues"] = {"from": None}  # a Form 25 gives only the end
             by["located_in"] = timeless(G.located(ctx, c))
             by["same_ein"] = timeless(G.same_ein(ctx, c))
             order.update(holds="value_usd as filed (largest in any span)",
