@@ -1,0 +1,53 @@
+{
+ "path": "/v1/graph/path",
+ "example": {
+  "from": "company:0000320193",
+  "to": "company:0000789019",
+  "as_of": "2026-12-10",
+  "max_hops": 2,
+  "found": true,
+  "complete": true,
+  "searched_hops": 2,
+  "paths": [
+   {
+    "nodes": [
+     {
+      "id": "company:0000320193",
+      "kind": "company",
+      "label": "Apple Inc.",
+      "attrs": {
+       "ticker": "AAPL",
+       "sic_code": "3571"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e_holds:fund:0000093751>company:0000320193",
+      "kind": "holds",
+      "source": "fund:0000093751",
+      "target": "company:0000320193",
+      "since": null,
+      "until": null,
+      "last_seen": "2026-11-12",
+      "attrs": {
+       "quarter": "2026-09-30",
+       "shares": 622507478.0,
+       "value_usd": 207307440324.0
+      },
+      "citation": {
+       "form": "13F-HR",
+       "filed_date": "2026-11-12",
+       "accession_number": "0000093751-26-000747",
+       "url": "https://www.sec.gov/Archives/edgar/data/93751/000009375126000747/0000093751-26-000747-index.html"
+      },
+      "derived": false
+     }
+    ]
+   }
+  ],
+  "notes": [
+   "Each edge is cited to the SEC filing it comes from (an sec.gov/Archives index page); open it to check the relationship. Nothing here is inferred, scored or ranked."
+  ]
+ }
+}

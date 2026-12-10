@@ -72,12 +72,27 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
     c = "/v1/companies/{x}"
     out = {
         "/v1/companies/{cik}/earnings": (f"{c}/earnings".format(x=AAPL), {}),
-        "/v1/companies/{cik}/shares": (f"{c}/shares".format(x="0001045810"),
-                                       {"from": "2023-01-01"}),
+        "/v1/companies/{cik}/shares": (
+            f"{c}/shares".format(x="0001045810"),
+            {"from": "2023-01-01"},
+        ),
         "/v1/companies/{cik}/splits": (f"{c}/splits".format(x="0001045810"), {}),
         "/v1/companies/{cik}/form25": (f"{c}/form25".format(x=AAPL), {"limit": 3}),
         "/v1/companies/{cik}/news": (f"{c}/news".format(x="0001045810"), {"limit": 2}),
         "/v1/news": ("/v1/news", {"symbols": "MSFT,AMZN", "limit": 2}),
+        "/v1/graph/neighborhood": (
+            "/v1/graph/neighborhood",
+            {"node": f"company:{AAPL}", "limit": 6},
+        ),
+        "/v1/graph/path": (
+            "/v1/graph/path",
+            {"from": f"company:{AAPL}", "to": "company:0000789019", "max_hops": 2},
+        ),
+        "/v1/graph/nodes": ("/v1/graph/nodes", {"q": "tim cook", "limit": 3}),
+        "/v1/public/graph/neighborhood": (
+            "/v1/public/graph/neighborhood",
+            {"node": f"company:{AAPL}", "limit": 6},
+        ),
         "/v1/companies/{cik}/overview": (f"{c}/overview".format(x=AAPL), {}),
         "/v1/companies/{cik}/dividends": (f"{c}/dividends".format(x=AAPL), {}),
         "/v1/companies/{cik}/segments": (f"{c}/segments".format(x=AAPL), {}),
@@ -89,7 +104,9 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/companies/{cik}/changes": (f"{c}/changes".format(x=AAPL), {}),
         "/v1/companies/{cik}/insider-plans": (f"{c}/insider-plans".format(x=plans or AAPL), {}),
         "/v1/companies/{cik}/comment-letters": (
-            f"{c}/comment-letters".format(x=letters or AAPL), {}),
+            f"{c}/comment-letters".format(x=letters or AAPL),
+            {},
+        ),
         "/v1/companies/{cik}/fails-to-deliver": (f"{c}/fails-to-deliver".format(x=ftd or AAPL), {}),
         "/v1/companies/{cik}/fund-holders": (f"{c}/fund-holders".format(x=fund or AAPL), {}),
         "/v1/activists": ("/v1/activists", {}),
@@ -97,8 +114,10 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/insider-transactions": ("/v1/insider-transactions", {}),
         "/v1/managers": ("/v1/managers", {"q": "capital"}),
         "/v1/managers/activity": ("/v1/managers/activity", {}),
-        "/v1/managers/activity/{issuer_cik}": ("/v1/managers/activity/0000789019",
-                                               {"class_label": "Common stock", "limit": 5}),
+        "/v1/managers/activity/{issuer_cik}": (
+            "/v1/managers/activity/0000789019",
+            {"class_label": "Common stock", "limit": 5},
+        ),
         "/v1/public/companies/search": ("/v1/public/companies/search", {"q": "apple"}),
         "/v1/public/companies/{cik}/overview": (f"/v1/public/companies/{AAPL}/overview", {}),
         "/v1/public/coverage": ("/v1/public/coverage", {}),
@@ -114,12 +133,16 @@ def requests_for(db) -> dict[str, tuple[str, dict]]:
         "/v1/nonprofits/search": ("/v1/nonprofits/search", {"q": "red cross", "country": "US"}),
         "/v1/nonprofits/{ein}": ("/v1/nonprofits/530196605", {}),
         "/v1/charities/ca/{bn}": ("/v1/charities/ca/891577645RR0001", {}),
-        "/v1/charities/ca/{bn}/financials": ("/v1/charities/ca/891577645RR0001/financials",
-                                             {"years": "2024"}),
+        "/v1/charities/ca/{bn}/financials": (
+            "/v1/charities/ca/891577645RR0001/financials",
+            {"years": "2024"},
+        ),
         "/v1/charities/ca/{bn}/status": ("/v1/charities/ca/891577645RR0001/status", {}),
         "/v1/nonprofit-revocations": ("/v1/nonprofit-revocations", {}),
-        "/v1/companies/search": ("/v1/companies/search",
-                                 {"q": "tesco", "view": "compact", "scope": "all"}),
+        "/v1/companies/search": (
+            "/v1/companies/search",
+            {"q": "tesco", "view": "compact", "scope": "all"},
+        ),
     }
     if activist:
         out["/v1/companies/{cik}/activists"] = (f"{c}/activists".format(x=activist), {})

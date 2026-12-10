@@ -41,6 +41,7 @@ from app.api import (
     routes_insider_screener,
     routes_ipos,
     routes_key_requests,
+    routes_knowledge_graph,
     routes_listing_watches,
     routes_managers,
     routes_markets,
@@ -575,6 +576,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_form25.router)
     app.include_router(routes_news.router)
     app.include_router(routes_graph.router)
+    app.include_router(routes_knowledge_graph.router)
+    if settings.graph_prewarm_showcase:
+        routes_knowledge_graph.start_prewarm(settings)
     app.include_router(routes_ownership.router)
     app.include_router(routes_timeline.router)
     app.include_router(routes_people.router)

@@ -1854,6 +1854,76 @@ class KeyStatRow(TypedDict, total=False):
     source_url: str | None
 
 
+class KnowledgeGraphCitation(TypedDict, total=False):
+    form: str | None
+    filed_date: str | None
+    accession_number: str | None
+    url: str | None
+    other: str | None
+
+
+class KnowledgeGraphCounts(TypedDict, total=False):
+    nodes_by_kind: dict[str, int]
+    edges_by_kind: dict[str, int]
+    omitted_nodes_by_kind: dict[str, int]
+
+
+class KnowledgeGraphEdge(TypedDict, total=False):
+    id: str
+    kind: str
+    source: str
+    target: str
+    since: str | None
+    until: str | None
+    last_seen: str | None
+    attrs: dict[str, Any]
+    citation: KnowledgeGraphCitation
+    derived: bool
+    point_in_time: bool | None
+    spans: list[KnowledgeGraphSpan] | None
+
+
+class KnowledgeGraphNeighborhoodResponse(TypedDict, total=False):
+    center: str
+    depth: int
+    as_of: str | None
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+    truncated: bool
+    counts: KnowledgeGraphCounts
+    kept_by: dict[str, str]
+    ordering: str
+    notes: list[str]
+
+
+class KnowledgeGraphNode(TypedDict, total=False):
+    id: str
+    kind: str
+    label: str
+    attrs: dict[str, Any]
+    edge_count: int | None
+
+
+class KnowledgeGraphNodesMeta(TypedDict, total=False):
+    limit: int
+
+
+class KnowledgeGraphNodesResponse(TypedDict, total=False):
+    data: list[KnowledgeGraphNode]
+    meta: KnowledgeGraphNodesMeta
+
+
+class KnowledgeGraphPath(TypedDict, total=False):
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+
+
+KnowledgeGraphPathResponse = TypedDict("KnowledgeGraphPathResponse", {"from": "str", "to": "str", "as_of": "str", "max_hops": "int", "found": "bool", "complete": "bool", "searched_hops": "int", "paths": "list[KnowledgeGraphPath]", "notes": "list[str]"}, total=False)
+
+
+KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str", "to": "str | None", "citation_from": "KnowledgeGraphCitation", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None"}, total=False)
+
+
 class LatestFilingCard(TypedDict, total=False):
     form_type: str
     form_label: str | None
@@ -5225,6 +5295,33 @@ class Operations:
         GET /v1/managers/{cik}"""
         return self._call("GET", f"/v1/managers/{_seg(cik)}", {"quarter": quarter, "as_of": as_of, "sort": sort, "limit": limit, "offset": offset})
 
+    def connections_neighborhood(
+        self,
+        *,
+        node: str,
+        depth: int | None = None,
+        kinds: str | None = None,
+        edge_kinds: str | None = None,
+        as_of: str | date | None = None,
+        limit: int | None = None,
+    ) -> KnowledgeGraphNeighborhoodResponse:
+        """A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing
+
+        GET /v1/graph/neighborhood"""
+        return self._call("GET", "/v1/graph/neighborhood", {"node": node, "depth": depth, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "limit": limit})
+
+    def connections_nodes(
+        self,
+        *,
+        q: str,
+        kinds: str | None = None,
+        limit: int | None = None,
+    ) -> KnowledgeGraphNodesResponse:
+        """Find a node to start from: companies, people, funds and nonprofits by name or id
+
+        GET /v1/graph/nodes"""
+        return self._call("GET", "/v1/graph/nodes", {"q": q, "kinds": kinds, "limit": limit})
+
     def connections_ownership(
         self,
         cik: str,
@@ -5237,6 +5334,20 @@ class Operations:
 
         GET /v1/companies/{cik}/ownership"""
         return self._call("GET", f"/v1/companies/{_seg(cik)}/ownership", {"as_of": as_of, "limit": limit, "offset": offset})
+
+    def connections_path(
+        self,
+        *,
+        from_: str,
+        to: str,
+        max_hops: int | None = None,
+        edge_kinds: str | None = None,
+        as_of: str | date | None = None,
+    ) -> KnowledgeGraphPathResponse:
+        """How two nodes are connected: the shortest paths, each hop a cited edge
+
+        GET /v1/graph/path"""
+        return self._call("GET", "/v1/graph/path", {"from": from_, "to": to, "max_hops": max_hops, "edge_kinds": edge_kinds, "as_of": as_of})
 
     def connections_search_managers(self, *, q: str, limit: int | None = None) -> ManagersResponse:
         """Form 13F managers by name or CIK
@@ -5676,6 +5787,20 @@ class Operations:
 
         GET /v1/public/plans"""
         return self._call("GET", "/v1/public/plans", {})
+
+    def public_public_neighborhood(
+        self,
+        *,
+        node: str,
+        kinds: str | None = None,
+        edge_kinds: str | None = None,
+        as_of: str | date | None = None,
+        limit: int | None = None,
+    ) -> KnowledgeGraphNeighborhoodResponse:
+        """A showcase company's depth-1 neighbourhood, without a key (public)
+
+        GET /v1/public/graph/neighborhood"""
+        return self._call("GET", "/v1/public/graph/neighborhood", {"node": node, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "limit": limit})
 
     def search_all(
         self,

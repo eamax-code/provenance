@@ -146,6 +146,9 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/filings/{accession}/changes  Risk factors and MD&A headings added, removed and reworded against the previous annual report
 - GET /v1/filings/{accession}/sections  The 10-K items held for one filing
 - GET /v1/filings/{accession}/sections/{item}  A 10-K item's text as filed, with its heading, document link and offsets
+- GET /v1/graph/neighborhood  A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing
+- GET /v1/graph/nodes  Find a node to start from: companies, people, funds and nonprofits by name or id
+- GET /v1/graph/path  How two nodes are connected: the shortest paths, each hop a cited edge
 - GET /v1/insider-transactions  Open-market insider buys and sales across companies (Form 4 codes P and S)
 - GET /v1/ipos  Companies going public: registration, effectiveness, listing and pricing
 - GET /v1/listing-watches  Your listing watches
@@ -172,6 +175,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/public/companies/{cik}/stub  Any company's identity and latest filings, without a key (public)
 - GET /v1/public/coverage  What this service covers: filers, metrics with quality, forms read, history (public)
 - GET /v1/public/events  Latest notable filings: restatements, bankruptcies, officer changes and more (public, at most 5)
+- GET /v1/public/graph/neighborhood  A showcase company's depth-1 neighbourhood, without a key (public)
 - GET /v1/public/insider-activity  Latest insider activity found in Forms 4 (public, at most 5)
 - GET /v1/public/ipos  Latest IPO milestones from EDGAR, newest first (public, at most 5)
 - GET /v1/public/ipos/pipeline  Companies going public by stage, with deal terms (public)

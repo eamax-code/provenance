@@ -1,0 +1,179 @@
+# G-1 Knowledge graph: neighbourhoods and paths, every edge cited
+
+Status: **contract** (2026-12-10). Built only from tables the API already serves; no new
+data is read for it. For the three.js page (G-2) and API callers.
+
+## Endpoints
+
+- `GET /v1/graph/neighborhood`, keyed; the demo key is limited to the showcase companies and
+  their first ring. Parameters:
+
+  | param | values | default |
+  |---|---|---|
+  | `node` | a node id (below) | required |
+  | `depth` | 1 or 2 | 1 |
+  | `kinds` | node kinds, comma-separated | all |
+  | `edge_kinds` | edge kinds, comma-separated | all |
+  | `as_of` | YYYY-MM-DD | today |
+  | `limit` | 1–300 nodes | 150 |
+
+
+- `GET /v1/graph/path`: the shortest paths between two nodes, keyed. Parameters: `from`, `to`,
+  `max_hops` (1–4, default 4), `edge_kinds`, `as_of`.
+- `GET /v1/graph/nodes?q=&kinds=&limit=`: one typeahead across kinds, keyed. `q` (2–100
+  characters) matches companies (name, ticker or CIK), people (reporting owners by name as
+  filed, or CIK), funds (13F managers and N-PORT series by name or id) and nonprofits (name, EIN
+  or BN). `limit` 1–25, default 10. Returns `{"data": [{id, kind, label, attrs}], "meta":
+  {limit}}`. A person result is name, CIK and roles as filed (attrs.roles, e.g.
+  `["Director at Apple Inc."]`), and nothing more.
+- `GET /v1/public/graph/neighborhood`: keyless, depth 1 only, `limit` ≤ 100, the showcase
+  companies only, cached. It takes `as_of` (and `history` once G-1b lands). `path` and `nodes`
+  are keyed only.
+- A node id that names nothing here is a 404 (`not_found`). A malformed id is a 422 whose error
+  names the parameter (`error.param`).
+
+## Node ids and fields
+
+Ids are typed, `kind:key`:
+
+| kind | id | label |
+|---|---|---|
+| `company` | `company:0000320193` (10-digit CIK) | the company's name |
+| `person` | `person:0001214156` (a reporting owner's CIK) | the name as filed |
+| `fund` | `fund:0001067983` (a 13F manager's CIK) or `fund:S000002277` (an N-PORT series) | the name as filed |
+| `security` | `security:US0378331005` (ISIN), or `security:0000320193:0001354457-26-001062` (the class a Form 25 names: issuer CIK and the Form 25's accession number) | the class or instrument as filed |
+| `place` | `place:US-CA`, `place:CA-ON`, `place:GB` | the state, province or country |
+| `nonprofit` | `nonprofit:us:530196605`, `nonprofit:ca:118961838RR0001` | the legal name |
+| `org` | `org:0001336528` (an organization with an SEC CIK that is not a company here, such as a 13D/G filer) or `org:0000320193:<n>` (the n-th subsidiary in that parent's Exhibit 21, when it matches no company) | the name as filed or listed |
+
+```json
+{"id": "company:0000320193", "kind": "company", "label": "Apple Inc.",
+ "attrs": {"ticker": "AAPL", "sic_code": "3571"}, "edge_count": 41}
+```
+
+- `attrs` is small and comes from what the source endpoint already serves. A company has ticker
+  and sic_code; a fund has `fund_kind` (`manager` or `series`); a security has isin or class; a
+  nonprofit has country. There are no figures.
+- `edge_count` is the number of this node's edges **in this response**. Nodes are ordered by it,
+  and it is a count, not a score. There is no influence, centrality or importance score of any kind.
+- A person node is name, CIK and roles as filed, and nothing else. No address, no place, no
+  location edge, ever.
+
+## Edges
+
+```json
+{"id": "e_officer_of:person:0001214156>company:0000320193",
+ "kind": "officer_of", "source": "person:0001214156", "target": "company:0000320193",
+ "since": "2011-08-24", "until": null, "last_seen": "2026-10-02",
+ "attrs": {"title": "Chief Executive Officer"},
+ "citation": {"form": "4", "filed_date": "2026-10-02", "accession_number": "0001140361-26-036731",
+              "url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126036731/0001140361-26-036731-index.html"},
+ "derived": false}
+```
+
+| kind | source → target | from | in force on `as_of` when |
+|---|---|---|---|
+| `officer_of`, `director_of`, `ten_pct_owner_of` | person or company → company | Forms 3, 4 and 5 reporting-owner relationships | a filing on or before `as_of` shows it, and the role has not ended by `as_of`. A role ends at an 8-K item 5.02 departure (its date is `until`), or after two years without a filing: insiders do not file when they leave. This is the rule `/v1/companies/{cik}/graph` already uses. `last_seen` says when the role was last shown |
+| `holds` | fund (13F manager) → company | 13F holdings matched to the issuer by CUSIP | it is in the manager's latest 13F quarter filed by `as_of`; attrs `quarter`, `shares` and `value_usd` as filed |
+| `fund_holds` | fund (N-PORT series) → company | N-PORT holdings matched to the issuer | it is in the series' latest N-PORT report filed by `as_of`; attrs `report_date`, `balance` and `value_usd` as filed |
+| `subsidiary_of` | company or org → company | Exhibit 21 | it is listed in the parent's latest Exhibit 21 filed by `as_of`; attrs `jurisdiction` as listed |
+| `activist_stake` | person, company or fund → company | Schedules 13D and 13G | the holder's latest 13D/G for the issuer filed by `as_of` reports a stake; attrs `form`, `percent` as filed |
+| `issues` | company → security | Form 25 (a removed class), international listings (by LEI) | listings: admitted on or before `as_of` and not terminated by it. Form 25: before the Form 25's date (`until`; `since` unknown) |
+| `listed_on` | security → place (the venue's country) | international listings | as for `issues`; attrs `mic`, `symbol` |
+| `located_in` | company → place | the business address on the company's filings | current address only, not point-in-time: `point_in_time: false` on the edge |
+| `same_ein` | company ↔ nonprofit | the EIN on the company's filings and the IRS file | no dates |
+
+- Every edge carries `since`, `until` and `last_seen` where known (null otherwise), `attrs`,
+  `derived: false`, and a `citation` that is the filing's sec.gov/Archives index page. For
+  `located_in` and `same_ein`, that's the company's latest filing carrying the address or EIN.
+  The nonprofit side of `same_ein` also gives the IRS citation as text (`citation.other`).
+  Never a data.sec.gov or other API URL.
+- `executive_of` (executive pay) is not served. The pay tables name executives without a CIK, so
+  they cannot be tied to a person node without guessing.
+- One edge per (kind, source, target). Where several filings show it, the citation is the latest
+  filed by `as_of`, `since` the earliest.
+
+## History mode (G-1b, the next change: not served yet)
+
+`history=true` will return, within the depth, every edge that was in force at any time, each with
+`spans` instead of a single `since`/`until`:
+
+```json
+"spans": [{"from": "2019-02-15", "to": "2023-05-01",
+           "citation_from": {"form": "13F-HR", "filed_date": "2019-02-14", "accession_number": "...", "url": "https://www.sec.gov/Archives/..."},
+           "citation_to": {"form": "13F-HR", "filed_date": "2023-08-14", "accession_number": "...", "url": "..."},
+           "to_basis": "filing"},
+          {"from": "2024-11-14", "to": null, "citation_from": {...}, "citation_to": null, "to_basis": null}]
+```
+
+- `from` is the date of the filing that first shows the edge. `to` is null while the edge is
+  still in force.
+- `to_basis` says how a span ended:
+  - `filing`: a filing shows it ended (`citation_to` is that filing), such as a 13F quarter
+    without the position, an Exhibit 21 without the subsidiary, a 13D/G below the threshold, or
+    an 8-K item 5.02 departure;
+  - `two_years_without_filing`: an insider role, on the rule above, so `to` is the last filing
+    plus two years and `citation_to` is null.
+- 13F and N-PORT: consecutive reported periods merge into one span, and a missed period opens a
+  new one.
+- The client filters spans by date for its scrubber. The node cap applies to the union, with
+  `truncated` and the counts as usual.
+- p95 target for history: 600 ms at depth 1, measured in the gate record. The 300 ms target is
+  for plain `as_of`.
+
+## Response
+
+```json
+{"center": "company:0000320193", "depth": 1, "as_of": "2026-12-10",
+ "nodes": [ ... ], "edges": [ ... ],
+ "truncated": true,
+ "counts": {"nodes_by_kind": {"person": 18, "fund": 120, "company": 3},
+            "edges_by_kind": {"officer_of": 9, "holds": 120},
+            "omitted_nodes_by_kind": {"fund": 2410}},
+ "ordering": "nodes by edge_count in this response, then label; a count, not a score",
+ "notes": ["Each edge is cited to its filing ...", "..."]}
+```
+
+- `truncated` is true when the cap cut nodes. `omitted_nodes_by_kind` counts what was left out.
+- What a cap keeps, in order:
+  1. the centre, and every edge kind it has, with each kind getting a share of the cap;
+  2. within a kind, where filings give a figure, the largest positions as filed (`holds` and
+     `fund_holds` by `value_usd`, `activist_stake` by `percent`), and otherwise the most recent
+     filing;
+  3. at depth 2, the first ring gets half the cap. Its people, companies and organisations are
+     expanded first, then securities and funds, at most 25 of them, by edge count. The second
+     ring follows roles, stakes, subsidiaries, securities and EIN links. 13F and N-PORT holdings
+     and addresses are followed from the centre only: a fund's portfolio, or a company's
+     thousands of holders, would fill the cap with one kind.
+- `kept_by` names the rule for each truncated kind, e.g. `{"holds": "value_usd as filed"}`. Each
+  is an order by a filed figure or a date, never a computed score.
+- path response:
+  `{"from", "to", "as_of", "max_hops", "found": bool, "complete": bool, "searched_hops": int, "paths": [{"nodes":
+  [...], "edges": [...]}]}`. `complete: false` means the search stopped at its budget (40 node expansions, or 2
+  seconds) before it could rule a path out; `searched_hops` says how many hops it had ruled in
+  or out by then. Each node's neighbours are capped at 40 in the
+  order above, and places are not walked through, since a state joins thousands of companies by
+  address alone.
+  `paths[].nodes` are node objects (`{id, kind, label, attrs}`) in hop order, and
+  `paths[].edges` are edge objects, citation included.
+  These are the shortest paths, at most 5, each hop an edge with its citation. With
+  `found: false` and `paths: []` when there is none within `max_hops`, never a guessed link.
+
+## Limits and rules
+
+- depth ≤ 2, ≤ 300 nodes. Measured on the dev database, cold (cache cleared before each call),
+  29 random centres (provenance-review/2026-12-10/g1/):
+  - depth 1: p95 85 ms;
+  - depth 2: p95 214 ms; the second ring's rows are read in one query per kind;
+  - warm: about 1 ms.
+- A node's expansion is kept for 10 minutes per (node, date, cap). With GRAPH_PREWARM_SHOWCASE
+  set, the showcase companies are expanded when the server starts.
+- path: at most 40 node expansions and 2 seconds.
+  - `found: true` with `complete: false`: the path given is real and as short as any found, but
+    others of the same length may exist.
+  - `found: false` with `complete: false`: no path was ruled out beyond `searched_hops`.
+- `as_of` is point-in-time by the rules in the table. With no `as_of`, today.
+- No sums, rankings or scores across nodes. Figures only as their source endpoint serves them, on
+  the edge.
+- Gate: 30 random edges hand-checked against their filing, at most 1 wrong; 10 random path
+  results checked hop by hop (record in provenance-review/).

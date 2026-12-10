@@ -1,0 +1,76 @@
+{
+ "path": "/v1/graph/neighborhood",
+ "example": {
+  "center": "company:0000320193",
+  "depth": 1,
+  "as_of": "2026-12-10",
+  "nodes": [
+   {
+    "id": "company:0000320193",
+    "kind": "company",
+    "label": "Apple Inc.",
+    "attrs": {
+     "ticker": "AAPL",
+     "sic_code": "3571"
+    },
+    "edge_count": 5
+   }
+  ],
+  "edges": [
+   {
+    "id": "e_officer_of:person:0001780525>company:0000320193",
+    "kind": "officer_of",
+    "source": "person:0001780525",
+    "target": "company:0000320193",
+    "since": "2026-03-06",
+    "until": null,
+    "last_seen": "2026-12-03",
+    "attrs": {
+     "title": "SVP, GC and Government Affairs"
+    },
+    "citation": {
+     "form": "4",
+     "filed_date": "2026-12-03",
+     "accession_number": "0001140361-26-046868",
+     "url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126046868/0001140361-26-046868-index.html"
+    },
+    "derived": false
+   }
+  ],
+  "truncated": true,
+  "counts": {
+   "nodes_by_kind": {
+    "company": 1,
+    "org": 1,
+    "person": 2,
+    "fund": 2
+   },
+   "edges_by_kind": {
+    "officer_of": 1,
+    "director_of": 1,
+    "activist_stake": 1,
+    "subsidiary_of": 1,
+    "holds": 1
+   },
+   "omitted_nodes_by_kind": {
+    "person": 16,
+    "org": 19,
+    "fund": 6143,
+    "company": 2179
+   }
+  },
+  "kept_by": {
+   "officer_of": "most recent filing",
+   "director_of": "most recent filing",
+   "subsidiary_of": "most recent filing",
+   "holds": "value_usd as filed",
+   "fund_holds": "value_usd as filed",
+   "located_in": "most recent filing",
+   "issues": "most recent filing"
+  },
+  "ordering": "nodes by edge_count in this response, then label; a count, not a score",
+  "notes": [
+   "Each edge is cited to the SEC filing it comes from (an sec.gov/Archives index page); open it to check the relationship. Nothing here is inferred, scored or ranked."
+  ]
+ }
+}

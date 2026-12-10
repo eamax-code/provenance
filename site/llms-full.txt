@@ -658,6 +658,47 @@ Parameters:
 - `item` (path, required; string, one of 1A|7, pattern ^(1A|7)$)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/graph/neighborhood
+
+A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing
+
+Depth 1 or 2, at most 300 nodes; point-in-time with as_of. No scores. Contract: docs/contracts/graph.md.
+
+Parameters:
+- `node` (query, required; string, max length 60): A node id, e.g. company:0000320193
+- `depth` (query, optional; integer, min 1, max 2, default 1)
+- `kinds` (query, optional; string, max length 100): Node kinds, comma-separated
+- `edge_kinds` (query, optional; string, max length 300): Edge kinds
+- `as_of` (query, optional; string): Edges in force on this date
+- `limit` (query, optional; integer, min 1, max 300, default 150)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/graph/nodes
+
+Find a node to start from: companies, people, funds and nonprofits by name or id
+
+People are shown by name, SEC CIK and roles as filed. Contract: docs/contracts/graph.md.
+
+Parameters:
+- `q` (query, required; string, max length 100)
+- `kinds` (query, optional; string, max length 60)
+- `limit` (query, optional; integer, min 1, max 25, default 10)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/graph/path
+
+How two nodes are connected: the shortest paths, each hop a cited edge
+
+Up to 4 hops and 5 paths; found:false means none within max_hops (never a guessed link). Contract: docs/contracts/graph.md.
+
+Parameters:
+- `from` (query, required; string, max length 60)
+- `to` (query, required; string, max length 60)
+- `max_hops` (query, optional; integer, min 1, max 4, default 4)
+- `edge_kinds` (query, optional; string, max length 300)
+- `as_of` (query, optional; string)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/insider-transactions
 
 Open-market insider buys and sales across companies (Form 4 codes P and S)
@@ -968,6 +1009,20 @@ Latest notable filings: restatements, bankruptcies, officer changes and more (pu
 
 Parameters:
 - `limit` (query, optional; integer, min 1, max 5, default 5)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/public/graph/neighborhood
+
+A showcase company's depth-1 neighbourhood, without a key (public)
+
+Depth 1, at most 100 nodes, showcase companies only; as_of works as on /v1/graph/neighborhood. Contract: docs/contracts/graph.md.
+
+Parameters:
+- `node` (query, required; string, max length 60)
+- `kinds` (query, optional; string, max length 100)
+- `edge_kinds` (query, optional; string, max length 300)
+- `as_of` (query, optional; string)
+- `limit` (query, optional; integer, min 1, max 100, default 100)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/public/insider-activity

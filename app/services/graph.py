@@ -1,0 +1,1484 @@
+"""G-1 knowledge graph (docs/contracts/graph.md): typed nodes and cited edges from the tables the
+API already serves. No scores of any kind: nodes are ordered by their edge count in the response
+(a count), and a capped edge kind keeps its largest positions by a filed figure or its most
+recent filings (`kept_by`). People are name, CIK and roles as filed; never a place or address."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import defaultdict
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.db.models import (
+    BeneficialOwner,
+    Company,
+    Filing,
+    Filing13F,
+    Form25Notice,
+    InsiderFiling,
+    IssuerCusip,
+    ListedInstrument,
+    Market,
+    Nonprofit,
+    NportFund,
+    NportHolding,
+    Subsidiary,
+)
+from app.services.sec_client import filing_index_url
+
+MAX_LIMIT = 300
+PUBLIC_LIMIT = 100
+MAX_HOPS = 4
+MAX_PATHS = 5
+INSIDER_YEARS = 2  # a role ends two years after its last filing (insiders.CURRENT_YEARS)
+NODE_KINDS = ("company", "person", "fund", "security", "place", "nonprofit", "org")
+EDGE_KINDS = ("officer_of", "director_of", "ten_pct_owner_of", "holds", "fund_holds",
+              "subsidiary_of", "activist_stake", "issues", "listed_on", "located_in",
+              "same_ein")  # fmt: skip
+ROLE_EDGES = (("is_officer", "officer_of"), ("is_director", "director_of"),
+              ("is_ten_percent_owner", "ten_pct_owner_of"))  # fmt: skip
+US_STATES = set(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH "
+    "NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR".split()
+)
+PERIODIC_FORMS = ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "40-F", "8-K")
+NOTES = [
+    "Each edge is cited to the SEC filing it comes from (an sec.gov/Archives index page); open "
+    "it to check the relationship. Nothing here is inferred, scored or ranked.",
+    "edge_count is the number of a node's edges in this response, not a measure of importance.",
+    "People are shown by name, SEC CIK and their roles as filed; never a place or address.",
+]
+_ID = re.compile(
+    r"^(?:company:(?P<company>\d{1,10})|person:(?P<person>\d{1,10})|"
+    r"fund:(?P<fund>\d{1,10}|S\d{9})|security:(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)|"
+    r"security:(?P<f25cik>\d{1,10}):(?P<f25acc>\d{10}-\d{2}-\d{6})|"
+    r"place:(?P<place>[A-Z]{2}(?:-[A-Z0-9]{1,3})?)|nonprofit:(?P<np>us:\d{9}|ca:\d{9}RR\d{4})|"
+    r"org:(?P<orgcik>\d{1,10})(?::(?P<orgpos>\d{1,5}))?)$"
+)
+
+
+class BadNode(ValueError):
+    """A malformed node id (422)."""
+
+
+class NodeNotFound(LookupError):
+    """A well-formed id that names nothing here (404)."""
+
+
+def _cik(s: str) -> str:
+    return s.zfill(10)
+
+
+def parse(node_id: str) -> tuple[str, dict]:
+    m = _ID.match((node_id or "").strip())
+    if not m:
+        raise BadNode(node_id)
+    g = {k: v for k, v in m.groupdict().items() if v is not None}
+    kind = node_id.split(":", 1)[0]
+    return kind, g
+
+
+def citation(cik: str, acc: str, form: str | None, filed: date | None, url: str | None = None,
+             other: str | None = None) -> dict:  # fmt: skip
+    out = {"form": form, "filed_date": filed.isoformat() if filed else None,
+           "accession_number": acc, "url": url or filing_index_url(cik, acc)}  # fmt: skip
+    if other:
+        out["other"] = other
+    return out
+
+
+def _iso(d) -> str | None:
+    return d.isoformat() if d else None
+
+
+def edge(kind: str, source: str, target: str, cite: dict, since=None, until=None,
+         last_seen=None, **attrs) -> dict:  # fmt: skip
+    return {"id": f"e_{kind}:{source}>{target}", "kind": kind, "source": source,
+            "target": target, "since": _iso(since), "until": _iso(until),
+            "last_seen": _iso(last_seen), "attrs": {k: v for k, v in attrs.items()
+                                                    if v is not None},
+            "citation": cite, "derived": False}  # fmt: skip
+
+
+class Ctx:
+    """One request's database, date and caches (company names, CUSIP map)."""
+
+    def __init__(self, db: Session, as_of: date | None):
+        self.db = db
+        self.as_of = as_of
+        self.today = as_of or date.today()
+        self._companies: dict[str, Company | None] = {}
+        self._cusips: dict[str, list[str]] = {}
+        self._cusip_cik: dict[str, str] | None = None
+        self._subs: dict[str, dict | None] = {}
+        self._departures: set[str] | None = None
+        self._is13f: dict[str, bool] = {}
+        self._pre: set[str] = set()  # companies whose rows below were read in one go
+        self._ins: dict[str, list] = {}
+        self._bo: dict[str, list] = {}
+        self._f25: dict[str, list] = {}
+        self._named: dict[str, Company] = {}
+        self._np_by_ein: dict[str, list] = {}
+        self._own: dict[str, list] = {}  # owner CIK -> insider rows (people, orgs, managers)
+        self._held: dict[str, list] = {}  # holder CIK -> 13D/G rows naming it
+
+    def prefetch_owners(self, ciks) -> None:
+        """The second ring's people, organisations and managers: their insider rows and the
+        13D/G rows naming them, in one query each."""
+        want = [c for c in dict.fromkeys(ciks) if c not in self._own]
+        if not want:
+            return
+        for c in want:
+            self._own[c], self._held[c] = [], []
+        d = self.as_of
+        q = select(
+            InsiderFiling.issuer_cik,
+            InsiderFiling.owner_cik,
+            InsiderFiling.owner_name,
+            InsiderFiling.is_director,
+            InsiderFiling.is_officer,
+            InsiderFiling.is_ten_percent_owner,
+            InsiderFiling.officer_title,
+            InsiderFiling.accession_number,
+            InsiderFiling.form_type,
+            InsiderFiling.filing_date,
+        ).where(InsiderFiling.owner_cik.in_(want))
+        if d:
+            q = q.where(InsiderFiling.filing_date <= d)
+        for r in self.db.execute(q.order_by(InsiderFiling.filing_date,
+                                            InsiderFiling.accession_number,
+                                            InsiderFiling.owner_cik)):  # fmt: skip
+            self._own[r.owner_cik].append(r)
+        q = select(BeneficialOwner).where(BeneficialOwner.holder_cik.in_(want)
+                                          | BeneficialOwner.filer_cik.in_(want))  # fmt: skip
+        if d:
+            q = q.where(BeneficialOwner.filing_date <= d)
+        for r in self.db.scalars(q.order_by(BeneficialOwner.filing_date,
+                                            BeneficialOwner.position)):  # fmt: skip
+            for c in {r.holder_cik, r.filer_cik} & set(want):
+                self._held[c].append(r)
+
+    def prefetch(self, ciks) -> None:
+        """Read the second ring's company rows in one query per kind (insider filings, 13D/G
+        rows, the latest Exhibit 21 list and its name matches, Form 25s, EIN matches) instead
+        of one set of queries per company (G-1 depth 2)."""
+        from app.services.company_graph import _companies_named
+
+        want = [c for c in dict.fromkeys(ciks) if c not in self._pre]
+        if not want:
+            return
+        self._pre.update(want)
+        self.companies(want)
+        for c in want:
+            self._ins[c], self._bo[c], self._f25[c] = [], [], []
+        db, d = self.db, self.as_of
+        q = select(
+            InsiderFiling.issuer_cik,
+            InsiderFiling.owner_cik,
+            InsiderFiling.owner_name,
+            InsiderFiling.is_director,
+            InsiderFiling.is_officer,
+            InsiderFiling.is_ten_percent_owner,
+            InsiderFiling.officer_title,
+            InsiderFiling.accession_number,
+            InsiderFiling.form_type,
+            InsiderFiling.filing_date,
+        ).where(InsiderFiling.issuer_cik.in_(want))
+        if d:
+            q = q.where(InsiderFiling.filing_date <= d)
+        for r in db.execute(
+            q.order_by(
+                InsiderFiling.filing_date, InsiderFiling.accession_number, InsiderFiling.owner_cik
+            )
+        ):
+            self._ins[r.issuer_cik].append(r)
+        q = select(BeneficialOwner).where(BeneficialOwner.subject_cik.in_(want))
+        if d:
+            q = q.where(BeneficialOwner.filing_date <= d)
+        for r in db.scalars(q.order_by(BeneficialOwner.filing_date, BeneficialOwner.position)):
+            self._bo[r.subject_cik].append(r)
+        q = select(Form25Notice).where(Form25Notice.cik.in_(want))
+        if d:
+            q = q.where(Form25Notice.filing_date <= d)
+        for n in db.scalars(q.order_by(Form25Notice.filing_date.desc())):
+            self._f25[n.cik].append(n)
+        q = (
+            select(Subsidiary.cik, Subsidiary.accession_number, Subsidiary.filing_date)
+            .where(Subsidiary.cik.in_(want))
+            .distinct()
+        )
+        if d:
+            q = q.where(Subsidiary.filing_date <= d)
+        latest: dict[str, tuple] = {}
+        for cik, acc, filed in db.execute(q):
+            if cik not in latest or (filed, acc) > (latest[cik][1], latest[cik][0]):
+                latest[cik] = (acc, filed)
+        rows: dict[str, list] = defaultdict(list)
+        if latest:
+            for r in db.scalars(select(Subsidiary).where(
+                    Subsidiary.accession_number.in_([a for a, _ in latest.values()]),
+                    Subsidiary.cik.in_(list(latest))).order_by(Subsidiary.position)):  # fmt: skip
+                if latest[r.cik][0] == r.accession_number:
+                    rows[r.cik].append(r)
+        for c in want:
+            rs = rows.get(c)
+            self._subs[c] = None if not rs else {
+                "accession_number": rs[0].accession_number, "filing_date": rs[0].filing_date,
+                "rows": rs, "form_type": rs[0].form_type, "exhibit": rs[0].exhibit,
+                "source_url": rs[0].source_url}  # fmt: skip
+        self._named.update(_companies_named(db, [r.name for rs in rows.values() for r in rs]))
+        eins = {c.ein for c in self.companies(want).values() if c.ein}
+        if eins:
+            for np in db.scalars(select(Nonprofit).where(Nonprofit.ein.in_(list(eins)))):
+                self._np_by_ein.setdefault(np.ein, []).append(np)
+
+    def holders(self, cik: str) -> list[dict]:
+        """beneficial_owners.holders(cik), from the prefetched rows when there are some."""
+        from app.services import beneficial_owners as bo
+
+        if cik not in self._pre:
+            return bo.holders(self.db, cik, self.as_of)
+        by_acc: dict[str, list] = {}
+        for r in self._bo[cik]:
+            by_acc.setdefault(r.accession_number, []).append(r)
+        latest: dict[str, list] = {}
+        for rows in by_acc.values():  # filing date order: later filings replace earlier ones
+            main = bo._main(rows)
+            latest[rows[0].filer_cik or main.holder_cik or main.holder_name.lower()] = rows
+        out = []
+        for rows in latest.values():
+            main = bo._main(rows)
+            pct = max((r.percent for r in rows if r.percent is not None), default=None)
+            if pct is not None and pct < bo.THRESHOLD:
+                continue
+            out.append({"name": main.holder_name, "cik": main.holder_cik or rows[0].filer_cik,
+                        "holder_type": main.holder_type,
+                        "percent": float(pct) if pct is not None else None,
+                        "form_type": rows[0].form_type, "filing_date": rows[0].filing_date,
+                        "accession_number": rows[0].accession_number,
+                        "source_url": rows[0].source_url})  # fmt: skip
+        out.sort(key=lambda h: -(h["percent"] or 0))
+        return out
+
+    def with_departures(self) -> set[str]:
+        """Issuers with any 8-K officer change on file (the departure check runs only there)."""
+        if self._departures is None:
+            from app.db.models import OfficerChange
+
+            self._departures = set(self.db.scalars(select(OfficerChange.cik).distinct()))
+        return self._departures
+
+    def filers_13f(self, ciks) -> set[str]:
+        """Which of these CIKs file 13Fs, read once per request for the CIKs not seen yet."""
+        want = [c for c in set(ciks) if c not in self._is13f]
+        for i in range(0, len(want), 1000):
+            got = set(
+                self.db.scalars(
+                    select(Filing13F.filer_cik)
+                    .distinct()
+                    .where(Filing13F.filer_cik.in_(want[i : i + 1000]))
+                )
+            )
+            for c in want[i : i + 1000]:
+                self._is13f[c] = c in got
+        return {c for c in set(ciks) if self._is13f.get(c)}
+
+    def subsidiary_list(self, cik: str) -> dict | None:
+        from app.services import subsidiaries
+
+        if cik not in self._subs:
+            self._subs[cik] = subsidiaries.latest(self.db, cik, self.as_of)
+        return self._subs[cik]
+
+    def companies(self, ciks) -> dict[str, Company]:
+        want = [c for c in set(ciks) if c not in self._companies]
+        for i in range(0, len(want), 1000):
+            for c in self.db.scalars(select(Company).where(Company.cik.in_(want[i : i + 1000]))):
+                self._companies[c.cik] = c
+        for c in want:
+            self._companies.setdefault(c, None)
+        return {c: self._companies[c] for c in set(ciks) if self._companies.get(c) is not None}
+
+    def cusips(self, cik: str) -> list[str]:
+        if cik not in self._cusips:
+            self._cusips[cik] = list(self.db.scalars(
+                select(IssuerCusip.cusip).where(IssuerCusip.cik == cik)))  # fmt: skip
+        return self._cusips[cik]
+
+    def cusip_cik(self) -> dict[str, str]:
+        if self._cusip_cik is None:
+            from app.services import fund_managers
+
+            self._cusip_cik = fund_managers._ciks(self.db)
+        return self._cusip_cik
+
+
+# -- nodes -------------------------------------------------------------------------------------
+
+
+def company_node(c: Company) -> dict:
+    return {
+        "id": f"company:{c.cik}",
+        "kind": "company",
+        "label": c.legal_name,
+        "attrs": {k: v for k, v in (("ticker", c.ticker), ("sic_code", c.sic_code)) if v},
+    }
+
+
+def person_node(cik: str, name: str) -> dict:
+    from app.services.insiders import display_name
+
+    return {"id": f"person:{cik}", "kind": "person", "label": display_name(name),
+            "attrs": {"name_as_filed": name}}  # fmt: skip
+
+
+def owner_node(ctx: Ctx, cik: str, name: str) -> dict:
+    """A reporting owner: a company here, else an organisation (by its name), else a person."""
+    from app.services.insiders import is_entity
+
+    comp = ctx.companies([cik]).get(cik)
+    if comp is not None:
+        return company_node(comp)
+    if is_entity(name):
+        return {"id": f"org:{cik}", "kind": "org", "label": name, "attrs": {}}
+    return person_node(cik, name)
+
+
+def place_node(code: str) -> dict:
+    return {"id": f"place:{code}", "kind": "place", "label": code, "attrs": {}}
+
+
+def resolve(ctx: Ctx, node_id: str) -> dict:
+    """The node an id names, or NodeNotFound."""
+    kind, g = parse(node_id)
+    db = ctx.db
+    if kind == "company":
+        c = ctx.companies([_cik(g["company"])]).get(_cik(g["company"]))
+        if c is None:
+            raise NodeNotFound(node_id)
+        return company_node(c)
+    if kind == "person":
+        cik = _cik(g["person"])
+        name = db.scalar(select(InsiderFiling.owner_name).where(InsiderFiling.owner_cik == cik)
+                         .order_by(InsiderFiling.filing_date.desc()).limit(1))  # fmt: skip
+        if name is None:
+            raise NodeNotFound(node_id)
+        return person_node(cik, name)
+    if kind == "org":
+        if g.get("orgpos"):
+            parent = _cik(g["orgcik"])
+            r = db.scalar(select(Subsidiary).where(Subsidiary.cik == parent,
+                                                   Subsidiary.position == int(g["orgpos"]))
+                          .order_by(Subsidiary.filing_date.desc()).limit(1))  # fmt: skip
+            if r is None:
+                raise NodeNotFound(node_id)
+            return {
+                "id": node_id,
+                "kind": "org",
+                "label": _unnumbered(r.name),
+                "attrs": {"jurisdiction": r.jurisdiction} if r.jurisdiction else {},
+            }
+        cik = _cik(g["orgcik"])
+        name = (db.scalar(select(InsiderFiling.owner_name).where(InsiderFiling.owner_cik == cik)
+                          .limit(1))
+                or db.scalar(select(BeneficialOwner.holder_name)
+                             .where(BeneficialOwner.holder_cik == cik).limit(1)))  # fmt: skip
+        if name is None:
+            raise NodeNotFound(node_id)
+        return {"id": f"org:{cik}", "kind": "org", "label": name, "attrs": {}}
+    if kind == "fund":
+        key = g["fund"]
+        if key.startswith("S"):
+            f = db.scalar(select(NportFund).where(NportFund.series_id == key)
+                          .order_by(NportFund.report_date.desc()).limit(1))  # fmt: skip
+            if f is None:
+                raise NodeNotFound(node_id)
+            return {
+                "id": f"fund:{key}",
+                "kind": "fund",
+                "label": f.series_name or key,
+                "attrs": {"fund_kind": "series", "registrant_cik": f.registrant_cik},
+            }
+        cik = _cik(key)
+        name = db.scalar(select(Filing13F.filer_name).where(Filing13F.filer_cik == cik)
+                         .order_by(Filing13F.filing_date.desc()).limit(1))  # fmt: skip
+        if name is None:
+            raise NodeNotFound(node_id)
+        return {
+            "id": f"fund:{cik}",
+            "kind": "fund",
+            "label": name,
+            "attrs": {"fund_kind": "manager"},
+        }
+    if kind == "security":
+        if g.get("isin"):
+            li = db.scalar(select(ListedInstrument).where(ListedInstrument.isin == g["isin"])
+                           .limit(1))  # fmt: skip
+            if li is None:
+                raise NodeNotFound(node_id)
+            return {
+                "id": node_id,
+                "kind": "security",
+                "label": li.short_name or li.isin,
+                "attrs": {"isin": li.isin},
+            }
+        n = db.get(Form25Notice, g["f25acc"])
+        if n is None or n.cik != _cik(g["f25cik"]):
+            raise NodeNotFound(node_id)
+        return security_f25_node(n)
+    if kind == "place":
+        code = g["place"]
+        if code.startswith("US-") and code[3:] not in US_STATES:
+            raise NodeNotFound(node_id)
+        return place_node(code)
+    if kind == "nonprofit":
+        np = db.get(Nonprofit, g["np"])
+        if np is None:
+            raise NodeNotFound(node_id)
+        return nonprofit_node(np)
+    raise BadNode(node_id)
+
+
+def security_f25_node(n: Form25Notice) -> dict:
+    return {
+        "id": f"security:{n.cik}:{n.accession_number}",
+        "kind": "security",
+        "label": n.description or "A class removed from listing (Form 25)",
+        "attrs": {"classes": n.classes.split(",") if n.classes else []},
+    }
+
+
+def nonprofit_node(np: Nonprofit) -> dict:
+    return {
+        "id": f"nonprofit:{np.np_key}",
+        "kind": "nonprofit",
+        "label": np.legal_name,
+        "attrs": {"country": np.country},
+    }
+
+
+# -- expanders: (edge, neighbour) pairs per edge kind, each list already in kept order ---------
+
+
+def _insider_rows(ctx: Ctx, issuer: str | None = None, owner: str | None = None):
+    if issuer and issuer in ctx._pre:
+        return ctx._ins[issuer]
+    if owner and owner in ctx._own:
+        return ctx._own[owner]
+    q = select(InsiderFiling.issuer_cik, InsiderFiling.owner_cik, InsiderFiling.owner_name,
+               InsiderFiling.is_director, InsiderFiling.is_officer,
+               InsiderFiling.is_ten_percent_owner, InsiderFiling.officer_title,
+               InsiderFiling.accession_number, InsiderFiling.form_type,
+               InsiderFiling.filing_date)  # fmt: skip
+    q = (
+        q.where(InsiderFiling.issuer_cik == issuer)
+        if issuer
+        else q.where(InsiderFiling.owner_cik == owner)
+    )
+    if ctx.as_of:
+        q = q.where(InsiderFiling.filing_date <= ctx.as_of)
+    return ctx.db.execute(q.order_by(InsiderFiling.filing_date,
+                                     InsiderFiling.accession_number,
+                                     InsiderFiling.owner_cik)).all()  # fmt: skip
+
+
+def _departed(ctx: Ctx, issuer: str, names: list[str]) -> dict[str, dict]:
+    """{name_as_filed: ended} for owners an 8-K item 5.02 says have left by as_of."""
+    from app.services import leadership
+
+    if issuer not in ctx.with_departures():
+        return {}
+    owners = [{"kind": "person", "name_as_filed": n, "current": True} for n in names]
+    leadership.apply_to_roles(ctx.db, issuer, owners, ctx.as_of)
+    return {o["name_as_filed"]: o["ended"] for o in owners if o.get("ended")}
+
+
+def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
+    """[(issuer, owner, edge kind, latest row showing it, all rows showing it)] for roles in
+    force on the date: shown on a filing within two years and not ended by an 8-K."""
+    by_pair: dict[tuple, list] = defaultdict(list)
+    for r in rows:
+        by_pair[(r.issuer_cik, r.owner_cik)].append(r)
+    out = []
+    for (issuer, owner), rs in by_pair.items():
+        for flag, kind in ROLE_EDGES:
+            shown = [r for r in rs if getattr(r, flag)]
+            if shown and (ctx.today - shown[-1].filing_date).days <= 365 * INSIDER_YEARS:
+                out.append((issuer, owner, kind, shown[-1], shown))
+    return out
+
+
+def insiders_of(ctx: Ctx, cik: str) -> dict[str, list]:
+    rows = _insider_rows(ctx, issuer=cik)
+    roles = _roles(ctx, rows)
+    ctx.companies({r[1] for r in roles})  # owners that are companies, in one query
+    gone = _departed(ctx, cik, sorted({r[3].owner_name for r in roles}))
+    out: dict[str, list] = defaultdict(list)
+    for issuer, owner, kind, last, shown in sorted(  # newest first; the owner breaks a tie
+            roles, key=lambda x: (x[3].filing_date, x[1]), reverse=True):  # fmt: skip
+        if last.owner_name in gone and kind != "ten_pct_owner_of":
+            continue
+        nb = owner_node(ctx, owner, last.owner_name)
+        cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
+        out[kind].append((edge(kind, nb["id"], f"company:{issuer}", cite,
+                               since=shown[0].filing_date, last_seen=last.filing_date,
+                               title=last.officer_title if kind == "officer_of" else None),
+                          nb))  # fmt: skip
+    return out
+
+
+def roles_of(ctx: Ctx, owner: str, me: str) -> dict[str, list]:
+    rows = _insider_rows(ctx, owner=owner)
+    roles = _roles(ctx, rows)
+    comps = ctx.companies({r[0] for r in roles})
+    out: dict[str, list] = defaultdict(list)
+    by_issuer: dict[str, list] = defaultdict(list)
+    for r in roles:
+        by_issuer[r[0]].append(r)
+    for issuer, rs in by_issuer.items():
+        gone = _departed(ctx, issuer, [rs[0][3].owner_name])
+        comp = comps.get(issuer)
+        if comp is None:
+            continue
+        for _, _, kind, last, shown in rs:
+            if last.owner_name in gone and kind != "ten_pct_owner_of":
+                continue
+            cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
+            out[kind].append((edge(kind, me, f"company:{issuer}", cite,
+                                   since=shown[0].filing_date, last_seen=last.filing_date,
+                                   title=last.officer_title if kind == "officer_of" else None),
+                              company_node(comp)))  # fmt: skip
+    for kind in out:
+        out[kind].sort(key=lambda p: (p[0]["last_seen"] or "", p[0]["target"]), reverse=True)
+    return out
+
+
+def holder_node(ctx: Ctx, h_cik: str | None, name: str, holder_type: str | None) -> dict | None:
+    if not h_cik:
+        return None
+    comp = ctx.companies([h_cik]).get(h_cik)
+    if comp is not None:
+        return company_node(comp)
+    if (holder_type or "").split(",")[0] == "IN":
+        return person_node(h_cik, name)
+    if ctx.filers_13f([h_cik]):
+        return {
+            "id": f"fund:{h_cik}",
+            "kind": "fund",
+            "label": name,
+            "attrs": {"fund_kind": "manager"},
+        }
+    return {"id": f"org:{h_cik}", "kind": "org", "label": name, "attrs": {}}
+
+
+def stakes_in(ctx: Ctx, cik: str) -> list:
+
+    out = []
+    hs = ctx.holders(cik)  # largest stake first
+    ciks = {h["cik"] for h in hs if h["cik"]}
+    ctx.companies(ciks)  # one query each, not one per holder
+    ctx.filers_13f(ciks)
+    for h in hs:
+        nb = holder_node(ctx, h["cik"], h["name"], h["holder_type"])
+        if nb is None:
+            continue
+        cite = citation(cik, h["accession_number"], h["form_type"], h["filing_date"],
+                        h["source_url"])  # fmt: skip
+        out.append((edge("activist_stake", nb["id"], f"company:{cik}", cite,
+                         last_seen=h["filing_date"], form=h["form_type"], percent=h["percent"]),
+                    nb))  # fmt: skip
+    return out
+
+
+def stakes_by(ctx: Ctx, holder_cik: str, me: str) -> list:
+    """The holder's stakes: per subject company, its latest schedule (by the date) naming it as
+    holder or filer; at or above the 13D/G threshold, as beneficial_owners.holders keeps them."""
+    from app.services.beneficial_owners import THRESHOLD
+
+    if holder_cik in ctx._held:
+        rows = ctx._held[holder_cik]
+    else:
+        q = select(BeneficialOwner).where(
+            (BeneficialOwner.holder_cik == holder_cik) | (BeneficialOwner.filer_cik == holder_cik)
+        )
+        if ctx.as_of:
+            q = q.where(BeneficialOwner.filing_date <= ctx.as_of)
+        rows = ctx.db.scalars(q.order_by(BeneficialOwner.filing_date, BeneficialOwner.position))
+    latest: dict[str, list] = {}
+    for r in rows:
+        cur = latest.get(r.subject_cik)
+        if cur is None or cur[0].accession_number != r.accession_number:
+            if cur is None or (r.filing_date, r.accession_number) > (
+                    cur[0].filing_date, cur[0].accession_number):  # fmt: skip
+                latest[r.subject_cik] = [r]
+        else:
+            cur.append(r)
+    comps = ctx.companies(latest)
+    out = []
+    for subject, rows in latest.items():
+        comp = comps.get(subject)
+        if comp is None:
+            continue
+        pct = max((float(r.percent) for r in rows if r.percent is not None), default=None)
+        if pct is not None and pct < float(THRESHOLD):
+            continue
+        r0 = rows[0]
+        cite = citation(subject, r0.accession_number, r0.form_type, r0.filing_date, r0.source_url)
+        out.append((edge("activist_stake", me, f"company:{subject}", cite,
+                         last_seen=r0.filing_date, form=r0.form_type, percent=pct),
+                    company_node(comp)))  # fmt: skip
+    out.sort(key=lambda p: (-(p[0]["attrs"].get("percent") or 0), p[0]["id"]))
+    return out
+
+
+def subsidiaries_of(ctx: Ctx, cik: str) -> list:
+    from app.services import company_graph
+
+    lst = ctx.subsidiary_list(cik)
+    if not lst:
+        return []
+    matched = (
+        ctx._named
+        if cik in ctx._pre
+        else company_graph._companies_named(ctx.db, [r.name for r in lst["rows"]])
+    )
+    cite = citation(cik, lst["accession_number"], lst["form_type"], lst["filing_date"])
+    out = []
+    for r in lst["rows"]:
+        comp = matched.get(r.name)
+        if comp is not None and comp.cik != cik:
+            nb = company_node(comp)
+        else:
+            nb = {
+                "id": f"org:{cik}:{r.position}",
+                "kind": "org",
+                "label": _unnumbered(r.name),
+                "attrs": {"jurisdiction": r.jurisdiction} if r.jurisdiction else {},
+            }
+        out.append(
+            (
+                edge(
+                    "subsidiary_of",
+                    nb["id"],
+                    f"company:{cik}",
+                    cite,
+                    last_seen=lst["filing_date"],
+                    jurisdiction=r.jurisdiction,
+                ),
+                nb,
+            )
+        )
+    return out
+
+
+def _unnumbered(name: str) -> str:
+    """An Exhibit 21 name without its list number ("1. Guardian Pharmacy of Arizona, LLC")."""
+    return re.sub(r"^\s*\(?\d{1,4}[.)]\s+", "", name or "") or name
+
+
+def parent_of(ctx: Ctx, parent: str, position: int, me: str) -> list:
+
+    lst = ctx.subsidiary_list(parent)
+    comp = ctx.companies([parent]).get(parent)
+    if not lst or comp is None or not any(r.position == position for r in lst["rows"]):
+        return []
+    cite = citation(parent, lst["accession_number"], lst["form_type"], lst["filing_date"])
+    return [
+        (
+            edge("subsidiary_of", me, f"company:{parent}", cite, last_seen=lst["filing_date"]),
+            company_node(comp),
+        )
+    ]
+
+
+def managers_of(ctx: Ctx, cik: str) -> list:
+    from app.services import fund_managers, thirteenf
+
+    codes = ctx.cusips(cik)
+    period = fund_managers.latest_quarter(ctx.db, ctx.as_of)
+    if not codes or period is None:
+        return []
+    pos, _ = thirteenf.effective_positions(ctx.db, codes, period, ctx.as_of)
+    out = []
+    for filer, p in sorted(pos.items(), key=lambda kv: (-float(kv[1]["value_usd"]), kv[0])):
+        f = p["filing"]
+        nb = {
+            "id": f"fund:{filer}",
+            "kind": "fund",
+            "label": p["name"],
+            "attrs": {"fund_kind": "manager"},
+        }
+        cite = citation(filer, f.accession_number, f.form_type, f.filing_date)
+        out.append((edge("holds", nb["id"], f"company:{cik}", cite, last_seen=f.filing_date,
+                         quarter=period.isoformat(), shares=float(p["shares"]),
+                         value_usd=float(p["value_usd"])), nb))  # fmt: skip
+    return out
+
+
+def portfolio_of(ctx: Ctx, filer: str, me: str) -> list:
+    from app.services import fund_managers
+
+    period = fund_managers.latest_quarter(ctx.db, ctx.as_of)
+    if period is None:
+        return []
+    cur, _ = fund_managers.current_accessions(ctx.db, period, as_of=ctx.as_of, filer=filer)
+    fs = cur.get(filer)
+    if not fs:
+        return []
+    pos = fund_managers._positions(ctx.db, [f.accession_number for f in fs])
+    cmap = ctx.cusip_cik()
+    by_issuer: dict[str, dict] = {}
+    for cusip, p in pos.items():
+        issuer = cmap.get(cusip)
+        if issuer:
+            agg = by_issuer.setdefault(issuer, {"shares": 0.0, "value": 0.0})
+            agg["shares"] += p["shares"]
+            agg["value"] += p["value"]
+    comps = ctx.companies(by_issuer)
+    last = fs[-1]
+    cite = citation(filer, last.accession_number, last.form_type, last.filing_date)
+    out = [
+        (
+            edge(
+                "holds",
+                me,
+                f"company:{i}",
+                cite,
+                last_seen=last.filing_date,
+                quarter=period.isoformat(),
+                shares=a["shares"],
+                value_usd=a["value"],
+            ),
+            company_node(comps[i]),
+        )
+        for i, a in sorted(by_issuer.items(), key=lambda kv: -kv[1]["value"])
+        if i in comps
+    ]
+    return out  # fmt: skip
+
+
+NPORT_WINDOW_DAYS = 400  # a series' latest report within about five quarters of the date
+
+
+def fund_holders_of(ctx: Ctx, cik: str) -> list:
+    """Fund series holding the company on the date: each series' latest report filed by the
+    date (within NPORT_WINDOW_DAYS), when that report holds this issuer; its largest line of
+    the issuer, as filed. A series whose latest report no longer holds it has no edge."""
+    from app.services.nport import _archives
+
+    start = ctx.today - timedelta(days=NPORT_WINDOW_DAYS)
+    held = (select(NportFund.series_id).join(NportHolding, NportHolding.accession_number
+                                             == NportFund.accession_number)
+            .where(NportHolding.cik == cik, NportFund.series_id.is_not(None),
+                   NportFund.report_date >= start))  # fmt: skip
+    if ctx.as_of:
+        held = held.where(NportFund.filing_date <= ctx.as_of)
+    series = list(set(ctx.db.scalars(held)))
+    latest: dict[str, object] = {}
+    for i in range(0, len(series), 1000):
+        q = select(NportFund).where(NportFund.series_id.in_(series[i:i + 1000]),
+                                    NportFund.report_date >= start)  # fmt: skip
+        if ctx.as_of:
+            q = q.where(NportFund.filing_date <= ctx.as_of)
+        for f in ctx.db.scalars(q):
+            cur = latest.get(f.series_id)
+            if cur is None or (f.report_date, f.filing_date, f.accession_number) > (
+                    cur.report_date, cur.filing_date, cur.accession_number):  # fmt: skip
+                latest[f.series_id] = f
+    accs = [f.accession_number for f in latest.values()]
+    lines: dict[str, tuple] = {}
+    for i in range(0, len(accs), 1000):
+        for acc, bal, val in ctx.db.execute(
+                select(NportHolding.accession_number, NportHolding.balance, NportHolding.value_usd)
+                .where(NportHolding.cik == cik,
+                       NportHolding.accession_number.in_(accs[i:i + 1000]))):  # fmt: skip
+            if acc not in lines or float(val or 0) > float(lines[acc][1] or 0):
+                lines[acc] = (bal, val)
+    out = []
+    rows = [(f, lines[f.accession_number]) for f in latest.values() if f.accession_number in lines]
+    for f, (bal, val) in sorted(rows, key=lambda r: (-float(r[1][1] or 0), r[0].series_id)):
+        sid = f.series_id
+        nb = {
+            "id": f"fund:{sid}",
+            "kind": "fund",
+            "label": f.series_name or sid,
+            "attrs": {"fund_kind": "series", "registrant_cik": f.registrant_cik},
+        }
+        cite = {
+            "form": f.form,
+            "filed_date": f.filing_date.isoformat(),
+            "accession_number": f.accession_number,
+            "url": _archives(f.registrant_cik, f.accession_number),
+        }
+        out.append(
+            (
+                edge(
+                    "fund_holds",
+                    nb["id"],
+                    f"company:{cik}",
+                    cite,
+                    last_seen=f.filing_date,
+                    report_date=f.report_date.isoformat(),
+                    shares=float(bal) if bal is not None else None,
+                    value_usd=float(val) if val is not None else None,
+                ),
+                nb,
+            )
+        )
+    return out  # fmt: skip
+
+
+def series_holdings(ctx: Ctx, series_id: str, me: str) -> list:
+    from app.services.nport import _archives
+
+    q = select(NportFund).where(NportFund.series_id == series_id)
+    if ctx.as_of:
+        q = q.where(NportFund.filing_date <= ctx.as_of)
+    f = ctx.db.scalar(q.order_by(NportFund.report_date.desc(), NportFund.filing_date.desc())
+                      .limit(1))  # fmt: skip
+    if f is None:
+        return []
+    rows = ctx.db.execute(select(NportHolding.cik, NportHolding.balance, NportHolding.value_usd)
+                          .where(NportHolding.accession_number == f.accession_number,
+                                 NportHolding.cik.is_not(None))).all()  # fmt: skip
+    best: dict[str, tuple] = {}
+    for cik, bal, val in rows:  # one edge per issuer: its largest line as filed
+        if cik not in best or float(val or 0) > float(best[cik][1] or 0):
+            best[cik] = (bal, val)
+    comps = ctx.companies(best)
+    cite = {
+        "form": f.form,
+        "filed_date": f.filing_date.isoformat(),
+        "accession_number": f.accession_number,
+        "url": _archives(f.registrant_cik, f.accession_number),
+    }
+    return [(edge("fund_holds", me, f"company:{c}", cite, last_seen=f.filing_date,
+                  report_date=f.report_date.isoformat(),
+                  shares=float(b) if b is not None else None,
+                  value_usd=float(v) if v is not None else None), company_node(comps[c]))
+            for c, (b, v) in sorted(best.items(), key=lambda kv: -float(kv[1][1] or 0))
+            if c in comps]  # fmt: skip
+
+
+def securities_of(ctx: Ctx, c: Company) -> list:
+    out = []
+    if c.cik in ctx._pre:
+        notices = ctx._f25[c.cik]
+    else:
+        q = select(Form25Notice).where(Form25Notice.cik == c.cik)
+        if ctx.as_of:
+            q = q.where(Form25Notice.filing_date <= ctx.as_of)
+        notices = ctx.db.scalars(q.order_by(Form25Notice.filing_date.desc()))
+    for n in notices:
+        nb = security_f25_node(n)
+        cite = citation(n.cik, n.accession_number, n.form_type, n.filing_date)
+        out.append((edge("issues", f"company:{c.cik}", nb["id"], cite, until=n.filing_date,
+                         last_seen=n.filing_date), nb))  # fmt: skip
+    if c.lei:
+        for li in _listings(ctx, ListedInstrument.issuer_lei == c.lei):
+            nb = {
+                "id": f"security:{li.isin}",
+                "kind": "security",
+                "label": li.short_name or li.isin,
+                "attrs": {"isin": li.isin},
+            }
+            out.append((_listing_edge("issues", f"company:{c.cik}", nb["id"], li, c.cik), nb))
+    return out
+
+
+def _listings(ctx: Ctx, cond) -> list:
+    q = select(ListedInstrument).where(cond, ListedInstrument.isin.is_not(None))
+    rows = list(ctx.db.scalars(q))
+    d = ctx.today
+    keep = []
+    for li in rows:
+        start = li.admission_approved_date or li.first_trade_date or li.admission_requested_date
+        if start and start > d:
+            continue
+        if li.termination_date and li.termination_date <= d:
+            continue
+        keep.append(li)
+    return keep
+
+
+def _listing_edge(kind: str, source: str, target: str, li: ListedInstrument, cik: str) -> dict:
+    # listings come from each venue's own publication, not from an SEC filing; the citation is
+    # the issuer's latest SEC filing as the anchor and the venue's record as `other`
+    return edge(kind, source, target, {"form": None, "filed_date": None, "accession_number": None,
+                                       "url": None, "other": li.source_url},
+                since=li.admission_approved_date or li.first_trade_date,
+                until=li.termination_date, mic=li.mic, symbol=li.symbol)  # fmt: skip
+
+
+def latest_filing_cite(ctx: Ctx, cik: str) -> dict | None:
+    q = select(Filing).where(Filing.cik == cik, Filing.form_type.in_(PERIODIC_FORMS))
+    if ctx.as_of:
+        q = q.where(Filing.filing_date <= ctx.as_of)
+    f = ctx.db.scalar(q.order_by(Filing.filing_date.desc(), Filing.accession_number.desc())
+                      .limit(1))  # fmt: skip
+    return citation(cik, f.accession_number, f.form_type, f.filing_date) if f else None
+
+
+def place_of(c: Company) -> str | None:
+    try:
+        a = (
+            json.loads(c.business_address)
+            if isinstance(c.business_address, str)
+            else (c.business_address or {})
+        )
+    except ValueError:
+        return None
+    st = (a.get("stateOrCountry") or "").upper()
+    return f"US-{st}" if st in US_STATES else None
+
+
+def located(ctx: Ctx, c: Company) -> list:
+    code = place_of(c)
+    cite = latest_filing_cite(ctx, c.cik) if code else None
+    if not code or cite is None:
+        return []
+    e = edge("located_in", f"company:{c.cik}", f"place:{code}", cite)
+    e["point_in_time"] = False
+    return [(e, place_node(code))]
+
+
+def companies_in(ctx: Ctx, code: str, me: str, cap: int) -> tuple[list, int]:
+    st = code[3:] if code.startswith("US-") else None
+    if st not in US_STATES:
+        return [], 0
+    # the address is stored as JSON text; its state is matched as written there
+    cond = Company.business_address.like(f'%"stateOrCountry": "{st}"%')
+    total = ctx.db.scalar(select(func.count()).select_from(Company).where(cond)) or 0
+    out = []
+    for c in ctx.db.scalars(select(Company).where(cond).order_by(Company.legal_name).limit(cap)):
+        cite = latest_filing_cite(ctx, c.cik)
+        if cite is None:
+            continue
+        e = edge("located_in", f"company:{c.cik}", me, cite)
+        e["point_in_time"] = False
+        out.append((e, company_node(c)))
+    return out, total
+
+
+_FORMS = set(
+    "inc incorporated corp corporation co company ltd limited llc lp l p n a na the plc sa ag nv "
+    "de dc fl".split()
+)
+
+
+def _name_words(name: str | None) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", (name or "").lower())
+    return {w for w in words if w not in _FORMS}
+
+
+def ein_link_ok(ein: str | None, company_name: str | None, np_name: str | None) -> bool:
+    """A same_ein edge only when the EIN is not a placeholder (one digit repeated, 123456789)
+    and the two names agree (the words of one, legal forms aside, all in the other): the IRS
+    file and SEC records share a few EINs across unrelated names (G-1 gate, 10 Dec)."""
+    if not ein or len(set(ein)) == 1 or ein in ("123456789", "987654321"):
+        return False
+    a, b = _name_words(company_name), _name_words(np_name)
+    return bool(a and b) and (a <= b or b <= a)
+
+
+def same_ein(ctx: Ctx, c: Company) -> list:
+    if not c.ein:
+        return []
+    nps = (
+        ctx._np_by_ein.get(c.ein, [])
+        if c.cik in ctx._pre
+        else list(ctx.db.scalars(select(Nonprofit).where(Nonprofit.ein == c.ein)))
+    )
+    nps = [np for np in nps if ein_link_ok(c.ein, c.legal_name, np.legal_name)]
+    cite = latest_filing_cite(ctx, c.cik) if nps else None
+    if cite is None:
+        return []
+    return [
+        (
+            edge(
+                "same_ein",
+                f"company:{c.cik}",
+                f"nonprofit:{np.np_key}",
+                {**cite, "other": np.identity_citation},
+            ),
+            nonprofit_node(np),
+        )
+        for np in nps
+    ]
+
+
+def company_of_ein(ctx: Ctx, np: Nonprofit, me: str) -> list:
+    if not np.ein:
+        return []
+    out = []
+    for c in ctx.db.scalars(select(Company).where(Company.ein == np.ein)):
+        if not ein_link_ok(np.ein, c.legal_name, np.legal_name):
+            continue
+        cite = latest_filing_cite(ctx, c.cik)
+        if cite is not None:
+            out.append(
+                (
+                    edge(
+                        "same_ein", f"company:{c.cik}", me, {**cite, "other": np.identity_citation}
+                    ),
+                    company_node(c),
+                )
+            )
+    return out
+
+
+EXPAND_TTL = 600  # seconds; the sources change at most daily
+_expand_cache: dict[tuple, tuple[float, tuple]] = {}
+
+
+def clear_cache() -> None:
+    _expand_cache.clear()
+
+
+def expand(ctx: Ctx, node: dict, cap: int, lite: bool = False) -> tuple[list, dict, dict]:
+    """expand_uncached, kept EXPAND_TTL seconds per (node, date, cap, lite)."""
+    import time
+
+    key = (node["id"], ctx.as_of, cap, lite)
+    hit = _expand_cache.get(key)
+    if hit and time.monotonic() - hit[0] < EXPAND_TTL:
+        return hit[1]
+    got = expand_uncached(ctx, node, cap, lite)
+    if len(_expand_cache) > 5000:
+        _expand_cache.clear()
+    _expand_cache[key] = (time.monotonic(), got)
+    return got
+
+
+LITE_SKIP = {"holds", "fund_holds", "located_in"}  # not followed beyond the first ring
+
+
+def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
+                    ) -> tuple[list, dict, dict]:  # fmt: skip
+    """(kept (edge, neighbour) pairs, available edge count per kind, kept_by per capped kind)
+    for one node. Each edge kind present gets a share of `cap`; within a kind, the order the
+    expander gives (largest filed figure, else newest filing) decides what is kept."""
+    kind, g = parse(node["id"])
+    by: dict[str, list] = {}
+    order: dict[str, str] = {}
+    extra_total: dict[str, int] = {}
+    if kind == "company":
+        cik = node["id"].split(":", 1)[1]
+        c = ctx.companies([cik])[cik]
+        by.update(insiders_of(ctx, cik))
+        by["activist_stake"] = stakes_in(ctx, cik)
+        by["subsidiary_of"] = subsidiaries_of(ctx, cik)
+        if not lite:
+            by["holds"] = managers_of(ctx, cik)
+            by["fund_holds"] = fund_holders_of(ctx, cik)
+            by["located_in"] = located(ctx, c)
+        by["issues"] = securities_of(ctx, c)
+        by["same_ein"] = same_ein(ctx, c)
+        order.update(holds="value_usd as filed", fund_holds="value_usd as filed",
+                     activist_stake="percent as filed")  # fmt: skip
+    elif kind == "person":
+        by.update(roles_of(ctx, _cik(g["person"]), node["id"]))
+        by["activist_stake"] = stakes_by(ctx, _cik(g["person"]), node["id"])
+    elif kind == "org":
+        if g.get("orgpos"):
+            by["subsidiary_of"] = parent_of(ctx, _cik(g["orgcik"]), int(g["orgpos"]), node["id"])
+        else:
+            by.update(roles_of(ctx, _cik(g["orgcik"]), node["id"]))
+            by["activist_stake"] = stakes_by(ctx, _cik(g["orgcik"]), node["id"])
+    elif kind == "fund":
+        key = g["fund"]
+        if key.startswith("S"):
+            if not lite:
+                by["fund_holds"] = series_holdings(ctx, key, node["id"])
+        else:
+            if not lite:
+                by["holds"] = portfolio_of(ctx, _cik(key), node["id"])
+            by["activist_stake"] = stakes_by(ctx, _cik(key), node["id"])
+        order.update(holds="value_usd as filed", fund_holds="value_usd as filed")
+    elif kind == "security":
+        if g.get("isin"):
+            lis = _listings(ctx, ListedInstrument.isin == g["isin"])
+            out = []
+            for li in lis:
+                mkt = ctx.db.scalar(select(Market).where(Market.mic == li.mic))
+                if mkt is not None:
+                    out.append((_listing_edge("listed_on", node["id"], f"place:{mkt.country}",
+                                              li, ""), place_node(mkt.country)))  # fmt: skip
+            by["listed_on"] = out
+            if lis and lis[0].issuer_lei:
+                comp = ctx.db.scalar(select(Company).where(Company.lei == lis[0].issuer_lei))
+                if comp is not None:
+                    by["issues"] = [
+                        (
+                            _listing_edge(
+                                "issues", f"company:{comp.cik}", node["id"], lis[0], comp.cik
+                            ),
+                            company_node(comp),
+                        )
+                    ]
+        else:
+            n = ctx.db.get(Form25Notice, g["f25acc"])
+            comp = ctx.companies([n.cik]).get(n.cik) if n else None
+            if comp is not None:
+                by["issues"] = [(edge("issues", f"company:{comp.cik}", node["id"],
+                                      citation(n.cik, n.accession_number, n.form_type,
+                                               n.filing_date),
+                                      until=n.filing_date, last_seen=n.filing_date),
+                                 company_node(comp))]  # fmt: skip
+    elif kind == "place":
+        got, total = companies_in(ctx, g["place"], node["id"], cap)
+        by["located_in"] = got
+        extra_total["located_in"] = total
+        order["located_in"] = "company name"
+    elif kind == "nonprofit":
+        np = ctx.db.get(Nonprofit, g["np"])
+        if np is not None:
+            by["same_ein"] = company_of_ein(ctx, np, node["id"])
+    by = {k: v for k, v in by.items() if v}
+    available = {k: extra_total.get(k, len(v)) for k, v in by.items()}
+    kept = _share(by, cap)
+    kept_by = {k: order.get(k, "most recent filing") for k, v in by.items()
+               if available[k] > len(kept.get(k, []))}  # fmt: skip
+    return [p for k in by for p in kept.get(k, [])], available, kept_by
+
+
+def _share(by: dict[str, list], cap: int) -> dict[str, list]:
+    """Round-robin over the kinds: each kind gets an equal share of the cap, and what a small
+    kind leaves goes to the others."""
+    out: dict[str, list] = {k: [] for k in by}
+    left = cap
+    idx = {k: 0 for k in by}
+    while left > 0:
+        moved = False
+        for k, items in by.items():
+            if left <= 0:
+                break
+            if idx[k] < len(items):
+                out[k].append(items[idx[k]])
+                idx[k] += 1
+                left -= 1
+                moved = True
+        if not moved:
+            break
+    return out
+
+
+# -- neighbourhood and path --------------------------------------------------------------------
+
+
+def _filters(kinds: list[str] | None, edge_kinds: list[str] | None):
+    def ok(e: dict, nb: dict) -> bool:
+        return (not edge_kinds or e["kind"] in edge_kinds) and (not kinds or nb["kind"] in kinds)
+
+    return ok
+
+
+def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | None = None,
+                 edge_kinds: list[str] | None = None, as_of: date | None = None,
+                 limit: int = 150) -> dict:  # fmt: skip
+    ctx = Ctx(db, as_of)
+    center = resolve(ctx, node_id)
+    ok = _filters(kinds, edge_kinds)
+    nodes: dict[str, dict] = {center["id"]: center}
+    edges: dict[str, dict] = {}
+    omitted: dict[str, int] = defaultdict(int)
+    kept_by: dict[str, str] = {}
+
+    def take(pairs, room: int) -> list[str]:
+        added = []
+        for e, nb in pairs:
+            if not ok(e, nb):
+                continue
+            if nb["id"] not in nodes:
+                if len(nodes) >= room:
+                    omitted[nb["kind"]] += 1
+                    continue
+                nodes[nb["id"]] = nb
+                added.append(nb["id"])
+            edges.setdefault(e["id"], e)
+        return added
+
+    first_cap = limit - 1 if depth == 1 else max(1, limit // 2)
+    pairs, available, kb = expand(ctx, center, first_cap)
+    kept_by.update(kb)
+    ring1 = take(pairs, limit)
+    for k, n in available.items():
+        shown = sum(1 for e in edges.values() if e["kind"] == k)
+        if n > shown:
+            omitted[_kind_of_neighbours(pairs, k)] += n - shown
+    if depth >= 2 and ring1:
+        counts = _edge_counts(edges)
+        # people, companies and organisations first (how the centre ties to others), then
+        # securities and funds; within each, by edge count, then label
+        rank = {"person": 0, "company": 0, "org": 0, "nonprofit": 1, "security": 1, "fund": 2,
+                "place": 3}  # fmt: skip
+        ring1.sort(key=lambda i: (rank[nodes[i]["kind"]], -counts.get(i, 0),
+                                  nodes[i]["label"].lower()))  # fmt: skip
+        ctx.prefetch(
+            [i.split(":", 1)[1] for i in ring1[:RING2_EXPANSIONS] if nodes[i]["kind"] == "company"]
+        )
+        ctx.prefetch_owners(
+            [
+                i.split(":", 1)[1]
+                for i in ring1[:RING2_EXPANSIONS]
+                if re.fullmatch(r"(?:person|org|fund):\d+", i)
+            ]
+        )
+        for nid in ring1[:RING2_EXPANSIONS]:
+            room = limit - len(nodes)
+            if room <= 0:
+                break
+            if nodes[nid]["kind"] == "place" or re.fullmatch(r"org:\d+:\d+", nid):
+                continue  # a state joins companies by address alone; a listed subsidiary
+                # leads only back to its parent
+            per = max(3, room // max(1, min(len(ring1), RING2_EXPANSIONS)))
+            pairs2, _, kb2 = expand(ctx, nodes[nid], per, lite=True)
+            kept_by.update({k: v for k, v in kb2.items() if k not in kept_by})
+            take(pairs2, limit)
+    counts = _edge_counts(edges)
+    for n in nodes.values():
+        n["edge_count"] = counts.get(n["id"], 0)
+    ordered = [center] + sorted((n for n in nodes.values() if n is not center),
+                                key=lambda n: (-n["edge_count"], n["label"].lower()))  # fmt: skip
+    return {
+        "center": center["id"], "depth": depth, "as_of": (as_of or date.today()).isoformat(),
+        "nodes": ordered, "edges": list(edges.values()),
+        "truncated": any(v > 0 for v in omitted.values()),
+        "counts": {"nodes_by_kind": _by(n["kind"] for n in ordered),
+                   "edges_by_kind": _by(e["kind"] for e in edges.values()),
+                   "omitted_nodes_by_kind": {k: v for k, v in omitted.items() if v}},
+        "kept_by": kept_by,
+        "ordering": "nodes by edge_count in this response, then label; a count, not a score",
+        "notes": NOTES,
+    }  # fmt: skip
+
+
+def _kind_of_neighbours(pairs, edge_kind: str) -> str:
+    return next((nb["kind"] for e, nb in pairs if e["kind"] == edge_kind), "company")
+
+
+def _edge_counts(edges: dict[str, dict]) -> dict[str, int]:
+    c: dict[str, int] = defaultdict(int)
+    for e in edges.values():
+        c[e["source"]] += 1
+        c[e["target"]] += 1
+    return c
+
+
+def _by(items) -> dict[str, int]:
+    out: dict[str, int] = defaultdict(int)
+    for i in items:
+        out[i] += 1
+    return dict(out)
+
+
+RING2_EXPANSIONS = 25  # first-ring nodes expanded at depth 2, in the order above
+PATH_FANOUT = 40  # neighbours followed per node while searching (largest positions first)
+
+
+PATH_BUDGET = 40  # node expansions per path search; beyond it the answer says incomplete
+PATH_SECONDS = 2.0  # and never longer than this (PM, 10 Dec): complete false, hops searched
+
+
+def path(db: Session, src: str, dst: str, max_hops: int = MAX_HOPS,
+         edge_kinds: list[str] | None = None, as_of: date | None = None) -> dict:  # fmt: skip
+    """Shortest paths by breadth-first search from both ends, each node's neighbours capped at
+    PATH_FANOUT in the expanders' order; every hop is a cited edge. Places are not walked
+    through (a state joins thousands of companies by address, which says nothing about how they
+    are connected). `found: false` with `complete: true` means there is no path within max_hops
+    on these edges; `complete: false` means the search stopped at PATH_BUDGET expansions or
+    PATH_SECONDS, and `searched_hops` says how many hops were ruled out before it stopped."""
+    import time
+
+    deadline = time.monotonic() + PATH_SECONDS
+    ctx = Ctx(db, as_of)
+    a, b = resolve(ctx, src), resolve(ctx, dst)
+    nodes = {a["id"]: a, b["id"]: b}
+    out = {"from": a["id"], "to": b["id"], "as_of": (as_of or date.today()).isoformat(),
+           "max_hops": max_hops, "found": False, "complete": True, "searched_hops": 0,
+           "paths": [],
+           "notes": NOTES}  # fmt: skip
+    if a["id"] == b["id"]:
+        out.update(found=True, paths=[{"nodes": [a], "edges": []}], searched_hops=0)
+        return out
+    adj: dict[str, list] = {}
+    spent = 0
+
+    def neighbours(nid: str) -> list:
+        nonlocal spent
+        if nid not in adj:
+            node = nodes[nid]
+            if node["kind"] == "place":
+                adj[nid] = []
+            else:
+                spent += 1
+                pairs, _, _ = expand(ctx, node, PATH_FANOUT)
+                adj[nid] = [(e, nb) for e, nb in pairs
+                            if (not edge_kinds or e["kind"] in edge_kinds)
+                            and e["kind"] != "located_in"]  # fmt: skip
+                for _, nb in adj[nid]:
+                    nodes.setdefault(nb["id"], nb)
+        return adj[nid]
+
+    # each side: distance and every shortest-path predecessor (an edge is walked either way)
+    dist = [{a["id"]: 0}, {b["id"]: 0}]
+    pred: list[dict[str, list]] = [defaultdict(list), defaultdict(list)]
+    frontier = [[a["id"]], [b["id"]]]
+    meet: set[str] = set()
+    while frontier[0] and frontier[1] and not meet:
+        if dist[0][frontier[0][0]] + dist[1][frontier[1][0]] >= max_hops:
+            break
+        side = 0 if len(frontier[0]) <= len(frontier[1]) else 1
+        nxt = []
+        for nid in frontier[side]:
+            if spent >= PATH_BUDGET or time.monotonic() > deadline:
+                out["complete"] = False
+                break
+            d = dist[side][nid]
+            for e, nb in neighbours(nid):
+                t = nb["id"]
+                if t not in dist[side]:
+                    dist[side][t] = d + 1
+                    nxt.append(t)
+                if dist[side][t] == d + 1 and not any(x[1]["id"] == e["id"]
+                                                      for x in pred[side][t]):  # fmt: skip
+                    pred[side][t].append((nid, e))
+                if t in dist[1 - side]:
+                    meet.add(t)
+        if not out["complete"]:
+            break
+        frontier[side] = nxt
+        if nxt:  # a whole level searched: paths that short are ruled in or out
+            out["searched_hops"] = dist[0][frontier[0][0]] + dist[1][frontier[1][0]]
+    if out["complete"] and not meet:
+        out["searched_hops"] = max_hops  # nothing within max_hops on these edges
+    if not meet:
+        return out
+    best = min(dist[0][m] + dist[1][m] for m in meet)
+    paths: list = []
+    seen: set[tuple] = set()
+
+    def halves(side: int, nid: str) -> list[list]:
+        """Every shortest chain [(node, edge), ...] from that side's start to nid."""
+        if not pred[side][nid]:
+            return [[]]
+        return [h + [(p, e)] for p, e in pred[side][nid] for h in halves(side, p)][:MAX_PATHS]
+
+    for m in sorted(meet):
+        if dist[0][m] + dist[1][m] != best:
+            continue
+        for left in halves(0, m):
+            for right in halves(1, m):
+                chain = [x[0] for x in left] + [m] + [x[0] for x in reversed(right)]
+                es = [x[1] for x in left] + [x[1] for x in reversed(right)]
+                key = tuple(e["id"] for e in es)
+                if key in seen or len(paths) >= MAX_PATHS:
+                    continue
+                seen.add(key)
+                paths.append({"nodes": [nodes[x] for x in chain], "edges": es})
+    out.update(found=bool(paths), paths=paths, searched_hops=best)
+    return out
+
+
+# -- typeahead -------------------------------------------------------------------------------
+
+
+def search_nodes(db: Session, q: str, kinds: list[str] | None, limit: int = 10) -> list[dict]:
+    """Companies, people, funds and nonprofits matching q (name, ticker, CIK, EIN or BN)."""
+    want = set(kinds or ("company", "person", "fund", "nonprofit"))
+    out: list[dict] = []
+    ql = q.strip()
+    words = [w for w in re.split(r"\s+", ql.lower()) if w][:6]
+
+    def each_word(col):  # every word of q, in any order ("warren buffett": BUFFETT WARREN E)
+        return [func.lower(col).like(f"%{w}%") for w in words]
+
+    if "company" in want:
+        cq = select(Company)
+        if ql.isdigit():
+            cq = cq.where(Company.cik == ql.zfill(10))
+        else:
+            ticker = db.scalars(select(Company).where(func.upper(Company.ticker) == ql.upper())
+                                .limit(limit)).all() if len(ql) <= 6 else []  # fmt: skip
+            out += [company_node(c) for c in ticker]
+            cq = cq.where(*each_word(Company.legal_name))
+        seen = {n["id"] for n in out}
+        out += [company_node(c) for c in db.scalars(cq.order_by(Company.legal_name).limit(limit))
+                if f"company:{c.cik}" not in seen]  # fmt: skip
+    if "person" in want:
+        from app.services.insiders import is_entity
+
+        pq = select(InsiderFiling.owner_cik, func.max(InsiderFiling.owner_name)).group_by(
+            InsiderFiling.owner_cik
+        )
+        pq = (
+            pq.where(InsiderFiling.owner_cik == ql.zfill(10))
+            if ql.isdigit()
+            else pq.where(*each_word(InsiderFiling.owner_name))
+        )
+        for cik, name in db.execute(pq.order_by(func.max(InsiderFiling.owner_name))
+                                    .limit(limit * 2)).all():  # fmt: skip
+            if is_entity(name):
+                continue
+            n = person_node(cik, name)
+            n["attrs"]["roles"] = _role_lines(db, cik)
+            out.append(n)
+    if "fund" in want:
+        fq = select(Filing13F.filer_cik, func.max(Filing13F.filer_name)).group_by(
+            Filing13F.filer_cik
+        )
+        fq = (
+            fq.where(Filing13F.filer_cik == ql.zfill(10))
+            if ql.isdigit()
+            else fq.where(*each_word(Filing13F.filer_name))
+        )
+        out += [
+            {"id": f"fund:{c}", "kind": "fund", "label": n, "attrs": {"fund_kind": "manager"}}
+            for c, n in db.execute(fq.limit(limit)).all()
+        ]
+        sq = (
+            select(NportFund.series_id, func.max(NportFund.series_name))
+            .where(NportFund.series_id.is_not(None))
+            .group_by(NportFund.series_id)
+        )
+        sq = sq.where(NportFund.series_id == ql.upper()) if re.fullmatch(r"(?i)S\d{9}", ql) \
+            else sq.where(*each_word(NportFund.series_name))  # fmt: skip
+        out += [
+            {"id": f"fund:{s}", "kind": "fund", "label": n or s, "attrs": {"fund_kind": "series"}}
+            for s, n in db.execute(sq.limit(limit)).all()
+        ]
+    if "nonprofit" in want:
+        from app.services import nonprofits_api
+
+        try:
+            got = nonprofits_api.search(db, ql, None, None, None, None, limit, 0)
+            out += [
+                {
+                    "id": f"nonprofit:{r['np_key']}",
+                    "kind": "nonprofit",
+                    "label": r["name"],
+                    "attrs": {"country": r["country"]},
+                }
+                for r in got["data"]
+            ]
+        except Exception:  # noqa: BLE001 - nonprofit search is optional for the typeahead
+            pass
+    return out[:limit]
+
+
+def _role_lines(db: Session, owner: str) -> list[str]:
+    """The person's roles as filed on their latest filing per company (at most 5)."""
+    from app.services.insiders import _flags, role_label
+
+    latest: dict[str, InsiderFiling] = {}
+    for r in db.scalars(select(InsiderFiling).where(InsiderFiling.owner_cik == owner)
+                        .order_by(InsiderFiling.filing_date)):  # fmt: skip
+        latest[r.issuer_cik] = r
+    names = {c.cik: c.legal_name for c in db.scalars(
+        select(Company).where(Company.cik.in_(list(latest))))}  # fmt: skip
+    rows = sorted(latest.values(), key=lambda r: r.filing_date, reverse=True)[:5]
+    return [f"{role_label(_flags(r))} at {names.get(r.issuer_cik, r.issuer_cik)}" for r in rows]

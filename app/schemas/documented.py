@@ -2864,3 +2864,90 @@ class AnnouncementsResponse(_Documented):
     meta: AnnouncementsMeta
     notes: list[str]
     resolved: Resolved | None = None
+
+
+# ---- G-1 knowledge graph (docs/contracts/graph.md) ------------------------------------------
+
+
+class KnowledgeGraphCitation(_Documented):
+    form: str | None
+    filed_date: str | None
+    accession_number: str | None
+    url: str | None = Field(description="The filing's sec.gov/Archives index page")
+    other: str | None = None
+
+
+class KnowledgeGraphSpan(_Documented):
+    from_: str = Field(..., alias="from")
+    to: str | None
+    citation_from: KnowledgeGraphCitation
+    citation_to: KnowledgeGraphCitation | None
+    to_basis: str | None = Field(description="filing or two_years_without_filing; null if open")
+
+
+class KnowledgeGraphNode(_Documented):
+    id: str = Field(description="kind:key, e.g. company:0000320193 or person:0001214156")
+    kind: str
+    label: str
+    attrs: dict[str, Any]
+    edge_count: int | None = Field(None, description="Edges of this node in this response")
+
+
+class KnowledgeGraphEdge(_Documented):
+    id: str
+    kind: str
+    source: str
+    target: str
+    since: str | None
+    until: str | None
+    last_seen: str | None
+    attrs: dict[str, Any]
+    citation: KnowledgeGraphCitation
+    derived: bool
+    point_in_time: bool | None = None
+    spans: list[KnowledgeGraphSpan] | None = None
+
+
+class KnowledgeGraphCounts(_Documented):
+    nodes_by_kind: dict[str, int]
+    edges_by_kind: dict[str, int]
+    omitted_nodes_by_kind: dict[str, int]
+
+
+class KnowledgeGraphNeighborhoodResponse(_Documented):
+    center: str
+    depth: int
+    as_of: str | None
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+    truncated: bool
+    counts: KnowledgeGraphCounts
+    kept_by: dict[str, str]
+    ordering: str
+    notes: list[str]
+
+
+class KnowledgeGraphPath(_Documented):
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+
+
+class KnowledgeGraphPathResponse(_Documented):
+    from_: str = Field(..., alias="from")
+    to: str
+    as_of: str
+    max_hops: int
+    found: bool
+    complete: bool
+    searched_hops: int = Field(description="Hops ruled in or out before the search ended")
+    paths: list[KnowledgeGraphPath]
+    notes: list[str]
+
+
+class KnowledgeGraphNodesMeta(_Documented):
+    limit: int
+
+
+class KnowledgeGraphNodesResponse(_Documented):
+    data: list[KnowledgeGraphNode]
+    meta: KnowledgeGraphNodesMeta

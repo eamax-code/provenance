@@ -1879,6 +1879,90 @@ export interface KeyStatRow {
   source_url?: string | null;
 }
 
+export interface KnowledgeGraphCitation {
+  form: string | null;
+  filed_date: string | null;
+  accession_number: string | null;
+  url: string | null;
+  other?: string | null;
+}
+
+export interface KnowledgeGraphCounts {
+  nodes_by_kind: Record<string, number>;
+  edges_by_kind: Record<string, number>;
+  omitted_nodes_by_kind: Record<string, number>;
+}
+
+export interface KnowledgeGraphEdge {
+  id: string;
+  kind: string;
+  source: string;
+  target: string;
+  since: string | null;
+  until: string | null;
+  last_seen: string | null;
+  attrs: Record<string, unknown>;
+  citation: KnowledgeGraphCitation;
+  derived: boolean;
+  point_in_time?: boolean | null;
+  spans?: Array<KnowledgeGraphSpan> | null;
+}
+
+export interface KnowledgeGraphNeighborhoodResponse {
+  center: string;
+  depth: number;
+  as_of: string | null;
+  nodes: Array<KnowledgeGraphNode>;
+  edges: Array<KnowledgeGraphEdge>;
+  truncated: boolean;
+  counts: KnowledgeGraphCounts;
+  kept_by: Record<string, string>;
+  ordering: string;
+  notes: Array<string>;
+}
+
+export interface KnowledgeGraphNode {
+  id: string;
+  kind: string;
+  label: string;
+  attrs: Record<string, unknown>;
+  edge_count?: number | null;
+}
+
+export interface KnowledgeGraphNodesMeta {
+  limit: number;
+}
+
+export interface KnowledgeGraphNodesResponse {
+  data: Array<KnowledgeGraphNode>;
+  meta: KnowledgeGraphNodesMeta;
+}
+
+export interface KnowledgeGraphPath {
+  nodes: Array<KnowledgeGraphNode>;
+  edges: Array<KnowledgeGraphEdge>;
+}
+
+export interface KnowledgeGraphPathResponse {
+  from: string;
+  to: string;
+  as_of: string;
+  max_hops: number;
+  found: boolean;
+  complete: boolean;
+  searched_hops: number;
+  paths: Array<KnowledgeGraphPath>;
+  notes: Array<string>;
+}
+
+export interface KnowledgeGraphSpan {
+  from: string;
+  to: string | null;
+  citation_from: KnowledgeGraphCitation;
+  citation_to: KnowledgeGraphCitation | null;
+  to_basis: string | null;
+}
+
 export interface LatestFilingCard {
   form_type: string;
   form_label?: string | null;
@@ -5044,9 +5128,24 @@ export class ProvenanceClient {
     return this.request("GET", `/v1/managers/${seg(cik)}`, query, undefined, "json") as Promise<ManagerPortfolioResponse>;
   }
 
+  /** A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing (GET /v1/graph/neighborhood) */
+  connectionsNeighborhood(query: { node: string; depth?: number; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
+    return this.request("GET", `/v1/graph/neighborhood`, query, undefined, "json") as Promise<KnowledgeGraphNeighborhoodResponse>;
+  }
+
+  /** Find a node to start from: companies, people, funds and nonprofits by name or id (GET /v1/graph/nodes) */
+  connectionsNodes(query: { q: string; kinds?: string | null; limit?: number }): Promise<KnowledgeGraphNodesResponse> {
+    return this.request("GET", `/v1/graph/nodes`, query, undefined, "json") as Promise<KnowledgeGraphNodesResponse>;
+  }
+
   /** Institutional holders from Form 13F: the latest complete quarter (GET /v1/companies/{cik}/ownership) */
   connectionsOwnership(cik: string, query: { as_of?: string | null; limit?: number; offset?: number } = {}): Promise<OwnershipOut> {
     return this.request("GET", `/v1/companies/${seg(cik)}/ownership`, query, undefined, "json") as Promise<OwnershipOut>;
+  }
+
+  /** How two nodes are connected: the shortest paths, each hop a cited edge (GET /v1/graph/path) */
+  connectionsPath(query: { from: string; to: string; max_hops?: number; edge_kinds?: string | null; as_of?: string | null }): Promise<KnowledgeGraphPathResponse> {
+    return this.request("GET", `/v1/graph/path`, query, undefined, "json") as Promise<KnowledgeGraphPathResponse>;
   }
 
   /** Form 13F managers by name or CIK (GET /v1/managers) */
@@ -5287,6 +5386,11 @@ export class ProvenanceClient {
   /** Plan limits and pilot pricing (public) (GET /v1/public/plans) */
   publicPlans(): Promise<PublicPlans> {
     return this.request("GET", `/v1/public/plans`, undefined, undefined, "json") as Promise<PublicPlans>;
+  }
+
+  /** A showcase company's depth-1 neighbourhood, without a key (public) (GET /v1/public/graph/neighborhood) */
+  publicPublicNeighborhood(query: { node: string; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
+    return this.request("GET", `/v1/public/graph/neighborhood`, query, undefined, "json") as Promise<KnowledgeGraphNeighborhoodResponse>;
   }
 
   /** Search companies and the text of their filings (GET /v1/search) */

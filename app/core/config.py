@@ -138,6 +138,8 @@ class Settings(BaseSettings):
     # Public statistics are served from a stored snapshot (P-01), refreshed in the background
     # by the web process every N seconds (0: only the poller refreshes it).
     stats_refresh_seconds: int = 45
+    # G-1: expand the showcase companies' graph neighbourhoods at start (in-process cache)
+    graph_prewarm_showcase: bool = False
     # Accounts (GH #15): one-time sign-in links by email, then a session cookie.
     sign_in_link_minutes: int = 15
     account_session_days: int = 30

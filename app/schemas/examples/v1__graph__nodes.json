@@ -1,0 +1,21 @@
+{
+ "path": "/v1/graph/nodes",
+ "example": {
+  "data": [
+   {
+    "id": "person:0001214156",
+    "kind": "person",
+    "label": "Timothy D Cook",
+    "attrs": {
+     "name_as_filed": "COOK TIMOTHY D",
+     "roles": [
+      "Executive Chair, Director at Apple Inc."
+     ]
+    }
+   }
+  ],
+  "meta": {
+   "limit": 3
+  }
+ }
+}
