@@ -107,6 +107,15 @@ BUDGETS = {
     "csv helper": (["csv.js"], 1_300),
     # find a company by ticker or name (P1-5, 6 Dec): /companies/ and the search filter (pick mode): 1.7 KB
     "company search": (["company-search.js"], 1_900),
+    # G-2 the knowledge graph (/graph/): the page, its controller and styles: 16.4 KB at launch
+    "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 18_000),
+    # its renderers and layout worker, each loaded on /graph/ only: three.js view 6.9 KB, SVG fallback 2.9 KB, worker 2.0 KB
+    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 7_800),
+    "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 3_300),
+    "graph, layout worker": (["graph/layout.worker.js"], 2_300),
+    # three.js 0.187.0 for /graph/ only, interim: the official unminified build (419 KB) until scripts/vendor_three.py
+    # writes the minified one (PM, 10 Dec); this line then drops to the minified size
+    "three.js, interim unminified (loaded on /graph/)": (["vendor/three/0.187.0/three.module.js", "vendor/three/0.187.0/three.core.js"], 425_000),
 }
 
 

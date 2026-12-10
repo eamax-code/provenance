@@ -163,7 +163,7 @@
   }
   // AV-14 announcements (docs/contracts/announcements.md), lazy near the screen; a server without the route leaves it hidden
   function news(d) {
-    var h = $('news'), at = { asOf: d.as_of }, go = function () { lzs('/companies/page/announcements.js', 'prvNews').then(function (N) { return N.load(P.cik, at).then(function (r) { if (data === d) N.mount(h, r, { more: function (off) { return N.load(P.cik, Object.assign({}, at, { offset: off })); } }); }); }).catch(function () {}); };
+    var h = $('news'), at = { asOf: d.as_of }, go = function () { lzs('/companies/page/announcements.js', 'prvNews').then(function (N) { return N.load(P.cik, at).then(function (r) { if (data === d) { N.mount(h, r, { more: function (off) { return N.load(P.cik, Object.assign({}, at, { offset: off })); } }); anchor(h); } }); }).catch(function () {}); };
     if (!window.IntersectionObserver) return go();
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '800px 0px' });
     io.observe(h.previousElementSibling);

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141719">
+<title>Knowledge graph: companies, people, funds and filings · Provenance</title>
+<meta name="description" content="Companies, their officers and directors, funds that hold them, subsidiaries, securities, places and nonprofits as one graph, as of any date, every connection cited to its SEC filing.">
+<!-- shell:meta -->
+<link rel="canonical" href="/graph/">
+<meta property="og:url" content="/graph/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Provenance">
+<meta property="og:title" content="Knowledge graph: companies, people, funds and filings · Provenance">
+<meta property="og:description" content="Companies, their officers and directors, funds that hold them, subsidiaries, securities, places and nonprofits as one graph, as of any date, every connection cited to its SEC filing.">
+<meta property="og:image" content="/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Provenance: every figure cites its SEC filing.">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /shell:meta -->
+<link rel="preload" href="/fonts/schibsted-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<!-- shell:head -->
+<link rel="icon" href="/shell/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/shell/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/shell/apple-touch-icon.png">
+<link rel="stylesheet" href="/shell/shell.css">
+<script src="/shell/shell.js"></script>
+<!-- /shell:head -->
+<link rel="stylesheet" href="/graph/graph.css">
+</head>
+<body class="data-page gx-page">
+<!-- shell:header -->
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-bar">
+  <div class="site-wrap">
+    <a class="site-wordmark" href="/" aria-label="Provenance home"><i aria-hidden="true"></i><span>provenance</span></a>
+    <button class="site-menu-btn" id="site-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-platform">Product</button>
+        <p class="site-group-name" aria-hidden="true">Product</p>
+        <ul class="site-menu" id="site-nav-platform">
+          <li><a href="/developers/"><b>Data API</b><span>Company and financial data over REST</span></a></li>
+          <li><a href="/chat/"><b>Financial Chat</b><span>Questions answered with cited filings</span></a></li>
+          <li><a href="/app/"><b>Company Explorer</b><span>Search and open any company</span></a></li>
+        </ul>
+      </div>
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-data">Data</button>
+        <p class="site-group-name" aria-hidden="true">Data</p>
+        <ul class="site-menu" id="site-nav-data">
+          <li><a href="/companies/"><b>Companies</b><span>Find a company and open its figures</span></a></li>
+          <li><a href="/graph/"><b>Knowledge graph</b><span>Who governs, owns and holds what, every link cited</span></a></li>
+          <li><a href="/search/"><b>Search filings</b><span>Words inside 10-K, prospectus and 8-K sections</span></a></li>
+          <li><a href="/app/#screener"><b>Screener</b><span>Rank companies by any reported figure</span></a></li>
+          <li><a href="/insiders/"><b>Insider trades</b><span>Open-market buys and sales on Form 4</span></a></li>
+          <li><a href="/managers/"><b>Fund managers</b><span>13F portfolios and what changed each quarter</span></a></li>
+          <li><a href="/activists/"><b>Activist stakes</b><span>Schedule 13D stakes, with the purpose as filed</span></a></li>
+          <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms</span></a></li>
+          <li><a href="/calendar/"><b>Calendar</b><span>Earnings, deadlines, IPOs and splits by date</span></a></li>
+          <li><a href="/nonprofits/"><b>Nonprofits</b><span>US exempt organizations and Canadian charities</span></a></li>
+          <li><a href="/coverage/"><b>Coverage</b><span>What the data covers, counted</span></a></li>
+          <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh</span></a></li>
+          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
+        </ul>
+      </div>
+      <div class="site-group">
+        <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-dev">Developers</button>
+        <p class="site-group-name" aria-hidden="true">Developers</p>
+        <ul class="site-menu" id="site-nav-dev">
+          <li><a href="/developers/"><b>Quickstart and guides</b><span>Your first cited figure in one minute</span></a></li>
+          <li><a href="/docs/"><b>API reference</b><span>Endpoints, parameters and errors</span></a></li>
+          <li><a href="/docs/flags/"><b>Reading the flags</b><span>What each mark next to a figure means</span></a></li>
+          <li><a href="/playground/"><b>Playground</b><span>Run calls without signing up</span></a></li>
+          <li><a href="/changelog/"><b>Changelog</b><span>What changed and how versions work</span></a></li>
+        </ul>
+      </div>
+      <a class="site-link" href="/#pricing">Pricing</a>
+      <a class="site-link" href="/account/">Sign in</a>
+      <a class="site-button site-cta" href="/account/">Get API key</a>
+    </nav>
+    <button class="site-ss" type="button" data-ss aria-label="Search companies" aria-keyshortcuts="/"></button>
+    <a class="site-button" href="/account/">Get API key</a>
+  </div>
+</header>
+<!-- /shell:header -->
+<main class="gx" id="main">
+  <div class="gx-bar">
+    <h1 class="gx-h">Knowledge graph</h1>
+    <form class="gx-find" id="gx-center-form" role="search" autocomplete="off">
+      <label for="gx-center">Centre</label>
+      <div class="gx-combo"><input id="gx-center" type="search" role="combobox" aria-expanded="false" aria-controls="gx-center-list" aria-autocomplete="list" placeholder="Company, person, fund or nonprofit" spellcheck="false"><ul class="gx-opts" id="gx-center-list" role="listbox" hidden></ul></div>
+    </form>
+    <form class="gx-find" id="gx-to-form" role="search" autocomplete="off">
+      <label for="gx-to">Connect to</label>
+      <div class="gx-combo"><input id="gx-to" type="search" role="combobox" aria-expanded="false" aria-controls="gx-to-list" aria-autocomplete="list" placeholder="How are they connected?" spellcheck="false"><ul class="gx-opts" id="gx-to-list" role="listbox" hidden></ul></div>
+    </form>
+    <div class="gx-ctl">
+      <fieldset class="gx-depth" id="gx-depth"><legend>Depth</legend><label><input type="radio" name="gx-depth" value="1" checked> 1</label><label><input type="radio" name="gx-depth" value="2"> 2</label></fieldset>
+      <details class="gx-kinds" id="gx-kinds-box"><summary>Kinds</summary><fieldset id="gx-kinds"><legend class="vh">Show these kinds</legend></fieldset></details>
+      <div class="gx-views" role="group" aria-label="View"><button type="button" data-view="graph" aria-pressed="true">Graph</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
+    </div>
+  </div>
+  <p class="gx-status" id="gx-status" role="status" aria-live="polite">Loading the graph…</p>
+  <div class="gx-stage" id="gx-stage">
+    <div class="gx-canvas" id="gx-canvas"><div class="gx-labels" id="gx-labels" aria-hidden="true"></div><div class="gx-tip" id="gx-tip" role="tooltip" hidden></div></div>
+    <aside class="gx-panel" id="gx-panel" aria-labelledby="gx-panel-h"><h2 id="gx-panel-h">Loading…</h2></aside>
+  </div>
+  <section class="gx-list" id="gx-list" aria-labelledby="gx-list-h" hidden><h2 id="gx-list-h">Everything shown, as a list</h2><div id="gx-list-body"></div></section>
+  <div class="gx-time" id="gx-time">
+    <label for="gx-asof">As of <b id="gx-asof-label">today</b></label>
+    <button type="button" class="gx-step" id="gx-prev" aria-label="One quarter earlier">◀</button>
+    <input type="range" id="gx-asof" min="0" max="0" step="1" value="0" aria-describedby="gx-asof-note">
+    <button type="button" class="gx-step" id="gx-next" aria-label="One quarter later">▶</button>
+    <button type="button" class="linkish" id="gx-today">Today</button>
+    <p class="gx-asof-note" id="gx-asof-note">Each connection as its filings showed it on that date.</p>
+  </div>
+  <div class="gx-legend" id="gx-legend"></div>
+  <p class="notes" id="gx-notes"></p>
+  <noscript><p class="gx-status">The graph needs JavaScript. Each company's connections are also on its page and in the API.</p></noscript>
+</main>
+<!-- shell:footer -->
+<footer class="site-foot">
+  <div class="site-board">
+    <div class="site-tile statement">
+      <p>Public company intelligence. Built for humans and AI.</p>
+      <p>Provenance is independent and is not affiliated with, endorsed by or sponsored by the SEC, ESMA, the FCA, GLEIF or the Federal Reserve. Data comes from the SEC's EDGAR filings, ESMA and FCA FIRDS, and GLEIF; Federal Reserve H.10 exchange rates are used only for size bands. Filing availability, taxonomy coverage and timestamps vary, and a missing field does not mean the company has no such information. Values marked derived are computed by this service. Not investment advice; review the filing before relying on a value. © 2026 Provenance.</p>
+    </div>
+  </div>
+  <nav class="site-legal" aria-label="Legal"><a href="/legal/terms/">Terms</a><a href="/legal/privacy/">Privacy</a><a href="/legal/acceptable-use/">Acceptable use</a><a href="/legal/data-sources/">Data sources</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a></nav>
+</footer>
+<!-- /shell:footer -->
+<script type="module" src="/graph/graph.js"></script>
+</body>
+</html>

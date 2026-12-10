@@ -28,7 +28,7 @@
 // WARN: skipped heading levels.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { inflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -278,7 +278,7 @@ async function view(page, theme, width) {
     await send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }).catch(() => {});
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const errors = [], netErr = new Map(); let status = 0; // netErr: a resource-load error line -> its request (url, id)
+    const errors = [], netErr = new Map(), res0 = []; let status = 0; // netErr: a resource-load error line -> its request (url, id)
     listeners.push({ session: sessionId, method: 'Runtime.exceptionThrown', fn: (p) => errors.push('JS: ' + (p.exceptionDetails.exception?.description || p.exceptionDetails.text).split('\n')[0]) });
     listeners.push({ session: sessionId, method: 'Log.entryAdded', fn: (p) => { if (p.entry.level !== 'error') return; const t = (/Content Security Policy/.test(p.entry.text) ? 'CSP: ' : 'console: ') + p.entry.text.slice(0, 200) + (p.entry.source === 'network' && p.entry.url ? ' [' + p.entry.url.replace(/^https?:\/\/[^/]+/, '') + ']' : ''); errors.push(t); if (p.entry.source === 'network') netErr.set(t, { url: p.entry.url || '', id: p.entry.networkRequestId }); } });
     listeners.push({ session: sessionId, method: 'Runtime.consoleAPICalled', fn: (p) => { if (p.type === 'error') errors.push('console.error: ' + p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)); } });
@@ -293,10 +293,18 @@ async function view(page, theme, width) {
     const mobile = width < 600;
     await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile }, sessionId);
     // scheme (P2-8): the reader's system colour scheme, emulated before the page loads ("light" checks pages that follow it)
-    if (page.scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: page.scheme }] }, sessionId);
+    // motion (G-2): "reduce" emulates prefers-reduced-motion before the page loads, with the scheme when both are set
+    const feats = [page.scheme && { name: 'prefers-color-scheme', value: page.scheme }, page.motion && { name: 'prefers-reduced-motion', value: page.motion }].filter(Boolean);
+    if (feats.length) await send('Emulation.setEmulatedMedia', { features: feats }, sessionId);
     if (theme) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('prv-theme',${JSON.stringify(theme)})}catch(e){}` }, sessionId);
     // a page may preset browser storage and stub API responses, to check states without writing data
-    if (page.storage) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{${Object.entries(page.storage).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v)})`).join(';')}}catch(e){}` }, sessionId);
+    // "@ui-test-key" is the ui test key, read from ~/.config/provenance/ui-test-key at run time: never in this file, a URL,
+    // a log or a screenshot (a page that uses it saves no screenshot); without the file the page is skipped, and said so
+    const keyed = page.storage && Object.values(page.storage).includes('@ui-test-key');
+    let testKey = null;
+    if (keyed) { try { testKey = readFileSync(join(homedir(), '.config/provenance/ui-test-key'), 'utf8').trim(); } catch { testKey = null; } }
+    if (keyed && !testKey) res0.push('needs the ui test key (~/.config/provenance/ui-test-key)');
+    if (page.storage) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{${Object.entries(page.storage).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v === '@ui-test-key' ? testKey || '' : v)})`).join(';')}}catch(e){}` }, sessionId);
     // which requests each stub answered (by index): a stub nothing hit means the check never saw its sample
     const stubHits = new Map();
     if (page.stubs) {
@@ -338,6 +346,7 @@ async function view(page, theme, width) {
     if (page.waitFor) for (let t = 0; t < 32; t++) { const w = await send('Runtime.evaluate', { expression: page.waitFor, returnByValue: true }, sessionId).catch(() => null); if (w && w.result && w.result.value) break; await sleep(250); }
     const r = await send('Runtime.evaluate', { expression: `(${audit})()`, returnByValue: true }, sessionId);
     const res = r.result?.value || { fail: ['audit crashed: ' + (r.exceptionDetails?.exception?.description || '?')], warn: [] };
+    res.fail.unshift(...res0);
     const want = page.status || 200;
     if (status !== want) res.fail.unshift(`HTTP ${status} (want ${want})`);
     const allowed = (page.allowConsole || []).map((p) => new RegExp(p));
@@ -496,7 +505,7 @@ async function view(page, theme, width) {
         else if (light) res.fail.push(`sweep at ${page.sweepAt} ms: ${light} light pixels under the marker (the figure must be ink wherever the marker is)`);
       }
     }
-    if (out) {
+    if (out && !keyed) {
       mkdirSync(out, { recursive: true });
       const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 }, sessionId);
       const slug = (page.path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home') + (theme ? '-' + theme : '') + '-' + width;
@@ -536,8 +545,12 @@ const linkCache = new Map();
 const flagIds = await fetch(base + '/docs/flags/').then((r) => (r.ok ? r.text() : '')).then((t) => new Set([...t.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))).catch(() => new Set());
 const results = [];
 let failures = 0;
+const hasTestKey = (() => { try { return !!readFileSync(join(homedir(), '.config/provenance/ui-test-key'), 'utf8').trim(); } catch { return false; } })();
+let skipped = 0;
 for (const page of config.pages) {
   if (only && !only.has(page.path)) continue;
+  // a check that needs the ui test key is skipped, and said so on every run, when no key is on this machine
+  if (page.storage && Object.values(page.storage).includes('@ui-test-key') && !hasTestKey) { console.log(`skip ${page.path} (needs the ui test key)`); skipped++; continue; }
   for (const theme of page.themes || [null]) {
     for (const width of page.widths || widths) {
       // the public per-IP limit can answer 429 when views run back to back: wait and look again
@@ -559,6 +572,6 @@ for (const page of config.pages) {
   }
 }
 if (flag('json')) console.log(JSON.stringify(results, null, 2));
-else console.log(`\n${results.length} page views, ${failures} failure(s).`);
+else console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : ''));
 ws.close(); cleanup();
 process.exit(failures ? 1 : 0);

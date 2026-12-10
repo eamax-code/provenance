@@ -1,0 +1,107 @@
+/* The knowledge graph (G-2). Shell tokens only (Trace). A research screen worked in for long stretches: flat
+   surfaces, tabular figures, colour on the data only; a selection is one accent line (--accent-hi) under its label,
+   and the accent is used nowhere else but the selected node and a route; the marker stays the highlight (Trace). */
+.gx-page main { min-height: 0; }
+.gx { display: grid; gap: 10px; padding: 12px var(--m, 20px) 32px; font: 400 15px/1.45 var(--face); color: var(--ink); }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gx-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; }
+.gx-h { margin: 0 8px 4px 0; font: 700 1.15rem/1.2 var(--face); letter-spacing: -0.01em; }
+.gx-find { display: grid; gap: 3px; flex: 1 1 260px; max-width: 380px; }
+.gx-find label, .gx-depth legend, .gx-kinds summary { font-size: 13px; color: var(--soft); }
+.gx-combo { position: relative; }
+.gx-combo input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; }
+.gx-combo input:focus-visible, .gx-panel :focus-visible, .gx-list :focus-visible, .gx-time :focus-visible, .gx-gl:focus-visible, .gx-node:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.gx-opts { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--shadow-lg); max-height: 320px; overflow: auto; }
+.gx-opts li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 0 8px; border-radius: 3px; cursor: pointer; }
+.gx-opts li[aria-selected="true"], .gx-opts li:hover { background: var(--surface-2); }
+.gx-ctl { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; }
+.gx-depth { display: flex; gap: 10px; align-items: center; border: 0; margin: 0; padding: 0; }
+.gx-depth label, .gx-kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.gx-kinds { position: relative; }
+.gx-kinds summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--ink); }
+.gx-kinds fieldset { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: grid; gap: 0; min-width: 220px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); box-shadow: var(--shadow-lg); }
+.gx-views { display: flex; gap: 14px; }
+.gx-views button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--soft); font: 600 15px var(--face); cursor: pointer; box-shadow: inset 0 -1px 0 transparent; }
+.gx-views button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -1px 0 var(--accent-hi); }
+.gx-status { margin: 0; color: var(--soft); }
+.gx-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 10px; height: clamp(520px, calc(100vh - 250px), 900px); }
+.gx-stage[hidden] { display: none; }
+.gx-canvas { position: relative; min-width: 0; overflow: hidden; border-radius: 4px; background: var(--bg-2); touch-action: none; }
+.gx-gl, .gx-svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.gx-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.gx-label { position: absolute; left: 0; top: 0; margin: 10px 0 0 8px; font-size: 12.5px; line-height: 1.2; color: var(--ink); white-space: nowrap; padding: 1px 4px; border-radius: 2px; background: color-mix(in srgb, var(--bg-2) 74%, transparent); }
+.gx-label.is-sel { font-weight: 700; }
+.gx-ring-label { position: absolute; left: 0; top: 0; font-size: 12px; color: var(--soft); white-space: nowrap; letter-spacing: 0.01em; padding: 1px 4px; border-radius: 2px; background: color-mix(in srgb, var(--bg-2) 74%, transparent); }
+/* the key, always in view in a corner of the canvas: shapes, the size rule and the line rules */
+.gx-keyfloat { position: absolute; left: 12px; bottom: 12px; z-index: 4; max-width: 260px; padding: 8px 10px; border-radius: 4px; background: var(--surface); font-size: 12.5px; color: var(--soft); }
+.gx-keyfloat summary { cursor: pointer; color: var(--ink); font-weight: 600; min-height: 24px; }
+.gx-keyfloat ul { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0; padding: 0; list-style: none; }
+.gx-keyfloat li { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); }
+.gx-keyfloat p { margin: 4px 0 0; }
+.gx-ln { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--soft); }
+.gx-ln-hold { border-top: 4px dotted var(--slate); } .gx-ln-sub { border-top: 2px dashed var(--slate); } .gx-ln-thin { border-top: 1px solid var(--mist); }
+.gx-tip { position: absolute; left: 0; top: 0; z-index: 5; max-width: 340px; padding: 6px 9px; border-radius: 4px; background: var(--paper); border: 1px solid var(--line); font-size: 13px; pointer-events: none; }
+.gx-svg-ring { font: 1.8px var(--face); fill: var(--soft); }
+.gx-svg-label { font: 2.4px var(--face); fill: var(--ink); paint-order: stroke; stroke: var(--bg-2); stroke-width: 0.6px; }
+.gx-node { cursor: pointer; } .gx-node:focus { outline: none; } .gx-node:focus-visible path:last-of-type { stroke: var(--accent-hi); stroke-width: 0.6; }
+.gx-panel { overflow: auto; padding: 14px 16px; border-radius: 4px; background: var(--surface); }
+.gx-panel h2 { margin: 0 0 4px; font: 700 1.15rem/1.25 var(--face); }
+.gx-facts { margin: 0 0 8px; color: var(--soft); font-size: 14px; }
+.gx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.gx-count { margin: 0 0 6px; font-size: 13px; color: var(--soft); }
+.gx-t { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13.5px; }
+.gx-t th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--soft); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
+.gx-t td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.gx-t td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.gx-t a { color: var(--ink); text-decoration-color: var(--link-line); }
+.gx-t .linkish { text-align: left; }
+.gx-nw { white-space: nowrap; }
+.gx-sub { display: block; color: var(--soft); font-size: 12.5px; }
+.gx .linkish { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.gx .linkish:hover { text-decoration-color: var(--ink); }
+.gx-conn { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.gx-conn li { display: grid; gap: 1px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.gx-rel { color: var(--soft); font-size: 12.5px; }
+.gx-conn .linkish { justify-self: start; min-height: 28px; }
+.gx-conn .gx-sub a { color: var(--soft); text-decoration-color: var(--link-line); }
+.gx-route { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.gx-time { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 8px 12px; border-radius: 4px; background: var(--surface); }
+#gx-today { min-height: 36px; padding: 0 4px; }
+.gx-time label { font-size: 14px; color: var(--soft); white-space: nowrap; } .gx-time label b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.gx-time input[type=range] { width: 100%; accent-color: var(--soft); min-height: 32px; }
+.gx-step { min-width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--ink); cursor: pointer; }
+.gx-ticks { grid-column: 3; grid-row: 2; position: relative; height: 16px; margin-top: -6px; }
+.gx-ticks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 11.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.gx-asof-note { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--soft); }
+.gx-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 13px; color: var(--soft); }
+.gx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.gx-key li { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.gx-size, .gx-trunc { margin: 0; }
+.gx-list { display: grid; gap: 8px; } .gx-list[hidden] { display: none; } .gx-list h3 { margin: 8px 0 0; font-size: 1rem; }
+.gx-handle, .gx-all { display: none; }
+@media (max-width: 860px) {
+  .gx-stage { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .gx-canvas { height: 56vh; min-height: 320px; }
+  /* the panel as a bottom sheet: sticky, so it holds the bottom of the screen while the graph is in view and stays in
+     the page's flow, never over the footer; one tone step up and a quiet top edge set it off the canvas */
+  .gx-panel { position: sticky; z-index: 30; bottom: 0; max-height: 25vh; padding-top: 0; border-radius: 10px 10px 0 0; background: var(--surface-2); border-top: 1px solid var(--line); transition: max-height 250ms var(--ease-out, ease); }
+  .gx-panel[data-sheet="half"] { max-height: 60vh; } .gx-panel[data-sheet="full"] { max-height: 88vh; }
+  /* the peek is a summary: the node, its actions and its first two connections, then a button for the rest */
+  .gx-panel:not([data-sheet="half"]):not([data-sheet="full"]) .gx-conn li:nth-child(n+3) { display: none; }
+  .gx-panel:not([data-sheet="half"]):not([data-sheet="full"]) .gx-all { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; }
+  .gx-handle { display: block; position: sticky; top: 0; z-index: 1; width: 100%; height: 28px; margin: 0 0 4px; border: 0; background: var(--surface-2); cursor: pointer; }
+  .gx-handle::before { content: ""; display: block; width: 44px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--soft); }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) { .gx-panel { transition: none; } }
+@media (max-width: 860px) {
+  .gx-time { grid-template-columns: auto auto minmax(0, 1fr) auto; } .gx-time #gx-today { grid-column: 1 / -1; justify-self: start; }
+  .gx-keyfloat { left: 8px; bottom: 8px; }
+  /* a compact bar, so the graph shows above the sheet: the field names go to screen readers, the placeholders say them */
+  .gx { gap: 8px; } .gx-bar { gap: 8px; } .gx-h { font-size: 1.05rem; margin: 0; flex-basis: 100%; }
+  .gx-find { flex-basis: 100%; max-width: none; } .gx-find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .gx-ctl { gap: 6px 14px; } .gx-depth legend { float: left; margin-right: 6px; }
+}
+/* links and buttons: this page loads only the shell's stylesheet, so its own few are set here */
+.gx a { color: var(--ink); text-decoration-color: var(--link-line); text-underline-offset: 3px; }
+.gx .btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--ink); font: 600 14px var(--face); text-decoration: none; cursor: pointer; }
+.gx .btn:hover { border-color: var(--soft); }

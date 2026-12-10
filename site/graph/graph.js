@@ -1,0 +1,391 @@
+/* The knowledge graph (G-2; docs/contracts/graph.md, G-1). Companies, people, funds, securities, places,
+   nonprofits and organisations as one graph as of a date, every connection cited to its sec.gov/Archives filing.
+   This file is the page: the state in the URL, the API calls, the panel, the list view, the time strip and the
+   searches. The drawing is a renderer loaded on demand: three.js (gl.js) where WebGL works and motion is welcome,
+   else the SVG one (svg.js). Both draw from the same nodes, edges and layout (layout.worker.js), and the list view
+   is the same data as a table, so nothing is only in the picture. Text from the API goes in by textContent. */
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === 'text') n.textContent = v; else if (k === 'on') for (const [e, f] of Object.entries(v)) n.addEventListener(e, f); else n.setAttribute(k, v); }
+  for (const c of kids || []) if (c != null && c !== '') n.append(c);
+  return n;
+};
+const ARCHIVE = /^https:\/\/www\.sec\.gov\/Archives\//;
+const fill = (n, kids) => n.replaceChildren(...kids.filter((k) => k != null && k !== false && k !== ''));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? +m[3] + ' ' + MON[+m[2] - 1] + ' ' + m[1] : ''; };
+const key = () => { try { return localStorage.getItem('prv_api_key'); } catch (e) { return null; } };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+// the kinds, each with its shape (drawn the same way in both renderers, the legend and the filters) and its tint
+export const KINDS = {
+  company: { name: 'Company', shape: 'cube', tint: '--cat-5' },
+  person: { name: 'Person', shape: 'sphere', tint: '--cat-1' },
+  fund: { name: 'Fund', shape: 'octahedron', tint: '--cat-2' },
+  security: { name: 'Security', shape: 'coin', tint: '--cat-8' },
+  place: { name: 'Place', shape: 'pin', tint: '--slate' },
+  nonprofit: { name: 'Nonprofit', shape: 'ring', tint: '--cat-4' },
+  org: { name: 'Other organisation', shape: 'hexagon', tint: '--stone' }
+};
+// the relation in words, read from source to target
+const REL = {
+  officer_of: 'officer of', director_of: 'director of', ten_pct_owner_of: '10% owner of', holds: 'holds (13F)',
+  fund_holds: 'holds (N-PORT)', subsidiary_of: 'subsidiary of', activist_stake: 'stake in (13D/G)', issues: 'issues',
+  listed_on: 'listed in', located_in: 'located in', same_ein: 'same EIN as'
+};
+// the same relation read from the target's side, for the panel of the node a connection points at
+const INV = {
+  officer_of: 'officer', director_of: 'director', ten_pct_owner_of: '10% owner', holds: 'held by (13F)', fund_holds: 'held by (N-PORT)',
+  subsidiary_of: 'subsidiary', activist_stake: 'stake held by (13D/G)', issues: 'issued by', listed_on: 'lists', located_in: 'location of', same_ein: 'same EIN as'
+};
+// each relation's family: the rings around the centre, and each family's line style (never colour alone)
+export const FAMILY = {
+  officer_of: 'gov', director_of: 'gov', ten_pct_owner_of: 'gov', holds: 'hold', fund_holds: 'hold', activist_stake: 'hold',
+  subsidiary_of: 'sub', issues: 'sec', listed_on: 'sec', same_ein: 'rel', located_in: 'place'
+};
+export const RINGS = {
+  gov: { name: 'Board and officers', line: 'solid line', rank: 0 },
+  hold: { name: 'Holders', line: 'beads, sized by value as filed', rank: 1 },
+  sub: { name: 'Subsidiaries', line: 'dotted line', rank: 2 },
+  sec: { name: 'Securities and listings', line: 'thin line', rank: 3 },
+  rel: { name: 'Same EIN', line: 'thin line', rank: 4 },
+  place: { name: 'Place', line: 'thin line to the floor', rank: 5 }
+};
+// a node's ring: the family of its strongest tie to the centre (governance first), or, two steps out, its parent's
+export function rings(nodes, edges, center) {
+  const out = {}, byNode = new Map();
+  for (const e of edges) for (const [a, b] of [[e.source, e.target], [e.target, e.source]]) { if (!byNode.has(a)) byNode.set(a, []); byNode.get(a).push([b, e]); }
+  for (const [other, e] of byNode.get(center) || []) {
+    const f = FAMILY[e.kind] || 'rel';
+    if (!out[other] || RINGS[f].rank < RINGS[out[other].ring].rank) out[other] = { ring: f };
+  }
+  for (const n of nodes) if (n.id !== center && !out[n.id]) {
+    const parent = (byNode.get(n.id) || []).map(([o]) => o).find((o) => out[o] && out[o].ring);
+    out[n.id] = parent ? { parent } : { ring: 'rel' };
+  }
+  return out;
+}
+// a small 2D drawing of each shape, for the legend, the filters and the SVG renderer
+export function shapeSvg(shape, size, fill) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '-10 -10 20 20'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(NS, 'path'); p.setAttribute('d', SHAPE_D[shape]); p.setAttribute('fill', fill);
+  if (shape === 'ring') { p.setAttribute('fill', 'none'); p.setAttribute('stroke', fill); p.setAttribute('stroke-width', '3.4'); }
+  s.append(p); return s;
+}
+export const SHAPE_D = {
+  cube: 'M-7-7H7V7H-7Z', sphere: 'M0-8A8 8 0 1 1 0 8A8 8 0 1 1 0-8Z', octahedron: 'M0-9L9 0L0 9L-9 0Z',
+  coin: 'M-9 0A9 4.5 0 1 1 9 0A9 4.5 0 1 1-9 0Z', pin: 'M0 9L-7-5A7 7 0 1 1 7-5Z', ring: 'M0-6.5A6.5 6.5 0 1 1 0 6.5A6.5 6.5 0 1 1 0-6.5Z',
+  hexagon: 'M-8 0L-4-7H4L8 0L4 7H-4Z'
+};
+
+/* ---- state, in the URL ---- */
+const Q = new URLSearchParams(location.search);
+const S = {
+  node: /^[a-z]+:[\w:.-]{1,60}$/.test(Q.get('node') || '') ? Q.get('node') : 'company:0000320193',
+  depth: Q.get('depth') === '2' ? 2 : 1,
+  as_of: /^\d{4}-\d{2}-\d{2}$/.test(Q.get('as_of') || '') ? Q.get('as_of') : null,
+  kinds: new Set((Q.get('kinds') || Object.keys(KINDS).join(',')).split(',').filter((k) => KINDS[k])),
+  view: Q.get('view') === 'list' ? 'list' : 'graph',
+  sel: Q.get('sel') || null,
+  to: Q.get('to') || null,
+  renderer: Q.get('renderer') // "svg" forces the 2D fallback (a check, or a reader who wants it)
+};
+function syncUrl() {
+  const u = new URLSearchParams();
+  u.set('node', S.node);
+  if (S.depth === 2) u.set('depth', '2');
+  if (S.as_of) u.set('as_of', S.as_of);
+  if (S.kinds.size !== Object.keys(KINDS).length) u.set('kinds', [...S.kinds].join(','));
+  if (S.view === 'list') u.set('view', 'list');
+  if (S.sel && S.sel !== S.node) u.set('sel', S.sel);
+  if (S.to) u.set('to', S.to);
+  if (S.renderer) u.set('renderer', S.renderer);
+  try { history.replaceState(null, '', location.pathname + '?' + u.toString()); } catch (e) {}
+}
+
+/* ---- the API: keyed with a key (depth 2, paths, the typeahead), else the public twin (depth 1, showcase) ---- */
+async function api(path) {
+  const k = key();
+  const r = await fetch(path, { headers: Object.assign({ Accept: 'application/json' }, k ? { 'X-API-Key': k } : {}) }).catch(() => null);
+  if (!r) return { ok: false, status: 0, b: {} };
+  return { ok: r.ok, status: r.status, b: await r.json().catch(() => ({})) };
+}
+function neighbourhood(node, depth) {
+  const p = new URLSearchParams({ node });
+  if (S.as_of) p.set('as_of', S.as_of);
+  if (key()) { p.set('depth', String(depth)); p.set('limit', '150'); if (S.kinds.size !== Object.keys(KINDS).length) p.set('kinds', [...S.kinds].join(',')); return api('/v1/graph/neighborhood?' + p); }
+  return api('/v1/public/graph/neighborhood?' + p);
+}
+
+/* ---- the graph held on the page: the centre's neighbourhood plus whatever was expanded ---- */
+const G = { nodes: new Map(), edges: new Map(), meta: null, expanded: new Set(), route: null };
+function merge(b, replace) {
+  if (replace) { G.nodes.clear(); G.edges.clear(); G.expanded.clear(); }
+  for (const n of b.nodes || []) G.nodes.set(n.id, Object.assign({}, G.nodes.get(n.id), n));
+  for (const e of b.edges || []) G.edges.set(e.id, e);
+  // edge_count is per response; on a merged page it is recounted here, still a count of what is shown
+  const c = new Map(); for (const e of G.edges.values()) for (const id of [e.source, e.target]) c.set(id, (c.get(id) || 0) + 1);
+  for (const n of G.nodes.values()) n.shown_edges = c.get(n.id) || 0;
+}
+const visible = () => {
+  const ns = [...G.nodes.values()].filter((n) => S.kinds.has(n.kind) || n.id === S.node);
+  const ids = new Set(ns.map((n) => n.id));
+  return { nodes: ns, edges: [...G.edges.values()].filter((e) => ids.has(e.source) && ids.has(e.target)) };
+};
+
+/* ---- the renderer, loaded on demand ---- */
+let R = null, worker = null, pos = {};
+function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
+async function renderer() {
+  if (R) return R;
+  const gl = S.renderer !== 'svg' && webgl();
+  const mod = await import(gl ? '/graph/gl.js' : '/graph/svg.js');
+  R = mod.mount($('gx-canvas'), { kinds: KINDS, reduce: reduce.matches, onPick: select, onHoverEdge: edgeTip, labels: $('gx-labels') });
+  document.body.dataset.renderer = gl ? 'webgl' : 'svg'; document.body.dataset.motion = reduce.matches ? 'still' : 'move';
+  return R;
+}
+function layout() {
+  const v = visible();
+  if (!worker) { worker = new Worker('/graph/layout.worker.js'); worker.onmessage = (m) => { pos = m.data.pos; if (R) R.positions(pos, m.data.done, m.data.rings); }; }
+  const rg = rings(v.nodes, v.edges, S.node);
+  worker.postMessage({ nodes: v.nodes.map((n) => ({ id: n.id, kind: n.kind, label: n.label, ring: (rg[n.id] || {}).ring, parent: (rg[n.id] || {}).parent })), edges: v.edges.map((e) => [e.source, e.target]), seed: pos, center: S.node, still: reduce.matches });
+  if (R) R.set(v.nodes, v.edges, pos);
+}
+function draw() {
+  const v = visible();
+  if (R) { R.set(v.nodes, v.edges, pos); R.select(S.sel || S.node); R.route(G.route); }
+  layout(); panel(); list(); legend();
+}
+
+/* ---- loading ---- */
+let seq = 0;
+async function load(replace) {
+  const my = ++seq; status('Loading the graph…');
+  const r = await neighbourhood(S.node, key() ? S.depth : 1);
+  if (my !== seq) return;
+  if (!r.ok) {
+    const e = (r.b && r.b.error) || {};
+    status(r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 && !key() ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund or nonprofit, two steps out and paths.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.');
+    return;
+  }
+  G.meta = r.b; G.route = null; merge(r.b, replace);
+  if (!G.nodes.has(S.sel)) S.sel = S.node;
+  status(''); syncUrl();
+  await renderer(); draw();
+  if (S.to) path();
+}
+async function expand(id) {
+  if (G.expanded.has(id)) return;
+  if (R) R.busy(id, true);
+  const r = await neighbourhood(id, 1);
+  if (R) R.busy(id, false);
+  if (!r.ok) { status(r.status === 403 && !key() ? 'Opening the graph past the showcase companies needs a free key.' : 'That node could not be expanded right now.'); return; }
+  G.expanded.add(id); merge(r.b); if (R && R.refit) R.refit(); draw();
+}
+function status(t) { const s = $('gx-status'); s.textContent = t; s.hidden = !t; }
+
+/* ---- the panel: the selected node's facts as filed, and every connection shown with its filing ---- */
+// on a phone the panel is a bottom sheet: a handle steps it from a peek to half the screen to nearly all of it
+const SHEET = ['peek', 'half', 'full'], SHEET_NAME = { peek: 'Show more of the panel', half: 'Show the whole panel', full: 'Show less of the panel' };
+function handle() {
+  const p = $('gx-panel'), st = p.dataset.sheet || 'peek';
+  return el('button', { type: 'button', class: 'gx-handle', 'aria-label': SHEET_NAME[st], 'aria-expanded': String(st !== 'peek'), on: { click: () => {
+    const nx = SHEET[(SHEET.indexOf(p.dataset.sheet || 'peek') + 1) % SHEET.length]; p.dataset.sheet = nx;
+    const b = p.querySelector('.gx-handle'); b.setAttribute('aria-label', SHEET_NAME[nx]); b.setAttribute('aria-expanded', String(nx !== 'peek'));
+  } } });
+}
+function nodeHref(n) {
+  const k = n.id.split(':');
+  if (n.kind === 'company') return '/companies/' + parseInt(k[1], 10);
+  if (n.kind === 'nonprofit') return '/nonprofits/org/?id=' + encodeURIComponent(k[1] + ':' + k[2]);
+  if (n.kind === 'fund' && /^\d+$/.test(k[1]) && (n.attrs || {}).fund_kind === 'manager') return '/managers/' + parseInt(k[1], 10) + '/';
+  return null;
+}
+function idLine(n) {
+  const k = n.id.split(':');
+  return { company: 'CIK ' + k[1], person: 'CIK ' + k[1], fund: /^S\d+/.test(k[1]) ? 'Series ' + k[1] : 'CIK ' + k[1], security: k.length > 2 ? 'Class named in a Form 25' : 'ISIN ' + k[1],
+    place: k[1], nonprofit: (k[1] === 'us' ? 'EIN ' : 'BN ') + k[2], org: k.length > 2 ? 'Listed in an Exhibit 21' : 'CIK ' + k[1] }[n.kind] || n.id;
+}
+function cite(c) {
+  if (!c) return '—';
+  const t = formName(c.form) + ', filed ' + day(c.filed_date);
+  return ARCHIVE.test(c.url || '') ? el('a', { href: c.url, target: '_blank', rel: 'noopener', text: t + ' ↗' }) : t;
+}
+// a bare form number reads as a form: "Form 4", "Form 25-NSE"; named forms (10-K, 13F-HR, SCHEDULE 13G) as filed
+export function formName(f) { return !f ? 'Filing' : /^\d/.test(f) ? 'Form ' + f : f; }
+function span(e) { return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—'; }
+function edgeRow(e, from) {
+  const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
+  const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
+  const a = e.attrs || {}, extra = a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
+  return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
+    el('span', { class: 'gx-sub' }, span(e) === '—' ? [cite(e.citation)] : [span(e), ' · ', cite(e.citation)])]);
+}
+function panel() {
+  const p = $('gx-panel'), n = G.nodes.get(S.sel || S.node); if (!n) return;
+  if (G.route) return routePanel();
+  const es = [...G.edges.values()].filter((e) => e.source === n.id || e.target === n.id).sort((a, b) => a.kind.localeCompare(b.kind) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')));
+  const href = nodeHref(n), a = n.attrs || {};
+  const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, a.country].filter(Boolean).join(' · ');
+  fill(p, [handle(),
+    el('h2', { id: 'gx-panel-h', text: n.label }),
+    el('p', { class: 'gx-facts', text: facts }),
+    n.kind === 'person' && a.roles ? el('p', { class: 'gx-facts', text: [].concat(a.roles).join('; ') }) : null,
+    el('p', { class: 'gx-acts' }, [
+      n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Centre here', on: { click: () => recentre(n.id) } }) : null,
+      !G.expanded.has(n.id) && n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Expand', on: { click: () => expand(n.id) } }) : null,
+      href ? el('a', { class: 'btn small', href, text: 'Open its page' }) : null]),
+    el('p', { class: 'gx-count', text: es.length + ' connection' + (es.length === 1 ? '' : 's') + ' shown' + (S.as_of ? ' as of ' + day(S.as_of) : '') }),
+    el('ul', { class: 'gx-conn', 'aria-label': 'Connections of ' + n.label + ', each with its filing' }, es.map((e) => edgeRow(e, n.id))),
+    es.length > 2 ? el('button', { type: 'button', class: 'linkish gx-all', text: 'All ' + es.length + ' connections', on: { click: () => { p.dataset.sheet = 'full'; const b = p.querySelector('.gx-handle'); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', SHEET_NAME.full); } } } }) : null]);
+}
+function select(id, focus) {
+  if (!G.nodes.has(id)) return;
+  S.sel = id; syncUrl(); if (R) R.select(id); panel();
+  if (focus) { const h = $('gx-panel').querySelector('h2'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+}
+function recentre(id) { S.node = id; S.sel = id; S.to = null; $('gx-to').value = ''; pos = {}; load(true); }
+
+/* ---- the list view: the same nodes and edges as tables ---- */
+function list() {
+  const b = $('gx-list-body'); if (S.view !== 'list') { b.textContent = ''; return; }
+  const v = visible(), ns = v.nodes.slice().sort((a, c) => (c.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(c.label));
+  fill(b, [
+    el('h3', { text: ns.length + ' node' + (ns.length === 1 ? '' : 's') + ', in order of connections shown' }),
+    el('div', { class: 'tw' }, [el('table', { class: 'gx-t', id: 'gx-list-nodes' }, [el('thead', {}, [el('tr', {}, ['Name', 'Kind', 'Id', 'Connections shown'].map((h) => el('th', { scope: 'col', text: h })))]),
+      el('tbody', {}, ns.map((n) => el('tr', { 'data-id': n.id }, [el('td', {}, [el('button', { type: 'button', class: 'linkish', text: n.label, on: { click: () => { setView('graph'); select(n.id, true); } } })]), el('td', { text: KINDS[n.kind] ? KINDS[n.kind].name : n.kind }), el('td', { text: idLine(n) }), el('td', { class: 'n', text: String(n.shown_edges || 0) })])))])]),
+    el('h3', { text: v.edges.length + ' connection' + (v.edges.length === 1 ? '' : 's') + ', each with its filing' }),
+    el('div', { class: 'tw' }, [el('table', { class: 'gx-t', id: 'gx-list-edges' }, [el('thead', {}, [el('tr', {}, ['From', 'Relation', 'To', 'In force', 'Filing'].map((h) => el('th', { scope: 'col', text: h })))]),
+      el('tbody', {}, v.edges.map((e) => el('tr', { 'data-id': e.id }, [el('td', { text: (G.nodes.get(e.source) || {}).label || e.source }), el('td', { text: REL[e.kind] || e.kind }), el('td', { text: (G.nodes.get(e.target) || {}).label || e.target }), el('td', { class: 'gx-nw', text: span(e) }), el('td', {}, [cite(e.citation)])])))])])]);
+}
+function setView(v) {
+  S.view = v; syncUrl();
+  document.querySelectorAll('.gx-views button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+  $('gx-list').hidden = v !== 'list'; $('gx-stage').hidden = v === 'list'; list();
+  if (R) (v === 'list' ? R.pause() : R.resume());
+}
+
+/* ---- the legend: shapes, what size means, and what a cap left out ---- */
+function legend() {
+  const m = G.meta || {}, c = m.counts || {}, om = c.omitted_nodes_by_kind || {}, kb = m.kept_by || {};
+  const left = Object.keys(om).filter((k) => om[k]).map((k) => om[k].toLocaleString('en-US') + ' ' + (KINDS[k] ? KINDS[k].name.toLowerCase() : k) + (om[k] === 1 ? '' : 's') + (kb[k] ? ' (kept by ' + kb[k] + ')' : ''));
+  const style = getComputedStyle(document.documentElement);
+  fill($('gx-legend'), [
+    el('ul', { class: 'gx-key', 'aria-label': 'Kinds' }, Object.entries(KINDS).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 14, style.getPropertyValue(d.tint).trim()), d.name]))),
+    el('p', { class: 'gx-size', text: 'Size = number of connections shown. Thin lines are connections; hover or focus one for its filing.' }),
+    m.truncated ? el('p', { class: 'gx-trunc', text: 'Capped at ' + (m.nodes || []).length + ' nodes. Left out: ' + (left.join('; ') || 'some nodes') + '.' }) : null]);
+  $('gx-notes').textContent = (m.notes || []).join(' ');
+  const shown = new Set([...G.nodes.values()].map((n) => n.kind)), fams = new Set([...G.edges.values()].map((e) => FAMILY[e.kind] || 'rel'));
+  let key = $('gx-key'); if (!key) { key = el('details', { class: 'gx-keyfloat', id: 'gx-key' }); if (!matchMedia('(max-width: 860px)').matches) key.open = true; $('gx-canvas').append(key); }
+  const line = (f, t) => el('li', {}, [el('i', { class: 'gx-ln gx-ln-' + f, 'aria-hidden': 'true' }), t]);
+  fill(key, [el('summary', { text: 'Key' }),
+    el('ul', {}, Object.entries(KINDS).filter(([k]) => shown.has(k)).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]))),
+    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding; bead size = value as filed') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null].filter(Boolean)),
+    el('p', { text: 'Size = number of connections shown' })]);
+}
+
+/* ---- an edge's filing under the pointer (hover or focus in the renderer) ---- */
+function edgeTip(e, x, y) {
+  const t = $('gx-tip'); if (!e) { t.hidden = true; return; }
+  const s = G.nodes.get(e.source) || {}, d = G.nodes.get(e.target) || {}, c = e.citation || {};
+  t.textContent = (s.label || e.source) + ' ' + (REL[e.kind] || e.kind) + ' ' + (d.label || e.target) + ' · ' + formName(c.form) + ', filed ' + day(c.filed_date);
+  t.style.transform = 'translate(' + Math.round(x + 12) + 'px,' + Math.round(y + 12) + 'px)'; t.hidden = false;
+}
+
+/* ---- "How are A and B connected?": the route, each hop cited ---- */
+async function path() {
+  if (!S.to) return;
+  if (!key()) { G.route = null; routeMsg(['Paths need a free key. ', el('a', { href: '/account/', text: 'Get one' }), ' and connect it in the Explorer.']); return; }
+  routeMsg(['Looking for a route…']);
+  const p = new URLSearchParams({ from: S.node, to: S.to, max_hops: '4' }); if (S.as_of) p.set('as_of', S.as_of);
+  const r = await api('/v1/graph/path?' + p);
+  if (!r.ok) { routeMsg([(r.b.error && r.b.error.message) || 'The route could not be found right now.']); return; }
+  const b = r.b;
+  if (!b.found) { G.route = null; routeMsg([b.complete === false ? 'No route found within ' + (b.searched_hops || 4) + ' hop' + (b.searched_hops === 1 ? '' : 's') + ' in the time allowed.' : 'No route within 4 hops' + (S.as_of ? ' as of ' + day(S.as_of) : '') + '.']); if (R) R.route(null); return; }
+  const best = b.paths[0];
+  merge({ nodes: best.nodes, edges: best.edges });
+  G.route = { nodes: best.nodes.map((n) => n.id), edges: best.edges.map((e) => e.id), paths: b.paths };
+  draw();
+}
+function routeMsg(kids) { fill($('gx-panel'), [handle(), el('h2', { id: 'gx-panel-h', text: 'Route to ' + ($('gx-to').value || S.to) }), el('p', { class: 'gx-facts' }, kids)]); }
+function routePanel() {
+  const p = $('gx-panel'), rt = G.route, ns = rt.nodes.map((id) => G.nodes.get(id));
+  const hops = rt.edges.map((id) => G.edges.get(id));
+  fill(p, [handle(), el('h2', { id: 'gx-panel-h', text: ns[0].label + ' to ' + ns[ns.length - 1].label }),
+    el('p', { class: 'gx-count', text: hops.length + ' hop' + (hops.length === 1 ? '' : 's') + (rt.paths.length > 1 ? ', the first of ' + rt.paths.length + ' shortest routes' : '') + (S.as_of ? ', as of ' + day(S.as_of) : '') }),
+    el('ol', { class: 'gx-route' }, hops.map((e, i) => el('li', {}, [el('b', { text: ns[i].label }), ' ', e.source === ns[i].id ? REL[e.kind] || e.kind : 'has as ' + (INV[e.kind] || e.kind), ' ', el('b', { text: ns[i + 1].label }), el('span', { class: 'gx-sub' }, [cite(e.citation)])]))),
+    el('p', { class: 'gx-acts' }, [el('button', { type: 'button', class: 'btn small', text: 'Clear the route', on: { click: () => { S.to = null; $('gx-to').value = ''; G.route = null; syncUrl(); draw(); } } })])]);
+}
+
+/* ---- the time strip: quarter ends from 2009 to today ---- */
+const QS = (() => { const out = [], now = new Date(); for (let y = 2009; y <= now.getUTCFullYear(); y++) for (const md of ['03-31', '06-30', '09-30', '12-31']) { const d = y + '-' + md; if (new Date(d) < now) out.push(d); } return out; })();
+function timeStrip() {
+  const r = $('gx-asof'); r.max = String(QS.length); // the last step is today
+  const at = (d) => d ? Math.max(0, QS.findIndex((q) => q >= d)) : QS.length;
+  const show = () => { const i = +r.value; $('gx-asof-label').textContent = i >= QS.length ? 'today' : day(QS[i]); r.setAttribute('aria-valuetext', i >= QS.length ? 'today' : day(QS[i])); };
+  r.value = String(S.as_of ? at(S.as_of) : QS.length); show();
+  // a tick per year (every other year on a narrow strip), placed where that year's first quarter end sits
+  const ticks = el('div', { class: 'gx-ticks', 'aria-hidden': 'true' }), step = matchMedia('(max-width: 860px)').matches ? 4 : 2;
+  QS.forEach((q, i) => { const y = +q.slice(0, 4); if (q.slice(5) === '03-31' && (y - 2009) % step === 0) ticks.append(el('span', { style: 'left:' + (i / QS.length * 100).toFixed(2) + '%', text: String(y) })); });
+  r.after(ticks);
+  let t = null;
+  const go = () => { const i = +r.value; S.as_of = i >= QS.length ? null : QS[i]; show(); clearTimeout(t); t = setTimeout(() => load(true), 250); };
+  r.addEventListener('input', go);
+  $('gx-prev').onclick = () => { r.value = String(Math.max(0, +r.value - 1)); go(); };
+  $('gx-next').onclick = () => { r.value = String(Math.min(QS.length, +r.value + 1)); go(); };
+  $('gx-today').onclick = () => { r.value = String(QS.length); go(); };
+}
+
+/* ---- the searches: one typeahead across kinds with a key; companies only without ---- */
+function combo(input, listId, pick) {
+  const box = $(listId); let items = [], act = -1, t = null, my = 0;
+  const close = () => { box.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); act = -1; };
+  const paint = () => { box.replaceChildren(...items.map((it, i) => el('li', { id: listId + '-' + i, role: 'option', 'aria-selected': String(i === act), on: { mousedown: (e) => { e.preventDefault(); choose(i); } } }, [shapeSvg((KINDS[it.kind] || KINDS.org).shape, 12, 'currentColor'), el('span', { text: it.label }), el('span', { class: 'gx-sub', text: (KINDS[it.kind] || {}).name || it.kind })]))); box.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length)); if (act > -1) input.setAttribute('aria-activedescendant', listId + '-' + act); };
+  const choose = (i) => { const it = items[i]; if (!it) return; input.value = it.label; close(); pick(it); };
+  input.addEventListener('input', () => {
+    clearTimeout(t); const q = input.value.trim(); if (q.length < 2) { items = []; paint(); return; }
+    t = setTimeout(async () => {
+      const m = ++my;
+      const r = key() ? await api('/v1/graph/nodes?limit=8&q=' + encodeURIComponent(q)) : await api('/v1/public/companies/search?view=compact&limit=8&q=' + encodeURIComponent(q));
+      if (m !== my || !r.ok) return;
+      items = key() ? r.b.data || [] : (r.b.data || []).filter((c) => c.cik).map((c) => ({ id: 'company:' + String(c.cik).padStart(10, '0'), kind: 'company', label: c.display_name || c.name || c.legal_name }));
+      act = -1; paint();
+    }, 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown') { act = Math.min(items.length - 1, act + 1); paint(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); paint(); e.preventDefault(); }
+    else if (e.key === 'Enter' && act > -1) { choose(act); e.preventDefault(); }
+    else if (e.key === 'Escape') close();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.form.addEventListener('submit', (e) => { e.preventDefault(); if (items.length) choose(act > -1 ? act : 0); });
+}
+
+/* ---- wiring ---- */
+function kindFilters() {
+  const f = $('gx-kinds'), style = getComputedStyle(document.documentElement);
+  for (const [k, d] of Object.entries(KINDS)) {
+    const c = el('input', { type: 'checkbox', value: k, on: { change: () => { c.checked ? S.kinds.add(k) : S.kinds.delete(k); syncUrl(); draw(); } } }); c.checked = S.kinds.has(k);
+    f.append(el('label', {}, [c, shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]));
+  }
+}
+document.querySelectorAll('input[name=gx-depth]').forEach((r) => { r.checked = +r.value === S.depth; r.addEventListener('change', () => { if (!key() && r.value === '2') { status('Two steps out needs a free key.'); document.querySelector('input[name=gx-depth][value="1"]').checked = true; return; } S.depth = +r.value; pos = {}; load(true); }); });
+document.querySelectorAll('.gx-views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+document.addEventListener('visibilitychange', () => { if (R) (document.hidden || S.view === 'list' ? R.pause() : R.resume()); });
+reduce.addEventListener && reduce.addEventListener('change', () => location.reload());
+combo($('gx-center'), 'gx-center-list', (it) => recentre(it.id));
+combo($('gx-to'), 'gx-to-list', (it) => { S.to = it.id; syncUrl(); path(); });
+if (!key()) { $('gx-to').placeholder = 'Paths need a free key'; }
+// on a phone the canvas takes exactly the screen above the sheet's peek (a quarter of the height)
+function phoneFit() {
+  const c = $('gx-canvas');
+  if (!matchMedia('(max-width: 860px)').matches) { c.style.height = ''; return; }
+  const top = c.getBoundingClientRect().top + scrollY;
+  c.style.height = Math.max(280, Math.round(innerHeight * 0.75 - top - 8)) + 'px';
+}
+addEventListener('resize', phoneFit);
+kindFilters(); timeStrip(); setView(S.view); phoneFit(); load(true);

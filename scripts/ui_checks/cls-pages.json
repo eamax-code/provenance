@@ -12,6 +12,7 @@
     { "file": "activists/index.html", "path": "/activists/" },
     { "file": "ipos/index.html", "path": "/ipos/" },
     { "file": "calendar/index.html", "path": "/calendar/" },
+    { "file": "graph/index.html", "path": "/graph/" },
     { "file": "listings/index.html", "path": "/listings/" },
     { "file": "nonprofits/index.html", "path": "/nonprofits/" },
     { "file": "nonprofits/index.html", "path": "/nonprofits/?q=red%20cross" },
