@@ -225,6 +225,15 @@
   function note() { var n = NOTE[location.hash], h = $('co-note'), b; h.hidden = !n; if (n) { b = el('button', { type: 'button', class: 'btn primary', text: n[1] }); b.onclick = n[2]; h.replaceChildren(n[0], b); } }
   addEventListener('hashchange', note);
 
+  // a deep link holds its place while the sections above it draw (cold caches draw them late): until the reader
+  // scrolls, types or touches, or 12 s pass, the page re-anchors whenever it grows
+  (function hold() {
+    if (!/^#[a-z][\w-]*$/.test(location.hash) || !window.ResizeObserver) return;
+    var ev = ['wheel', 'touchstart', 'keydown', 'pointerdown'], ro = new ResizeObserver(function () { anchor(); });
+    function end() { ro.disconnect(); ev.forEach(function (e) { removeEventListener(e, end, true); }); }
+    ro.observe(document.querySelector('main') || document.body); ev.forEach(function (e) { addEventListener(e, end, true); }); setTimeout(end, 12000);
+  })();
+
   var first = new URLSearchParams(location.search).get('as_of');
   loadAt(/^\d{4}-\d{2}-\d{2}$/.test(first || '') ? first : null).then(function () { if (data) { P.openFromHash(data); head(); note(); } });
 })();

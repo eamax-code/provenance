@@ -44,13 +44,14 @@ export const FAMILY = {
   officer_of: 'gov', director_of: 'gov', ten_pct_owner_of: 'gov', holds: 'hold', fund_holds: 'hold', activist_stake: 'hold',
   subsidiary_of: 'sub', issues: 'sec', listed_on: 'sec', same_ein: 'rel', located_in: 'place'
 };
+// the families, in the order of their sectors around the centre and of the panel's sections
 export const RINGS = {
-  gov: { name: 'Board and officers', line: 'solid line', rank: 0 },
-  hold: { name: 'Holders', line: 'beads, sized by value as filed', rank: 1 },
-  sub: { name: 'Subsidiaries', line: 'dotted line', rank: 2 },
-  sec: { name: 'Securities and listings', line: 'thin line', rank: 3 },
-  rel: { name: 'Same EIN', line: 'thin line', rank: 4 },
-  place: { name: 'Place', line: 'thin line to the floor', rank: 5 }
+  gov: { name: 'Board and officers', rank: 0 },
+  hold: { name: 'Holders', rank: 1 },
+  sub: { name: 'Subsidiaries', rank: 2 },
+  sec: { name: 'Securities and listings', rank: 3 },
+  rel: { name: 'Same EIN', rank: 4 },
+  place: { name: 'Place', rank: 5 }
 };
 // a node's ring: the family of its strongest tie to the centre (governance first), or, two steps out, its parent's
 export function rings(nodes, edges, center) {
@@ -91,7 +92,8 @@ const S = {
   sel: Q.get('sel') || null,
   to: Q.get('to') || null,
   renderer: Q.get('renderer'), // "svg" forces the 2D fallback (a check, or a reader who wants it)
-  full: new Set() // rings shown whole
+  open: RINGS[Q.get('open')] ? Q.get('open') : null, // the family fanned out (one at a time)
+  full: new Set() // families shown whole
 };
 function syncUrl() {
   const u = new URLSearchParams();
@@ -102,6 +104,7 @@ function syncUrl() {
   if (S.view === 'list') u.set('view', 'list');
   if (S.sel && S.sel !== S.node) u.set('sel', S.sel);
   if (S.to) u.set('to', S.to);
+  if (S.open) u.set('open', S.open);
   if (S.renderer) u.set('renderer', S.renderer);
   try { history.replaceState(null, '', location.pathname + '?' + u.toString()); } catch (e) {}
 }
@@ -130,31 +133,59 @@ function merge(b, replace) {
   const c = new Map(); for (const e of G.edges.values()) for (const id of [e.source, e.target]) c.set(id, (c.get(id) || 0) + 1);
   for (const n of G.nodes.values()) n.shown_edges = c.get(n.id) || 0;
 }
-// a ring over RING_CAP members shows its first RING_CAP until the reader asks for all: holders by the value as filed on
-// their tie to the centre, the others by connections shown, then name. The order is a filed figure or a count, never a score.
-const RING_CAP = 20;
-const visible = (capped = true) => {
-  let ns = [...G.nodes.values()].filter((n) => S.kinds.has(n.kind) || n.id === S.node);
-  let ids = new Set(ns.map((n) => n.id));
-  let es = [...G.edges.values()].filter((e) => ids.has(e.source) && ids.has(e.target));
-  const rg = rings(ns, es, S.node), by = {}, val = {};
-  for (const e of es) if (e.source === S.node || e.target === S.node) { const o = e.source === S.node ? e.target : e.source; val[o] = Math.max(val[o] || 0, (e.attrs || {}).value_usd || 0); }
-  for (const n of ns) { const r = (rg[n.id] || {}).ring; if (r && r !== 'place') (by[r] = by[r] || []).push(n); }
-  const hide = new Set(), totals = {};
-  for (const [f, list] of Object.entries(by)) {
-    totals[f] = { shown: list.length, total: list.length };
-    if (!capped || list.length <= RING_CAP || S.full.has(f)) continue;
-    list.sort((a, b) => (val[b.id] || 0) - (val[a.id] || 0) || (b.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(b.label));
-    for (const n of list.slice(RING_CAP)) hide.add(n.id);
-    totals[f].shown = RING_CAP;
+// what the response holds, as the kinds filter leaves it: the list view and the panel use all of it
+function data() {
+  const ns = [...G.nodes.values()].filter((n) => S.kinds.has(n.kind) || n.id === S.node), ids = new Set(ns.map((n) => n.id));
+  return { nodes: ns, edges: [...G.edges.values()].filter((e) => ids.has(e.source) && ids.has(e.target)) };
+}
+// each family's members in their order: holders by the value as filed on their tie to the centre, people by role
+// (the chief executive, officers, directors, 10% owners), the rest by name. A filed figure or a role, never a score.
+function families(v) {
+  const rg = rings(v.nodes, v.edges, S.node), val = {}, role = {}, fam = {};
+  for (const e of v.edges) if (e.source === S.node || e.target === S.node) {
+    const o = e.source === S.node ? e.target : e.source, t = (e.attrs || {}).title || '';
+    val[o] = Math.max(val[o] || 0, (e.attrs || {}).value_usd || 0);
+    role[o] = Math.min(role[o] == null ? 9 : role[o], /chief executive|\bceo\b/i.test(t) ? 0 : e.kind === 'officer_of' ? 1 : e.kind === 'director_of' ? 2 : 3);
   }
-  // a node two steps out whose ring parent is hidden goes with it
-  for (const n of ns) { const p = (rg[n.id] || {}).parent; if (p && hide.has(p)) hide.add(n.id); }
-  if (hide.size) { ns = ns.filter((n) => !hide.has(n.id)); ids = new Set(ns.map((n) => n.id)); es = es.filter((e) => ids.has(e.source) && ids.has(e.target)); }
-  if (capped) G.ringTotals = totals;
-  return { nodes: ns, edges: es };
-};
+  for (const n of v.nodes) { const r = (rg[n.id] || {}).ring; if (r && n.id !== S.node) (fam[r] = fam[r] || []).push(n); }
+  const by = { hold: (a, b) => (val[b.id] || 0) - (val[a.id] || 0), gov: (a, b) => role[a.id] - role[b.id] };
+  for (const [f, list] of Object.entries(fam)) list.sort((a, b) => (by[f] ? by[f](a, b) : 0) || a.label.localeCompare(b.label));
+  return { rg, fam };
+}
+// what is drawn: the centre and one hub per family; the open family's members (its first RING_CAP until the reader
+// asks for all); a route, the selection, and two steps out only from a member that was expanded or is selected.
+// On a phone, families only: a family's members open in the sheet instead.
+const RING_CAP = 20, FANS = !matchMedia('(max-width: 860px)').matches;
+function scene() {
+  const v = data(), { rg, fam } = families(v), show = new Set([S.node]), order = {}, totals = {};
+  if (S.open && !fam[S.open]) S.open = null;
+  for (const [f, list] of Object.entries(fam)) {
+    list.forEach((n, i) => { order[n.id] = i; });
+    const k = f === S.open && FANS ? (S.full.has(f) ? list.length : Math.min(RING_CAP, list.length)) : 0;
+    list.slice(0, k).forEach((n) => show.add(n.id)); totals[f] = { shown: k, total: list.length };
+  }
+  for (const id of G.route ? G.route.nodes : []) show.add(id);
+  if (S.sel && FANS) show.add(S.sel);
+  for (const n of v.nodes) { const p = (rg[n.id] || {}).parent; if (p && show.has(p) && (G.expanded.has(p) || p === S.sel)) show.add(n.id); }
+  const nodes = v.nodes.filter((n) => show.has(n.id)), aggs = Object.keys(RINGS).filter((f) => fam[f]).map((f) => { const c = {}; for (const n of fam[f]) c[n.kind] = (c[n.kind] || 0) + 1; return { id: 'fam:' + f, fam: f, label: RINGS[f].name, count: fam[f].length, marks: fam[f].slice(0, 12).map((n) => n.kind), kind: Object.keys(c).sort((a, b) => c[b] - c[a])[0] }; });
+  G.ringTotals = totals; G.fam = fam;
+  const top = S.open && FANS ? fam[S.open].slice(0, 8).map((n) => n.id) : [];
+  return { nodes, edges: v.edges.filter((e) => show.has(e.source) && show.has(e.target)), aggs, rg, order, top };
+}
 function showAll(f) { S.full.add(f); draw(); }
+// open a family, or fold it; the panel opens its section, and on a phone the sheet rises to show it
+function toggleFamily(f) {
+  S.open = S.open === f ? null : f; syncUrl(); draw();
+  if (S.open) raise(f);
+}
+// on a phone the sheet rises to the family's section, for a tap and for a shared link with ?open= alike
+let raised = false;
+function raise(f) {
+  if (FANS) return false;
+  const p = $('gx-panel'), s = p.querySelector('details.gx-fsec[data-fam="' + f + '"]'); if (!s) return false;
+  p.dataset.sheet = 'half'; const b = p.querySelector('.gx-handle'); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', SHEET_NAME.half); }
+  s.scrollIntoView({ block: 'nearest' }); return (raised = true);
+}
 
 /* ---- the renderer, loaded on demand ---- */
 let R = null, worker = null, pos = {};
@@ -163,21 +194,20 @@ async function renderer() {
   if (R) return R;
   const gl = S.renderer !== 'svg' && webgl();
   const mod = await import(gl ? '/graph/gl.js' : '/graph/svg.js');
-  R = mod.mount($('gx-canvas'), { kinds: KINDS, reduce: reduce.matches, onPick: select, onHoverEdge: edgeTip, onShowAll: showAll, labels: $('gx-labels') });
+  R = mod.mount($('gx-canvas'), { kinds: KINDS, reduce: reduce.matches, onPick: select, onHoverEdge: edgeTip, onShowAll: showAll, onFamily: toggleFamily, labels: $('gx-labels') });
   document.body.dataset.renderer = gl ? 'webgl' : 'svg'; document.body.dataset.motion = reduce.matches ? 'still' : 'move';
   return R;
 }
-function layout() {
-  const v = visible();
-  if (!worker) { worker = new Worker('/graph/layout.worker.js'); worker.onmessage = (m) => { pos = m.data.pos; if (R) R.positions(pos, m.data.done, m.data.rings); }; }
-  const rg = rings(v.nodes, v.edges, S.node);
-  worker.postMessage({ nodes: v.nodes.map((n) => ({ id: n.id, kind: n.kind, label: n.label, ring: (rg[n.id] || {}).ring, parent: (rg[n.id] || {}).parent })), edges: v.edges.map((e) => [e.source, e.target]), seed: pos, center: S.node, still: reduce.matches });
-  if (R) R.set(v.nodes, v.edges, pos, { center: S.node, totals: G.ringTotals });
+function layout(sc) {
+  if (!worker) { worker = new Worker('/graph/layout.worker.js'); worker.onmessage = (m) => { pos = m.data.pos; if (R) R.positions(pos, m.data.done, m.data.sectors); }; }
+  worker.postMessage({ center: S.node, open: FANS ? S.open : null, nodes: sc.aggs.map((a) => ({ id: a.id, agg: true, fam: a.fam, label: a.label }))
+    .concat(sc.nodes.filter((n) => n.id !== S.node).map((n) => ({ id: n.id, label: n.label, fam: (sc.rg[n.id] || {}).ring, parent: (sc.rg[n.id] || {}).parent, order: sc.order[n.id] == null ? 999 : sc.order[n.id] }))) });
 }
 function draw() {
-  const v = visible();
-  if (R) { R.set(v.nodes, v.edges, pos, { center: S.node, totals: G.ringTotals }); R.select(S.sel || S.node); R.route(G.route); }
-  layout(); panel(); list(); legend();
+  const sc = scene();
+  if (R) { R.set(sc.nodes, sc.edges, pos, { center: S.node, totals: G.ringTotals, aggs: sc.aggs, open: FANS ? S.open : null, rg: sc.rg, top: sc.top, all: (() => { const v = data(); return { nodes: v.nodes.length, edges: v.edges.length }; })() }); R.select(S.sel || S.node); R.route(G.route); }
+  layout(sc); panel(); list(); legend();
+  if (!raised && S.open && S.node && (!S.sel || S.sel === S.node)) raise(S.open); // a link with ?open= on a phone, once its panel is there
 }
 
 /* ---- loading ---- */
@@ -247,7 +277,22 @@ function edgeRow(e, from) {
 function panel() {
   const p = $('gx-panel'), n = G.nodes.get(S.sel || S.node); if (!n) return;
   if (G.route) return routePanel();
-  const es = [...G.edges.values()].filter((e) => e.source === n.id || e.target === n.id).sort((a, b) => a.kind.localeCompare(b.kind) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')));
+  const es = data().edges.filter((e) => e.source === n.id || e.target === n.id);
+  // grouped by family, in the sectors' order; at the centre each family in its members' order, the open one unfolded
+  const rank = {}; for (const list of Object.values(G.fam || {})) list.forEach((m, i) => { rank[m.id] = i; });
+  const other = (e) => e.source === n.id ? e.target : e.source, groups = {};
+  for (const e of es) (groups[FAMILY[e.kind] || 'rel'] = groups[FAMILY[e.kind] || 'rel'] || []).push(e);
+  const few = es.length <= 12;
+  const sections = Object.keys(RINGS).filter((f) => groups[f]).map((f) => {
+    const list = groups[f].sort((a, b) => (n.id === S.node ? (rank[other(a)] ?? 1e9) - (rank[other(b)] ?? 1e9) : 0) || a.kind.localeCompare(b.kind) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')));
+    const d = el('details', { class: 'gx-fsec', 'data-fam': f, open: f === S.open || few ? '' : null }, [el('summary', { text: (() => { const m = new Set(list.map(other)).size; return RINGS[f].name + ' · ' + m + (m !== list.length ? ' (' + list.length + ' connections)' : ''); })() }),
+      el('ul', { class: 'gx-conn', 'aria-label': RINGS[f].name + ' of ' + n.label + ', each with its filing' }, list.map((e) => edgeRow(e, n.id)))]);
+    // only the reader's own toggle moves the open family: a section built open fires 'toggle' too, and two of those
+    // would hand the open family back and forth for ever
+    const built = d.open;
+    if (n.id === S.node) d.addEventListener('toggle', () => { if (d.open === built) return; if (d.open && S.open !== f) { S.open = f; syncUrl(); draw(); } else if (!d.open && S.open === f) { S.open = null; syncUrl(); draw(); } });
+    return d;
+  });
   const href = nodeHref(n), a = n.attrs || {};
   const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, a.country].filter(Boolean).join(' · ');
   fill(p, [handle(),
@@ -259,20 +304,22 @@ function panel() {
       !G.expanded.has(n.id) && n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Expand', on: { click: () => expand(n.id) } }) : null,
       href ? el('a', { class: 'btn small', href, text: 'Open its page' }) : null]),
     el('p', { class: 'gx-count', text: es.length + ' connection' + (es.length === 1 ? '' : 's') + ' shown' + (S.as_of ? ' as of ' + day(S.as_of) : '') }),
-    el('ul', { class: 'gx-conn', 'aria-label': 'Connections of ' + n.label + ', each with its filing' }, es.map((e) => edgeRow(e, n.id))),
+    ...sections,
     es.length > 2 ? el('button', { type: 'button', class: 'linkish gx-all', text: 'All ' + es.length + ' connections', on: { click: () => { p.dataset.sheet = 'full'; const b = p.querySelector('.gx-handle'); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', SHEET_NAME.full); } } } }) : null]);
 }
 function select(id, focus) {
   if (!G.nodes.has(id)) return;
-  S.sel = id; syncUrl(); if (R) R.select(id); panel();
+  // a member of a folded family: its family opens, so it is drawn where it belongs
+  const f = id !== S.node && ((rings(data().nodes, data().edges, S.node)[id] || {}).ring);
+  S.sel = id; if (f && f !== S.open && FANS) { S.open = f; syncUrl(); draw(); } else { syncUrl(); if (R) R.select(id); panel(); }
   if (focus) { const h = $('gx-panel').querySelector('h2'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
 }
-function recentre(id) { S.full.clear(); S.node = id; S.sel = id; S.to = null; $('gx-to').value = ''; pos = {}; load(true); }
+function recentre(id) { S.full.clear(); S.open = null; S.node = id; S.sel = id; S.to = null; $('gx-to').value = ''; pos = {}; load(true); }
 
 /* ---- the list view: the same nodes and edges as tables ---- */
 function list() {
   const b = $('gx-list-body'); if (S.view !== 'list') { b.textContent = ''; return; }
-  const v = visible(false), ns = v.nodes.slice().sort((a, c) => (c.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(c.label));
+  const v = data(), ns = v.nodes.slice().sort((a, c) => (c.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(c.label));
   fill(b, [
     el('h3', { text: ns.length + ' node' + (ns.length === 1 ? '' : 's') + ', in order of connections shown' }),
     el('div', { class: 'tw' }, [el('table', { class: 'gx-t', id: 'gx-list-nodes' }, [el('thead', {}, [el('tr', {}, ['Name', 'Kind', 'Id', 'Connections shown'].map((h) => el('th', { scope: 'col', text: h })))]),
@@ -295,9 +342,9 @@ function legend() {
   const style = getComputedStyle(document.documentElement);
   fill($('gx-legend'), [
     el('ul', { class: 'gx-key', 'aria-label': 'Kinds' }, Object.entries(KINDS).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 14, style.getPropertyValue(d.tint).trim()), d.name]))),
-    el('p', { class: 'gx-size', text: 'Size = number of connections shown. Thin lines are connections; hover or focus one for its filing.' }),
+    el('p', { class: 'gx-size', text: 'Each family is one ring until opened: its button or its ring opens it, Esc folds it. Size = number of connections shown, in a narrow range. Thin lines are connections; hover or focus one for its filing.' }),
     m.truncated ? el('p', { class: 'gx-trunc', text: 'Capped at ' + (m.nodes || []).length + ' nodes. Left out: ' + (left.join('; ') || 'some nodes') + '.' }) : null]);
-  const capped = Object.entries(G.ringTotals || {}).filter(([, t]) => t.shown < t.total);
+  const capped = Object.entries(G.ringTotals || {}).filter(([f, t]) => f === S.open && t.shown && t.shown < t.total); // only the open family is drawn, so only it can be capped
   if (capped.length) $('gx-legend').append(el('p', { class: 'gx-capped' }, capped.flatMap(([f, t], i) => [i ? ' · ' : '', RINGS[f].name + ': the first ' + t.shown + ' of ' + t.total + ' shown. ', el('button', { type: 'button', class: 'linkish', text: 'Show all ' + t.total, on: { click: () => showAll(f) } })])));
   $('gx-notes').textContent = (m.notes || []).join(' ');
   const shown = new Set([...G.nodes.values()].map((n) => n.kind)), fams = new Set([...G.edges.values()].map((e) => FAMILY[e.kind] || 'rel'));
@@ -305,8 +352,8 @@ function legend() {
   const line = (f, t) => el('li', {}, [el('i', { class: 'gx-ln gx-ln-' + f, 'aria-hidden': 'true' }), t]);
   fill(key, [el('summary', { text: 'Key' }),
     el('ul', {}, Object.entries(KINDS).filter(([k]) => shown.has(k)).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]))),
-    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding; bead size = value as filed') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null].filter(Boolean)),
-    el('p', { text: 'Size = number of connections shown' })]);
+    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding (the value as filed is in the panel)') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null].filter(Boolean)),
+    el('p', { text: 'A ring is a family; open it to see who is in it' })]);
 }
 
 /* ---- an edge's filing under the pointer (hover or focus in the renderer) ---- */
@@ -398,6 +445,7 @@ function kindFilters() {
 }
 document.querySelectorAll('input[name=gx-depth]').forEach((r) => { r.checked = +r.value === S.depth; r.addEventListener('change', () => { if (!key() && r.value === '2') { status('Two steps out needs a free key.'); document.querySelector('input[name=gx-depth][value="1"]').checked = true; return; } S.depth = +r.value; pos = {}; load(true); }); });
 document.querySelectorAll('.gx-views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+$('gx-canvas').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open) { e.preventDefault(); toggleFamily(S.open); } });
 document.addEventListener('visibilitychange', () => { if (R) (document.hidden || S.view === 'list' ? R.pause() : R.resume()); });
 reduce.addEventListener && reduce.addEventListener('change', () => location.reload());
 combo($('gx-center'), 'gx-center-list', (it) => recentre(it.id));

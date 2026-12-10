@@ -81,7 +81,10 @@ const send = (method, params = {}, sessionId) => new Promise((resolve, reject) =
 // ---- the in-page audit (runs in the browser) ----
 function audit() {
   const fail = [], warn = [];
-  const vis = (el) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  // a closed <details> hides its body by content-visibility, and a scrolling box clips what is scrolled out of it;
+  // both still give boxes, but what is in them is not seen there
+  const clipped = (el, r) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const c = getComputedStyle(a); if (c.overflowX === 'visible' && c.overflowY === 'visible') continue; const q = a.getBoundingClientRect(); if (r.bottom <= q.top || r.top >= q.bottom || r.right <= q.left || r.left >= q.right) return true; } return false; };
+  const vis = (el) => { if (el.closest('details:not([open]) > :not(summary)')) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !clipped(el, r); };
   const name = (el) => (el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ') || el.textContent || el.getAttribute('title') || el.querySelector('img[alt]')?.alt || el.value || '').trim();
   const desc = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
 
@@ -282,7 +285,9 @@ async function view(page, theme, width) {
     listeners.push({ session: sessionId, method: 'Runtime.exceptionThrown', fn: (p) => errors.push('JS: ' + (p.exceptionDetails.exception?.description || p.exceptionDetails.text).split('\n')[0]) });
     listeners.push({ session: sessionId, method: 'Log.entryAdded', fn: (p) => { if (p.entry.level !== 'error') return; const t = (/Content Security Policy/.test(p.entry.text) ? 'CSP: ' : 'console: ') + p.entry.text.slice(0, 200) + (p.entry.source === 'network' && p.entry.url ? ' [' + p.entry.url.replace(/^https?:\/\/[^/]+/, '') + ']' : ''); errors.push(t); if (p.entry.source === 'network') netErr.set(t, { url: p.entry.url || '', id: p.entry.networkRequestId }); } });
     listeners.push({ session: sessionId, method: 'Runtime.consoleAPICalled', fn: (p) => { if (p.type === 'error') errors.push('console.error: ' + p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)); } });
-    listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; } });
+    // every API answer the page got, so a failing live check can say what the page was given (PM, 11 Dec)
+    const api = [];
+    listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; if (/\/v1\//.test(p.response.url)) api.push({ id: p.requestId, url: p.response.url, status: p.response.status }); } });
     // privacy (P-01b): every request the page makes, with the headers actually sent (Referer included), from the first one
     const reqs = [];
     if (page.privacy) {
@@ -307,6 +312,15 @@ async function view(page, theme, width) {
     if (page.storage) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{${Object.entries(page.storage).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(v === '@ui-test-key' ? testKey || '' : v)})`).join(';')}}catch(e){}` }, sessionId);
     // which requests each stub answered (by index): a stub nothing hit means the check never saw its sample
     const stubHits = new Map();
+    // slow: [{match, ms}] holds the live API requests that match back by ms, as a cold server answers them (a page that
+    // must still land where it should when a section draws late); not with stubs
+    if (page.slow && !page.stubs) {
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }] }, sessionId);
+      listeners.push({ session: sessionId, method: 'Fetch.requestPaused', fn: (ev) => {
+        const sl = page.slow.find((x) => new RegExp(x.match).test(ev.request.url)), go = () => send('Fetch.continueRequest', { requestId: ev.requestId }, sessionId).catch(() => {});
+        if (sl) { sl.hit = true; setTimeout(go, sl.ms); } else go();
+      } });
+    }
     if (page.stubs) {
       // a stub either replaces a response (body) or adds fields to the real one (merge, at the response stage)
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }, { urlPattern: '*/v1/*', requestStage: 'Response' }, { urlPattern: '*/openapi.json*', requestStage: 'Request' }, { urlPattern: '*/openapi.json*', requestStage: 'Response' }] }, sessionId);
@@ -473,6 +487,7 @@ async function view(page, theme, width) {
     // every declared stub must have answered at least one request (a stub left behind by a changed URL would let a
     // check pass on live data), and one stub answering different endpoints fails: '/holders\\?' also matched
     // '/fund-holders?' and fed the wrong section (found 6 Dec)
+    for (const sl of page.slow || []) { if (!sl.hit) res.fail.push('slow rule never matched a request: ' + sl.match); delete sl.hit; }
     (page.stubs || []).forEach((st, i) => {
       const hit = stubHits.get(i);
       // a sentinel ("never": true) proves a request is NOT made: it fails when hit, and is never required to be
@@ -504,6 +519,20 @@ async function view(page, theme, width) {
         if (cols < 5) res.fail.push(`sweep at ${page.sweepAt} ms: the marker covers ${cols} columns, too few to judge`);
         else if (light) res.fail.push(`sweep at ${page.sweepAt} ms: ${light} light pixels under the marker (the figure must be ink wherever the marker is)`);
       }
+    }
+    // a live (unstubbed) view that failed: what each API call answered (URL, status, item count, the first 500 bytes),
+    // so a flake is explained, not guessed. Never on a keyed view or an account endpoint (no part of a key in a log)
+    if (res.fail.length && !page.stubs && !keyed) {
+      res.api = [];
+      for (const a of api.slice(0, 12)) {
+        const url = a.url.replace(/^https?:\/\/[^/]+/, '').replace(/([?&](?:key|api_key|token)=)[^&]*/gi, '$1…');
+        if (/\/v1\/(developer|account|keys?)\b/.test(url)) { res.api.push(`${a.status} ${url} (account endpoint: body not logged)`); continue; }
+        const got = await send('Network.getResponseBody', { requestId: a.id }, sessionId).catch(() => null);
+        const body = got ? (got.base64Encoded ? Buffer.from(got.body, 'base64').toString() : got.body) : '';
+        let n = '?'; try { const j = JSON.parse(body); const l = Array.isArray(j) ? j : ['data', 'items', 'events', 'nodes', 'results'].map((k) => j[k]).find(Array.isArray); if (l) n = l.length; } catch {}
+        res.api.push(`${a.status} ${url} items=${n} ${JSON.stringify(body.slice(0, 500))}`);
+      }
+      if (api.length > 12) res.api.push(`… and ${api.length - 12} more`);
     }
     if (out && !keyed) {
       mkdirSync(out, { recursive: true });
@@ -567,6 +596,7 @@ for (const page of config.pages) {
         console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label}`);
         for (const f of res.fail) console.log('     ✗ ' + f);
         for (const w of res.warn) console.log('     · ' + w);
+        for (const a of res.api || []) console.log('     ⇢ ' + a);
       }
     }
   }

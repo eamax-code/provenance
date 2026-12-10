@@ -1,11 +1,14 @@
-/* The knowledge graph in three.js (G-2), loaded on /graph/ only, where WebGL works. An orrery of relations: the
-   centre, its families on rings (board and officers, holders, subsidiaries, securities and listings), places on a
-   faint floor grid below, two steps out hanging off the rings. Each kind is a shape; each family its own line
-   (solid roles, beads for holdings sized by the value as filed, dotted subsidiaries), so nothing depends on colour.
-   The selection accent (--accent-hi) is only the selection's halo and a route; the marker stays the highlight (Trace). Frames are drawn while
-   something moves (the layout, the camera, a slow idle drift that stops for good at the first touch, a route's
-   pulse) and never while the tab is hidden or the list view is open; reduced motion has no drift, tween or pulse.
-   Keyboard on the canvas: arrows turn, + and - zoom, [ and ] step the selection. */
+/* The knowledge graph in three.js (G-2), loaded on /graph/ only, where WebGL works. Calm by default: seen from
+   nearly straight above, the centre in the middle and each family of relations as one hub in its own sector,
+   labelled with its name and count; open a family (click its hub or its label) and its members fan out across the
+   sector. Each kind is a shape and each family its own line (solid roles, dotted holdings, dashed subsidiaries), so
+   nothing depends on colour. Lines are thin, faint arcs that bend through their family's hub, never across the
+   centre, and brighten for the selection, the pointer and a route. The selection accent (--accent-hi) is only the
+   selection's halo and a route; the marker stays the highlight (Trace). Labels have a budget: the centre, the
+   families, the open family's first eight, and whatever is selected or under the pointer; a label that would sit on
+   another is not drawn. Frames are drawn only while something moves, never while the tab is hidden or the list view
+   is open; reduced motion has no tween or pulse. Keyboard on the canvas: arrows turn, + and - zoom, [ and ] step
+   the selection, Esc folds the open family. */
 import * as THREE from '/vendor/three/0.187.0/three.module.js';
 import { FAMILY, RINGS } from '/graph/graph.js';
 
@@ -18,47 +21,44 @@ const GEOM = {
   ring: () => new THREE.TorusGeometry(0.8, 0.24, 10, 30),
   hexagon: () => new THREE.CylinderGeometry(0.95, 0.95, 0.7, 6)
 };
-const FLOOR = -11;
+const SEG = 10; // segments per arc
 
 export function mount(host, o) {
   const css = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(css.getPropertyValue(n).trim() || '#888');
-  const compact = matchMedia('(max-width: 860px)').matches;
   const canvas = document.createElement('canvas');
   canvas.className = 'gx-gl'; canvas.tabIndex = 0; canvas.setAttribute('role', 'img');
   host.prepend(canvas);
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   gl.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-  const BG = tok('--bg-2'), scene = new THREE.Scene(); scene.background = BG; scene.fog = new THREE.Fog(BG, 60, 160);
+  const BG = tok('--bg-2'), scene = new THREE.Scene(); scene.background = BG;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4652, 1.7));
   const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(30, 60, 40); scene.add(sun);
-  const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 2000);
-  const view = { r: 70, theta: 0.6, phi: 0.88, tr: 70, tt: 0.6, tp: 0.88, ly: -2, tly: -2, ox: 0, oy: 0 };
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
+  // nearly top-down (17 degrees off vertical); orbit stays available
+  const view = { r: 70, theta: 0, phi: 0.3, tr: 70, tt: 0, tp: 0.3, ox: 0, oy: 0 };
   const world = new THREE.Group(); scene.add(world);
-  const C = { mist: tok('--mist'), soft: tok('--soft'), slate: tok('--slate'), line: tok('--line'), marker: tok('--accent-hi') };
-  const mats = {
-    gov: new THREE.LineBasicMaterial({ color: C.soft, transparent: true, opacity: 0.85 }),
-    sub: new THREE.LineDashedMaterial({ color: C.slate, dashSize: 0.25, gapSize: 0.55, transparent: true, opacity: 0.85 }),
-    thin: new THREE.LineBasicMaterial({ color: C.mist, transparent: true, opacity: 0.85 }),
-    hot: new THREE.LineBasicMaterial({ color: tok('--ink') }),
-    route: new THREE.LineBasicMaterial({ color: C.marker }),
-    ring: new THREE.LineBasicMaterial({ color: C.line, transparent: true, opacity: 0.9 }),
-    bead: new THREE.MeshLambertMaterial({ color: C.mist })
-  };
-  const grid = new THREE.GridHelper(80, 20, C.line, C.line); grid.position.y = FLOOR - 0.9; grid.material.transparent = true; grid.material.opacity = 0.35; world.add(grid);
-  const halo = new THREE.Mesh(new THREE.RingGeometry(1, 1.22, 48), new THREE.MeshBasicMaterial({ color: C.marker, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false }));
+  const C = { mist: tok('--mist'), soft: tok('--soft'), slate: tok('--slate'), line: tok('--line'), ink: tok('--ink'), marker: tok('--accent-hi') };
+  const lm = (c, op) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: op });
+  const dm = (c, op, d, g) => new THREE.LineDashedMaterial({ color: c, transparent: true, opacity: op, dashSize: d, gapSize: g });
+  const mats = { hub: lm(C.line, 0.9), gov: lm(C.soft, 0.25), hold: dm(C.mist, 0.35, 0.1, 0.32), sub: dm(C.slate, 0.35, 0.3, 0.4), thin: lm(C.mist, 0.25), hot: lm(C.ink, 0.9), route: lm(C.marker, 1) };
+  const halo = new THREE.Mesh(new THREE.RingGeometry(1, 1.1, 48), new THREE.MeshBasicMaterial({ color: C.marker, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false }));
   halo.renderOrder = 5; halo.visible = false; world.add(halo);
   const pulse = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshBasicMaterial({ color: C.marker })); pulse.visible = false; world.add(pulse);
 
-  let nodes = [], edges = [], cur = {}, target = {}, ringInfo = {}, meshes = [], lines = {}, beads = null, beadEdge = [], ringObjs = [];
-  let sel = null, route = null, hover = null, busyIds = new Set(), live = true, moving = true, userMoved = false, interacted = false, center = null, totals = {};
+  let nodes = [], edges = [], aggs = [], cur = {}, target = {}, sectors = {}, meshes = [], hubs = [], lines = {};
+  let sel = null, route = null, hover = null, busyIds = new Set(), live = true, moving = true, userMoved = false, center = null, totals = {}, open = null, rg = {}, top = new Set();
   const byKey = new Map();
-  const scale = (n) => Math.min(2.8, 0.85 + 0.24 * Math.sqrt(n.shown_edges || 0));
+  const scale = (n) => n.id === center ? 1.7 : 0.75 + 0.1 * Math.min(4, Math.sqrt(n.shown_edges || 0)); // a narrow range
+  const hubR = (a) => Math.min(3.2, 0.9 + 0.28 * Math.sqrt(a.count)); // by the square root of its count
+  const hubK = (a) => (open && a.fam !== open ? 0.8 : 1); // the others shrink a little while a family is open
   const fam = (e) => FAMILY[e.kind] || 'rel';
+  // where a family's name goes: just outside its hub, or on the open family's header
+  const famAt = (a) => { const p = target[a.id] || [0, 0, 0], r = Math.hypot(p[0], p[2]) || 1, k = a.fam === open ? 1 : (r + hubR(a) * hubK(a) + 1.2) / r; return [p[0] * k, 0, p[2] * k]; };
   const onRoute = (e) => !!(route && route.edges && route.edges.includes(e.id));
 
   function build() {
-    for (const m of meshes) { world.remove(m); m.geometry.dispose(); m.material.dispose(); }
-    meshes = []; byKey.clear();
+    for (const m of meshes.concat(hubs)) { world.remove(m); m.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); }
+    meshes = []; hubs = []; byKey.clear();
     const kinds = {}; for (const n of nodes) (kinds[n.kind] = kinds[n.kind] || []).push(n);
     for (const [k, list] of Object.entries(kinds)) {
       const d = o.kinds[k] || o.kinds.org;
@@ -67,13 +67,46 @@ export function mount(host, o) {
       list.forEach((n, i) => { byKey.set(k + ':' + i, n); m.setColorAt(i, m.userData.tint); });
       world.add(m); meshes.push(m);
     }
+    // a family's hub: a flat ring sized by its count, filled faintly so it can be picked, with up to 12 tiny marks of
+    // its first members inside (their kinds' shapes and colours) so a folded family shows what is in it. Open, it is
+    // only a small outline: the sector's header, its members on the arcs beyond it
+    for (const a of aggs) {
+      const isOpen = a.fam === open, r = isOpen ? 1.1 : hubR(a), tint = tok((o.kinds[a.kind] || o.kinds.org).tint);
+      const g = new THREE.Mesh(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: isOpen ? 0 : 0.14, depthWrite: false }));
+      g.add(new THREE.Mesh(new THREE.RingGeometry(r * (isOpen ? 0.82 : 0.92), r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: isOpen ? C.ink : tint, side: THREE.DoubleSide })));
+      if (!isOpen) {
+        const by = {}, m = (a.marks || []).length; (a.marks || []).forEach((k, i) => (by[k] = by[k] || []).push(i));
+        for (const [k, idx] of Object.entries(by)) {
+          const d = o.kinds[k] || o.kinds.org, im = new THREE.InstancedMesh(GEOM[d.shape](), new THREE.MeshLambertMaterial({ color: tok(d.tint) }), idx.length), s = r * 0.12;
+          idx.forEach((i, j) => { const q = r * 0.62 * Math.sqrt((i + 0.5) / m), t = i * 2.39996; M.compose(V.set(Math.cos(t) * q, 0.3, Math.sin(t) * q), Q, SC.set(s, s, s)); im.setMatrixAt(j, M); });
+          g.add(im);
+        }
+      }
+      g.scale.setScalar(hubK(a)); g.userData = { agg: a }; world.add(g); hubs.push(g);
+    }
     for (const l of Object.values(lines)) { world.remove(l); l.geometry.dispose(); }
     lines = {};
-    for (const k of ['gov', 'sub', 'thin', 'hot', 'route']) { lines[k] = new THREE.LineSegments(new THREE.BufferGeometry(), mats[k]); world.add(lines[k]); }
-    if (beads) { world.remove(beads); beads.geometry.dispose(); beads = null; }
+    for (const k of Object.keys(mats)) { lines[k] = new THREE.LineSegments(new THREE.BufferGeometry(), mats[k]); world.add(lines[k]); }
   }
   const at = (id) => cur[id] || target[id] || [0, 0, 0];
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), K = new THREE.Vector3();
+  // an arc's bend: a tie to the centre bends through its family's hub; any other bends away from the centre
+  function ctrl(a, b) {
+    const other = a === center ? b : b === center ? a : null, f = other && (rg[other] || {}).ring;
+    if (f && target['fam:' + f]) return K.fromArray(at('fam:' + f));
+    A.fromArray(at(a)); B.fromArray(at(b)); K.addVectors(A, B).multiplyScalar(0.5);
+    const len = A.distanceTo(B), m = Math.hypot(K.x, K.z) || 1;
+    return K.set(K.x + K.x / m * len * 0.25, K.y, K.z + K.z / m * len * 0.25);
+  }
+  const bez = (a, b, c, t, out) => out.set((1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * b.x, (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * b.y, (1 - t) ** 2 * a.z + 2 * (1 - t) * t * c.z + t * t * b.z);
+  function arcs(list, idOf) {
+    const out = new Float32Array(list.length * SEG * 6), P = new THREE.Vector3(), R = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    list.forEach((e, i) => {
+      const [s, t] = idOf(e); a.fromArray(at(s)); b.fromArray(at(t)); c.copy(ctrl(s, t));
+      for (let j = 0; j < SEG; j++) { bez(a, b, c, j / SEG, P); bez(a, b, c, (j + 1) / SEG, R); out.set([P.x, P.y, P.z, R.x, R.y, R.z], (i * SEG + j) * 6); }
+    });
+    return out;
+  }
   function place() {
     const dimming = !!route, keep = new Set(route ? route.nodes : []), col = new THREE.Color();
     for (const m of meshes) {
@@ -83,118 +116,117 @@ export function mount(host, o) {
       });
       m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
     }
-    // lines by family; the selected node's in ink; a route in the marker; everything off a route faint
-    const lists = { gov: [], sub: [], thin: [], hot: [], route: [] }, holds = [];
+    for (const h of hubs) { const p = at(h.userData.agg.id); h.position.set(p[0], p[1] - 0.6, p[2]); }
+    // lines: the faint spokes to the hubs, each family's own style, the selection's and the pointer's in ink, a route in the accent
+    const lists = { hub: [], gov: [], hold: [], sub: [], thin: [], hot: [], route: [] }, hv = hover && hover.id;
+    for (const a of aggs) lists.hub.push({ id: 'hub:' + a.fam, source: center, target: a.id, hub: true });
     for (const e of edges) {
       if (onRoute(e)) lists.route.push(e);
-      else if (fam(e) === 'hold') holds.push(e);
-      else if (!dimming && (e.source === sel || e.target === sel)) lists.hot.push(e);
+      else if (!dimming && [sel, hv].some((x) => x && x !== center && (e.source === x || e.target === x))) lists.hot.push(e);
       else (lists[fam(e)] || lists.thin).push(e);
     }
     for (const k of Object.keys(lists)) {
-      const list = lists[k], a = new Float32Array(list.length * 6);
-      list.forEach((e, i) => { a.set(at(e.source), i * 6); a.set(at(e.target), i * 6 + 3); });
-      const g = lines[k].geometry; g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.computeBoundingSphere();
-      if (k === 'sub') lines[k].computeLineDistances();
+      const list = lists[k], g = lines[k].geometry;
+      g.setAttribute('position', new THREE.BufferAttribute(k === 'hub' ? new Float32Array(list.flatMap((e) => [...at(e.source), ...at(e.target)])) : arcs(list, (e) => [e.source, e.target]), 3)); g.computeBoundingSphere();
+      if (k === 'hold' || k === 'sub') lines[k].computeLineDistances();
       lines[k].userData.list = list;
     }
-    for (const k of ['gov', 'sub', 'thin']) mats[k].opacity = dimming ? 0.18 : 0.85;
-    // holdings as beads, each bead's size from the value as filed (log scale), spaced along the line
-    const spots = []; beadEdge = [];
-    for (const e of holds) {
-      const v = (e.attrs || {}).value_usd, r = v > 0 ? Math.max(0.14, Math.min(0.55, 0.14 + 0.07 * (Math.log10(v) - 6))) : 0.14;
-      A.fromArray(at(e.source)); B.fromArray(at(e.target)); const n = Math.max(2, Math.min(8, Math.floor(A.distanceTo(B) / 3)));
-      for (let j = 1; j < n; j++) spots.push([A.clone().lerp(B, j / n), r, e]);
-    }
-    if (!beads || beads.instanceMatrix.count < spots.length) { if (beads) { world.remove(beads); beads.geometry.dispose(); } beads = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), mats.bead, spots.length + 64); world.add(beads); }
-    beads.count = spots.length; mats.bead.transparent = dimming; mats.bead.opacity = dimming ? 0.2 : 1;
-    spots.forEach(([p, r, e], i) => { M.compose(p, Q, SC.set(r, r, r)); beads.setMatrixAt(i, M); beadEdge[i] = e; });
-    beads.instanceMatrix.needsUpdate = true; beads.computeBoundingSphere();
-    // the selection's halo, facing the camera
+    for (const k of ['gov', 'hold', 'sub', 'thin']) mats[k].opacity = dimming ? 0.08 : k === 'hold' || k === 'sub' ? 0.35 : 0.25;
     const sn = nodes.find((n) => n.id === sel);
     halo.visible = !!sn;
     if (sn) { const p = at(sn.id), s = scale(sn) * 1.35; halo.position.set(p[0], p[1], p[2]); halo.scale.set(s, s, s); halo.quaternion.copy(cam.quaternion); }
   }
-  function drawRings() {
-    for (const r of ringObjs) { world.remove(r); r.geometry.dispose(); }
-    ringObjs = [];
-    for (const [f, ri] of Object.entries(ringInfo)) {
-      if (f === 'place' || !ri.r) continue;
-      const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * ri.r, ri.y, Math.sin(a) * ri.r)); }
-      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mats.ring); world.add(l); ringObjs.push(l);
-    }
-  }
 
-  /* labels: placed in order of priority, skipped where they would overlap, fading with distance */
-  const labels = new Map(), ringLabels = new Map();
+  /* labels: placed in priority order (the centre, the families, the selection, the pointer, a route, the open
+     family's first eight), each at the first free spot around its point; one that has none is not drawn, unless it
+     must be, and then it steps down until it is clear. Widths are measured, so nothing is drawn on top of another. */
+  const labels = new Map(), famLabels = new Map(), widths = new Map();
+  if (document.fonts) document.fonts.ready.then(() => { widths.clear(); kick(); }); // measured again in the real face
   const short = (t, full) => full || t.length <= 26 ? t : t.slice(0, 24).trimEnd() + '…';
+  const measure = (span) => { const k = span.className + '|' + span.textContent; if (!widths.has(k)) { const was = span.hidden; span.hidden = false; const x = [span.offsetWidth, span.offsetHeight]; span.hidden = was; if (!x[0]) return [span.textContent.length * 8, 24]; widths.set(k, x); } return widths.get(k); }; // width and height; a hidden span has none, so it is shown for the measure, and a guess is never kept
   function paintLabels() {
-    const w = canvas.clientWidth, h = canvas.clientHeight, placed = [], want = new Map();
-    // the key's box is taken: no label is placed under it
-    const key = host.querySelector('.gx-keyfloat'), cr = canvas.getBoundingClientRect();
+    const w = canvas.clientWidth, h = canvas.clientHeight, placed = [], cr = canvas.getBoundingClientRect();
+    const free = (b) => b[0] >= 0 && b[2] <= w && b[1] >= 0 && b[3] <= h && !placed.some((p) => b[0] < p[2] + 2 && b[2] + 2 > p[0] && b[1] < p[3] + 1 && b[3] + 1 > p[1]);
+    const key = host.querySelector('.gx-keyfloat');
     if (key) { const k = key.getBoundingClientRect(); placed.push([k.left - cr.left - 4, k.top - cr.top - 4, k.right - cr.left + 4, k.bottom - cr.top + 4]); }
-    // the centre's name is reserved next: ring labels and other names make way for it, never the reverse
-    const cn = center && nodes.find((x) => x.id === center);
-    if (cn) { const p = at(center); V.set(p[0], p[1], p[2]).project(cam); if (V.z < 1) { const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h; placed.push([x + 6, y + 4, x + 16 + short(cn.label, center === sel).length * 6.6, y + 22]); } }
-    for (const [f, ri] of Object.entries(ringInfo)) {
-      let span = ringLabels.get(f); if (!span) { span = document.createElement('span'); span.className = 'gx-ring-label'; ringLabels.set(f, span); o.labels.append(span); }
-      let best = null;
-      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; V.set(Math.cos(a) * ri.r, f === 'place' ? FLOOR - 0.9 : ri.y, Math.sin(a) * ri.r).project(cam); if (V.z < 1 && (!best || V.x > best[0])) best = [V.x, V.y]; }
-      const t = totals[f], text = RINGS[f].name + ' · ' + (t && t.shown < t.total ? t.shown + ' of ' + t.total + ' shown' : ri.count);
-      if (span.dataset.text !== text) {
-        span.dataset.text = text; span.replaceChildren(text);
-        if (t && t.shown < t.total) { const b = document.createElement('button'); b.type = 'button'; b.className = 'gx-ring-all'; b.textContent = 'show all'; b.addEventListener('click', () => o.onShowAll(f)); span.append(' · ', b); }
+    const proj = (p) => { V.set(p[0], p[1], p[2]).project(cam); return V.z < 1 ? [(V.x + 1) / 2 * w, (1 - V.y) / 2 * h] : null; };
+    // dir: 'left', 'right', or a unit vector on the screen, for a name set radially (beyond its point, along the ray)
+    // g: the gap from the point, past the shape drawn there
+    const put = (span, x0, y0, [tw, H], must, dir, g = 8) => {
+      const ray = Array.isArray(dir), left = ray ? dir[0] < 0 : dir === 'left', tries = [];
+      if (ray) { const ax = x0 + dir[0] * (g + 1), ay = y0 + dir[1] * (g + 1); tries.push(Math.abs(dir[1]) > 0.85 ? [ax - tw / 2, dir[1] > 0 ? ay : ay - H] : [left ? ax - tw : ax, ay - H / 2]); }
+      tries.push(...(left ? [[x0 - tw - g, y0 - H / 2], [x0 + g, y0 - H / 2]] : [[x0 + g, y0 - H / 2], [x0 - tw - g, y0 - H / 2]]), [x0 - tw / 2, y0 + g], [x0 - tw / 2, y0 - H - g]);
+      let b = null;
+      for (const [x, y] of tries) { const c = [Math.max(2, Math.min(w - tw - 2, x)), Math.max(2, Math.min(h - H - 2, y))]; const bb = [c[0], c[1], c[0] + tw, c[1] + H]; if (free(bb)) { b = bb; break; } }
+      // one that must be shown takes the nearest free spot: each try stepped up and down, nearest first
+      for (let k = 1; k < 24 && !b && must; k++) for (const [x, y] of tries) { for (const s of [1, -1]) { const xx = Math.max(2, Math.min(w - tw - 2, x)), yy = Math.max(2, Math.min(h - H - 2, y + s * k * (H + 2))), bb = [xx, yy, xx + tw, yy + H]; if (free(bb)) { b = bb; break; } } if (b) break; }
+      span.hidden = !b; if (!b) return false;
+      placed.push(b); span.style.transform = 'translate(' + Math.round(b[0]) + 'px,' + Math.round(b[1]) + 'px)'; return true;
+    };
+    // the hubs and the centre are in the way too: a name is never set on a ring
+    const px = (p, r) => { const c = proj(p), e = proj([p[0] + r, p[1], p[2]]); return c && e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 6; };
+    const disc = (p, r) => { const c = proj(p), q = px(p, r); if (c) placed.push([c[0] - q, c[1] - q, c[0] + q, c[1] + q]); };
+    for (const a of aggs) disc(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a));
+    if (center && nodes.some((n) => n.id === center)) disc(at(center), 1.6);
+    const want = new Map(), cpt = proj([0, 0, 0]) || [w / 2, h / 2];
+    const out = (pt, k) => { const dx = pt[0] - cpt[0], dy = pt[1] - cpt[1], m = Math.hypot(dx, dy) || 1; return [k * dx / m, k * dy / m]; };
+    const node = (id, must) => {
+      if (!id || want.has(id)) return; const n = nodes.find((x) => x.id === id); if (!n) return;
+      const pt = proj(at(id)); if (!pt) return;
+      let span = labels.get(id); if (!span) { span = document.createElement('span'); span.setAttribute('aria-hidden', 'true'); labels.set(id, span); o.labels.append(span); } // a name is for the eye; the panel and the list say it to a screen reader
+      const full = id === sel || (hover && hover.id === id) || busyIds.has(id), text = short(n.label, full) + (busyIds.has(id) ? ' · loading…' : '');
+      span.className = 'gx-label' + (id === sel ? ' is-sel' : '') + (id === center ? ' is-centre' : ''); if (span.textContent !== text) span.textContent = text; span.style.opacity = route && !route.nodes.includes(id) ? 0.4 : 1;
+      // the open family's names on the outer side of its arcs, along the ray from the centre
+      if (put(span, pt[0], pt[1], measure(span), must, id !== center && (rg[id] || {}).ring === open ? out(pt, 1) : pt[0] < w / 2 ? 'left' : 'right', px(at(id), scale(n) * 0.95) + 4)) want.set(id, span);
+    };
+    // the families: a button each ("Holders · 53") just outside its hub; the open one, the sector's header, inside it,
+    // saying how many are drawn
+    for (const a of aggs) {
+      let span = famLabels.get(a.fam);
+      if (!span) { span = document.createElement('span'); span.className = 'gx-fam'; famLabels.set(a.fam, span); o.labels.append(span); }
+      const t = totals[a.fam], isOpen = a.fam === open, text = RINGS[a.fam].name + ' · ' + (isOpen && t && t.shown < t.total ? t.shown + ' of ' + t.total : a.count);
+      if (span.dataset.text !== text + isOpen) {
+        span.dataset.text = text + isOpen;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'gx-fam-btn'; b.textContent = text; b.setAttribute('aria-expanded', String(isOpen));
+        b.setAttribute('aria-label', (isOpen ? 'Fold ' : 'Open ') + RINGS[a.fam].name + ', ' + a.count); b.addEventListener('click', () => o.onFamily(a.fam));
+        span.replaceChildren(b);
+        if (isOpen && t && t.shown < t.total) { const s = document.createElement('button'); s.type = 'button'; s.className = 'gx-ring-all'; s.textContent = 'show all'; s.addEventListener('click', () => o.onShowAll(a.fam)); span.append(' · ', s); }
       }
-      span.hidden = !best;
-      if (best) {
-        const tw = span.textContent.length * 6.6 + 10, x = Math.min((best[0] + 1) / 2 * w + 8, w - tw - 4); let y = (1 - best[1]) / 2 * h - 9;
-        const hit = () => placed.some((b) => x < b[2] && x + tw > b[0] && y < b[3] && y + 18 > b[1]);
-        for (let k = 0; k < 12 && hit(); k++) y += 17; // a name that would sit on another steps down, clear of it
-        span.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; placed.push([x, y, x + tw, y + 18]);
-      }
+      const pt = proj(famAt(a)); if (!pt) { span.hidden = true; continue; }
+      put(span, pt[0], pt[1], measure(span), true, out(pt, isOpen ? -1 : 1), isOpen ? px(at(a.id), 1.1) + 4 : 8);
     }
-    for (const [f, span] of ringLabels) if (!ringInfo[f]) { span.remove(); ringLabels.delete(f); }
-    const order = [center, sel, hover && hover.id, ...(route ? route.nodes : []), ...busyIds];
-    if (!compact) nodes.slice().sort((a, b) => (b.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(b.label)).forEach((n) => order.push(n.id));
-    const near = view.r * 0.6, far = view.r * 1.5;
-    for (const id of order) {
-      if (!id || want.has(id)) continue;
-      const n = nodes.find((x) => x.id === id); if (!n) continue;
-      const p = at(id), d = cam.position.distanceTo(V.set(p[0], p[1], p[2])); V.project(cam); if (V.z > 1) continue;
-      const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h, full = id === sel || (hover && hover.id === id) || busyIds.has(id);
-      const text = short(n.label, full) + (busyIds.has(id) ? ' · loading…' : ''), box = [x + 6, y + 4, x + 16 + text.length * 6.6, y + 22];
-      const must = full || id === center || (route && route.nodes.includes(id));
-      if (!must && placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
-      placed.push(box);
-      want.set(id, [x, y, text, must ? 1 : route ? 0.3 : Math.max(0.4, Math.min(1, 1.3 - (d - near) / (far - near)))]);
-    }
+    for (const [f, span] of famLabels) if (!aggs.some((a) => a.fam === f)) { span.remove(); famLabels.delete(f); }
+    node(center, true); // after the families, whose names are tied to their rings; the centre's is short and moves
+    node(sel, true); node(hover && hover.id, true);
+    for (const id of route ? route.nodes : []) node(id, true);
+    for (const id of busyIds) node(id, true);
+    for (const id of top) node(id, false);
     for (const [id, span] of labels) if (!want.has(id)) { span.remove(); labels.delete(id); }
-    for (const [id, [x, y, text, op]] of want) {
-      let span = labels.get(id); if (!span) { span = document.createElement('span'); labels.set(id, span); o.labels.append(span); }
-      span.textContent = text; span.className = 'gx-label' + (id === sel ? ' is-sel' : ''); span.style.opacity = op;
-      span.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
-    }
   }
 
-  /* the camera: fitted so the graph fills about 70% of the canvas, unless the reader has moved it */
+  /* the camera: fitted so the graph and its labels fill the canvas, unless the reader has moved it */
   function fit() {
-    const pts = Object.values(target); if (!pts.length) return;
-    let lo = Infinity, hi = -Infinity; for (const t of pts) { lo = Math.min(lo, t[1]); hi = Math.max(hi, t[1]); }
-    view.tly = (lo + hi) / 2; const saveLy = view.ly; view.ly = view.tly; // aim at the graph's middle, top to floor
-    const save = view.r; let d = 60;
+    // what is drawn and the families' names, with room beyond the open family's arcs for its names, to 80%
+    const pts = Object.entries(target).map(([id, p]) => { const r = Math.hypot(p[0], p[2]) || 1, k = (rg[id] || {}).ring === open && id !== center ? (r + 5) / r : 1; return [p[0] * k, p[1], p[2] * k]; }).concat(aggs.map(famAt));
+    if (pts.length < 2) return;
+    // a family's name keeps its width in pixels at any zoom, so the graph is fitted into what the widest name off to
+    // one side leaves of the 80% across (never under 40%), and to 80% top to bottom
+    const W = canvas.clientWidth || 800, lab = [0, 0];
+    for (const a of aggs) { const p = famAt(a); if (a.fam === open || Math.abs(p[2]) > 0.85 * Math.hypot(p[0], p[2])) continue; const f = famLabels.get(a.fam); lab[p[0] < 0 ? 0 : 1] = Math.max(lab[p[0] < 0 ? 0 : 1], ((f ? measure(f)[0] : (RINGS[a.fam].name.length + 5) * 7.5) + 12) * 2 / W); }
+    const tx = Math.max(0.4, 0.8 - (lab[0] + lab[1]) / 2), save = view.r; let d = 60;
     cam.clearViewOffset(); let cx = 0, cy = 0;
     for (let k = 0; k < 3; k++) {
       view.r = d; camera(); cam.updateMatrixWorld(); let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
       for (const t of pts) { V.set(t[0], t[1], t[2]).project(cam); x0 = Math.min(x0, V.x); x1 = Math.max(x1, V.x); y0 = Math.min(y0, V.y); y1 = Math.max(y1, V.y); }
-      const e = Math.max(0.05, (x1 - x0) / 2, (y1 - y0) / 2); cx = (x0 + x1) / 2 / e; cy = (y0 + y1) / 2 / e;
-      d = Math.min(400, Math.max(14, d * e / 0.7));
+      const e = Math.max(0.06, (x1 - x0) / 2 / tx, (y1 - y0) / 2 / 0.8); cx = (x0 + x1) / 2 / e; cy = (y0 + y1) / 2 / e;
+      d = Math.min(400, Math.max(14, d * e));
     }
-    view.ox = -cx * 0.7; view.oy = -cy * 0.7; // the box's centre, in screen halves at the fitted distance: the view shifts to centre it
-    view.r = save; view.ly = saveLy; view.tr = d; scene.fog.near = d * 0.85; scene.fog.far = d * 2.4;
+    view.ox = -cx; view.oy = -cy;
+    view.r = save; view.tr = d;
   }
   function camera() {
-    cam.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi) + view.ly, view.r * Math.sin(view.phi) * Math.cos(view.theta));
-    cam.lookAt(0, view.ly, 0);
+    cam.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi), view.r * Math.sin(view.phi) * Math.cos(view.theta));
+    cam.lookAt(0, 0, 0);
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w && h && (view.ox || view.oy)) cam.setViewOffset(w, h, -view.ox * w / 2, view.oy * h / 2, w, h); else cam.clearViewOffset();
   }
@@ -205,61 +237,61 @@ export function mount(host, o) {
   }
   new ResizeObserver(resize).observe(host);
 
-  /* the loop */
+  /* the loop: frames only while something moves */
   let raf = 0, t0 = performance.now();
   function frame(now) {
     raf = 0; if (!live) return;
     let still = true;
     for (const id in target) {
       const t = target[id], c = cur[id] || (cur[id] = t.slice());
-      for (let k = 0; k < 3; k++) { const d = t[k] - c[k]; if (Math.abs(d) > 0.01) { c[k] += o.reduce ? d : d * 0.16; still = false; } else c[k] = t[k]; }
+      for (let k = 0; k < 3; k++) { const d = t[k] - c[k]; if (Math.abs(d) > 0.01) { c[k] += o.reduce ? d : d * 0.18; still = false; } else c[k] = t[k]; }
     }
-    if (!o.reduce && !interacted) { view.tt += 0.0009; still = false; } // the idle drift, until the first touch
-    for (const [a, b] of [['r', 'tr'], ['theta', 'tt'], ['phi', 'tp'], ['ly', 'tly']]) { const d = view[b] - view[a]; if (Math.abs(d) > 0.0005) { view[a] += o.reduce ? d : d * 0.16; still = false; } else view[a] = view[b]; }
+    for (const [a, b] of [['r', 'tr'], ['theta', 'tt'], ['phi', 'tp']]) { const d = view[b] - view[a]; if (Math.abs(d) > 0.0005) { view[a] += o.reduce ? d : d * 0.18; still = false; } else view[a] = view[b]; }
     camera(); place();
-    // a route's pulse: one light travelling the route's hops, start to end
+    // a route's pulse: one light travelling the route's arcs, start to end
     if (route && route.nodes && route.nodes.length > 1 && !o.reduce) {
-      const hops = route.nodes.length - 1, u = ((now - t0) / 1400) % hops, i = Math.floor(u);
-      A.fromArray(at(route.nodes[i])); B.fromArray(at(route.nodes[i + 1])); pulse.position.copy(A.lerp(B, u - i)); pulse.visible = true; still = false;
+      const hops = route.nodes.length - 1, u = ((now - t0) / 1400) % hops, i = Math.floor(u), s = route.nodes[i], t = route.nodes[i + 1];
+      const c = ctrl(s, t).clone(); A.fromArray(at(s)); B.fromArray(at(t)); bez(A, B, c, u - i, pulse.position); pulse.visible = true; still = false;
     } else pulse.visible = false;
     gl.render(scene, cam); paintLabels();
     if (!still || moving) kick();
   }
   function kick() { if (!raf && live) raf = requestAnimationFrame(frame); }
-  function touch() { interacted = true; userMoved = true; }
+  function touch() { userMoved = true; }
 
-  /* picking */
-  const ray = new THREE.Raycaster(); ray.params.Line = { threshold: 0.4 };
+  /* picking: a node, a family's hub, or a connection */
+  const ray = new THREE.Raycaster(); ray.params.Line = { threshold: 0.35 };
   const ndc = new THREE.Vector2();
   function pick(ev) {
     const r = canvas.getBoundingClientRect(); ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, cam);
     const hit = ray.intersectObjects(meshes, false)[0];
     if (hit) return { node: byKey.get(hit.object.userData.kind + ':' + hit.instanceId) };
-    const bh = beads && ray.intersectObject(beads, false)[0];
-    if (bh) return { edge: beadEdge[bh.instanceId] };
-    const lh = ray.intersectObjects(['route', 'hot', 'gov', 'sub', 'thin'].map((k) => lines[k]), false)[0];
-    if (lh) return { edge: (lh.object.userData.list || [])[Math.floor(lh.index / 2)] };
+    const hh = ray.intersectObjects(hubs, false)[0];
+    if (hh) return { family: hh.object.userData.agg.fam };
+    const lh = ray.intersectObjects(['route', 'hot', 'gov', 'hold', 'sub', 'thin'].map((k) => lines[k]), false)[0];
+    if (lh) return { edge: (lh.object.userData.list || [])[Math.floor(lh.index / 2 / SEG)] };
     return {};
   }
 
-  /* controls: drag to turn, wheel or pinch to zoom, click to select */
+  /* controls: drag to turn, wheel or pinch to zoom, click to select or to open a family */
   const ptrs = new Map(); let downAt = null, pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; interacted = true; });
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointermove', (e) => {
     if (ptrs.has(e.pointerId)) {
       const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) view.tr = Math.max(12, Math.min(400, view.tr * pinch / d)); pinch = d; }
-      else { view.tt -= dx * 0.006; view.tp = Math.max(0.2, Math.min(Math.PI - 0.2, view.tp - dy * 0.006)); }
+      else { view.tt -= dx * 0.006; view.tp = Math.max(0.05, Math.min(1.1, view.tp - dy * 0.006)); }
       touch(); kick(); return;
     }
     const h = pick(e), n = h.node || null;
-    if ((n && n.id) !== (hover && hover.id)) { hover = n; canvas.style.cursor = n ? 'pointer' : 'grab'; kick(); }
+    if ((n && n.id) !== (hover && hover.id)) { hover = n; kick(); }
+    canvas.style.cursor = n || h.family ? 'pointer' : 'grab';
     const r = canvas.getBoundingClientRect(); o.onHoverEdge(n ? null : h.edge || null, e.clientX - r.left, e.clientY - r.top);
   });
   const up = (e) => {
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
-    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { const h = pick(e); if (h.node) o.onPick(h.node.id); }
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { const h = pick(e); if (h.node) o.onPick(h.node.id); else if (h.family) o.onFamily(h.family); }
     downAt = null;
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = 0; downAt = null; });
@@ -268,7 +300,7 @@ export function mount(host, o) {
   canvas.addEventListener('keydown', (e) => {
     const k = e.key;
     if (k === 'ArrowLeft') view.tt -= 0.15; else if (k === 'ArrowRight') view.tt += 0.15;
-    else if (k === 'ArrowUp') view.tp = Math.max(0.2, view.tp - 0.12); else if (k === 'ArrowDown') view.tp = Math.min(Math.PI - 0.2, view.tp + 0.12);
+    else if (k === 'ArrowUp') view.tp = Math.max(0.05, view.tp - 0.12); else if (k === 'ArrowDown') view.tp = Math.min(1.1, view.tp + 0.12);
     else if (k === '+' || k === '=') view.tr = Math.max(12, view.tr * 0.85); else if (k === '-') view.tr = Math.min(400, view.tr * 1.18);
     else if (k === ']' || k === '[') { const order = nodes.slice().sort((a, b) => (b.shown_edges || 0) - (a.shown_edges || 0)); const i = order.findIndex((n) => n.id === sel); const nx = order[(i + (k === ']' ? 1 : order.length - 1)) % order.length]; if (nx) o.onPick(nx.id); }
     else return;
@@ -277,13 +309,14 @@ export function mount(host, o) {
 
   return {
     set(ns, es, pos, meta) {
-      nodes = ns; edges = es; if (meta) { center = meta.center; totals = meta.totals || {}; } for (const id in pos) target[id] = pos[id];
-      canvas.setAttribute('aria-label', 'Graph of ' + ns.length + ' nodes and ' + es.length + ' connections, on rings by relation. The list view has the same as tables. Arrow keys turn the view; [ and ] step through the nodes.');
+      nodes = ns; edges = es; for (const id in pos) target[id] = pos[id];
+      if (meta) { center = meta.center; totals = meta.totals || {}; aggs = meta.aggs || []; open = meta.open; rg = meta.rg || {}; top = new Set(meta.top || []); }
+      const all = (meta && meta.all) || { nodes: ns.length, edges: es.length }, pl = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+      canvas.setAttribute('aria-label', 'Graph of ' + pl(all.nodes, 'node') + ' and ' + pl(all.edges, 'connection') + ', by family: ' + aggs.map((a) => RINGS[a.fam].name + ' ' + a.count).join(', ') + '. Drawn now: ' + pl(ns.length, 'node') + (open ? ', with ' + RINGS[open].name + ' open' : ' and the families folded') + '. The family buttons open each one; the list view has everything as tables. Arrow keys turn the view; [ and ] step through the nodes.');
       build(); kick();
     },
-    positions(pos, done, rg) {
-      target = Object.assign({}, pos); moving = !done;
-      if (rg) { ringInfo = rg; drawRings(); grid.visible = !!rg.place; }
+    positions(pos, done, sc) {
+      target = Object.assign({}, pos); moving = !done; if (sc) sectors = sc;
       if (!userMoved) fit();
       kick();
     },
