@@ -1422,8 +1422,8 @@ def _history(ctx: Ctx, center: dict, kinds, edge_kinds, limit: int) -> dict:
     # the neighbours the plain response keeps today come first under the cap
     plain, _, _ = expand(Ctx(ctx.db, None), center, limit - 1)
     prefer = {nb["id"] for _, nb in plain}
-    pairs, available, kept_by, coverage = graph_history.history_expand(ctx, center, limit - 1,
-                                                                        prefer)  # fmt: skip
+    pairs, available, kept_by, coverage, complete_from = graph_history.history_expand(
+        ctx, center, limit - 1, prefer)  # fmt: skip
     nodes = {center["id"]: center}
     edges: dict[str, dict] = {}
     omitted: dict[str, int] = defaultdict(int)
@@ -1454,13 +1454,19 @@ def _history(ctx: Ctx, center: dict, kinds, edge_kinds, limit: int) -> dict:
                    "edges_by_kind": _by(e["kind"] for e in edges.values()),
                    "omitted_nodes_by_kind": {k: v for k, v in omitted.items() if v}},
         "kept_by": kept_by,
+        "complete_from": complete_from,
         "ordering": "nodes by edge_count in this response, then label; a count, not a score",
         "notes": NOTES + ["History: each edge's spans say when a filing first showed it and the "
                           "filing (or rule) that ended it; before coverage[kind].from nothing "
                           "is loaded for that kind.",
-                          "Under the cap, history keeps first what is in force today; at an "
-                          "earlier date, holders that were largest then may sit beyond the cap "
-                          "(the as_of response at that date shows them)."],
+                          "Under the cap, history keeps first every role, stake, security, "
+                          "listing, place and EIN link (by most recent span if they alone exceed "
+                          "it), then the holders and subsidiaries the plain response keeps today, "
+                          "largest first, then the others; the cap reaches holders (13F, N-PORT) "
+                          "and large subsidiary lists before anything else. kept_by names each "
+                          "capped kind; complete_from[kind] is the date from which history holds "
+                          "all of it (null: it may miss edges at any date, today included). There, "
+                          "the as_of response shows what the cap left out."],
     }  # fmt: skip
 
 

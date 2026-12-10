@@ -872,11 +872,36 @@ def timeless(ctx: G.Ctx, pairs: list) -> list:
     return out
 
 
+# kept whole under the cap, ahead of the large kinds (PM, 11 Dec): few per centre, and each one
+# a role, stake, security, listing, place or EIN link the as_of response shows at its date
+SMALL_KINDS = frozenset({"officer_of", "director_of", "ten_pct_owner_of", "activist_stake",
+                         "issues", "listed_on", "located_in", "same_ein"})  # fmt: skip
+
+
+def _recent(pair) -> tuple:
+    """Most recent span first: an open span, then the latest end, then the latest start."""
+    last = pair[0]["spans"][-1]
+    return (last["to"] is None, last["to"] or "", last["from"] or "")
+
+
+def _complete_from(every: list, kept: list, available: int) -> str | None:
+    """The date from which a capped kind is complete in history: every edge left out had ended
+    by then. None when one left out is in force today, or was cut before its spans were read
+    (the largest holders are ranked first, the rest never replayed)."""
+    if available > len(every):
+        return None
+    ids = {e["id"] for e, _ in kept}
+    ends = [e["spans"][-1]["to"] for e, _ in every if e["id"] not in ids]
+    return None if not ends or None in ends else max(ends)
+
+
 def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = None
-                   ) -> tuple[list, dict, dict, dict]:  # fmt: skip
-    """(kept pairs, available per kind, kept_by, coverage) for one node, every edge ever. prefer:
-    the neighbours the plain response keeps today, kept first in each kind so history never
-    drops a node the plain response shows (PM, 10 Dec)."""
+                   ) -> tuple[list, dict, dict, dict, dict]:  # fmt: skip
+    """(kept pairs, available per kind, kept_by, coverage, complete_from) for one node, every
+    edge ever. The small kinds come first, whole (PM, 11 Dec, option i); then prefer, the
+    holders and subsidiaries the plain response keeps today, largest first (PM, 10 Dec; for
+    these kinds the smallest may now be dropped); then the other large-kind edges.
+    complete_from: per capped kind, the date from which nothing of it is left out."""
     kind, g = G.parse(node["id"])
     by: dict[str, list] = {}
     coverage: dict[str, dict] = {}
@@ -969,14 +994,24 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = N
         ctx.today = saved or date.today()
     by = {k: v for k, v in by.items() if v}
     available = {k: max(len(v), ctx.hist_total.get(k, 0)) for k, v in by.items()}
-    # what the plain response keeps today is kept first, whatever its kind (the kinds share the
-    # cap differently once ended edges count), then the rest shares what is left
-    first_pairs = {k: [p for p in v if prefer and p[1]["id"] in prefer] for k, v in by.items()}
-    rest = {k: [p for p in v if not (prefer and p[1]["id"] in prefer)] for k, v in by.items()}
-    room = max(0, cap - sum(len(v) for v in first_pairs.values()))
-    shared = G._share(rest, room)
-    kept = {k: first_pairs[k] + shared.get(k, []) for k in by}
-    first = "in force today first (as the plain response keeps), then "
-    kept_by = {k: first + order.get(k, "most recent span") for k in by
-               if available[k] > len(kept.get(k, []))}  # fmt: skip
-    return [p for k in by for p in kept.get(k, [])], available, kept_by, coverage
+    # the cap reaches holders (13F, N-PORT) and large subsidiary lists before anything else (PM,
+    # 11 Dec, option i): every edge of the small kinds first, by most recent span when they alone
+    # exceed the cap; then the large kinds' neighbours the plain response keeps today; then the
+    # large kinds share what is left
+    small = G._share({k: sorted(v, key=_recent, reverse=True) for k, v in by.items()
+                      if k in SMALL_KINDS}, cap)  # fmt: skip
+    room = cap - sum(len(v) for v in small.values())
+    large = {k: v for k, v in by.items() if k not in SMALL_KINDS}
+    today = G._share({k: [p for p in v if prefer and p[1]["id"] in prefer]
+                      for k, v in large.items()}, room)  # fmt: skip
+    room -= sum(len(v) for v in today.values())
+    rest = G._share({k: [p for p in v if not (prefer and p[1]["id"] in prefer)]
+                     for k, v in large.items()}, room)  # fmt: skip
+    kept = {k: small.get(k, []) + today.get(k, []) + rest.get(k, []) for k in by}
+    capped = [k for k in by if available[k] > len(kept.get(k, []))]
+    kept_by = {k: "most recent span" if k in SMALL_KINDS else
+               "in force today first (as the plain response keeps), then "
+               + order.get(k, "most recent span") for k in capped}  # fmt: skip
+    complete_from = {k: _complete_from(by[k], kept[k], available[k]) for k in capped}
+    pairs = [p for k in by for p in kept.get(k, [])]
+    return pairs, available, kept_by, coverage, complete_from

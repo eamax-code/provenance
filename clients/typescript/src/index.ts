@@ -1919,6 +1919,7 @@ export interface KnowledgeGraphNeighborhoodResponse {
   truncated: boolean;
   counts: KnowledgeGraphCounts;
   kept_by: Record<string, string>;
+  complete_from?: Record<string, string | null> | null;
   ordering: string;
   notes: Array<string>;
 }

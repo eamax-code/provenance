@@ -1894,6 +1894,7 @@ class KnowledgeGraphNeighborhoodResponse(TypedDict, total=False):
     truncated: bool
     counts: KnowledgeGraphCounts
     kept_by: dict[str, str]
+    complete_from: dict[str, str | None] | None
     ordering: str
     notes: list[str]
 

@@ -182,10 +182,25 @@ force around the node, each with its `spans`.
   (`as_of`) response's edges, when no cap binds. Every rule above is read the same way by both:
   the 13F quarter, the N-PORT window, a role's two years and departures, stakes per
   filer, subsidiary numbering, the first periodic filing. A test checks every span boundary,
-  and a scan over 300 centres at three dates (provenance-review/2026-12-10/g1/). Under the cap, history keeps first every node
-  the plain response keeps today, then fills by its kind's order (largest value in any span);
-  `kept_by` says so. At an earlier date, the holders largest then may sit beyond the cap (the
-  `as_of` response at that date shows them); `notes` says so.
+  and a scan over 300 centres at three dates (provenance-review/2026-12-10/g1/).
+- Under the cap (11 Dec), history keeps first every edge of the small kinds (`officer_of`,
+  `director_of`, `ten_pct_owner_of`, `activist_stake`, `issues`, `listed_on`, `located_in`,
+  `same_ein`), by most recent span if they alone exceed the cap. Then come the holders (`holds`,
+  `fund_holds`) and subsidiaries (`subsidiary_of`) the plain response keeps today, largest first.
+  The other edges of those kinds share what is left, by their kind's order. The cap reaches
+  holders (13F, N-PORT) and large subsidiary lists before anything else. So a history response
+  may leave out the smallest holders the plain response shows today. When `truncated` is true,
+  draw the graph at any date, today included, from the `as_of` response, and use history for
+  the spans.
+  - `kept_by` names each capped kind.
+  - `complete_from` gives, for each capped kind, the date from which history holds every edge of
+    that kind in force. It is null when the kind may miss edges at any date, today included: an
+    edge left out is in force today, or the largest-holders pre-cut dropped edges before their
+    spans were read.
+  - On a date, plain and history agree for every kind not in `kept_by`, and for a capped kind
+    from its `complete_from` on. Before that date the `as_of` response shows what the cap left
+    out. A test checks this on every span boundary, and a scan over 300 centres at three dates
+    (seed 20261263, provenance-review/2026-12-10/g1/cap_scan_rule.md).
 - Caps: the node cap applies to the union. Holdings are kept by the largest value as filed in
   any span, and stakes by the largest percent (`kept_by`).
 - Measured: cold p95 139 ms on 29 random centres; about 450–650 ms for the largest

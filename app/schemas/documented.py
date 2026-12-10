@@ -2948,6 +2948,12 @@ class KnowledgeGraphNeighborhoodResponse(_Documented):
     truncated: bool
     counts: KnowledgeGraphCounts
     kept_by: dict[str, str]
+    complete_from: dict[str, str | None] | None = Field(
+        None,
+        description="History mode: for each capped kind (kept_by), the date from which history "
+        "holds every edge of that kind in force; null when it may miss edges at any date, today "
+        "included. Where it may miss edges, use the as_of response",
+    )
     ordering: str
     notes: list[str]
 

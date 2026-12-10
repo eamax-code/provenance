@@ -831,14 +831,39 @@ def test_a_form25_shows_its_class_from_its_filed_date_only_when_the_class_lives_
     assert edges_of(nb(client, auth, b["target"], limit=50, as_of="2025-03-01"), "issues") == []
 
 
-def test_history_keeps_every_node_the_plain_response_keeps(client, auth, db):
+@pytest.mark.usefixtures("loaded_13f")
+def test_history_keeps_small_kinds_whole_then_the_largest_holders(client, auth, db):
+    # PM, 11 Dec (option i): the small kinds come first, whole; then the holders the plain
+    # response keeps today, largest first. A holder plain keeps may be dropped, the smallest by
+    # value as filed (largest in any span), and kept_by names its kind.
     _two_form25s(db)
-    for limit in (6, 12, 40):
+    _rule_edges(db)
+    _former_directors(db)
+    full = hist(client, auth, f"company:{AAPL}", limit=300)
+    top = {e["source"]: e["attrs"]["value_usd"] for e in edges_of(full, "holds")}
+    small = sum(1 for e in full["edges"] if e["kind"] in SMALL)
+    dropped_any = False
+    for limit in (small + 2, small + 4, small + 6, 300):
         graph.clear_cache()
         plain = nb(client, auth, f"company:{AAPL}", limit=limit)
         graph.clear_cache()
         h = hist(client, auth, f"company:{AAPL}", limit=limit)
-        assert {n["id"] for n in plain["nodes"]} <= {n["id"] for n in h["nodes"]}, limit
+        assert not set(h["kept_by"]) & SMALL, limit  # the small kinds fit: kept whole
+        assert {e["id"] for e in full["edges"] if e["kind"] in SMALL} <= {
+            e["id"] for e in h["edges"]}, limit  # fmt: skip
+        shown = {n["id"] for n in h["nodes"]}
+        dropped = {n["id"] for n in plain["nodes"]} - shown
+        # only the large kinds lose a node: holders, and subsidiaries of a long list
+        assert {d.split(":")[0] for d in dropped} <= {"fund", "org"}, (limit, dropped)
+        if any(d.startswith("org:") for d in dropped):
+            assert "subsidiary_of" in h["kept_by"], limit
+        holders = {d for d in dropped if d in top}
+        if holders:
+            dropped_any = True
+            assert "holds" in h["kept_by"] and h["complete_from"]["holds"] is None, limit
+            kept = [top[f] for f in shown if f in top]
+            assert not kept or max(top[f] for f in holders) <= min(kept), limit  # smallest go
+    assert dropped_any  # the case is exercised
 
 
 def _rule_edges(db):
@@ -965,6 +990,88 @@ def test_plain_and_history_agree_on_every_boundary_of_every_span(client, auth, d
                     if any(_in_force(s, d.isoformat()) for s in e["spans"])}  # fmt: skip
         assert in_force == {e["id"] for e in plain["edges"]}, (
             d, in_force ^ {e["id"] for e in plain["edges"]})  # fmt: skip
+
+
+SMALL = {"officer_of", "director_of", "ten_pct_owner_of", "activist_stake", "issues",
+         "listed_on", "located_in", "same_ein"}  # fmt: skip
+
+
+def _ids_by_kind(edges):
+    out: dict[str, set] = {}
+    for e in edges:
+        out.setdefault(e["kind"], set()).add(e["id"])
+    return out
+
+
+def _former_directors(db, n=8):
+    """Directors who left years ago, as Apple's history held (each ended by the two-year rule)."""
+    from app.db.models import InsiderFiling
+
+    for i in range(n):
+        db.add(InsiderFiling(accession_number=f"0000000{300 + i}-21-000001", issuer_cik=AAPL,
+                             owner_cik=f"0000000{300 + i}", owner_name=f"FORMER DIRECTOR {i}",
+                             is_director=True, form_type="4",
+                             filing_date=TODAY - timedelta(days=1500 + 30 * i),
+                             source="filing"))  # fmt: skip
+    db.commit()
+
+
+@pytest.mark.usefixtures("loaded_13f")
+def test_under_the_cap_history_agrees_for_every_kind_the_cap_does_not_reach(client, auth, db):
+    # PM, 11 Dec: Apple's history at a cap dropped two former directors and two former officers
+    # the as_of response showed on 30 Jun 2023. The cap reaches holders and large subsidiary
+    # lists first; every kind it does not reach agrees with as_of on every span boundary, and a
+    # kind it reaches agrees from its complete_from on.
+    _two_form25s(db)
+    _rule_edges(db)
+    _former_directors(db)
+    full = hist(client, auth, f"company:{AAPL}", limit=300)
+    assert not full["truncated"] and not full["kept_by"] and full["complete_from"] == {}
+    small = sum(1 for e in full["edges"] if e["kind"] in SMALL)
+    dates = {TODAY - timedelta(days=365 * y) for y in range(4)}
+    for e in full["edges"]:
+        for s in e["spans"]:
+            for x in (s["from"], s["to"]):
+                if x:
+                    d = date.fromisoformat(x)
+                    dates |= {d, d - timedelta(days=1)}
+    dates = sorted(d for d in dates if d <= TODAY)
+    plain = {}
+    for d in dates:
+        graph.clear_cache()
+        # the service itself: one request per boundary date would meet the per-minute limit
+        g = graph.neighborhood(db, f"company:{AAPL}", 1, None, None, None if d == TODAY else d, 300)
+        plain[d] = _ids_by_kind(g["edges"])
+    reached = set()
+    for limit in (small + 6, small + 7, small + 9):  # room for the small kinds after today's
+        graph.clear_cache()
+        h = hist(client, auth, f"company:{AAPL}", limit=limit)
+        capped = set(h["kept_by"])
+        assert h["truncated"] and capped, limit  # the cap binds, and the response says where
+        assert not capped & SMALL, (limit, capped & SMALL)  # it reaches the large kinds only
+        assert set(h["complete_from"]) == capped, limit
+        reached |= capped
+        for d in dates:
+            got = _ids_by_kind(e for e in h["edges"]
+                               if any(_in_force(s, d.isoformat()) for s in e["spans"]))  # fmt: skip
+            for k in set(got) | set(plain[d]):
+                if k in got:  # history never shows an edge as_of does not
+                    assert got[k] <= plain[d].get(k, set()), (limit, d, k)
+                cf = h["complete_from"].get(k, "")
+                if k not in capped or (cf is not None and d.isoformat() >= cf):
+                    assert got.get(k, set()) == plain[d].get(k, set()), (
+                        limit, d, k, plain[d].get(k, set()) ^ got.get(k, set()))  # fmt: skip
+    assert "holds" in reached
+
+
+@pytest.mark.usefixtures("loaded_13f")
+def test_small_kinds_beyond_the_cap_are_kept_by_most_recent_span(client, auth, db):
+    _rule_edges(db)
+    graph.clear_cache()
+    h = hist(client, auth, f"company:{AAPL}", limit=4)
+    assert h["truncated"] and h["kept_by"]
+    assert all(v == "most recent span" for k, v in h["kept_by"].items() if k in SMALL)
+    assert set(h["complete_from"]) == set(h["kept_by"])
 
 
 def test_each_rule_reads_the_same_in_plain_and_history(client, auth, db):
