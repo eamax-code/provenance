@@ -70,8 +70,90 @@ CONNECTOR_END = re.compile(
 )
 
 
+_INVISIBLE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+# a masthead, however spaced ("N ews Release", "PRESS RELEASE"), or a document's own title line
+# ("EX 99.1 8K Press release Q3 2026 1"): never a headline (AV-14 post-write gate, 8 Dec)
+MASTHEAD = re.compile(r"^(?:for)?(?:immediate)?(?:news|press|earnings)?release(?:s)?$|"
+                      r"^(?:news|press)release|(?:news|press)release$")  # fmt: skip
+DOC_TITLE = re.compile(r"\b8-?K\b|\bex(?:hibit)?[-\s]*99(?:\.\d+)?\b|\.html?\b", re.I)
+SECTION = re.compile(r"^(?:(?:gaap|non-?gaap)\b|(?:financial|operating)\s+(?:results|highlights)\b"
+                     r"|(?:selected\s+)?financial\s+(?:data|information)\b)", re.I)  # fmt: skip
+
+
+def _norm(line: str) -> str:
+    return " ".join(_INVISIBLE.sub("", line).replace("\xa0", " ").split())
+
+
+# words a single capital letter may stand before ("Term Loan B and", "T cell")
+_SHORT_WORDS = {
+    "and",
+    "or",
+    "of",
+    "the",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "at",
+    "by",
+    "as",
+    "cell",
+    "cells",
+    "shares",
+    "notes",
+    "units",
+    "preferred",
+    "common",
+    "stock",
+}
+
+
+def clean_title(title: str | None) -> str | None:
+    """A headline candidate, normalised (invisible characters, spacing), or None when it is a
+    masthead, a document-title line, a section header, cut at a wrap, or not a headline."""
+    t = _norm(title or "")
+    if re.match(r"^[•●▪◦■·~*]", t):
+        return None  # a bullet line, not the headline (html gate G15)
+    t = t.strip(" -–—|")
+    if not (12 <= len(t) <= MAX_TITLE):
+        return None
+    if HEADLINE_VERB.match(t):
+        return None  # no subject: the company's name is on the line above (html gate G21)
+    t = re.sub(r"(\d)\s+(st|nd|rd|th)\b", r"\1\2", t)  # a superscript ordinal: "22 nd"
+    if re.search(r"\b(?:press|news)\s+release\b", t, re.I):
+        return None  # a document title ("GEV Press Release 3Q'26"), not the headline (gate H24)
+    if re.search(r"(?<![\w'’‘(-])[b-z](?![\w'’‘)-])", t) or any(
+            m.group(2).lower() not in _SHORT_WORDS
+            for m in re.finditer(r"(?<![\w'’‘(&./-])([B-HJ-Z]) ([a-z]{2,})", t)):  # fmt: skip
+        return None  # a word broken by the markup ("Re port s", "an d", "T alos"): not as written
+    verbs = {v.lower() for v in HEADLINE_VERB.findall(t)} - {
+        "results",
+        "result",
+        "earnings",
+        "release",
+        "releases",
+        "update",
+        "updates",
+    }  # nouns here
+    if not verbs and re.match(
+        r"(?i)(?:(?:first|second|third|fourth|\d(?:st|nd|rd|th))\s+"
+        r"quarter|full[\s-]+year|fiscal|q[1-4]\b|(?:19|20)\d\d\b)",
+        t,
+    ):
+        return None  # a period line without its subject ("THIRD QUARTER 2026 FINANCIAL RESULTS")
+    squashed = re.sub(r"[^a-z]", "", t.lower())
+    if MASTHEAD.search(squashed) and len(squashed) < 40:
+        return None
+    if DOC_TITLE.search(t) or SECTION.match(t) or BOILERPLATE.match(t) or CONTACT.search(t):
+        return None
+    if CONNECTOR_END.search(t) or not HEADLINE_VERB.search(t):
+        return None
+    return t
+
+
 def _lines(text: str) -> list[str]:
-    return [" ".join(x.split()) for x in text.splitlines() if x.strip()]
+    return [_norm(x) for x in text.splitlines() if _norm(x)]
 
 
 def _is_dateline(line: str) -> bool:
@@ -103,7 +185,15 @@ def _content(text: str) -> list[str]:
     return [re.split(r"\s+[•▪●]\s+", x)[0] for x in lines if x]
 
 
+# a next line that may finish the headline above it: precision, so no heading then (PM, 8 Dec)
+CONTINUATION = re.compile(r"^(?:(?:financial|operating|quarterly|annual|fiscal)\s+)?"
+                          r"(?:results|earnings|dividends?|guidance)\b", re.I)  # fmt: skip
+
+
 def _skippable(line: str) -> bool:
+    squashed = re.sub(r"[^a-z]", "", line.lower())
+    if (MASTHEAD.search(squashed) and len(squashed) < 40) or DOC_TITLE.search(line):
+        return True
     return bool(BOILERPLATE.match(line) or _is_dateline(line) or BULLET.match(line)
                 or CONTACT.search(line) or "|" in line
                 or (len(line) < 12 and not re.search(r"[a-z]", line))
@@ -156,7 +246,9 @@ def heading(text: str) -> str | None:
         nxt = lines[i + 1] if i + 1 < len(lines) else ""
         if nxt and not _clear_break(nxt, title):
             return None
-        return title if 12 <= len(title) <= MAX_TITLE else None
+        if CONTINUATION.match(nxt):  # "... Record Third Quarter" / "Financial Results and ..."
+            return None
+        return clean_title(title)
     return None
 
 
@@ -184,12 +276,41 @@ def excerpt(text: str, title: str | None = None) -> str | None:
 def item_text(body: str, item: str) -> str | None:
     """An 8-K's own text for one item ("Item 5.02 Departure of ..." up to the next item)."""
     flat = " ".join(body.split())
-    m = re.search(rf"\bItem\s+{re.escape(item)}\b\.?", flat, re.I)
+    ref = r"(?!\s*(?:\.\s*)?(?:of\s+(?:this|the)\b|above|below|herein|hereof|is\b|are\b|and\b|"
+    ref += r"through\b|to\s+this\b|,))"  # a mention ("Item 5.01 of this report"), not a heading
+    m = re.search(rf"\bItem\s+{re.escape(item)}\b{ref}\.?", flat, re.I)
     if not m:
         return None
     rest = flat[m.end() :]
-    nxt = re.search(r"\bItem\s+\d\.\d\d\b|\bSIGNATURES?\b", rest)
+    nxt = re.search(rf"\bItem\s+\d\.\d\d\b{ref}|\bSIGNATURES?\b", rest)
     return rest[: nxt.start()] if nxt else rest
+
+
+# the caption an item's text starts with, up to its first sentence (AV-14 gate, 8 Dec: after
+# leading punctuation, and whatever follows: "Officers. 2026 Omnibus ...")
+_CAPTION = re.compile(r"^[^.]{0,300}?(?:officers?|agreement|assets|condition)\s*\.?\s+(?=\S)",
+                      re.I)  # fmt: skip
+# a cross-reference instead of the item's own words, or a start in mid-sentence
+_XREF = re.compile(r"^(?:the\s+)?(?:information|disclosures?|description)\b.{0,120}?"
+                   r"\b(?:set\s+forth|contained|included|reported|in\s+item|under\s+item)\b|"
+                   r"^(?:the\s+)?(?:information|disclosures?)\s+(?:in|under)\s*$",
+                   re.I)  # fmt: skip
+
+
+def body_excerpt(body: str | None, label: str | None) -> str | None:
+    """The excerpt of an 8-K item's own text: its caption dropped, None for a cross-reference,
+    a fragment or a start in mid-sentence; at most 300 characters, cut at a word."""
+    if not body:
+        return None
+    b = " ".join(body.split()).lstrip(".–—-|:;,* ")
+    cap = _CAPTION.match(b)
+    if cap and label and cap.group(0).split()[0].lower() == label.split()[0].lower():
+        b = b[cap.end() :].lstrip(".–—-|:;,* ")
+    b = b.rstrip("…").rstrip()
+    if len(b) < 40 or not re.match(r"[A-Z(“\"0-9]", b) or _XREF.match(b):
+        return None
+    return b if len(b) <= MAX_EXCERPT else (
+        b[: MAX_EXCERPT - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…")  # fmt: skip
 
 
 def _excerpt_dateline(line: str) -> bool:
@@ -256,7 +377,7 @@ def html_heading(raw: str) -> str | None:
         if _is_dateline(text) or _excerpt_dateline(text):
             return None  # the dateline comes first: no headline block before it
         if HEADLINE_VERB.search(text) and 12 <= len(text) <= MAX_TITLE:
-            return text
+            return clean_title(text)
     return None
 
 
@@ -294,15 +415,13 @@ def read_filing(sec, f, stored: tuple[str, str] | None = None) -> dict:
         html_head = html_heading(raw) if found else None
     if doc_type.startswith("EX-99"):
         title = heading(text)
+        if title and html_head and html_head != title and html_head.startswith(title):
+            title = None  # the bold headline runs on: the text line was cut at a wrap (G9)
         ex = excerpt(text, title)
     else:
         title = None
         body = item_text(text, first) if first else None
-        ex = None
-        if body:
-            body = " ".join(body.split()).lstrip(". ")
-            ex = body if len(body) <= MAX_EXCERPT else (
-                body[: MAX_EXCERPT - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…")  # fmt: skip
+        ex = body_excerpt(body, label)
     events, _ = dividend_events.parse(text, f.filing_date)
     return {
         "accession_number": f.accession_number, "cik": f.cik, "form_type": f.form_type,
@@ -311,3 +430,50 @@ def read_filing(sec, f, stored: tuple[str, str] | None = None) -> dict:
         "excerpt": ex, "document_type": doc_type, "document_url": doc_url,
         "source_url": f.source_url, "html_heading": html_head, "dividend_events": events,
     }  # fmt: skip
+
+
+# -- serving (docs/contracts/announcements.md) ------------------------------------------------
+
+NOTES = [
+    "The company's own words: each title is its press release's heading as written, or the 8-K "
+    "item's label when no one-line heading can be read (title_basis says which); the excerpt is "
+    "the release's first words from its dateline. Nothing here is a summary, a rating or a "
+    "signal; open the document for the whole announcement.",
+]
+
+
+def as_item(a, name: str | None, ticker: str | None) -> dict:
+    from app.services.form8k import ITEM_TITLES
+
+    items = a.items.split(",") if a.items else []
+    return {
+        "id": f"an_{a.accession_number}", "cik": a.cik, "company_name": name, "ticker": ticker,
+        "filed_date": a.filed_date.isoformat(), "items": items,
+        "item_labels": [ITEM_TITLES.get(i) for i in items],
+        "title": a.title, "title_basis": a.title_basis, "excerpt": a.excerpt,
+        "document": {"type": a.document_type, "url": a.document_url},
+        "form": a.form_type, "accession_number": a.accession_number, "source_url": a.source_url,
+    }  # fmt: skip
+
+
+def search(db, ciks: list[str], from_=None, to=None, items: list[str] | None = None,
+           as_of=None, limit: int = 50, offset: int = 0) -> tuple[list[dict], bool]:  # fmt: skip
+    """Newest first (filed date, then accession) for these companies; (rows, has_more)."""
+    from sqlalchemy import or_, select
+
+    from app.db.models import Announcement, Company
+
+    q = (select(Announcement, Company.legal_name, Company.ticker)
+         .join(Company, Company.cik == Announcement.cik)
+         .where(Announcement.cik.in_(ciks)))  # fmt: skip
+    if from_:
+        q = q.where(Announcement.filed_date >= from_)
+    if to:
+        q = q.where(Announcement.filed_date <= to)
+    if as_of:
+        q = q.where(Announcement.filed_date <= as_of)
+    if items:
+        q = q.where(or_(*[Announcement.items.like(f"%{i}%") for i in items]))
+    q = q.order_by(Announcement.filed_date.desc(), Announcement.accession_number.desc())
+    rows = db.execute(q.offset(offset).limit(limit + 1)).all()
+    return [as_item(a, n, t) for a, n, t in rows[:limit]], len(rows) > limit

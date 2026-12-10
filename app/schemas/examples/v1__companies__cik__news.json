@@ -1,0 +1,38 @@
+{
+ "path": "/v1/companies/{cik}/news",
+ "example": {
+  "data": [
+   {
+    "id": "an_0001045810-26-000090",
+    "cik": "0001045810",
+    "company_name": "NVIDIA CORP",
+    "ticker": "NVDA",
+    "filed_date": "2026-11-23",
+    "items": [
+     "5.02"
+    ],
+    "item_labels": [
+     "Departure or Appointment of Directors or Certain Officers; Compensatory Arrangements"
+    ],
+    "title": "Departure or Appointment of Directors or Certain Officers; Compensatory Arrangements",
+    "title_basis": "item_label",
+    "excerpt": "SANTA CLARA, Calif.—November 23, 2026— NVIDIA (NASDAQ: NVDA) today announced that effective immediately, Jensen Huang has been reinstated as President and Chief Executive Officer, and as a member of the Board. The Board of Directors voted u…",
+    "document": {
+     "type": "EX-99.1",
+     "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000090/nov23pressrelease.htm"
+    },
+    "form": "8-K",
+    "accession_number": "0001045810-26-000090",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000090/0001045810-26-000090-index.html"
+   }
+  ],
+  "meta": {
+   "limit": 2,
+   "offset": 0,
+   "has_more": true
+  },
+  "notes": [
+   "The company's own words: each title is its press release's heading as written, or the 8-K item's label when no one-line heading can be read (title_basis says which); the excerpt is the release's first words from its dateline. Nothing here i…"
+  ]
+ }
+}

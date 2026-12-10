@@ -1,0 +1,38 @@
+{
+ "path": "/v1/news",
+ "example": {
+  "data": [
+   {
+    "id": "an_0001193125-26-448357",
+    "cik": "0000789019",
+    "company_name": "MICROSOFT CORP",
+    "ticker": "MSFT",
+    "filed_date": "2026-11-05",
+    "items": [
+     "5.02"
+    ],
+    "item_labels": [
+     "Departure or Appointment of Directors or Certain Officers; Compensatory Arrangements"
+    ],
+    "title": "Departure or Appointment of Directors or Certain Officers; Compensatory Arrangements",
+    "title_basis": "item_label",
+    "excerpt": "(b) On November 4, 2026, Emma N. Walmsley, a member of the Board of Directors of Microsoft Corporation (the “Company”) since 2019, informed the Company of her decision not to stand for re-election at the Company’s 2026 annual shareholder me…",
+    "document": {
+     "type": "8-K",
+     "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526448357/d177209d8k.htm"
+    },
+    "form": "8-K",
+    "accession_number": "0001193125-26-448357",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526448357/0001193125-26-448357-index.html"
+   }
+  ],
+  "meta": {
+   "limit": 2,
+   "offset": 0,
+   "has_more": true
+  },
+  "notes": [
+   "The company's own words: each title is its press release's heading as written, or the 8-K item's label when no one-line heading can be read (title_basis says which); the excerpt is the release's first words from its dateline. Nothing here i…"
+  ]
+ }
+}

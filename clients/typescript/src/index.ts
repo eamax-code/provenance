@@ -76,6 +76,42 @@ export interface ActivityManagersMeta {
   total: number;
 }
 
+export interface AnnouncementDocument {
+  type: string;
+  url: string;
+}
+
+/** AV-14 (docs/contracts/announcements.md): no sentiment, score or summary, ever. */
+export interface AnnouncementItem {
+  id: string;
+  cik: string;
+  company_name: string | null;
+  ticker: string | null;
+  filed_date: string;
+  items: Array<string>;
+  item_labels: Array<string | null>;
+  title: string | null;
+  title_basis: string;
+  excerpt: string | null;
+  document: AnnouncementDocument;
+  form: string;
+  accession_number: string;
+  source_url: string;
+}
+
+export interface AnnouncementsMeta {
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface AnnouncementsResponse {
+  data: Array<AnnouncementItem>;
+  meta: AnnouncementsMeta;
+  notes: Array<string>;
+  resolved?: Resolved | null;
+}
+
 export interface ApiKeyCreate {
   owner_email: string;
   plan?: string;
@@ -4786,6 +4822,16 @@ export class ProvenanceClient {
                                 err.request_id ?? r.headers.get("X-Request-ID") ?? undefined,
                                 retryAfter);
     }
+  }
+
+  /** What a company announced in its 8-Ks: its press releases' own headings and first words (GET /v1/companies/{cik}/news) */
+  announcementsCompanyNews(cik: string, query: { from?: string | null; to?: string | null; items?: string | null; as_of?: string | null; limit?: number; offset?: number } = {}): Promise<AnnouncementsResponse> {
+    return this.request("GET", `/v1/companies/${seg(cik)}/news`, query, undefined, "json") as Promise<AnnouncementsResponse>;
+  }
+
+  /** Announcements for several companies, newest first (tickers or CIKs) (GET /v1/news) */
+  announcementsNews(query: { symbols: string; from?: string | null; to?: string | null; items?: string | null; limit?: number; offset?: number }): Promise<AnnouncementsResponse> {
+    return this.request("GET", `/v1/news`, query, undefined, "json") as Promise<AnnouncementsResponse>;
   }
 
   /** Ask about a company; answers cite SEC filings (POST /v1/chat) */

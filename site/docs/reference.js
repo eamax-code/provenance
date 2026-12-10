@@ -11,6 +11,7 @@
     ["events", "Event feed", "New filings, officer changes and listing events, in order."],
     ["watches", "Watches", "Webhook and email alerts for a company or a market."],
     ["markets", "Listings", "Instruments, events and issuers in the UK and the EU."],
+    ["announcements", "Announcements", "What companies announced in their own 8-Ks: each press release's heading as written (else the item's label) and first words, with the document. No sentiment."],
     ["nonprofits", "Nonprofits", "US exempt organizations (IRS) and Canadian registered charities (CRA), each figure as filed."],
     ["exports", "Exports", "Bounded CSV and JSON downloads."],
     ["chat", "Chat", "Questions answered from the data, with citations."],

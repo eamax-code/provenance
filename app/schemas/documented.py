@@ -2823,3 +2823,44 @@ class Form25Response(_Documented):
     meta: Form25Meta
     notes: list[str]
     resolved: Resolved | None = None
+
+
+class AnnouncementDocument(_Documented):
+    type: str = Field(description="EX-99.1 (or another EX-99 exhibit) or 8-K")
+    url: str = Field(description="The document read, an SEC Archives link")
+
+
+class AnnouncementItem(_Documented):
+    """AV-14 (docs/contracts/announcements.md): no sentiment, score or summary, ever."""
+
+    id: str
+    cik: str
+    company_name: str | None
+    ticker: str | None
+    filed_date: str
+    items: list[str] = Field(description="Every item the 8-K reports, as filed")
+    item_labels: list[str | None]
+    title: str | None = Field(
+        description="The press release's heading as written, else the item's label"
+    )
+    title_basis: str = Field(description="exhibit_heading or item_label")
+    excerpt: str | None = Field(
+        description="The release's first words from its dateline, at most 300 characters"
+    )
+    document: AnnouncementDocument
+    form: str
+    accession_number: str
+    source_url: str
+
+
+class AnnouncementsMeta(_Documented):
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class AnnouncementsResponse(_Documented):
+    data: list[AnnouncementItem]
+    meta: AnnouncementsMeta
+    notes: list[str]
+    resolved: Resolved | None = None

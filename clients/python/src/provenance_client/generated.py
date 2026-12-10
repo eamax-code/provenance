@@ -88,6 +88,42 @@ class ActivityManagersMeta(TypedDict, total=False):
     total: int
 
 
+class AnnouncementDocument(TypedDict, total=False):
+    type: str
+    url: str
+
+
+class AnnouncementItem(TypedDict, total=False):
+    """AV-14 (docs/contracts/announcements.md): no sentiment, score or summary, ever."""
+    id: str
+    cik: str
+    company_name: str | None
+    ticker: str | None
+    filed_date: str
+    items: list[str]
+    item_labels: list[str | None]
+    title: str | None
+    title_basis: str
+    excerpt: str | None
+    document: AnnouncementDocument
+    form: str
+    accession_number: str
+    source_url: str
+
+
+class AnnouncementsMeta(TypedDict, total=False):
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class AnnouncementsResponse(TypedDict, total=False):
+    data: list[AnnouncementItem]
+    meta: AnnouncementsMeta
+    notes: list[str]
+    resolved: Resolved | None
+
+
 class ApiKeyCreate(TypedDict, total=False):
     owner_email: str
     plan: str
@@ -4634,6 +4670,37 @@ class Operations:
 
     def _call(self, method: str, path: str, params: dict[str, Any], body: Any = None) -> Any:
         raise NotImplementedError
+
+    def announcements_company_news(
+        self,
+        cik: str,
+        *,
+        from_: str | date | None = None,
+        to: str | date | None = None,
+        items: str | None = None,
+        as_of: str | date | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> AnnouncementsResponse:
+        """What a company announced in its 8-Ks: its press releases' own headings and first words
+
+        GET /v1/companies/{cik}/news"""
+        return self._call("GET", f"/v1/companies/{_seg(cik)}/news", {"from": from_, "to": to, "items": items, "as_of": as_of, "limit": limit, "offset": offset})
+
+    def announcements_news(
+        self,
+        *,
+        symbols: str,
+        from_: str | date | None = None,
+        to: str | date | None = None,
+        items: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> AnnouncementsResponse:
+        """Announcements for several companies, newest first (tickers or CIKs)
+
+        GET /v1/news"""
+        return self._call("GET", "/v1/news", {"symbols": symbols, "from": from_, "to": to, "items": items, "limit": limit, "offset": offset})
 
     def chat_ask(self, *, body: ChatRequest) -> ChatReply:
         """Ask about a company; answers cite SEC filings

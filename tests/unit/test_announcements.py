@@ -118,3 +118,149 @@ def test_a_long_excerpt_is_cut_at_a_word_and_marked():
     text = "Exhibit 99.1\nAcme Reports Results\nTOWN, Ohio, May 1, 2026 – " + "word " * 100
     excerpt = A.excerpt(text, A.heading(text))
     assert len(excerpt) <= 300 and excerpt.endswith("word…")
+
+
+# AV-14 post-write gate, seed 20261208 (provenance-review/2026-12-08/av14/post_gate_20261208.txt)
+@pytest.mark.parametrize("candidate", [
+    "N ews Release",  # H20: a letter-spaced masthead
+    "​ PRESS RELEASE ​",  # H29: a masthead in zero-width spaces
+    "8K Press release Q3 2026 1",  # H17: the document's own title line
+    "EX 99.1 Press Release Q3",
+    "GAAP FINANCIAL RESULTS",  # a section header, not the release's headline
+    "W&T Offshore Announces Third Quarter 2026 Results and",  # cut at a wrap
+])  # fmt: skip
+def test_mastheads_doc_titles_sections_and_cut_lines_are_never_titles(candidate):
+    assert A.clean_title(candidate) is None
+
+
+@pytest.mark.parametrize("candidate", [
+    "UPS RELEASES 3Q 2026 EARNINGS",
+    "Sirius XM Holdings Reports Third Quarter 2026 Results and Raises Full-Year Financial Guidance",
+    "STANDEX ANNOUNCES APPOINTMENT OF BRENNA PREISSER TO BOARD OF DIRECTORS",
+])  # fmt: skip
+def test_real_headlines_pass_the_cleaner_unchanged(candidate):
+    assert A.clean_title(candidate) == candidate
+    assert A.clean_title("​" + candidate + "\xa0") == candidate
+
+
+def test_a_heading_whose_next_line_may_finish_it_is_not_read():
+    text = ("EX-99.1\nx.htm\nEX-99.1\nDocument\nExhibit 99.1\n"
+            "First Financial Bancorp Announces Record Third Quarter\n"
+            "Financial Results and Quarterly Dividend\n"
+            "• Earnings per diluted share of $0.77\n")  # fmt: skip
+    assert A.heading(text) is None
+
+
+def test_masthead_and_doc_title_lines_are_skipped_before_the_headline():
+    text = (
+        "EX-99.1\nx.htm\nEX-99.1\nEX 99.1 8K Press release Q3 2026 1\nExhibit 99.1\n"
+        "N ews Release\n"
+        "Example Corp. Reports Third Quarter 2026 Results\n"
+        "• Revenue of $10 million, up 5% year over year, the fastest pace in six quarters\n"
+    )
+    assert A.heading(text) == "Example Corp. Reports Third Quarter 2026 Results"
+
+
+L502 = "Departure or Appointment of Directors or Certain Officers; Compensatory Arrangements"
+L101 = "Entry into a Material Definitive Agreement"
+CAP502 = (
+    "Departure of Directors or Certain Officers; Election of Directors; Appointment of "
+    "Certain Officers; Compensatory Arrangements of Certain Officers."
+)
+
+
+@pytest.mark.parametrize("body,label,want", [
+    ("The disclosure in", L502, None),  # B2: a cut cross-reference
+    ("of this Current Report on Form 8-K (this “Report”) regarding the resignation of Kirsten "
+     "Bartok Touw from the board is incorporated by reference into this", L502, None),  # B7
+    ("– " + CAP502 + " On July 15, 2026, the Board of Directors of NIKE, Inc. adopted an "
+     "amendment.", L502, "On July 15, 2026, the Board of Directors of NIKE, Inc. adopted an "
+     "amendment."),  # B3: a caption after a dash
+    ("| Entry into a Material Definitive Agreement . Pursuant to the previously announced "
+     "offering of notes, the Corporation entered into an Indenture.", L101,
+     "Pursuant to the previously announced offering of notes, the Corporation entered into an "
+     "Indenture."),  # B10: a caption after a bar, with " ."
+    (CAP502 + " 2026 Omnibus Incentive Plan The annual meeting of the stockholders was held.",
+     L502, "2026 Omnibus Incentive Plan The annual meeting of the stockholders was held."),  # B12
+    ("The information set forth in Item 1.01 above is incorporated herein by reference.", L101,
+     None),
+    ("On October 5, 2026, Jill A. Crager notified the Company of her intent to retire.", L502,
+     "On October 5, 2026, Jill A. Crager notified the Company of her intent to retire."),
+])  # fmt: skip
+def test_body_excerpts_found_wrong_in_the_post_write_gate(body, label, want):
+    assert A.body_excerpt(body, label) == want
+
+
+def test_item_text_skips_mentions_of_an_item():
+    body = ("Item 3.01 Notice of Delisting. The Company received a notice; the resignation in "
+            "Item 5.02 of this Current Report is incorporated here. Item 5.02 Departure of "
+            "Directors or Certain Officers. On May 1, 2026, Jane Example resigned. The disclosure "
+            "in Item 3.01 above is incorporated here. Item 9.01 Exhibits.")  # fmt: skip
+    got = A.item_text(body, "5.02")
+    assert got.startswith(" Departure of Directors") and "Jane Example resigned" in got
+    assert got.rstrip().endswith("incorporated here.")
+
+
+@pytest.mark.parametrize("candidate", [
+    "• All six Cohort 1 (low dose BB-301) patients have completed the follow-up period",  # G15
+    "Reports 3 rd Quarter 2026 Results and Declares $0.25 Per Share Quarterly Cash Dividend",  # G21
+])  # fmt: skip
+def test_html_gate_bullets_and_subjectless_lines_are_not_titles(candidate):
+    assert A.clean_title(candidate) is None
+
+
+# AV-14 post-write gate, seed 20261210 (provenance-review/2026-12-08/av14/post_gate_20261210.txt)
+@pytest.mark.parametrize("candidate", [
+    "GEV Press Release 3Q'26",  # H24: the document's title, not its headline
+    "Koss Corporation Re port s First Quarter Results",  # H3: words broken by the markup
+    "GE Vernova reports strong third quarter 2026 financial performance, an d increases buybacks",
+])  # fmt: skip
+def test_document_titles_and_broken_words_are_not_titles(candidate):
+    assert A.clean_title(candidate) is None
+
+
+def test_a_split_ordinal_is_joined_and_e_words_stay():
+    assert A.clean_title("WesBanco, Inc. to Host Earnings Call on Thursday, October 22 nd") == (
+        "WesBanco, Inc. to Host Earnings Call on Thursday, October 22nd"
+    )
+    assert A.clean_title("Example Corp. Reports Record e-Commerce Sales") == (
+        "Example Corp. Reports Record e-Commerce Sales"
+    )
+
+
+# AV-14 heading gate, seed 20261211 (provenance-review/2026-12-08/av14/post_gate_20261211.txt)
+@pytest.mark.parametrize("candidate", [
+    "T alos Energy Announces Third Quarter 2026 Operational and Financial Results",  # H30
+    "THIRD QUARTER 2026 FINANCIAL RESULTS*",  # H13: the company's name is the line above
+    "Third Quarter 2026 Results and Business Update",
+])  # fmt: skip
+def test_heading_gate_20261211_cases_are_not_titles(candidate):
+    assert A.clean_title(candidate) is None
+
+
+@pytest.mark.parametrize("candidate", [
+    "3rd Quarter Net Income Increases 39.5% Versus Year Ago Quarter",
+    "Series A Financing Closes as Example Corp. Announces Expansion",
+    "S&P Global Reports Third Quarter 2026 Results",
+])  # fmt: skip
+def test_period_led_and_lettered_headlines_that_say_something_stay(candidate):
+    assert A.clean_title(candidate) == candidate
+
+
+@pytest.mark.parametrize("candidate", [
+    "Columbus McKinnon Announces Repricing of $1,453 million Term Loan B and $500 million Loan",
+    "Q2 Holdings Appoints Jonathan Price as Co-Chief Executive Officer",
+    "HASI Announces Third Quarter 2026 Results with EPS Growth of 15% Y/Y and ROE of 15.6%",
+    "Zymeworks Enters into a License Agreement with Roche for ZW209, a Trispecific T cell Engager",
+])  # fmt: skip
+def test_real_letters_and_companies_named_for_quarters_stay(candidate):
+    assert A.clean_title(candidate) == candidate
+
+
+@pytest.mark.parametrize("candidate", [
+    "CACI Reports R esults for Its Fiscal 2027 First Quarter",
+    "R oyalty Pharma reports third quarter 2026 results",
+    "Q3'26 Earnings Commentary",
+])  # fmt: skip
+def test_more_broken_words_and_period_lines_are_not_titles(candidate):
+    assert A.clean_title(candidate) is None

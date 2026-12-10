@@ -1,8 +1,7 @@
 # AV-14 Company announcements from 8-K exhibits
 
-Status: **contract** (2026-12-08). Phase 1: 8-K items 2.02, 1.01, 2.01 and 5.02. The reader and
-the table land first; the two routes land with the first data written (each route's OpenAPI
-example is a real response).
+Status: **served** (2026-12-10). Phase 1: 8-K items 2.02, 1.01, 2.01 and 5.02. Phase 1a (filed
+2026-09-09 to 2026-12-07) is in the table; each route's OpenAPI example is a real response.
 
 `GET /v1/companies/{cik}/news` (parameters `from`, `to`, `items`, `as_of`, `limit`, `offset`)
 `GET /v1/news` (`symbols` required: tickers or CIKs, at most 25; and `from`, `to`, `items`,
@@ -40,9 +39,22 @@ heading, never written by us. No sentiment, score, summary or ranking of importa
   any doubt gives the item's label instead (`title_basis: "item_label"`, e.g. "Departure or
   Appointment of Directors or Certain Officers; Compensatory Arrangements of Certain
   Officers"). Never generated, never half a headline.
+  A candidate is also refused (the item's label is used instead) when it:
+  - is a masthead or the document's own title ("News Release", "8K Press release Q3 2026 1",
+    "GEV Press Release 3Q'26");
+  - is a section header ("GAAP Financial Results");
+  - has a word broken by the document's markup ("Re port s", "T alos");
+  - is a line that opens with a period without the company's name ("Third Quarter 2026
+    Results");
+  - starts with a bullet or with its verb;
+  - may run on to the next line ("... Record Third Quarter" / "Financial Results and ...");
+  - is cut short where the release's bold headline continues.
+  A superscript ordinal is joined ("22nd").
 - `excerpt`: the release's first words from its dateline ("CUPERTINO, Calif. — October 30, 2026
   — Apple today ..."), at most 300 characters, cut at a word and marked with "…" when cut;
-  `null` when no dateline is found. Without an exhibit, the 8-K item's own first words.
+  `null` when no dateline is found. Without an exhibit, the 8-K item's own first words after its
+  caption. `null` when the item's text is a cross-reference ("The information set forth in Item
+  1.01 above is incorporated ...") or a fragment.
 - `document`: the document read: the EX-99 exhibit (`type: "EX-99.1"`), else the 8-K itself
   (`"8-K"`).
 - `items`: every item the 8-K reports; a filing appears once, whichever phase 1 items it has.
@@ -71,9 +83,15 @@ Newest first (filed date, then accession). An unknown symbol is `404` with the s
   exhibit heading for 67.0% and an excerpt for 76.6%; the rest take the item label (and no
   excerpt). Gate on those texts: a fresh 30, 0 wrong titles among the headings, 0 wrong excerpts,
   items right on all 30 (provenance-review/2026-12-08/av14_precision_gate.txt).
-- A headline read from the release's HTML (its bold, centred or heading block before the
-  dateline) is kept for each row read in the pass but not served; after its own gate on 30
-  fetched documents it may replace item labels, in its own change with the coverage before and
-  after.
 - Gate for each write: 30 random announcements, title and excerpt checked against the
   document, at most 1 wrong.
+- Phase 1a written 2026-12-10: 8,657 filings (filed 2026-09-09 to 2026-12-07), read again with
+  the rules above after the first write failed its gate (4 of 30 titles wrong). 3,207 titles are
+  the release's heading (37.0%); the other 5,450 are the item's label. 2,843 of the 3,025
+  filings without an exhibit have an excerpt of the item's own words.
+- Post-write gate (provenance-review/2026-12-08/av14/post_gate_20261212.txt): 30 heading rows
+  with 1 wrong (a document title, "SBCF 3Q Earnings Release"). Body excerpts: 0 wrong in each of
+  two fresh draws of 15. Two earlier draws found 2 wrong titles each, and every case is now a rule
+  with a test.
+- The HTML headline candidate failed its own gate (4 of 30 wrong) and is not served. It is used
+  only to refuse a text heading that the bold headline continues past.

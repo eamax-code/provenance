@@ -366,6 +366,22 @@ Parameters:
 - `former` (query, optional; boolean, default False): Include insiders who have not filed for two years
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
+## GET /v1/companies/{cik}/news
+
+What a company announced in its 8-Ks: its press releases' own headings and first words
+
+Items 2.02, 1.01, 2.01 and 5.02. The title is the release's heading as written, else the item's label; no sentiment or score. Contract: docs/contracts/announcements.md.
+
+Parameters:
+- `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
+- `from` (query, optional; string): Filed on or after
+- `to` (query, optional; string): Filed on or before
+- `items` (query, optional; string, max length 40): e.g. 2.02,5.02
+- `as_of` (query, optional; string): Only filings made by this date
+- `limit` (query, optional; integer, min 1, max 200, default 50)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
 ## GET /v1/companies/{cik}/overview
 
 Everything known about a company, for one page (keyed; any company)
@@ -802,6 +818,21 @@ An issuer by LEI, with its listed instruments
 
 Parameters:
 - `lei` (path, required; string, max length 20)
+- `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
+
+## GET /v1/news
+
+Announcements for several companies, newest first (tickers or CIKs)
+
+The same rows as /v1/companies/{cik}/news for up to 25 companies. Contract: docs/contracts/announcements.md.
+
+Parameters:
+- `symbols` (query, required; string, max length 400): Tickers or CIKs, comma-separated
+- `from` (query, optional; string): Filed on or after
+- `to` (query, optional; string): Filed on or before
+- `items` (query, optional; string, max length 40): e.g. 2.02,5.02
+- `limit` (query, optional; integer, min 1, max 200, default 50)
+- `offset` (query, optional; integer, min 0, max 10000, default 0)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/nonprofit-revocations

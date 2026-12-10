@@ -45,6 +45,7 @@ from app.api import (
     routes_managers,
     routes_markets,
     routes_mcp,
+    routes_news,
     routes_nonprofits,
     routes_notifications,
     routes_ownership,
@@ -126,6 +127,11 @@ OPENAPI_TAGS = [
         "name": "markets",
         "description": "New listings and listing events in the UK and the EU, from "
         "each venue's own publications.",
+    },
+    {
+        "name": "announcements",
+        "description": "What companies announced in their own 8-Ks: each press release's heading "
+        "as written (else the item's label) and first words, with the document. No sentiment.",
     },
     {
         "name": "nonprofits",
@@ -567,6 +573,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(routes_companies.router)
     app.include_router(routes_form25.router)
+    app.include_router(routes_news.router)
     app.include_router(routes_graph.router)
     app.include_router(routes_ownership.router)
     app.include_router(routes_timeline.router)

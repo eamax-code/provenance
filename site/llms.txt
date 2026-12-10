@@ -121,6 +121,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/companies/{cik}/insider-plans  Rule 10b5-1 and other trading plans (Item 408(a)) and Form 144 proposed sales, each joined to the Form 4 that followed
 - GET /v1/companies/{cik}/insider-transactions  Insider purchases, sales, grants and exercises from Forms 3, 4 and 5
 - GET /v1/companies/{cik}/insiders  Directors, officers and 10% owners from Forms 3, 4 and 5
+- GET /v1/companies/{cik}/news  What a company announced in its 8-Ks: its press releases' own headings and first words
 - GET /v1/companies/{cik}/overview  Everything known about a company, for one page (keyed; any company)
 - GET /v1/companies/{cik}/ownership  Institutional holders from Form 13F: the latest complete quarter
 - GET /v1/companies/{cik}/private-raises  One issuer's Form D offerings
@@ -158,6 +159,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/markets/instruments  Listed instruments by venue, country, region, status or name
 - GET /v1/markets/instruments/{isin}  One instrument's listings across venues and its issuer
 - GET /v1/markets/issuers/{lei}  An issuer by LEI, with its listed instruments
+- GET /v1/news  Announcements for several companies, newest first (tickers or CIKs)
 - GET /v1/nonprofit-revocations  US automatic revocations (IRS)
 - GET /v1/nonprofits/search  Find US exempt organizations and Canadian charities
 - GET /v1/nonprofits/{ein}  A US exempt organization (IRS)

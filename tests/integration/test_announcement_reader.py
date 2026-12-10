@@ -72,7 +72,7 @@ def test_without_an_exhibit_the_item_label_and_the_items_own_words():
     assert rec["title_basis"] == "item_label"
     assert rec["title"].startswith("Departure or Appointment of Directors")
     assert rec["document_type"] == "8-K" and rec["html_heading"] is None
-    assert rec["excerpt"].startswith("Departure of Directors or Certain Officers. On November 3,")
+    assert rec["excerpt"].startswith("On November 3, 2026, Jane Example informed the Board")
 
 
 def test_the_pass_record_loads_once_into_announcements(db, tmp_path, monkeypatch):
