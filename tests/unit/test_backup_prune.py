@@ -84,3 +84,23 @@ def test_no_manifest_or_few_dumps_removes_nothing(folder, tmp_path):
     manifest.write_text("".join(f"{p}\n" for p in paths[:3]))
     assert _prune(folder, manifest) == ""
     assert all(p.exists() for p in paths)
+
+
+def test_a_dump_rm_cannot_remove_stays_in_the_manifest_and_the_summary_says_so(folder, tmp_path):
+    # PM, 11 Dec: macOS refused the job's rm of a dump it had not written ("Operation not
+    # permitted"); the prune dropped it from the manifest anyway, so it was never tried again
+    paths = _dumps(folder)
+    manifest = tmp_path / "backup-dumps.txt"
+    manifest.write_text("".join(f"{p}\n" for p in paths))
+    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)  # no write: rm fails, as macOS refused it
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BACKUP_DIR": str(folder),
+           "MANIFEST": str(manifest), "KEEP": "3"}  # fmt: skip
+    r = subprocess.run(["zsh", "-c", f"source {SCRIPT}; prune_dumps; prune_summary"], env=env,
+                       capture_output=True, text=True, timeout=30)  # fmt: skip
+    out = r.stdout + r.stderr
+    assert paths[0].exists()
+    assert manifest.read_text().split() == [str(p) for p in paths], out  # still tried next time
+    assert r.returncode == 0, out
+    assert f"not removed (rm failed): {paths[0]}" in out
+    assert f"removed {paths[0]}" not in out.replace("not removed", "")
+    assert r.stdout.rstrip().endswith(f"; prune stuck on 1 dump: {paths[0]}"), out
