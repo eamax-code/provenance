@@ -161,6 +161,13 @@
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go('value'); } }, { rootMargin: '800px 0px' });
     h.hidden = false; io.observe(h);
   }
+  // AV-14 announcements (docs/contracts/announcements.md), lazy near the screen; a server without the route leaves it hidden
+  function news(d) {
+    var h = $('news'), at = { asOf: d.as_of }, go = function () { lzs('/companies/page/announcements.js', 'prvNews').then(function (N) { return N.load(P.cik, at).then(function (r) { if (data === d) N.mount(h, r, { more: function (off) { return N.load(P.cik, Object.assign({}, at, { offset: off })); } }); }); }).catch(function () {}); };
+    if (!window.IntersectionObserver) return go();
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '800px 0px' });
+    io.observe(h.previousElementSibling);
+  }
   var lzP = {}; function lzs(src, g) { return lzP[src] || (lzP[src] = new Promise(function (ok, no) { if (window[g]) return ok(window[g]); var sc = document.createElement('script'); sc.src = src; sc.onload = function () { window[g] ? ok(window[g]) : no(); }; sc.onerror = function () { delete lzP[src]; no(); }; document.head.appendChild(sc); })); }
 
 
@@ -191,7 +198,7 @@
 
   function render(d) {
     P.cur = (d.company && d.company.reporting_currency) || 'USD';
-    header(d); story(d); keystats(d); value(d); history(d); middle(d); renderLower(d); funds(d);
+    header(d); story(d); keystats(d); value(d); history(d); middle(d); renderLower(d); funds(d); news(d);
     $('asof').value = d.as_of || '';
     var picks = $('asof-picks'); picks.textContent = '';
     var ends = d.years.map(function (y) { return y; }).filter(function (y) { return y.period_end; });

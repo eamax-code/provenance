@@ -36,6 +36,8 @@ BUDGETS = {
     "company page, figure view (loaded on open)": (["companies/page/figure-view.js"], 5_500),
     # budget item 1 (8 Dec): the statements, events, filings and API panel, loaded once the first screen is drawn: 4.5 KB
     "company page, middle sections (loaded after the first screen)": (["companies/page/company-mid.js"], 5_000),
+    # AV-14 Announcements on the company page, loaded near the screen: 2.1 KB
+    "company page, announcements (loaded near the screen)": (["companies/page/announcements.js"], 2_500),
     # chat: 25.3 KB on 23 Nov with C-01/C-02 (figure chips, how, hand-off); 27.3 KB on 24 Nov with C-08
     # (CSV per table, a link per answer, a visible Copy), so the budget went to 28 KB
     # B-G1 (25 Nov): chat and ipos raised to their real first loads, app/app.css counted (no new
