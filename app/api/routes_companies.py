@@ -123,9 +123,12 @@ def _schedule_ingestion(cik: str, background: BackgroundTasks, request: Request)
 def _company_out(
     c: Company, match_type: str | None = None, matched_name: str | None = None
 ) -> CompanyOut:
-    from app.services.intel import display_name
+    from sqlalchemy.orm import object_session
 
-    out = CompanyOut.model_validate(c)
+    from app.services.intel import display_name
+    from app.services.personal import withhold
+
+    out = withhold(CompanyOut.model_validate(c), object_session(c), c)  # a person's contact
     out.display_name = display_name(c.legal_name, c.ticker, c.registrant_name)
     out.match_type = match_type
     out.matched_name = matched_name
@@ -257,7 +260,9 @@ def profile(
             )
         raise APIError(404, "company_not_found", "No company with this CIK is available.")
 
-    out = CompanyProfile.model_validate(company)
+    from app.services.personal import withhold
+
+    out = withhold(CompanyProfile.model_validate(company), db, company)  # a person's contact
     from app.services.intel import display_name
     from app.services.ticker_history import legal_name_as_filed
 

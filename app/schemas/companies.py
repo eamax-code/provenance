@@ -29,11 +29,19 @@ class CompanyOut(ORMModel):
     sec_office: str | None = Field(default=None, description="SEC review office (ownerOrg)")
     ein: str | None = Field(default=None, description="Employer Identification Number")
     lei: str | None = Field(default=None, description="Legal Entity Identifier, when filed")
-    phone: str | None = None
-    website: str | None = None
-    investor_website: str | None = None
-    business_address: dict | None = None
-    mailing_address: dict | None = None
+    # an individual filer's contact fields are never stored or served (PM, 11 Dec;
+    # app/services/personal.py): null for a person
+    phone: str | None = Field(default=None, description="Null for an individual filer (a person)")
+    website: str | None = Field(default=None, description="Null for an individual filer")
+    investor_website: str | None = Field(
+        default=None, description="Null for an individual filer"
+    )
+    business_address: dict | None = Field(
+        default=None, description="Null for an individual filer: a person's address is never served"
+    )
+    mailing_address: dict | None = Field(
+        default=None, description="Null for an individual filer: a person's address is never served"
+    )
     tickers: list[str] = Field(default_factory=list, description="Every ticker the SEC lists")
     exchanges: list[str] = Field(default_factory=list)
     insider_filings_as_issuer: bool | None = Field(

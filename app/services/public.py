@@ -31,6 +31,7 @@ from app.services.fact_normalizer import METRIC_LABELS as _ALL_LABELS
 from app.services.form_names import form_label
 from app.services.freshness import company_freshness
 from app.services.intel import ANNUAL_FORMS
+from app.services.personal import withhold
 from app.services.sec_client import normalize_cik
 
 CACHE_TTL_SECONDS = 60
@@ -347,7 +348,7 @@ def company_bundle(db: Session, settings: Settings, cik: str) -> PublicCompanyBu
             )
         fresh = FreshnessOut(**company_freshness(db, company, settings))
         return PublicCompanyBundle(
-            company=CompanyOut.model_validate(company),
+            company=withhold(CompanyOut.model_validate(company), db, company),
             filings=[FilingOut.model_validate(f) for f in filings],
             metrics=series,
             cover=cover_service.cover(db, company),

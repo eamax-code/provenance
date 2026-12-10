@@ -2548,7 +2548,7 @@ class OverviewResponse(TypedDict, total=False):
     as_of: str | None
     as_of_scope: OverviewResponseAsOfScope
     summary: OverviewResponseSummary
-    history: OverviewResponseHistory
+    history: OverviewResponseHistory | None
     key_figures: list[OverviewResponseKeyFigure]
     years: list[OverviewResponseYear]
     statements: OverviewResponseStatements
@@ -2667,7 +2667,7 @@ class OverviewResponseCompany(TypedDict, total=False):
     filings_url: str | None
     reporting_currency: str | None
     periodic_active: bool | None
-    last_periodic_report: OverviewResponseCompanyLastPeriodicReport
+    last_periodic_report: OverviewResponseCompanyLastPeriodicReport | None
     legal_name_as_filed: OverviewResponseCompanyLegalNameAsFiled | None
     incorporation: OverviewResponseCompanyIncorporation | None
     fiscal_year_end_month: str | None

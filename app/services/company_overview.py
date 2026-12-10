@@ -90,9 +90,14 @@ def _no_listed_shares(company: Company) -> dict | None:
 
 
 def _identity(db: Session, company: Company) -> dict:
+    from app.services.personal import PERSONAL_FIELDS, individual_company
+
     out = CompanyOut.model_validate(company).model_dump(mode="json")
-    for hidden in ("match_type", "matched_name", "quality_status", "ingestion_status"):
-        out.pop(hidden, None)
+    hidden = ["match_type", "matched_name", "quality_status", "ingestion_status"]
+    if individual_company(db, company):  # a person's contact fields: never served (PM, 11 Dec)
+        hidden += PERSONAL_FIELDS
+    for key in hidden:
+        out.pop(key, None)
     out["display_name"] = display_name(company.legal_name, company.ticker,
                                       company.registrant_name)  # fmt: skip
     mart = db.get(MartCompany, company.cik)

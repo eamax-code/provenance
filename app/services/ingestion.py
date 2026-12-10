@@ -202,7 +202,15 @@ def parse_metadata(payload: dict) -> dict:
         "exchanges": json.dumps(exchanges) if exchanges else None,
         "insider_filings_as_issuer": _flag(payload.get("insiderTransactionForIssuerExists")),
         "insider_filings_as_owner": _flag(payload.get("insiderTransactionForOwnerExists")),
-    }
+    } | _withheld(payload)
+
+
+def _withheld(payload: dict) -> dict:
+    """A person's address, phone and other contact fields are never stored (PM, 11 Dec;
+    app/services/personal.py)."""
+    from app.services.personal import PERSONAL_FIELDS, individual_payload
+
+    return dict.fromkeys(PERSONAL_FIELDS) if individual_payload(payload) else {}
 
 
 def apply_metadata(company: Company, metadata: dict) -> None:

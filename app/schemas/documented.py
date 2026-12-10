@@ -136,11 +136,19 @@ class OverviewResponseCompany(_Documented):
     sec_office: str | None
     ein: str | None
     lei: str | None
-    phone: str | None
-    website: str | None
-    investor_website: str | None
-    business_address: OverviewResponseCompanyBusinessAddress | None
-    mailing_address: OverviewResponseCompanyBusinessAddress | None
+    # an individual filer's contact fields are never stored or served: the keys are absent for
+    # a person (PM, 11 Dec; app/services/personal.py)
+    phone: str | None = Field(None, description="Absent for an individual filer (a person)")
+    website: str | None = Field(None, description="Absent for an individual filer (a person)")
+    investor_website: str | None = Field(
+        None, description="Absent for an individual filer (a person)"
+    )
+    business_address: OverviewResponseCompanyBusinessAddress | None = Field(
+        None, description="Absent for an individual filer: a person's address is never served"
+    )
+    mailing_address: OverviewResponseCompanyBusinessAddress | None = Field(
+        None, description="Absent for an individual filer: a person's address is never served"
+    )
     tickers: list[str]
     exchanges: list[str]
     insider_filings_as_issuer: bool | None
@@ -149,7 +157,9 @@ class OverviewResponseCompany(_Documented):
     filings_url: str | None
     reporting_currency: str | None
     periodic_active: bool | None
-    last_periodic_report: OverviewResponseCompanyLastPeriodicReport
+    last_periodic_report: OverviewResponseCompanyLastPeriodicReport | None = Field(
+        None, description="Null when no periodic report is held (an individual filer has none)"
+    )
     legal_name_as_filed: OverviewResponseCompanyLegalNameAsFiled | None
     incorporation: OverviewResponseCompanyIncorporation | None
     fiscal_year_end_month: str | None = None
@@ -833,7 +843,9 @@ class OverviewResponse(_Documented):
     as_of: str | None
     as_of_scope: OverviewResponseAsOfScope
     summary: OverviewResponseSummary
-    history: OverviewResponseHistory
+    history: OverviewResponseHistory | None = Field(
+        None, description="Null when no filing history is held (an individual filer, for one)"
+    )
     key_figures: list[OverviewResponseKeyFigure]
     years: list[OverviewResponseYear]
     statements: OverviewResponseStatements

@@ -2602,7 +2602,7 @@ export interface OverviewResponse {
   as_of: string | null;
   as_of_scope: OverviewResponseAsOfScope;
   summary: OverviewResponseSummary;
-  history: OverviewResponseHistory;
+  history?: OverviewResponseHistory | null;
   key_figures: Array<OverviewResponseKeyFigure>;
   years: Array<OverviewResponseYear>;
   statements: OverviewResponseStatements;
@@ -2713,11 +2713,11 @@ export interface OverviewResponseCompany {
   sec_office: string | null;
   ein: string | null;
   lei: string | null;
-  phone: string | null;
-  website: string | null;
-  investor_website: string | null;
-  business_address: OverviewResponseCompanyBusinessAddress | null;
-  mailing_address: OverviewResponseCompanyBusinessAddress | null;
+  phone?: string | null;
+  website?: string | null;
+  investor_website?: string | null;
+  business_address?: OverviewResponseCompanyBusinessAddress | null;
+  mailing_address?: OverviewResponseCompanyBusinessAddress | null;
   tickers: Array<string>;
   exchanges: Array<string>;
   insider_filings_as_issuer: boolean | null;
@@ -2726,7 +2726,7 @@ export interface OverviewResponseCompany {
   filings_url: string | null;
   reporting_currency: string | null;
   periodic_active: boolean | null;
-  last_periodic_report: OverviewResponseCompanyLastPeriodicReport;
+  last_periodic_report?: OverviewResponseCompanyLastPeriodicReport | null;
   legal_name_as_filed: OverviewResponseCompanyLegalNameAsFiled | null;
   incorporation: OverviewResponseCompanyIncorporation | null;
   fiscal_year_end_month?: string | null;
