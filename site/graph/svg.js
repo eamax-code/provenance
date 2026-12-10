@@ -23,6 +23,7 @@ export function mount(host, o) {
   // an arc's bend, as in the 3D view: through the family's ring for a tie to the centre, else away from the centre
   function ctrl(a, b) {
     const other = a === center ? b : b === center ? a : null, f = other && (rg[other] || {}).ring;
+    if (f && (sectors[f] || {}).bend) return [sectors[f].bend[0], sectors[f].bend[2]];
     if (f && pos['fam:' + f]) return xy('fam:' + f);
     const [x1, y1] = xy(a), [x2, y2] = xy(b), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, len = Math.hypot(x2 - x1, y2 - y1), m = Math.hypot(mx, my) || 1;
     return [mx + mx / m * len * 0.25, my + my / m * len * 0.25];
@@ -44,11 +45,11 @@ export function mount(host, o) {
       const m = isOpen ? 0 : (a.marks || []).length;
       for (let i = 0; i < m; i++) { const k = o.kinds[a.marks[i]] || o.kinds.org, q = r * 0.62 * Math.sqrt((i + 0.5) / m), u = i * 2.39996, sc = r * 0.011; const p = mk('path', { d: SHAPE_D[k.shape], transform: `translate(${x + Math.cos(u) * q} ${y + Math.sin(u) * q}) scale(${sc})`, fill: k.shape === 'ring' ? 'none' : tok(k.tint) }); if (k.shape === 'ring') { p.setAttribute('stroke', tok(k.tint)); p.setAttribute('stroke-width', 3.4); } g.append(p); }
       const [lx, ly] = famAt(a), text = RINGS[a.fam].name + ' · ' + (isOpen && t && t.shown < t.total ? t.shown + ' of ' + t.total + ' shown' : a.count);
-      if (isOpen) { const q = Math.hypot(x, y) || 1, tt = mk('text', { x: x + y / q * 2.2, y: y - x / q * 2.2 + 0.45, 'text-anchor': 'middle', class: 'gx-svg-ring' }); tt.textContent = text; famText.push(tt); } // the header's name beside its ring, across the ray
+      if (isOpen) famText.push(label(x, y, text, 'gx-svg-ring', 1, r + 0.9)); // the header's name at the head of its arc, outward
       else { const tt = label(lx, ly, text, 'gx-svg-ring', 1, 0.9); tt.dataset.under = [x, y + r + 2.2]; famText.push(tt); }
       const go = () => o.onFamily(a.fam); famText[famText.length - 1].addEventListener('click', go); // its name opens it too
       g.addEventListener('click', go); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } else if (e.key === 'Escape' && isOpen) { e.preventDefault(); go(); } });
-      return [mk('line', { x1: 0, y1: 0, x2: x, y2: y, stroke: tok('--line'), 'stroke-width': 0.12 }), g];
+      return [isOpen ? null : mk('line', { x1: 0, y1: 0, x2: x, y2: y, stroke: tok('--line'), 'stroke-width': 0.12 }), g].filter(Boolean);
     }));
     gE.replaceChildren(...edges.filter((e) => !inRoute(e)).map((e) => {
       const f = FAMILY[e.kind] || 'rel', hot = sel && sel !== center && (e.source === sel || e.target === sel);

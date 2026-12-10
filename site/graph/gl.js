@@ -93,6 +93,7 @@ export function mount(host, o) {
   // an arc's bend: a tie to the centre bends through its family's hub; any other bends away from the centre
   function ctrl(a, b) {
     const other = a === center ? b : b === center ? a : null, f = other && (rg[other] || {}).ring;
+    if (f && (sectors[f] || {}).bend) return K.fromArray(sectors[f].bend);
     if (f && target['fam:' + f]) return K.fromArray(at('fam:' + f));
     A.fromArray(at(a)); B.fromArray(at(b)); K.addVectors(A, B).multiplyScalar(0.5);
     const len = A.distanceTo(B), m = Math.hypot(K.x, K.z) || 1;
@@ -119,7 +120,7 @@ export function mount(host, o) {
     for (const h of hubs) { const p = at(h.userData.agg.id); h.position.set(p[0], p[1] - 0.6, p[2]); }
     // lines: the faint spokes to the hubs, each family's own style, the selection's and the pointer's in ink, a route in the accent
     const lists = { hub: [], gov: [], hold: [], sub: [], thin: [], hot: [], route: [] }, hv = hover && hover.id;
-    for (const a of aggs) lists.hub.push({ id: 'hub:' + a.fam, source: center, target: a.id, hub: true });
+    for (const a of aggs) if (a.fam !== open) lists.hub.push({ id: 'hub:' + a.fam, source: center, target: a.id, hub: true }); // the open one's header sits on its arc, without a spoke
     for (const e of edges) {
       if (onRoute(e)) lists.route.push(e);
       else if (!dimming && [sel, hv].some((x) => x && x !== center && (e.source === x || e.target === x))) lists.hot.push(e);
@@ -179,8 +180,8 @@ export function mount(host, o) {
       // the open family's names on the outer side of its arcs, along the ray from the centre
       if (put(span, pt[0], pt[1], measure(span), must, id !== center && (rg[id] || {}).ring === open ? out(pt, 1) : pt[0] < w / 2 ? 'left' : 'right', px(at(id), scale(n) * 0.95) + 4)) want.set(id, span);
     };
-    // the families: a button each ("Holders · 53") just outside its hub; the open one, the sector's header, inside it,
-    // saying how many are drawn
+    // the families: a button each ("Holders · 53") just outside its hub; the open one's on its header, at the head of
+    // its arc, saying how many are drawn
     for (const a of aggs) {
       let span = famLabels.get(a.fam);
       if (!span) { span = document.createElement('span'); span.className = 'gx-fam'; famLabels.set(a.fam, span); o.labels.append(span); }
@@ -193,7 +194,7 @@ export function mount(host, o) {
         if (isOpen && t && t.shown < t.total) { const s = document.createElement('button'); s.type = 'button'; s.className = 'gx-ring-all'; s.textContent = 'show all'; s.addEventListener('click', () => o.onShowAll(a.fam)); span.append(' · ', s); }
       }
       const pt = proj(famAt(a)); if (!pt) { span.hidden = true; continue; }
-      put(span, pt[0], pt[1], measure(span), true, out(pt, isOpen ? -1 : 1), isOpen ? px(at(a.id), 1.1) + 4 : 8);
+      put(span, pt[0], pt[1], measure(span), true, out(pt, 1), isOpen ? px(at(a.id), 1.1) + 4 : 8);
     }
     for (const [f, span] of famLabels) if (!aggs.some((a) => a.fam === f)) { span.remove(); famLabels.delete(f); }
     node(center, true); // after the families, whose names are tied to their rings; the centre's is short and moves

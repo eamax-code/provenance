@@ -7,7 +7,7 @@
    as filed, people by role) on the outer arc, clockwise. Two steps out, a node fans out beyond the member it hangs
    off. The layout is a pure function of what is shown, so the same graph always lands the same way. */
 const NEST = ['gov', 'hold', 'sub', 'sec', 'rel', 'place'];
-const HUB = 9, ROW0 = 16, ROW = 4.2, GAP = 0.1, STEP = 3.4, WEDGE = 0.24, PAD = 0.04, TAU = Math.PI * 2;
+const HUB = 9, ROW0 = 16, ROW = 3.6, GAP = 0.1, STEP = 3.4, WEDGE = 0.24, CLEAR = 0.7, PAD = 0.04, TAU = Math.PI * 2;
 self.onmessage = (m) => {
   const { nodes, center, open } = m.data, pos = {}, sectors = {};
   pos[center] = [0, 0, 0];
@@ -21,17 +21,23 @@ self.onmessage = (m) => {
     if (fams.length > 1) {
       // the folded families narrow to a wedge round their hubs; the open one runs from one neighbour's wedge to the next
       for (const f of fams) if (f !== open) { const t = sectors[f], h = Math.min(WEDGE, w / 2); t.a0 = t.mid - h; t.a1 = t.mid + h; }
+      // the open arc keeps clear of its neighbours' hubs and names: it stops CLEAR short of their rays
       const prev = sectors[fams[(k + fams.length - 1) % fams.length]], next = sectors[fams[(k + 1) % fams.length]];
-      let a0 = prev.a1 + GAP, a1 = next.a0 - GAP;
+      let a0 = Math.max(prev.a1 + GAP, prev.mid + CLEAR), a1 = Math.min(next.a0 - GAP, next.mid - CLEAR);
       while (a0 > s.mid) a0 -= TAU; while (a1 < s.mid) a1 += TAU;
       if (a1 - a0 > TAU - GAP) a1 = a0 + TAU - GAP;
       s.a0 = a0; s.a1 = a1;
     }
   }
-  for (const n of nodes) if (n.agg) pos[n.id] = xy(sectors[n.fam].mid, n.fam === open ? ROW0 - 4.5 : HUB);
+  // a folded family's hub at its sector's middle; ties to the centre bend through it, or, for the open one, through
+  // the sector's middle near the centre
+  for (const f of fams) sectors[f].bend = xy(sectors[f].mid, f === open ? ROW0 - 4.5 : HUB);
+  for (const n of nodes) if (n.agg && n.fam !== open) pos[n.id] = xy(sectors[n.fam].mid, HUB);
   // the open family's members on arcs across its sector: as few arcs as hold them all, filled from the outer one
   const members = nodes.filter((n) => !n.agg && n.fam && n.id !== center).sort((x, y) => x.order - y.order);
   const byFam = {}; for (const n of members) (byFam[n.fam] = byFam[n.fam] || []).push(n);
+  // the open family's hub is its arc's header: the first place on the outer arc, before its first member
+  if (open && sectors[open]) { const h = nodes.find((n) => n.agg && n.fam === open); if (h) (byFam[open] = byFam[open] || []).unshift(h); }
   for (const [f, list] of Object.entries(byFam)) {
     const s = sectors[f]; if (!s) continue;
     const span = s.a1 - s.a0 - 2 * PAD, cap = (r) => Math.max(1, Math.floor(span * r / STEP) + 1);
