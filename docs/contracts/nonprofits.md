@@ -201,7 +201,9 @@ unchanged.
     ` Status and IRS filings, each cited.` `status.text` is the API's own words.
   - CA: `{name} ({city}, {province}), CRA BN {bn}, {designation label, lower case}. Identity and
     the figures filed each year (T3010), as filed with the CRA.`
-- `og:title`: the title without ` · Provenance`. `<link rel="canonical">` and `og:url`:
+- `og:title`: the title without ` · Provenance`. `og:title` and `og:description` are
+  rewritten where the page template carries them and added where it does not (exactly one
+  of each). `<link rel="canonical">` and `og:url`:
   `{origin}/nonprofits/org/?id=us:{ein}` or `?id=ca:{BN}`.
 - The page's `noindex` is removed (it was there "until a server-rendered head exists").
 - No JSON-LD. No street address, postal code, figure, filer text or directors.

@@ -72,3 +72,37 @@ def test_names_are_escaped_and_never_read_as_templates(client, db):
     r, h = head(client, f"us:{EIN}")
     assert r.status_code == 200 and "<script>alert" not in h
     assert "A &quot;B&quot; &lt;script&gt;alert(1)&lt;/script&gt; \\1 &amp; C" in h
+
+
+def _og(h, prop):
+    return re.findall(rf'<meta property="{prop}" content="([^"]*)">', h)
+
+
+def test_og_title_and_description_are_served_with_or_without_the_template_tags(client):
+    """The contract's og:title and og:description: added when the org template has none (its
+    noindex generic head), rewritten when the template carries them (the shared shell tags)."""
+    _, h = head(client, f"us:{EIN}")
+    assert _og(h, "og:title") == ["EXAMPLE RED CROSS: US tax-exempt organization"]
+    assert _og(h, "og:description") == [meta(h, "name", "description")]
+
+
+def test_render_rewrites_template_og_tags_once_and_escapes_them():
+    from app.services import seo
+
+    page = (
+        "<html><head><title>A nonprofit organization · Provenance</title>\n"
+        '<meta name="description" content="generic">\n'
+        '<meta property="og:type" content="website">\n'
+        '<meta property="og:title" content="A nonprofit organization · Provenance">\n'
+        '<meta property="og:description" content="generic">\n'
+        '<meta name="robots" content="noindex">\n</head><body id="main"></body></html>'
+    )
+    head_ = {"noindex": False, "title": 'A "B" <C> \\1 · Provenance', "og_title": 'A "B" <C> \\1',
+             "description": "D & E", "canonical": "https://x.test/nonprofits/org/?id=us:1",
+             "jsonld": None}  # fmt: skip
+    out = seo.render(page, head_).split("</head>")[0]
+    assert _og(out, "og:title") == ["A &quot;B&quot; &lt;C&gt; \\1"]
+    assert _og(out, "og:description") == ["D &amp; E"]
+    assert _og(out, "og:type") == ["website"] and 'content="noindex"' not in out
+    assert _og(out, "og:url") == ["https://x.test/nonprofits/org/?id=us:1"]
+    assert "generic" not in out

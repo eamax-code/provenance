@@ -213,18 +213,18 @@ def render(page: str, head: dict) -> str:
         r'<meta name="description" content="[^"]*">',
         f'<meta name="description" content="{e(head["description"])}">',
     )
-    page = put(
-        r'<meta property="og:title" content="[^"]*">',
-        f'<meta property="og:title" content="{e(head["og_title"])}">',
-    )
-    page = put(
-        r'<meta property="og:description" content="[^"]*">',
-        f'<meta property="og:description" content="{e(head["description"])}">',
-    )
+    extra = ""
+    for prop, value in (("og:title", head["og_title"]), ("og:description", head["description"])):
+        tag = f'<meta property="{prop}" content="{e(value)}">'
+        pattern = rf'<meta property="{prop}" content="[^"]*">'
+        if re.search(pattern, page):  # the template's own tag, rewritten
+            page = put(pattern, tag)
+        else:  # a template without it (a noindex page's generic head): added
+            extra += tag + "\n"
     page = re.sub(r'<link rel="canonical" href="[^"]*">\n?', "", page)
     page = re.sub(r'<meta name="robots" content="noindex">\n?', "", page)  # a page's generic head
-    extra = (f'<link rel="canonical" href="{e(head["canonical"])}">\n'
-             f'<meta property="og:url" content="{e(head["canonical"])}">\n')  # fmt: skip
+    extra += (f'<link rel="canonical" href="{e(head["canonical"])}">\n'
+              f'<meta property="og:url" content="{e(head["canonical"])}">\n')  # fmt: skip
     if head.get("jsonld"):
         ld = json.dumps(head["jsonld"], ensure_ascii=False, separators=(",", ":"))
         extra += f'<script type="application/ld+json">{ld.replace("</", "<\\/")}</script>\n'
