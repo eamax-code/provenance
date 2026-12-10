@@ -16,9 +16,14 @@ from app.db.session import configure_engine, get_engine, session_factory  # noqa
 
 
 def bootstrap(check_schema: bool = True):
-    """Settings and a session factory. Refuses to start (exit 2) when the database schema does
-    not match the code's migrations, so a job never fails once per company on a missing table."""
+    """Settings and a session factory. Refuses to start (exit 2) on an unsafe production
+    configuration (Settings.fatal_problems), and when the database schema does not match the
+    code's migrations, so a job never fails once per company on a missing table."""
     settings = get_settings()
+    problems = settings.fatal_problems()  # the same production guard as the API (P1)
+    if problems:
+        print("refusing to start: " + "; ".join(problems), file=sys.stderr)
+        raise SystemExit(2)
     configure_logging(settings.log_level, settings.log_json)
     configure_engine(settings.database_url)
     if check_schema:

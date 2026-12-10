@@ -112,8 +112,15 @@ def _fresh_process_caches():
 
 
 @pytest.fixture
-def settings(tmp_path):
+def settings(tmp_path, monkeypatch):
     from app.core.config import Settings
+
+    # production's SEC state directory must be a mounted volume (P1): the test's own directory
+    # stands in for it, for this test only
+    real_ismount = os.path.ismount
+    monkeypatch.setattr(
+        os.path, "ismount", lambda p: Path(p).resolve() == tmp_path.resolve() or real_ismount(p)
+    )
 
     # Set TEST_DATABASE_URL=postgresql+psycopg://... to run the suite against PostgreSQL.
     database_url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.sqlite3'}"
@@ -131,6 +138,7 @@ def settings(tmp_path):
         markets_cache_dir=str(tmp_path / "markets_cache"),
         sec_bulk_dir=str(tmp_path / "sec_bulk"),
         sec_rate_file=str(tmp_path / "sec-rate"),
+        sec_state_dir=str(tmp_path),
         poll_lock_file=str(tmp_path / "poll.lock"),
         markets_lock_file=str(tmp_path / "markets.lock"),
         tracker_lock_file=str(tmp_path / "tracker.lock"),

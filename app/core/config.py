@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # one budget for every process on this machine that uses the contact UA (SEC allows 10/s)
     sec_max_requests_per_second: float = 4.0  # 0 turns it off; never above 4 (MachineLimiter)
     sec_rate_file: str = "~/.cache/provenance/sec-rate"
+    # production: the volume every container that reads SEC mounts, holding the rate file and its
+    # .403 and .halt neighbours, so all of them share one 4/s budget and one halt (P1, 10 Dec)
+    sec_state_dir: str = ""
     sec_timeout_seconds: float = 20.0
     sec_max_retries: int = 5
     sec_max_response_bytes: int = 50 * 1024 * 1024
@@ -236,18 +239,45 @@ class Settings(BaseSettings):
                 "PUBLIC_BASE_URL must be set to the site's https:// origin in production"
             )
         if self.is_production and self.admin_token and len(self.admin_token) < 32:
-            problems.append("ADMIN_TOKEN must be at least 32 characters in production")  # L-4
+            # an empty token disables the admin routes, which is safe (SEC-01 L-4)
+            problems.append("ADMIN_TOKEN must be at least 32 characters in production")
+        if self.is_production and (self.log_level or "").strip().upper() == "DEBUG":
+            # debug logs carry request detail (P1, 10 Dec)
+            problems.append("LOG_LEVEL=DEBUG is not allowed in production; use INFO or WARNING")
+        if self.is_production and self._sec_contact_problem():
+            problems.append(self._sec_contact_problem())
+        if self.is_production and (p := self._sec_state_problem()):
+            problems.append(p)
         return problems
+
+    def _sec_state_problem(self) -> str | None:
+        """The SEC fair-access state must be one shared, mounted directory in production: a
+        per-container home directory would give each container its own budget and halt file."""
+        import os
+        from pathlib import Path
+
+        if not self.sec_state_dir:
+            return "SEC_STATE_DIR must be set in production (the volume shared by SEC readers)"
+        state = Path(self.sec_state_dir).expanduser().resolve()
+        if not os.path.ismount(state):
+            return "SEC_STATE_DIR must be a mounted volume shared by every container reading SEC"
+        rate = Path(self.sec_rate_file).expanduser().resolve()
+        if rate.parent != state:
+            return "SEC_RATE_FILE must be a file directly in SEC_STATE_DIR in production"
+        return None
+
+    def _sec_contact_problem(self) -> str | None:
+        if not self.sec_user_agent or "contact=" not in self.sec_user_agent:
+            return "SEC_USER_AGENT must be set and include 'contact=<email>'"
+        if any(d in self.sec_user_agent.lower() for d in _PLACEHOLDER_DOMAINS):
+            return "SEC_USER_AGENT contact address is a placeholder; use a monitored mailbox"
+        return None
 
     def validate_for_runtime(self) -> list[str]:
         """Return a list of human-readable configuration problems (no secret values)."""
         problems: list[str] = []
-        if not self.sec_user_agent or "contact=" not in self.sec_user_agent:
-            problems.append("SEC_USER_AGENT must be set and include 'contact=<email>'")
-        elif any(d in self.sec_user_agent.lower() for d in _PLACEHOLDER_DOMAINS):
-            problems.append(
-                "SEC_USER_AGENT contact address is a placeholder; use a monitored mailbox"
-            )
+        if p := self._sec_contact_problem():
+            problems.append(p)
         if not self.api_key_pepper or len(self.api_key_pepper) < 16:
             problems.append("API_KEY_PEPPER must be set to a random secret of at least 16 chars")
         if not self.webhook_signing_secret or len(self.webhook_signing_secret) < 16:

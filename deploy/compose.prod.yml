@@ -1,0 +1,97 @@
+# Production on one Hetzner server (P1, docs/runbook-hetzner.md). Every setting comes from the
+# environment: deploy/.env.prod on the server (never committed; deploy/.env.prod.example lists
+# the names). Images are pinned by digest; the app image is built from this commit.
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
+name: provenance
+
+x-app: &app
+  image: provenance:${APP_IMAGE_TAG:?set APP_IMAGE_TAG to the commit being deployed}
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  env_file: .env.prod
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+    TRUSTED_PROXY_HOPS: "1"  # Caddy, the one proxy in front, appends to X-Forwarded-For
+    # one SEC fair-access state for every container that can read SEC: one 4/s budget from this
+    # IP, and a 403 halt written by one stops all (the 8 Dec failure; PM, P1)
+    SEC_STATE_DIR: /var/lib/provenance/sec-state
+    SEC_RATE_FILE: /var/lib/provenance/sec-state/sec-rate
+  restart: unless-stopped
+  volumes:
+    - seccache:/app/.sec_cache
+    - secstate:/var/lib/provenance/sec-state
+  logging:
+    driver: json-file
+    options: {max-size: "50m", max-file: "5"}
+
+services:
+  db:
+    image: pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f  # pg16
+    shm_size: 1gb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    # no published port: the app reaches db on the compose network only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    <<: *app
+    # two workers (P1); reached only through Caddy on the compose network
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+    expose: ["8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  scheduler:
+    <<: *app
+    # the daily jobs: the SEC poller, the international listings, retention, operator alerts
+    command: ["python", "scripts/poll_sec.py"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  current8k:
+    <<: *app
+    # officer changes from new 8-K item 5.02 filings within minutes (ticket 20)
+    command: ["python", "scripts/poll_current_8k.py"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  caddy:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0  # 2.11.9-alpine
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN to the public host name}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  seccache:
+  secstate:
+  caddy_data:
+  caddy_config:

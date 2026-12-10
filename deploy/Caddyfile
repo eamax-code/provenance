@@ -1,0 +1,14 @@
+# TLS (automatic certificates), compression and the one way in (P1). The app sends its own
+# Content-Security-Policy, Strict-Transport-Security (production only) and the other security
+# headers (app/core/security_headers.py, tested); Caddy passes them through and removes only the
+# Server header. robots.txt and sitemap.xml come from the app (PUBLIC_BASE_URL).
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8000 {
+		header_down -Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
