@@ -50,7 +50,7 @@ export function mount(host, o) {
   const pulse = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshBasicMaterial({ color: C.marker })); pulse.visible = false; world.add(pulse);
 
   let nodes = [], edges = [], cur = {}, target = {}, ringInfo = {}, meshes = [], lines = {}, beads = null, beadEdge = [], ringObjs = [];
-  let sel = null, route = null, hover = null, busyIds = new Set(), live = true, moving = true, userMoved = false, interacted = false;
+  let sel = null, route = null, hover = null, busyIds = new Set(), live = true, moving = true, userMoved = false, interacted = false, center = null, totals = {};
   const byKey = new Map();
   const scale = (n) => Math.min(2.8, 0.85 + 0.24 * Math.sqrt(n.shown_edges || 0));
   const fam = (e) => FAMILY[e.kind] || 'rel';
@@ -133,20 +133,28 @@ export function mount(host, o) {
     // the key's box is taken: no label is placed under it
     const key = host.querySelector('.gx-keyfloat'), cr = canvas.getBoundingClientRect();
     if (key) { const k = key.getBoundingClientRect(); placed.push([k.left - cr.left - 4, k.top - cr.top - 4, k.right - cr.left + 4, k.bottom - cr.top + 4]); }
+    // the centre's name is reserved next: ring labels and other names make way for it, never the reverse
+    const cn = center && nodes.find((x) => x.id === center);
+    if (cn) { const p = at(center); V.set(p[0], p[1], p[2]).project(cam); if (V.z < 1) { const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h; placed.push([x + 6, y + 4, x + 16 + short(cn.label, center === sel).length * 6.6, y + 22]); } }
     for (const [f, ri] of Object.entries(ringInfo)) {
       let span = ringLabels.get(f); if (!span) { span = document.createElement('span'); span.className = 'gx-ring-label'; ringLabels.set(f, span); o.labels.append(span); }
       let best = null;
       for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; V.set(Math.cos(a) * ri.r, f === 'place' ? FLOOR - 0.9 : ri.y, Math.sin(a) * ri.r).project(cam); if (V.z < 1 && (!best || V.x > best[0])) best = [V.x, V.y]; }
-      span.textContent = RINGS[f].name + ' · ' + ri.count; span.hidden = !best;
+      const t = totals[f], text = RINGS[f].name + ' · ' + (t && t.shown < t.total ? t.shown + ' of ' + t.total + ' shown' : ri.count);
+      if (span.dataset.text !== text) {
+        span.dataset.text = text; span.replaceChildren(text);
+        if (t && t.shown < t.total) { const b = document.createElement('button'); b.type = 'button'; b.className = 'gx-ring-all'; b.textContent = 'show all'; b.addEventListener('click', () => o.onShowAll(f)); span.append(' · ', b); }
+      }
+      span.hidden = !best;
       if (best) {
-        const tw = span.textContent.length * 6.4 + 8, x = Math.min((best[0] + 1) / 2 * w + 8, w - tw - 4); let y = (1 - best[1]) / 2 * h - 9;
+        const tw = span.textContent.length * 6.6 + 10, x = Math.min((best[0] + 1) / 2 * w + 8, w - tw - 4); let y = (1 - best[1]) / 2 * h - 9;
         const hit = () => placed.some((b) => x < b[2] && x + tw > b[0] && y < b[3] && y + 18 > b[1]);
         for (let k = 0; k < 12 && hit(); k++) y += 17; // a name that would sit on another steps down, clear of it
         span.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; placed.push([x, y, x + tw, y + 18]);
       }
     }
     for (const [f, span] of ringLabels) if (!ringInfo[f]) { span.remove(); ringLabels.delete(f); }
-    const order = [sel, hover && hover.id, ...(route ? route.nodes : []), ...busyIds];
+    const order = [center, sel, hover && hover.id, ...(route ? route.nodes : []), ...busyIds];
     if (!compact) nodes.slice().sort((a, b) => (b.shown_edges || 0) - (a.shown_edges || 0) || a.label.localeCompare(b.label)).forEach((n) => order.push(n.id));
     const near = view.r * 0.6, far = view.r * 1.5;
     for (const id of order) {
@@ -155,7 +163,7 @@ export function mount(host, o) {
       const p = at(id), d = cam.position.distanceTo(V.set(p[0], p[1], p[2])); V.project(cam); if (V.z > 1) continue;
       const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h, full = id === sel || (hover && hover.id === id) || busyIds.has(id);
       const text = short(n.label, full) + (busyIds.has(id) ? ' · loading…' : ''), box = [x + 6, y + 4, x + 16 + text.length * 6.6, y + 22];
-      const must = full || (route && route.nodes.includes(id));
+      const must = full || id === center || (route && route.nodes.includes(id));
       if (!must && placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
       placed.push(box);
       want.set(id, [x, y, text, must ? 1 : route ? 0.3 : Math.max(0.4, Math.min(1, 1.3 - (d - near) / (far - near)))]);
@@ -268,8 +276,8 @@ export function mount(host, o) {
   });
 
   return {
-    set(ns, es, pos) {
-      nodes = ns; edges = es; for (const id in pos) target[id] = pos[id];
+    set(ns, es, pos, meta) {
+      nodes = ns; edges = es; if (meta) { center = meta.center; totals = meta.totals || {}; } for (const id in pos) target[id] = pos[id];
       canvas.setAttribute('aria-label', 'Graph of ' + ns.length + ' nodes and ' + es.length + ' connections, on rings by relation. The list view has the same as tables. Arrow keys turn the view; [ and ] step through the nodes.');
       build(); kick();
     },

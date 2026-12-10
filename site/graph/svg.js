@@ -10,7 +10,7 @@ export function mount(host, o) {
   const svg = mk('svg', { class: 'gx-svg', role: 'group' });
   const gG = mk('g', { class: 'gx-rings' }), gE = mk('g', { class: 'gx-e' }), gR = mk('g', { class: 'gx-r' }), gN = mk('g', { class: 'gx-n' });
   svg.append(gG, gE, gR, gN); host.prepend(svg);
-  let nodes = [], edges = [], pos = {}, sel = null, route = null, busy = new Set(), gEls = new Map(), lEls = [], ringInfo = {};
+  let nodes = [], edges = [], pos = {}, totals = {}, sel = null, route = null, busy = new Set(), gEls = new Map(), lEls = [], ringInfo = {};
   const vb = { x: -60, y: -40, w: 120, h: 80 };
   const setVb = () => svg.setAttribute('viewBox', [vb.x, vb.y, vb.w, vb.h].join(' '));
   const xy = (id) => { const p = pos[id] || [0, 0, 0]; return [p[0], p[2] - p[1] * 0.3]; }; // from above, tilted a little so the strata still part
@@ -29,7 +29,7 @@ export function mount(host, o) {
     }));
     gR.replaceChildren(...edges.filter(inRoute).map((e) => line(e, tok('--accent-hi'), 0.3)));
     gG.replaceChildren(...Object.entries(ringInfo).flatMap(([f, ri]) => {
-      const cy = -ri.y * 0.3, t = mk('text', { x: f === 'place' ? 4 : ri.r + 1, y: cy, class: 'gx-svg-ring' }); t.textContent = RINGS[f].name + ' · ' + ri.count;
+      const cy = -ri.y * 0.3, t = mk('text', { x: f === 'place' ? 4 : ri.r + 1, y: cy, class: 'gx-svg-ring' }); const tt = totals[f]; t.textContent = RINGS[f].name + ' · ' + (tt && tt.shown < tt.total ? tt.shown + ' of ' + tt.total + ' shown' : ri.count);
       return f === 'place' ? [mk('line', { x1: -12, x2: 12, y1: cy, y2: cy, stroke: tok('--line'), 'stroke-width': 0.15, 'stroke-dasharray': '0.6 0.6' }), t] : [mk('circle', { cx: 0, cy, r: ri.r, fill: 'none', stroke: tok('--line'), 'stroke-width': 0.12 }), t];
     }));
     gEls = new Map();
@@ -72,7 +72,7 @@ export function mount(host, o) {
   const fitAll = () => { let m = 8; for (const id in pos) { const [x, y] = xy(id); m = Math.max(m, Math.abs(x), Math.abs(y)); } const w = host.clientWidth || 800, h = host.clientHeight || 500; vb.w = Math.max(2 * m / 0.7, 2 * m / 0.7 * w / h); fit(); };
   new ResizeObserver(fit).observe(host); fit();
   return {
-    set(ns, es, p) { nodes = ns; edges = es; pos = Object.assign({}, pos, p); svg.setAttribute('aria-label', 'Graph of ' + ns.length + ' nodes and ' + es.length + ' connections; the list view has the same as tables'); draw(); },
+    set(ns, es, p, meta) { nodes = ns; edges = es; if (meta) totals = meta.totals || {}; pos = Object.assign({}, pos, p); svg.setAttribute('aria-label', 'Graph of ' + ns.length + ' nodes and ' + es.length + ' connections; the list view has the same as tables'); draw(); },
     positions(p, done, rg) { pos = Object.assign({}, pos, p); if (rg && JSON.stringify(rg) !== JSON.stringify(ringInfo)) { ringInfo = rg; draw(); fitAll(); } else if (gEls.size) move(); else draw(); },
     select(id) { sel = id; draw(); },
     route(r) { route = r; draw(); },
