@@ -294,3 +294,152 @@ def test_prewarm_expands_the_showcase(app, monkeypatch):
     )
     n = R.prewarm(app.state.settings)
     assert n == len(calls) and n > 0 and calls[0][0].startswith("company:")
+
+
+# ---- G-1b history ------------------------------------------------------------------------------
+
+
+def hist(client, auth, node, **params):
+    return nb(client, auth, node, history="true", **params)
+
+
+def test_history_spans_for_roles_with_their_ends(client, auth):
+    g = hist(client, auth, f"company:{AAPL}")
+    assert g["history"] is True and g["as_of"] is None and "officer_of" in g["coverage"]
+    old = next(e for e in g["edges"] if e["kind"] == "officer_of"
+               and e["source"] == "person:0000000104")  # fmt: skip
+    s = old["spans"][-1]
+    assert s["from"] == "2019-05-01" and s["to"] == "2021-04-30"  # last filing plus two years
+    assert s["to_basis"] == "two_years_without_filing" and s["citation_to"] is None
+    assert s["citation_from"]["url"].startswith(ARCHIVES)
+    cook = next(e for e in g["edges"] if e["kind"] == "officer_of"
+                and e["source"] == "person:0000000101")  # fmt: skip
+    assert cook["spans"][-1]["to"] is None and cook["spans"][-1]["to_basis"] is None
+    assert all(e["since"] is None and e["until"] is None for e in g["edges"])
+    no_scores(g)
+
+
+def test_history_spans_end_at_the_filing_that_shows_the_end(client, auth, db):
+    from datetime import timedelta
+
+    from app.db.models import BeneficialOwner, NportFund, NportHolding
+
+    # two Exhibit 21 lists: a subsidiary dropped from the second
+    lists = (
+        ("0000320193-24-000123", date(2024, 11, 1), ["Alpha Ltd", "Beta Ltd"]),
+        ("0000320193-25-000123", date(2025, 11, 1), ["Alpha Ltd"]),
+    )
+    for acc, filed, names in lists:
+        for i, n in enumerate(names, 1):
+            db.add(Subsidiary(cik=AAPL, accession_number=acc, form_type="10-K", filing_date=filed,
+                              exhibit="EX-21.1", position=i, name=n, jurisdiction="Ireland",
+                              source_url=f"{ARCHIVES}x"))  # fmt: skip
+    # a 13G at 8.1%, then the same holder below 5%
+    for acc, filed, pct in (("0000102909-25-000100", date(2025, 2, 1), 8.1),
+                            ("0000102909-26-000100", date(2026, 2, 1), 0.0)):  # fmt: skip
+        db.add(BeneficialOwner(subject_cik=AAPL, accession_number=acc, form_type="SCHEDULE 13G",
+                               filing_date=filed, filer_cik="0000102909", position=1,
+                               holder_name="Example Advisers", holder_cik="0000102909",
+                               holder_type="IA", percent=pct,
+                               source_url=f"{ARCHIVES}y"))  # fmt: skip
+    # an N-PORT series holding Apple in one report and not in the next
+    r1, r2 = TODAY - timedelta(days=200), TODAY - timedelta(days=100)
+    for acc, rep in (("0000000901-26-000011", r1), ("0000000901-26-000012", r2)):
+        db.add(NportFund(accession_number=acc, form="NPORT-P", filing_date=rep + timedelta(days=50),
+                         report_date=rep, registrant_cik="0000000901", registrant_name="T",
+                         series_id="S000000009", series_name="Example Fund", net_assets=1,
+                         source_file="2026q3_nport.zip"))  # fmt: skip
+    db.add(NportHolding(accession_number="0000000901-26-000011", holding_id="1", cik=AAPL,
+                        matched_by="cusip", cusip="037833100", issuer_name="Apple", title="COM",
+                        balance=1, unit="NS", currency_code="USD", value_usd=100, percentage=1,
+                        payoff_profile="Long", asset_cat="EC"))  # fmt: skip
+    db.add(
+        Form25Notice(
+            accession_number="0001354457-26-001062",
+            cik=AAPL,
+            form_type="25-NSE",
+            filing_date=date(2026, 11, 9),
+            exchange="Nasdaq",
+            classes="debt",
+            description="Senior Notes Due 2026",
+            reason=None,
+            rule_provision=None,
+        )
+    )
+    db.commit()
+    g = hist(client, auth, f"company:{AAPL}")
+    by = {(e["kind"], e["source"], e["target"]): e for e in g["edges"]}
+    beta = next(e for k, e in by.items() if k[0] == "subsidiary_of" and "Beta" in str(
+        next(n["label"] for n in g["nodes"] if n["id"] == e["source"])))  # fmt: skip
+    s = beta["spans"][-1]
+    assert (s["from"], s["to"], s["to_basis"]) == ("2024-11-01", "2025-11-01", "filing")
+    assert s["citation_to"]["accession_number"] == "0000320193-25-000123"
+    stake = by[("activist_stake", "fund:0000102909", f"company:{AAPL}")] if (
+        "activist_stake", "fund:0000102909", f"company:{AAPL}") in by else by[
+        ("activist_stake", "org:0000102909", f"company:{AAPL}")]  # fmt: skip
+    s = stake["spans"][-1]
+    assert (s["from"], s["to"], s["to_basis"]) == ("2025-02-01", "2026-02-01", "filing")
+    fund = by[("fund_holds", "fund:S000000009", f"company:{AAPL}")]
+    s = fund["spans"][-1]
+    assert s["to_basis"] == "filing" and s["citation_to"]["accession_number"] == (
+        "0000000901-26-000012")  # fmt: skip
+    f25 = next(e for e in g["edges"] if e["kind"] == "issues")
+    assert f25["spans"] == [
+        {
+            "from": None,
+            "to": "2026-11-09",
+            "citation_from": None,
+            "citation_to": f25["spans"][0]["citation_to"],
+            "to_basis": "filing",
+        }
+    ]
+    assert "fund_holds" in g["coverage"] and "subsidiary_of" in g["coverage"]
+
+
+def test_13f_quarter_spans_end_by_filing_or_not_reported():
+    from types import SimpleNamespace as N
+
+    from app.services import graph_history as H
+
+    q = [date(2025, 9, 30), date(2025, 12, 31), date(2026, 3, 31), date(2026, 6, 30)]
+    f = {d: N(accession_number=f"a{i}", form_type="13F-HR", filing_date=d) for i, d in enumerate(q)}
+
+    def cite(x):
+        return {"accession_number": x.accession_number}
+
+    # held in Q1 and Q2; filed Q3 without it; held again in Q4 (a new span)
+    spans = H._quarter_spans([(q[0], f[q[0]]), (q[1], f[q[1]]), (q[3], f[q[3]])], q, f, "m", cite)
+    assert [(s["to_basis"], s["citation_to"]) for s in spans] == [
+        ("filing", {"accession_number": "a2"}),
+        (None, None),
+    ]
+    # held in Q1; no 13F at all for Q2: not_reported, ending at Q2's end
+    spans = H._quarter_spans([(q[0], f[q[0]])], q, {q[0]: f[q[0]]}, "m", cite)
+    assert spans[0]["to_basis"] == "not_reported" and spans[0]["to"] == "2025-12-31"
+
+
+def test_history_is_depth_1_without_as_of_and_public_too(client, auth):
+    for params in ({"depth": 2}, {"as_of": "2026-01-01"}):
+        r = client.get(
+            "/v1/graph/neighborhood",
+            headers=auth,
+            params={"node": f"company:{AAPL}", "history": "true", **params},
+        )
+        assert r.status_code == 422 and r.json()["error"]["param"] == "history"
+    pub = client.get("/v1/public/graph/neighborhood",
+                     params={"node": f"company:{AAPL}", "history": "true"})  # fmt: skip
+    assert pub.status_code == 200 and pub.json()["history"] is True and "coverage" in pub.json()
+    assert all("spans" in e for e in pub.json()["edges"])
+
+
+@pytest.mark.parametrize("a,b,same", [
+    ("SUZANO PACKAGING LLC", "SUZANO PACKAGING LLC (indirect)", True),  # G-1b gate S29
+    ("Alpha Ltd", "Alpha Ltd (1)", True),
+    ("Alpha Ltd", "Alpha Ltd *", True),
+    ("Apple (Shanghai) Ltd", "Apple Ltd", False),  # a note inside the name is part of it
+    ("Beta GmbH", "Gamma GmbH", False),
+])  # fmt: skip
+def test_subsidiary_names_match_across_lists_without_trailing_notes(a, b, same):
+    from app.services.graph_history import _sub_key
+
+    assert (_sub_key(a) == _sub_key(b)) is same

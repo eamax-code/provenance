@@ -63,10 +63,14 @@ def _run(fn, param: str):
         raise APIError(404, "not_found", f"No node {exc.args[0]} here.") from exc
 
 
-def _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit):
+def _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit, history=False):
+    if history and (as_of or depth != 1):
+        raise APIError(422, "invalid_parameter", "history works at depth 1 and without as_of.",
+                       details={"param": "history"})  # fmt: skip
     k = _list(kinds, graph.NODE_KINDS, "kinds")
     ek = _list(edge_kinds, graph.EDGE_KINDS, "edge_kinds")
-    return _run(lambda: graph.neighborhood(db, node, depth, k, ek, as_of, limit), "node")
+    return _run(lambda: graph.neighborhood(db, node, depth, k, ek, as_of, limit,
+                                           history=history), "node")  # fmt: skip
 
 
 @router.get(
@@ -74,8 +78,8 @@ def _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit):
     responses={**_ERRORS, 200: {"model": documented.KnowledgeGraphNeighborhoodResponse}},
     summary="A node's neighbourhood: companies, people, funds, securities and places, every "
     "edge cited to its filing",
-    description="Depth 1 or 2, at most 300 nodes; point-in-time with as_of. No scores. "
-    "Contract: docs/contracts/graph.md.",
+    description="Depth 1 or 2, at most 300 nodes; point-in-time with as_of, or every edge with "
+    "its spans with history=true (depth 1). No scores. Contract: docs/contracts/graph.md.",
     dependencies=[Depends(strict_query)],
 )
 def neighborhood(
@@ -85,6 +89,7 @@ def neighborhood(
     kinds: str | None = Query(None, max_length=100, description="Node kinds, comma-separated"),
     edge_kinds: str | None = Query(None, max_length=300, description="Edge kinds"),
     as_of: date | None = Query(None, description="Edges in force on this date"),
+    history: bool = Query(False, description="Every edge ever in force, with its spans"),
     limit: int = Query(150, ge=1, le=graph.MAX_LIMIT),
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
@@ -93,7 +98,7 @@ def neighborhood(
     _demo_check(request, db, settings, node)
     if getattr(request.state, "demo", False):
         depth = 1
-    return _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit)
+    return _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit, history)
 
 
 @router.get(
@@ -162,6 +167,7 @@ def public_neighborhood(
     kinds: str | None = Query(None, max_length=100),
     edge_kinds: str | None = Query(None, max_length=300),
     as_of: date | None = Query(None),
+    history: bool = Query(False),
     limit: int = Query(graph.PUBLIC_LIMIT, ge=1, le=graph.PUBLIC_LIMIT),
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
@@ -173,8 +179,10 @@ def public_neighborhood(
             in _showcase(db, settings)):  # fmt: skip
         raise APIError(404, "not_found", "Only the showcase companies are public; use a free key "
                        "for any node.")  # fmt: skip
-    key = ("graph", node, kinds, edge_kinds, as_of, limit)
-    return _cached(key, lambda: _neighborhood(db, node, 1, kinds, edge_kinds, as_of, limit))
+    key = ("graph", node, kinds, edge_kinds, as_of, limit, history)
+    return _cached(
+        key, lambda: _neighborhood(db, node, 1, kinds, edge_kinds, as_of, limit, history)
+    )
 
 
 def prewarm(settings: Settings) -> int:
@@ -205,7 +213,7 @@ def start_prewarm(settings: Settings) -> None:
     def run():
         try:
             n = prewarm(settings)
-            logging.getLogger("app.graph").info("graph prewarm done", extra={"expanded": n})
+            logging.getLogger("app.graph").warning("graph prewarm done: %d expansions", n)
         except Exception:  # noqa: BLE001 - a cold cache is only slower
             logging.getLogger("app.graph").exception("graph prewarm failed")
 

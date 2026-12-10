@@ -1912,6 +1912,8 @@ export interface KnowledgeGraphNeighborhoodResponse {
   center: string;
   depth: number;
   as_of: string | null;
+  history?: boolean;
+  coverage?: Record<string, Record<string, string>> | null;
   nodes: Array<KnowledgeGraphNode>;
   edges: Array<KnowledgeGraphEdge>;
   truncated: boolean;
@@ -1956,9 +1958,9 @@ export interface KnowledgeGraphPathResponse {
 }
 
 export interface KnowledgeGraphSpan {
-  from: string;
+  from: string | null;
   to: string | null;
-  citation_from: KnowledgeGraphCitation;
+  citation_from: KnowledgeGraphCitation | null;
   citation_to: KnowledgeGraphCitation | null;
   to_basis: string | null;
 }
@@ -5129,7 +5131,7 @@ export class ProvenanceClient {
   }
 
   /** A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing (GET /v1/graph/neighborhood) */
-  connectionsNeighborhood(query: { node: string; depth?: number; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
+  connectionsNeighborhood(query: { node: string; depth?: number; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; history?: boolean; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
     return this.request("GET", `/v1/graph/neighborhood`, query, undefined, "json") as Promise<KnowledgeGraphNeighborhoodResponse>;
   }
 
@@ -5389,7 +5391,7 @@ export class ProvenanceClient {
   }
 
   /** A showcase company's depth-1 neighbourhood, without a key (public) (GET /v1/public/graph/neighborhood) */
-  publicPublicNeighborhood(query: { node: string; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
+  publicPublicNeighborhood(query: { node: string; kinds?: string | null; edge_kinds?: string | null; as_of?: string | null; history?: boolean; limit?: number }): Promise<KnowledgeGraphNeighborhoodResponse> {
     return this.request("GET", `/v1/public/graph/neighborhood`, query, undefined, "json") as Promise<KnowledgeGraphNeighborhoodResponse>;
   }
 

@@ -1036,7 +1036,10 @@ _expand_cache: dict[tuple, tuple[float, tuple]] = {}
 
 
 def clear_cache() -> None:
+    from app.services import graph_history
+
     _expand_cache.clear()
+    graph_history._memo.clear()
 
 
 def expand(ctx: Ctx, node: dict, cap: int, lite: bool = False) -> tuple[list, dict, dict]:
@@ -1179,9 +1182,11 @@ def _filters(kinds: list[str] | None, edge_kinds: list[str] | None):
 
 def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | None = None,
                  edge_kinds: list[str] | None = None, as_of: date | None = None,
-                 limit: int = 150) -> dict:  # fmt: skip
+                 limit: int = 150, history: bool = False) -> dict:  # fmt: skip
     ctx = Ctx(db, as_of)
     center = resolve(ctx, node_id)
+    if history:
+        return _history(ctx, center, kinds, edge_kinds, limit)
     ok = _filters(kinds, edge_kinds)
     nodes: dict[str, dict] = {center["id"]: center}
     edges: dict[str, dict] = {}
@@ -1254,6 +1259,49 @@ def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | N
         "kept_by": kept_by,
         "ordering": "nodes by edge_count in this response, then label; a count, not a score",
         "notes": NOTES,
+    }  # fmt: skip
+
+
+def _history(ctx: Ctx, center: dict, kinds, edge_kinds, limit: int) -> dict:
+    """G-1b: depth 1, every edge ever in force, with spans (app/services/graph_history.py)."""
+    from app.services import graph_history
+
+    ok = _filters(kinds, edge_kinds)
+    pairs, available, kept_by, coverage = graph_history.history_expand(ctx, center, limit - 1)
+    nodes = {center["id"]: center}
+    edges: dict[str, dict] = {}
+    omitted: dict[str, int] = defaultdict(int)
+    for e, nb in pairs:
+        if not ok(e, nb):
+            continue
+        if nb["id"] not in nodes and len(nodes) >= limit:
+            omitted[nb["kind"]] += 1
+            continue
+        nodes.setdefault(nb["id"], nb)
+        e = dict(e)
+        e["since"] = e["until"] = e["last_seen"] = None
+        edges.setdefault(e["id"], e)
+    for k, n in available.items():
+        shown = sum(1 for e in edges.values() if e["kind"] == k)
+        if n > shown:
+            omitted[_kind_of_neighbours(pairs, k)] += n - shown
+    counts = _edge_counts(edges)
+    for n in nodes.values():
+        n["edge_count"] = counts.get(n["id"], 0)
+    ordered = [center] + sorted((n for n in nodes.values() if n is not center),
+                                key=lambda n: (-n["edge_count"], n["label"].lower()))  # fmt: skip
+    return {
+        "center": center["id"], "depth": 1, "as_of": None, "history": True,
+        "coverage": coverage, "nodes": ordered, "edges": list(edges.values()),
+        "truncated": any(v > 0 for v in omitted.values()),
+        "counts": {"nodes_by_kind": _by(n["kind"] for n in ordered),
+                   "edges_by_kind": _by(e["kind"] for e in edges.values()),
+                   "omitted_nodes_by_kind": {k: v for k, v in omitted.items() if v}},
+        "kept_by": kept_by,
+        "ordering": "nodes by edge_count in this response, then label; a count, not a score",
+        "notes": NOTES + ["History: each edge's spans say when a filing first showed it and the "
+                          "filing (or rule) that ended it; before coverage[kind].from nothing "
+                          "is loaded for that kind."],
     }  # fmt: skip
 
 

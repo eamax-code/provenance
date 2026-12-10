@@ -1887,6 +1887,8 @@ class KnowledgeGraphNeighborhoodResponse(TypedDict, total=False):
     center: str
     depth: int
     as_of: str | None
+    history: bool
+    coverage: dict[str, dict[str, str]] | None
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]
     truncated: bool
@@ -1921,7 +1923,7 @@ class KnowledgeGraphPath(TypedDict, total=False):
 KnowledgeGraphPathResponse = TypedDict("KnowledgeGraphPathResponse", {"from": "str", "to": "str", "as_of": "str", "max_hops": "int", "found": "bool", "complete": "bool", "searched_hops": "int", "paths": "list[KnowledgeGraphPath]", "notes": "list[str]"}, total=False)
 
 
-KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str", "to": "str | None", "citation_from": "KnowledgeGraphCitation", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None"}, total=False)
+KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str | None", "to": "str | None", "citation_from": "KnowledgeGraphCitation | None", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None"}, total=False)
 
 
 class LatestFilingCard(TypedDict, total=False):
@@ -5303,12 +5305,13 @@ class Operations:
         kinds: str | None = None,
         edge_kinds: str | None = None,
         as_of: str | date | None = None,
+        history: bool | None = None,
         limit: int | None = None,
     ) -> KnowledgeGraphNeighborhoodResponse:
         """A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing
 
         GET /v1/graph/neighborhood"""
-        return self._call("GET", "/v1/graph/neighborhood", {"node": node, "depth": depth, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "limit": limit})
+        return self._call("GET", "/v1/graph/neighborhood", {"node": node, "depth": depth, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "history": history, "limit": limit})
 
     def connections_nodes(
         self,
@@ -5795,12 +5798,13 @@ class Operations:
         kinds: str | None = None,
         edge_kinds: str | None = None,
         as_of: str | date | None = None,
+        history: bool | None = None,
         limit: int | None = None,
     ) -> KnowledgeGraphNeighborhoodResponse:
         """A showcase company's depth-1 neighbourhood, without a key (public)
 
         GET /v1/public/graph/neighborhood"""
-        return self._call("GET", "/v1/public/graph/neighborhood", {"node": node, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "limit": limit})
+        return self._call("GET", "/v1/public/graph/neighborhood", {"node": node, "kinds": kinds, "edge_kinds": edge_kinds, "as_of": as_of, "history": history, "limit": limit})
 
     def search_all(
         self,

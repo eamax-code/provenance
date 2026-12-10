@@ -2878,11 +2878,13 @@ class KnowledgeGraphCitation(_Documented):
 
 
 class KnowledgeGraphSpan(_Documented):
-    from_: str = Field(..., alias="from")
+    from_: str | None = Field(..., alias="from")
     to: str | None
-    citation_from: KnowledgeGraphCitation
+    citation_from: KnowledgeGraphCitation | None
     citation_to: KnowledgeGraphCitation | None
-    to_basis: str | None = Field(description="filing or two_years_without_filing; null if open")
+    to_basis: str | None = Field(
+        description="filing, two_years_without_filing or not_reported; null while in force"
+    )
 
 
 class KnowledgeGraphNode(_Documented):
@@ -2918,6 +2920,10 @@ class KnowledgeGraphNeighborhoodResponse(_Documented):
     center: str
     depth: int
     as_of: str | None
+    history: bool = False
+    coverage: dict[str, dict[str, str]] | None = Field(
+        None, description="History mode: where each edge kind's history starts (from)"
+    )
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]
     truncated: bool

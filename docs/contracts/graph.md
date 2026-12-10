@@ -27,8 +27,7 @@ data is read for it. For the three.js page (G-2) and API callers.
   {limit}}`. A person result is name, CIK and roles as filed (attrs.roles, e.g.
   `["Director at Apple Inc."]`), and nothing more.
 - `GET /v1/public/graph/neighborhood`: keyless, depth 1 only, `limit` ≤ 100, the showcase
-  companies only, cached. It takes `as_of` (and `history` once G-1b lands). `path` and `nodes`
-  are keyed only.
+  companies only, cached. It takes `as_of` and `history`. `path` and `nodes` are keyed only.
 - A node id that names nothing here is a 404 (`not_found`). A malformed id is a 422 whose error
   names the parameter (`error.param`).
 
@@ -93,33 +92,53 @@ Ids are typed, `kind:key`:
 - One edge per (kind, source, target). Where several filings show it, the citation is the latest
   filed by `as_of`, `since` the earliest.
 
-## History mode (G-1b, the next change: not served yet)
+## History mode (G-1b)
 
-`history=true` will return, within the depth, every edge that was in force at any time, each with
-`spans` instead of a single `since`/`until`:
+`history=true` on `/v1/graph/neighborhood` (and on the public twin): every edge that was ever in
+force around the node, each with its `spans`.
+- Depth 1 only. It cannot be combined with `as_of`: either gives a 422 with `error.param`
+  `history`.
+- `since`, `until` and `last_seen` are null in this mode.
 
 ```json
-"spans": [{"from": "2019-02-15", "to": "2023-05-01",
-           "citation_from": {"form": "13F-HR", "filed_date": "2019-02-14", "accession_number": "...", "url": "https://www.sec.gov/Archives/..."},
-           "citation_to": {"form": "13F-HR", "filed_date": "2023-08-14", "accession_number": "...", "url": "..."},
+"spans": [{"from": "2025-11-12", "to": "2026-05-12",
+           "citation_from": {"form": "13F-HR", "filed_date": "2025-11-12", "accession_number": "...", "url": "https://www.sec.gov/Archives/..."},
+           "citation_to": {"form": "13F-HR", "filed_date": "2026-05-12", "accession_number": "...", "url": "..."},
            "to_basis": "filing"},
-          {"from": "2024-11-14", "to": null, "citation_from": {...}, "citation_to": null, "to_basis": null}]
+          {"from": "2026-08-14", "to": null, "citation_from": {...}, "citation_to": null, "to_basis": null}]
 ```
 
-- `from` is the date of the filing that first shows the edge. `to` is null while the edge is
-  still in force.
-- `to_basis` says how a span ended:
-  - `filing`: a filing shows it ended (`citation_to` is that filing), such as a 13F quarter
-    without the position, an Exhibit 21 without the subsidiary, a 13D/G below the threshold, or
-    an 8-K item 5.02 departure;
-  - `two_years_without_filing`: an insider role, on the rule above, so `to` is the last filing
-    plus two years and `citation_to` is null.
-- 13F and N-PORT: consecutive reported periods merge into one span, and a missed period opens a
-  new one.
-- The client filters spans by date for its scrubber. The node cap applies to the union, with
-  `truncated` and the counts as usual.
-- p95 target for history: 600 ms at depth 1, measured in the gate record. The 300 ms target is
-  for plain `as_of`.
+- An edge is in force on date d when `from <= d` (or `from` is null) and (`to` is null or
+  `d < to`).
+- `from` is the date of the filing that first shows the edge. It is null when the start is not
+  known: a Form 25 class was listed until that filing, from an unknown date.
+- `to` is null while the edge is in force.
+
+`to_basis` says how a span ended:
+
+| to_basis | means | citation_to |
+|---|---|---|
+| `filing` | a filing shows the end: a Form 3/4/5 by the owner at the issuer without the role, an 8-K item 5.02 departure, the next 13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G below 5%, a Form 25 | that filing |
+| `two_years_without_filing` | an insider role with no departure on file; `to` is the last filing plus two years | null |
+| `not_reported` | the 13F manager filed no 13F holdings report (13F-HR) for the next quarter; `to` is that quarter's end | null |
+
+- 13F and N-PORT: consecutive periods merge into one span, and a gap opens a new one. For an
+  insider role, two years without a filing opens a new span.
+- Exhibit 21 names are matched across lists without trailing notes, so "SUBSIDIARY LLC
+  (indirect)" is the same subsidiary.
+- `located_in` and `same_ein` carry one span, `{"from": null, "to": null}`
+  (`point_in_time: false`).
+- `coverage` gives, per edge kind, where history starts (`{"holds": {"from": "2025-09-30"},
+  ...}`). Before it nothing is loaded, which is not the same as absent:
+  - 13F: from the first quarter loaded for at least half the busiest quarter's managers;
+  - N-PORT: the same rule, by series and report quarter;
+  - insiders and Exhibit 21: their first filing held for that company.
+- Caps: the node cap applies to the union. Holdings are kept by the largest value as filed in
+  any span, and stakes by the largest percent (`kept_by`).
+- Measured: cold p95 139 ms on 29 random centres; about 450–650 ms for the largest
+  companies (target 600 ms).
+- Gate: 30 random spans checked at both ends, 1 wrong (fixed); see
+  provenance-review/2026-12-10/g1/.
 
 ## Response
 

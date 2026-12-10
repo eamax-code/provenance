@@ -662,7 +662,7 @@ Parameters:
 
 A node's neighbourhood: companies, people, funds, securities and places, every edge cited to its filing
 
-Depth 1 or 2, at most 300 nodes; point-in-time with as_of. No scores. Contract: docs/contracts/graph.md.
+Depth 1 or 2, at most 300 nodes; point-in-time with as_of, or every edge with its spans with history=true (depth 1). No scores. Contract: docs/contracts/graph.md.
 
 Parameters:
 - `node` (query, required; string, max length 60): A node id, e.g. company:0000320193
@@ -670,6 +670,7 @@ Parameters:
 - `kinds` (query, optional; string, max length 100): Node kinds, comma-separated
 - `edge_kinds` (query, optional; string, max length 300): Edge kinds
 - `as_of` (query, optional; string): Edges in force on this date
+- `history` (query, optional; boolean, default False): Every edge ever in force, with its spans
 - `limit` (query, optional; integer, min 1, max 300, default 150)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
@@ -1022,6 +1023,7 @@ Parameters:
 - `kinds` (query, optional; string, max length 100)
 - `edge_kinds` (query, optional; string, max length 300)
 - `as_of` (query, optional; string)
+- `history` (query, optional; boolean, default False)
 - `limit` (query, optional; integer, min 1, max 100, default 100)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
