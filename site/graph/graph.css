@@ -107,7 +107,7 @@
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) { .gx-panel { transition: none; } }
 @media (max-width: 860px) {
   .gx-time { grid-template-columns: auto auto minmax(0, 1fr) auto; } .gx-time #gx-today { grid-column: 1 / -1; justify-self: start; }
-  .gx-keyfloat { left: 8px; bottom: 8px; }
+  .gx-keyfloat { position: static; max-width: none; } /* below the canvas, between it and the sheet: the canvas keeps its size */
   /* a compact bar, so the graph shows above the sheet: the field names go to screen readers, the placeholders say them */
   .gx { gap: 8px; } .gx-bar { gap: 8px; } .gx-h { font-size: 1.05rem; margin: 0; flex-basis: 100%; }
   .gx-find { flex-basis: 100%; max-width: none; } .gx-find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

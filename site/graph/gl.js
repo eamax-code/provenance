@@ -188,7 +188,7 @@ export function mount(host, o) {
       const t = totals[a.fam], isOpen = a.fam === open, text = RINGS[a.fam].name + ' · ' + (isOpen && t && t.shown < t.total ? t.shown + ' of ' + t.total : a.count);
       if (span.dataset.text !== text + isOpen) {
         span.dataset.text = text + isOpen;
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'gx-fam-btn'; b.textContent = text; b.setAttribute('aria-expanded', String(isOpen));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'gx-fam-btn'; b.dataset.fam = a.fam; b.textContent = text; b.setAttribute('aria-expanded', String(isOpen));
         b.setAttribute('aria-label', (isOpen ? 'Fold ' : 'Open ') + RINGS[a.fam].name + ', ' + a.count); b.addEventListener('click', () => o.onFamily(a.fam));
         span.replaceChildren(b);
         if (isOpen && t && t.shown < t.total) { const s = document.createElement('button'); s.type = 'button'; s.className = 'gx-ring-all'; s.textContent = 'show all'; s.addEventListener('click', () => o.onShowAll(a.fam)); span.append(' · ', s); }
@@ -210,21 +210,45 @@ export function mount(host, o) {
     // what is drawn and the families' names, with room beyond the open family's arcs for its names, to 80%
     const pts = Object.entries(target).map(([id, p]) => { const r = Math.hypot(p[0], p[2]) || 1, k = (rg[id] || {}).ring === open && id !== center ? (r + 5) / r : 1; return [p[0] * k, p[1], p[2] * k]; }).concat(aggs.map(famAt));
     if (pts.length < 2) return;
-    // a family's name keeps its width in pixels at any zoom, so the graph is fitted into what the widest name off to
-    // one side leaves of the 80% across (never under 40%), and to 80% top to bottom
-    const W = canvas.clientWidth || 800, lab = [0, 0];
+    // names keep their pixel width: the graph gets what the widest name each side leaves of 80% across (40% at least)
+    const W = canvas.clientWidth || 800, H = canvas.clientHeight || 500, lab = [0, 0], hl = 50 / H, save = view.r;
     for (const a of aggs) { const p = famAt(a); if (a.fam === open || Math.abs(p[2]) > 0.85 * Math.hypot(p[0], p[2])) continue; const f = famLabels.get(a.fam); lab[p[0] < 0 ? 0 : 1] = Math.max(lab[p[0] < 0 ? 0 : 1], ((f ? measure(f)[0] : (RINGS[a.fam].name.length + 5) * 7.5) + 12) * 2 / W); }
-    const tx = Math.max(0.4, 0.8 - (lab[0] + lab[1]) / 2), save = view.r; let d = 60;
-    cam.clearViewOffset(); let cx = 0, cy = 0;
-    for (let k = 0; k < 3; k++) {
-      view.r = d; camera(); cam.updateMatrixWorld(); let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
-      for (const t of pts) { V.set(t[0], t[1], t[2]).project(cam); x0 = Math.min(x0, V.x); x1 = Math.max(x1, V.x); y0 = Math.min(y0, V.y); y1 = Math.max(y1, V.y); }
-      const e = Math.max(0.06, (x1 - x0) / 2 / tx, (y1 - y0) / 2 / 0.8); cx = (x0 + x1) / 2 / e; cy = (y0 + y1) / 2 / e;
-      d = Math.min(400, Math.max(14, d * e));
+    // fitted into R (canvas pixels): camera distance, shift, and the box taken, names included (NDC)
+    const run = (R) => {
+      const hw = (R[2] - R[0]) / W, hh = (R[3] - R[1]) / H, rx = (R[0] + R[2]) / W - 1, ry = 1 - (R[1] + R[3]) / H;
+      const tx = Math.max(0.4 * hw, 0.8 * hw - (lab[0] + lab[1]) / 2), ty = 0.8 * hh; let d = 60, cx = 0, cy = 0, e = 1, X = [0, 0, 0, 0];
+      view.ox = view.oy = 0; cam.clearViewOffset(); // measured unshifted: camera() would re-apply the last fit's shift
+      for (let k = 0; k < 3; k++) {
+        view.r = d; camera(); cam.updateMatrixWorld(); X = [1, 1, -1, -1];
+        for (const t of pts) { V.set(t[0], t[1], t[2]).project(cam); X = [Math.min(X[0], V.x), Math.min(X[1], V.y), Math.max(X[2], V.x), Math.max(X[3], V.y)]; }
+        e = Math.max(0.06, (X[2] - X[0]) / 2 / tx, (X[3] - X[1]) / 2 / ty); cx = (X[0] + X[2]) / 2 / e; cy = (X[1] + X[3]) / 2 / e;
+        d = Math.min(400, Math.max(14, d * e));
+      }
+      const ox = rx - cx, oy = ry - cy; return { d, ox, oy, b: [X[0] / e + ox - lab[0], X[1] / e + oy - hl, X[2] / e + ox + lab[1], X[3] / e + oy + hl] };
+    };
+    // the whole canvas; if that reaches under the open key, slid right or up (a little smaller if need be), else the
+    // clear part beside the key
+    let f = run([0, 0, W, H]); const kq = host.querySelector('.gx-keyfloat[open]');
+    if (kq) {
+      const c = canvas.getBoundingClientRect(), q = kq.getBoundingClientRect(), k = [(q.left - c.left) / W * 2 - 1, 1 - (q.bottom - c.top) / H * 2, (q.right - c.left) / W * 2 - 1, 1 - (q.top - c.top) / H * 2];
+      const g = [f.b[0] + lab[0], f.b[1] + hl, f.b[2] - lab[1], f.b[3] - hl], ov = (b) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1];
+      let z = 1;
+      for (; z > 0.55; z -= 0.08) { // a little smaller each time, until a slide clears the key
+        const b = [g[0] * z - lab[0], g[1] * z - hl, g[2] * z + lab[1], g[3] * z + hl]; let dx = 0, dy = 0;
+        if (ov(b)) { const sx = k[2] + 0.03 - b[0], sy = k[3] + 0.03 - b[1], okx = b[2] + sx <= 0.98, oky = b[3] + sy <= 0.98; if (okx && (!oky || sx <= sy)) dx = sx; else if (oky) dy = sy; else continue; }
+        f.d /= z; f.ox = f.ox * z + dx; f.oy = f.oy * z + dy; break;
+      }
+      if (z <= 0.55) f = run(clear(W, H, c, q));
     }
-    view.ox = -cx; view.oy = -cy;
-    view.r = save; view.tr = d;
+    view.ox = f.ox; view.oy = f.oy; view.r = save; view.tr = f.d;
   }
+  // the larger (by its smaller side) of the parts right of the key and above it, in canvas pixels
+  function clear(W, H, c, q) {
+    const right = [q.right - c.left + 8, 0, W, H], above = [0, 0, W, q.top - c.top - 8];
+    const m = (r) => Math.min(r[2] - r[0], r[3] - r[1]); return m(right) >= m(above) ? right : above;
+  }
+  // for the checks: every node's and hub's box on the screen, as drawn
+  canvas.gxBoxes = () => { const c = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight, b = (p, r) => { V.set(p[0], p[1], p[2]).project(cam); const x = (V.x + 1) / 2 * w + c.left, y = (1 - V.y) / 2 * h + c.top; V.set(p[0] + r, p[1], p[2]).project(cam); const q = Math.abs((V.x + 1) / 2 * w + c.left - x); return { left: x - q, right: x + q, top: y - q, bottom: y + q }; }; return nodes.map((n) => b(at(n.id), scale(n))).concat(aggs.map((a) => b(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a)))); };
   function camera() {
     cam.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi), view.r * Math.sin(view.phi) * Math.cos(view.theta));
     cam.lookAt(0, 0, 0);
@@ -237,6 +261,7 @@ export function mount(host, o) {
     if (!userMoved) fit(); kick();
   }
   new ResizeObserver(resize).observe(host);
+  host.addEventListener('toggle', (e) => { if (e.target.id === 'gx-key' && !userMoved) { fit(); kick(); } }, true); // the key opened or closed: refit round it
 
   /* the loop: frames only while something moves */
   let raf = 0, t0 = performance.now();

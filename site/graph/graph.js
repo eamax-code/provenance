@@ -348,7 +348,7 @@ function legend() {
   if (capped.length) $('gx-legend').append(el('p', { class: 'gx-capped' }, capped.flatMap(([f, t], i) => [i ? ' · ' : '', RINGS[f].name + ': the first ' + t.shown + ' of ' + t.total + ' shown. ', el('button', { type: 'button', class: 'linkish', text: 'Show all ' + t.total, on: { click: () => showAll(f) } })])));
   $('gx-notes').textContent = (m.notes || []).join(' ');
   const shown = new Set([...G.nodes.values()].map((n) => n.kind)), fams = new Set([...G.edges.values()].map((e) => FAMILY[e.kind] || 'rel'));
-  let key = $('gx-key'); if (!key) { key = el('details', { class: 'gx-keyfloat', id: 'gx-key' }); let seen = false; try { seen = localStorage.getItem('gx-key-seen') === '1'; localStorage.setItem('gx-key-seen', '1'); } catch (e) {} if (!seen && !matchMedia('(max-width: 860px)').matches) key.open = true; $('gx-canvas').append(key); }
+  let key = $('gx-key'); if (!key) { key = el('details', { class: 'gx-keyfloat', id: 'gx-key' }); let seen = false; try { seen = localStorage.getItem('gx-key-seen') === '1'; localStorage.setItem('gx-key-seen', '1'); } catch (e) {} if (!seen && FANS) key.open = true; if (FANS) $('gx-canvas').append(key); else $('gx-canvas').after(key); } // on a phone the key opens below the canvas, never over it
   const line = (f, t) => el('li', {}, [el('i', { class: 'gx-ln gx-ln-' + f, 'aria-hidden': 'true' }), t]);
   fill(key, [el('summary', { text: 'Key' }),
     el('ul', {}, Object.entries(KINDS).filter(([k]) => shown.has(k)).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]))),
