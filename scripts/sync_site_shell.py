@@ -91,7 +91,10 @@ CANONICAL = {
     "legal/acceptable-use/index.html": "/legal/acceptable-use/",
     "legal/data-sources/index.html": "/legal/data-sources/",
 }
-NOINDEX = ("not-found.html", "error.html", "account/verify/index.html", "nonprofits/org/index.html")  # org: no server head yet
+NOINDEX = ("not-found.html", "error.html", "account/verify/index.html")
+# nonprofits/org/index.html carries the shared tags: its server head (NP SSR, pv 03e50d3/74a4dc6) rewrites title,
+# description, og:title and og:description and adds canonical and og:url for a known organization; the page keeps its
+# own hand-written noindex, which the server drops for a known one and keeps on the 404 for an unknown id
 # nonprofit pages (ticket 12): the footer names the IRS and the CRA, and says what the nonprofit data is not, never
 # "investment advice" (PM); the rest of the footer as everywhere
 NONPROFIT = ("nonprofits/index.html", "nonprofits/org/index.html")
