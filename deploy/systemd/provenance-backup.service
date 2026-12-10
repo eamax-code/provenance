@@ -1,0 +1,16 @@
+# The nightly production backup to the Storage Box (deploy/backup_prod.py, P4).
+# Install: docs/runbook-hetzner.md ("Backups"). The checkout lives at /opt/provenance.
+[Unit]
+Description=Provenance nightly backup to the Storage Box
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/provenance
+EnvironmentFile=/opt/provenance/deploy/.env.prod
+ExecStart=/usr/bin/python3 /opt/provenance/deploy/backup_prod.py
+StandardOutput=append:/var/log/provenance-backup.log
+StandardError=append:/var/log/provenance-backup.log
+Nice=10
+IOSchedulingClass=idle

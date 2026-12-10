@@ -1,0 +1,11 @@
+# 02:30 UTC daily, between the SEC poller's runs; Persistent catches a night the server was off.
+[Unit]
+Description=Provenance nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

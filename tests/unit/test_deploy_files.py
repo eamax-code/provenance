@@ -82,3 +82,20 @@ def test_staging_publishes_only_loopback_and_keeps_its_env_file_out_of_git():
     assert "env_file: !override .env.staging" in staging
     ignore = (DEPLOY.parent / ".gitignore").read_text()
     assert re.search(r"^\.env\.\*$|^deploy/\.env\.staging$|^\.env\*$", ignore, re.M), "env ignored"
+
+
+def test_the_backup_runs_nightly_and_its_freshness_check_hourly():
+    # P4 (PM, 11 Dec): a failed nightly alerts from the run itself, a missing one from the check
+    units = DEPLOY / "systemd"
+    run = (units / "provenance-backup.service").read_text()
+    chk = (units / "provenance-backup-check.service").read_text()
+    assert "ExecStart=/usr/bin/python3 /opt/provenance/deploy/backup_prod.py\n" in run
+    assert "deploy/backup_prod.py --check" in chk
+    for unit in (run, chk):
+        assert "EnvironmentFile=/opt/provenance/deploy/.env.prod" in unit
+    assert "OnCalendar=*-*-* 02:30:00 UTC" in (units / "provenance-backup.timer").read_text()
+    assert "OnCalendar=hourly" in (units / "provenance-backup-check.timer").read_text()
+    example = (DEPLOY / ".env.prod.example").read_text()
+    for name in ("STORAGE_BOX_TARGET", "STORAGE_BOX_PORT", "STORAGE_BOX_SSH_KEY",
+                 "ALERT_WEBHOOK_URL"):  # fmt: skip
+        assert f"\n{name}=\n" in example

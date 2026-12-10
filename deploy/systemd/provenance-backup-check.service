@@ -1,0 +1,10 @@
+# Alerts when no "backup ok" for 26 hours: a missing nightly is as bad as a failed one (PM, 11 Dec).
+[Unit]
+Description=Provenance backup freshness check
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/provenance/deploy/.env.prod
+ExecStart=/usr/bin/python3 /opt/provenance/deploy/backup_prod.py --check
+StandardOutput=append:/var/log/provenance-backup.log
+StandardError=append:/var/log/provenance-backup.log
