@@ -718,3 +718,22 @@ def test_a_role_reopened_after_two_years_without_a_filing_is_first_loaded():
         ("2021-10-28", "two_years_without_filing", "filing"),
         ("2025-03-31", None, "first_loaded"),
     ]
+
+
+def test_a_netted_end_cites_the_filing_of_the_date_that_turned_the_position_off():
+    # the passing gate's one error (seed 20261254, S11): ADAR1's Q3 2026 original (filed
+    # 2026-11-16) lacks Yarrow, and a NEW HOLDINGS amendment the same day lists other names; the
+    # end is the original's, not the amendment's
+    from app.services import graph_history as H
+
+    cite = lambda x: x.accession_number  # noqa: E731
+    q2, q3 = date(2026, 6, 30), date(2026, 9, 30)
+    steps = {q2: [(_n("0001940272-26-000015", "13F-HR", date(2026, 8, 14)), True)],
+             q3: [(_n("0001940272-26-000033", "13F-HR", date(2026, 11, 16)), False),
+                  (_n("0001940272-26-000034", "13F-HR/A", date(2026, 11, 16)), False)]}  # fmt: skip
+    (s,) = H._quarter_spans([], [q2, q3], {}, "0001940272", cite, steps=steps)
+    assert (s["to"], s["citation_to"], s["to_basis"]) == (
+        "2026-11-16",
+        "0001940272-26-000033",
+        "filing",
+    )

@@ -89,11 +89,12 @@ def _replay(obs: list[tuple], cite) -> list[dict]:
         for _, period, held, f in group:
             if latest is not None and period < latest:
                 continue  # an older period, superseded by a later report already in force
+            if held != held_now:  # this filing turns it on or off
+                if held:
+                    on = f
+                else:
+                    off = f  # None: a period with no report
             latest, held_now, applied = period, held, True
-            if held:
-                on = on or f  # the first filing of the date that shows it
-            else:
-                off = f  # the last filing of the date without it (None: not reported)
         if held_now and not was:
             start = (d, on, "filing" if seen else "first_loaded")
         elif was and not held_now:
