@@ -155,6 +155,8 @@ def test_a_failed_nightly_logs_and_alerts(box, hook, monkeypatch, capsys):
     assert bp.main() == 1
     assert "backup FAILED: pg_dump exited 1" in capsys.readouterr().out
     assert hook and "FAILED: pg_dump exited 1" in hook[0]["text"]
+    # Slack reads "text", Discord only "content" (P7): the app's own alerts send both
+    assert hook[0]["content"] == hook[0]["text"]
     assert names(box) == []  # nothing uploaded
 
 
@@ -273,3 +275,15 @@ def test_the_drill_fails_cleanly_on_a_wrong_passphrase(box, monkeypatch, tmp_pat
     out = capsys.readouterr().out
     assert "restore drill FAILED: cannot decrypt" in out, out
     assert not any("run" in c for c in ran)  # it stopped before any container
+
+
+def test_an_empty_name_in_the_env_file_means_the_default(monkeypatch):
+    # P7: systemd's EnvironmentFile passes "BACKUP_DIR=" as an empty string; taken as a value,
+    # the dump folder was "" (the working directory) and the ssh port ""
+    for name in ("BACKUP_DIR", "STORAGE_BOX_PORT", "BACKUP_STATE"):
+        monkeypatch.setenv(name, "")
+    assert bp.env("BACKUP_DIR", "/var/backups/provenance") == "/var/backups/provenance"
+    assert bp.env("STORAGE_BOX_PORT", "23") == "23"
+    monkeypatch.setenv("BACKUP_PASSPHRASE_FILE", "")
+    with pytest.raises(bp.Failed, match="BACKUP_PASSPHRASE_FILE is not set"):
+        bp.env("BACKUP_PASSPHRASE_FILE")

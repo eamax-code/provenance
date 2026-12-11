@@ -115,3 +115,16 @@ def test_every_log_is_rotated(tmp_path):
     assert "/var/log/provenance-backup.log" in rule
     for word in ("weekly", "rotate", "compress", "missingok", "copytruncate"):
         assert word in rule, word
+
+
+def test_every_name_the_backup_scripts_read_is_in_the_example():
+    # P7: BACKUP_PASSPHRASE_FILE (added with encryption) was read by backup_prod.py but missing
+    # from the example, so an owner filling in the example would meet it only as a failed night
+    example = (DEPLOY / ".env.prod.example").read_text()
+    for script in ("backup_prod.py",):  # restore_drill.py reads its settings through it
+        text = (DEPLOY / script).read_text()
+        names = set(re.findall(r"""(?:env|environ\.get|environ\[)\(?["']([A-Z][A-Z0-9_]+)["']""",
+                               text))  # fmt: skip
+        assert names, script
+        missing = sorted(n for n in names if f"\n{n}=\n" not in example)
+        assert not missing, f"{script} reads {missing}, not in deploy/.env.prod.example"

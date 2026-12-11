@@ -51,8 +51,9 @@ class Failed(Exception):
 
 
 def env(name: str, default: str | None = None) -> str:
-    value = os.environ.get(name, default)
-    if value is None:
+    # an empty value is unset: systemd's EnvironmentFile passes "NAME=" from the env file as ""
+    value = os.environ.get(name) or default
+    if not value:
         raise Failed(f"{name} is not set")
     return value
 
@@ -66,7 +67,9 @@ def alert(text: str) -> None:
     if not url:
         say("no ALERT_WEBHOOK_URL set; the failure is only logged")
         return
-    body = json.dumps({"text": f"Provenance production backup: {text}"}).encode()
+    text = f"Provenance production backup: {text}"
+    # Slack reads "text" and Discord "content", as the app's own alerts send (app/services/alerts)
+    body = json.dumps({"text": text, "content": text}).encode()
     req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
     try:
         urllib.request.urlopen(req, timeout=20).close()

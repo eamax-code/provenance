@@ -22,6 +22,7 @@ import statistics
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import httpx
 
@@ -51,6 +52,10 @@ TARGET_P95_MS = {
     "sections": 500,
     "dividends": 500,
     "screen inactive": 500,
+    # P6 (PM, 11 Dec): the uncached keyless week was brought under 300 ms (p6_calendar.md)
+    "market calendar": 300,
+    "market calendar public": 300,
+    "market ics": 300,
 }
 # the palette's names (ui's check, 2026-11-24) and the read set of 10-K changes
 TERMS = (
@@ -114,11 +119,26 @@ def demo_request_for(i: int, ciks: tuple[str, ...]) -> tuple[str, str, str, dict
     return f"demo {page.split('/')[0]}", "GET", f"/v1/companies/{cik}/{page}", None
 
 
+def keyless_week(i: int, today: date | None = None) -> str:
+    """One of the 31 seven-day ranges of the keyless window (7 days back to 30 ahead)."""
+    start = (today or date.today()) - timedelta(days=7) + timedelta(days=i % 31)
+    return f"from={start}&to={start + timedelta(days=6)}"
+
+
 def requests_for(
     i: int, only: list[str] | None = None, watchlist: str | None = None
 ) -> tuple[str, str, str, dict | None]:
-    """(name, method, path, json body) for the i-th request, over `only` endpoints if given."""
-    cik = CIKS[i % len(CIKS)]
+    """(name, method, path, json body) for the i-th request, over `only` endpoints if given.
+
+    Each endpoint is called on every company in turn: the company advances once per round of
+    the endpoints, so an endpoint count sharing a factor with len(CIKS) cannot pin an endpoint to
+    a few companies (P6: 9 endpoints over 6 companies read only 2 companies each)."""
+    n = len(_plan(0, CIKS[0], only, watchlist))
+    plan = _plan(i, CIKS[(i // n) % len(CIKS)], only, watchlist)
+    return plan[i % len(plan)]
+
+
+def _plan(i: int, cik: str, only, watchlist) -> list[tuple[str, str, str, dict | None]]:
     plan = [
         ("facts", "GET", f"/v1/companies/{cik}/facts?metric=revenue&period=annual&limit=20", None),
         ("screen", "GET", "/v1/facts/screen?metric=revenue&year=2025&limit=50", None),
@@ -155,6 +175,16 @@ def requests_for(
                              f"{('annual', 'quarterly')[i // 6 % 2]}", None),
         ("screen inactive", "GET", "/v1/facts/screen?metric=revenue&year=2025&limit=50"
                                    "&include_inactive=true", None),
+        # P6 (PM, 11 Dec): filings, the graph at both depths and the market calendar, keyed and
+        # keyless (the public page and the .ics feed share the 10-minute body cache)
+        ("filings", "GET", f"/v1/companies/{cik}/filings?limit=20", None),
+        ("graph depth 1", "GET", f"/v1/graph/neighborhood?node=company:{int(cik):010d}&depth=1",
+         None),
+        ("graph depth 2", "GET", f"/v1/graph/neighborhood?node=company:{int(cik):010d}&depth=2",
+         None),
+        ("market calendar", "GET", f"/v1/calendar/market?{keyless_week(i)}", None),
+        ("market calendar public", "GET", f"/v1/public/calendar/market?{keyless_week(i)}", None),
+        ("market ics", "GET", f"/v1/calendar/market.ics?{keyless_week(i)}", None),
     ]  # fmt: skip
     if watchlist:
         plan.append(("watchlist rows", "GET", f"/v1/watchlists/{watchlist}/rows", None))
@@ -166,7 +196,7 @@ def requests_for(
                      None))  # fmt: skip
     if only:
         plan = [p for p in plan if p[0] in only]
-    return plan[i % len(plan)]
+    return plan
 
 
 def pct(values: list[float], q: float) -> float | None:

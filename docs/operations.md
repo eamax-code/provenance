@@ -815,6 +815,40 @@ ms), within the 30 s version recheck. A first attempt used a $999-a-share sale, 
 outlier rule keeps out of value ranking, so it was not seen on a value-sorted page: a fault in
 the drill, not the cache.
 
+## P6 load test (2026-12-11, before the Hetzner deploy)
+
+`scripts/load_smoke.py --rps 25 --seconds 240 --endpoints "search names,company,graph depth
+1,graph depth 2,filings,calendar,market calendar"` with a temporary enterprise key, then the
+keyless calendar pair (`market calendar public,market ics`) at 0.4/s under their per-address
+limits. 2 uvicorn workers, load average 6–7 on the machine from other sessions. Record:
+provenance-review/2026-12-10/prod/p6_report.md.
+
+**Full data** (local Postgres, 20,634 companies and 8.8M filings; a scratch server on cb617ff):
+6,096 requests, **0 errors, 0 non-2xx**. Server-side times after the first 10 seconds:
+
+| Endpoint | p50 ms | p95 ms | p99 ms |
+| --- | --- | --- | --- |
+| /v1/companies/search (names) | 34 | 51 | 58 |
+| /v1/companies/{cik} and /calendar (one route template in the log) | 15 | 25 | 32 |
+| /v1/graph/neighborhood, depth 1 and 2 | 24 | 44 | 50 |
+| /v1/companies/{cik}/filings | 13 | 23 | 28 |
+| /v1/calendar/market (the 31 weeks of the keyless window) | 8 | 16 | 32 |
+| /v1/public/calendar/market | 7 | 15 | 17 |
+| /v1/calendar/market.ics | 10 | 18 | 28 |
+
+Client-side p95 over the whole run, per endpoint: search 60, company 49, graph depth 1 33,
+graph depth 2 55, filings 30, calendar 34, market calendar 37 ms.
+
+**Cold start:** all 88 requests over 500 ms came in the first 5 seconds after the server
+started (up to 4.3 s), before the caches, the calendar's window inputs and the connection pools
+were warm. None came after. A deploy or restart pays this once; the uptime monitor's first checks
+absorb most of it.
+
+**Staging** (the production stack: Caddy, APP_ENV=production, image 2c709dc, the 40-company
+subset): 6,096 requests, 0 errors, every p95 under 36 ms. The subset makes the graph and the
+calendar small, so the full-data numbers are the ones to compare on the server (runbook-hetzner.md
+6.3).
+
 ## R-2 at 2 workers, before launch (2026-11-25 15:41 IST)
 
 `scripts/load_smoke.py --rps 25 --seconds 240` against a scratch server on HEAD 348da86 with **2
