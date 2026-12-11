@@ -158,17 +158,27 @@ def settings(tmp_path, monkeypatch):
 
 @pytest.fixture
 def engine(settings):
+    from sqlalchemy import text
+
     from app.api.routes_screen import reset_periods_cache
     from app.db.models import Base
     from app.db.session import make_engine, set_engine
 
+    def drop_unmapped():
+        # tables outside the models that a test creates (the schema guard's alembic_version):
+        # drop_all never sees them, and a PostgreSQL test database outlives the test (11 Dec)
+        with eng.begin() as c:
+            c.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
     reset_periods_cache()
     eng = make_engine(settings.database_url)
     Base.metadata.drop_all(eng)
+    drop_unmapped()
     Base.metadata.create_all(eng)
     set_engine(eng)
     yield eng
     Base.metadata.drop_all(eng)
+    drop_unmapped()
     eng.dispose()
 
 

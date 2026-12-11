@@ -146,3 +146,20 @@ def test_stats_are_served_from_the_stored_snapshot_without_aggregates(client, db
     stats.reset_cache()
     body = client.get("/v1/stats").json()
     assert body["mapping_version"] == stats.MAPPING_VERSION and body["generated_at"] == old
+
+
+def test_stats_is_reused_for_a_minute_and_allows_a_shared_address(client, monkeypatch):
+    # PM 11 Dec: every page reads /v1/stats; browsers keep it 60 s, the same as the server's own
+    # snapshot, and one address (an office, a carrier's NAT) may ask 120 times a minute
+    from app.api import routes_stats
+
+    stats_service.reset_cache()
+    routes_stats.ip_limiter.reset()
+    r = client.get("/v1/stats")
+    assert r.headers["Cache-Control"] == "public, max-age=60"
+    assert r.json()["cache_ttl_seconds"] == stats_service.CACHE_TTL_SECONDS == 60
+    assert routes_stats.STATS_RATE_LIMIT_PER_MINUTE == 120
+    for _ in range(119):
+        assert client.get("/v1/stats").status_code == 200
+    assert client.get("/v1/stats").status_code == 429
+    routes_stats.ip_limiter.reset()

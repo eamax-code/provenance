@@ -25,7 +25,8 @@ from app.db.models import (
 from app.services.fact_normalizer import MAPPING_VERSION
 from app.services.quality import latest_snapshot, snapshot_to_dict
 
-CACHE_TTL_SECONDS = 30
+# the snapshot and the browser cache (Cache-Control on /v1/stats) last the same minute (PM 11 Dec)
+CACHE_TTL_SECONDS = 60
 
 _lock = threading.Lock()
 _cached: tuple[float, dict] | None = None

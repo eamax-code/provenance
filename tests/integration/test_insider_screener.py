@@ -440,6 +440,11 @@ def test_a_retracted_cluster_event_marks_no_row(client, auth, db, trades):
     retract = {"status": "retracted", "retracted_at": utcnow(), "retraction_reason": "test"}
     db.execute(update(InsiderActivity).where(InsiderActivity.cik == B).values(**retract))
     db.commit()
+    # on PostgreSQL the response cache sees a write within its recheck interval (30 s) plus the
+    # stats flush, by design (showcase_cache); this test is about the rule, not that interval
+    from app.services import response_cache
+
+    response_cache.reset_all()
     assert not any(r["cluster"] for r in _get(client, auth, cik=B).json()["data"])
 
 

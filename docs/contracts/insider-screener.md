@@ -184,6 +184,9 @@ listed first in `owners`.
   filed, and `notes` says so.
 - `notes` say how rows are built (one per Form 4 and code; open market only) and when the window
   reaches past `through`.
+- Responses are cached until the insider data changes. A change, a retraction included (a
+  cluster event withdrawn after a rule correction stops marking purchases), can take up to about
+  a minute to appear.
 
 ## Errors and access
 

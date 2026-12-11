@@ -12,7 +12,9 @@ from app.services.stats import CACHE_TTL_SECONDS, cached_stats
 
 router = APIRouter(prefix="/v1", tags=["operations"])
 
-STATS_RATE_LIMIT_PER_MINUTE = 30
+# per address: every page reads it once a minute at most (cached 60 s), and many readers may
+# share one address (an office, a mobile carrier's NAT) (PM 11 Dec; was 30)
+STATS_RATE_LIMIT_PER_MINUTE = 120
 ip_limiter = FixedWindowRateLimiter(window_seconds=60, name="stats-minute")
 
 

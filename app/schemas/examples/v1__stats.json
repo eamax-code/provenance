@@ -142,7 +142,7 @@
   },
   "mapping_version": "1.6.1",
   "generated_at": "2026-12-08T06:21:15.402725Z",
-  "cache_ttl_seconds": 30,
+  "cache_ttl_seconds": 60,
   "source": "SEC EDGAR",
   "disclaimer": "Independent service, not affiliated with or endorsed by the SEC. Counts reflect what this service has ingested, not the SEC universe.",
   "features": {

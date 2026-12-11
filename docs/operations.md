@@ -177,22 +177,36 @@ rebuilt from public sources; the `.sec_cache` directory is disposable.
 ## Test gate
 
 Before every commit, the full suite runs on a clean export of HEAD plus the files being landed.
-Other sessions' uncommitted edits are left out. It runs in a clean environment: SQLite and no
-network.
+Other sessions' uncommitted edits are left out. It runs in a clean environment, with no network,
+on **PostgreSQL**: production's database, so every dialect branch (LATERAL, DISTINCT ON, arrays,
+JSONB, pg_trgm, pgvector, ON CONFLICT, the response caches keyed on PostgreSQL's write counters)
+is tested before it lands. Since 11 Dec 2026 (O-1: a LATERAL query with a broken alias passed the
+SQLite suite, which never reaches the PostgreSQL branch).
 
 ```sh
 X=$(mktemp -d); git archive HEAD | tar -x -C $X   # then copy the files being landed into $X
-cd $X && env -i HOME=$HOME PATH=/usr/bin:/bin:/opt/homebrew/bin TEST_DATABASE_URL= \
+DB=$(set -a; . ~/.config/provenance/local.env; print -r -- "${DATABASE_URL%/*}/provenance_test")
+cd $X && env -i HOME=$HOME PATH=/usr/bin:/bin:/opt/homebrew/bin TEST_DATABASE_URL="$DB" \
   /path/to/provenance/.venv/bin/python -m pytest -q -p no:cacheprovider
 ```
 
+- `provenance_test` is a database on the local PostgreSQL whose name contains "test": the suite
+  drops and recreates every table in it. Never point it anywhere else; never print the URL.
+- Two suites on it queue rather than clash (a session-wide advisory lock in tests/conftest.py).
+- About 11 minutes on this Mac (11 Dec: 1,604 tests in 674 s at load 6-11), against about 6 on
+  SQLite. SQLite stays available (`TEST_DATABASE_URL=`) for a quick local run, never as the gate.
 - The gate passes on pytest's exit code, and its summary is reported as is (passed, skipped).
 - PATH carries the tools the backup tests drive: rsync and zsh (in /usr/bin on macOS) and gpg
   (/opt/homebrew/bin on this Mac; /usr/bin on Linux). Without gpg or rsync,
   tests/unit/test_backup_prod.py fails rather than skips. A test that skips in the gate
   protects nothing: encryption could regress and still land green (11 Dec).
   `PROVENANCE_ALLOW_NO_GPG=1` skips them knowingly, never in the gate.
-- Baseline on 11 Dec 2026: 7 skipped (Postgres-only, live-SEC and live-LLM tests).
+- Baseline on 11 Dec 2026, on PostgreSQL: 3 skipped (live-SEC and live-LLM tests). The four
+  PostgreSQL-only tests run; on SQLite they skip (7 skipped there). The first PostgreSQL run
+  found one test that read a write back at once through the response cache, which only caches on
+  PostgreSQL (test_a_retracted_cluster_event_marks_no_row; the cache's 30 s recheck is by design).
+  The second found the schema guard's test leaving `alembic_version` behind (not a model, so
+  `drop_all` never removed it), which failed the next run; the engine fixture now drops it.
 
 ## Long-running jobs: run them detached
 
@@ -246,6 +260,14 @@ If the database cannot be reached, each replica falls back to its own in-memory 
 `rate-limit store unavailable` (at most once a minute): limits then hold per replica (effective
 limit = replicas x limit) instead of failing requests. Finished windows are deleted by the daily
 retention purge.
+
+`/v1/stats` has its own per-address limit, `STATS_RATE_LIMIT_PER_MINUTE` (built-in 120; it was
+30 until 11 Dec). Every page's shell reads it, and browsers keep the answer 60 s
+(`Cache-Control: public, max-age=60`, the same minute as the server's snapshot), so one reader asks
+at most about once a minute; 120 leaves room for many readers behind one address (an office, a
+mobile carrier's NAT). A test harness that opens each page in a fresh browser has no cache and
+asks every time: its gate server raises the limit (scripts/ui_checks/serve_gate.sh), production
+does not.
 
 ## International listings job
 
