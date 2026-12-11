@@ -230,14 +230,23 @@ function span(e) {
   const h = hist(e), s = h && spanAt(h, asOf());
   if (!s) return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—';
   if (s.from == null && s.to == null) return e.point_in_time === false ? 'current address' : 'from a date not stated';
-  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? ' to ' + day(s.to) : ', in force');
+  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? (boxEnd(s) ? ', ' + boxEnd(s) : ' to ' + day(s.to)) : ', in force');
 }
+// the Section 16 box (G-1d) says the status had ended by that filing, not when: "ended by <date> (Form 4 box)"
+const boxEnd = (s) => s && s.to && s.to_basis === 'no_longer_subject' ? 'ended by ' + day(s.to) + ' (' + formName((s.citation_to || {}).form) + ' box)' : '';
+// the filing whose Section 16 box ended the role in force at the date, for the list's Filing column
+const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return s && s.to && s.to_basis === 'no_longer_subject' ? [' · box: ', cite(s.citation_to)] : []; };
 // how a role is unconfirmed, in words: nothing filed on it since its last filing, or its box not ticked on the latest
 const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
 // under a connection: its span, the filing that first showed it, and the filing or rule that ended it
 function spanLine(e) {
   const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, out = span(e) === '—' ? [cite(e.citation)] : [span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
   if (s && s.to && s.to_basis === 'filing') out.push(' · ended: ', cite(s.citation_to));
+  else if (boxEnd(s)) out.push(' · "no longer subject to Section 16" ticked on ', cite(s.citation_to));
+  // a role the box ended and a later filing shows again: the gap between the two spans, said plainly
+  const next = s && s.to && h.spans.find((x) => x.from && x.from >= s.to), prev = s && s.from && h.spans.filter((x) => x.to && x.to <= s.from).pop();
+  if (next) out.push(' · on file again from ' + day(next.from));
+  if (prev && boxEnd(prev)) out.push(' · an earlier span ' + boxEnd(prev));
   else if (s && s.to && s.to_basis === 'two_years_without_filing') out.push(' · last filing on the role ' + day(lastFiled(s)) + '; no departure on file, so taken as ended ' + day(s.to) + ', two years on');
   else if (s && s.to && s.to_basis === 'not_reported') out.push(' · then no report on file for the next quarter by its deadline: a gap, not an exit');
   if (u) out.push(...(u.latest ? [' · not ticked on the latest ', cite(u.latest)] : [' · ' + uncText(u)]));
@@ -303,7 +312,7 @@ function list() {
       el('tbody', {}, ns.map((n) => el('tr', { 'data-id': n.id }, [el('td', {}, [el('button', { type: 'button', class: 'linkish', text: n.label, on: { click: () => { setView('graph'); select(n.id, true); } } })]), el('td', { text: KINDS[n.kind] ? KINDS[n.kind].name : n.kind }), el('td', { text: idLine(n) }), el('td', { class: 'n', text: String(n.shown_edges || 0) })])))])]),
     el('h3', { text: v.edges.length + ' connection' + (v.edges.length === 1 ? '' : 's') + ', each with its filing' }),
     el('div', { class: 'tw' }, [el('table', { class: 'gx-t', id: 'gx-list-edges' }, [el('thead', {}, [el('tr', {}, ['From', 'Relation', 'To', 'In force', 'Filing'].map((h) => el('th', { scope: 'col', text: h })))]),
-      el('tbody', {}, v.edges.map((e) => el('tr', { 'data-id': e.id }, [el('td', { text: (G.nodes.get(e.source) || {}).label || e.source }), el('td', { text: REL[e.kind] || e.kind }), el('td', { text: (G.nodes.get(e.target) || {}).label || e.target }), el('td', { class: 'gx-nw', text: span(e) + (e.unconfirmed ? ' · ' + uncText(e.unconfirmed) : '') }), el('td', {}, [cite(e.citation)])])))])])]);
+      el('tbody', {}, v.edges.map((e) => el('tr', { 'data-id': e.id }, [el('td', { text: (G.nodes.get(e.source) || {}).label || e.source }), el('td', { text: REL[e.kind] || e.kind }), el('td', { text: (G.nodes.get(e.target) || {}).label || e.target }), el('td', { class: 'gx-nw', text: span(e) + (e.unconfirmed ? ' · ' + uncText(e.unconfirmed) : '') }), el('td', {}, [cite(e.citation), ...boxCite(e)])])))])])]);
 }
 function setView(v) {
   S.view = v; syncUrl();
@@ -417,10 +426,10 @@ function histStrip() {
   const w = svg.clientWidth || 600, x = (j) => 8 + j / QS.length * (w - 16), q = (iso) => { const j = QS.findIndex((t) => t >= iso); return j < 0 ? QS.length : j; }, kids = [];
   svg.setAttribute('viewBox', '0 0 ' + w + ' 46');
   // per quarter: above the line what a filing first showed (a start in the first filing we hold is not an addition),
-  // below it what a filing ended. A rule's end (two years without a filing, no 13F report by the deadline) is a gap,
-  // not an exit, and is not drawn
+  // below it what a filing ended (a departure, or the Section 16 box: by that filing's date). A rule's end (two years
+  // without a filing, no 13F report by the deadline) is a gap, not an exit, and is not drawn
   const add = new Array(QS.length + 1).fill(0), end = add.slice();
-  for (const sp of es.flatMap((e) => e.spans || [])) { if (sp.from && sp.from_basis === 'filing' && sp.from <= today()) add[q(sp.from)]++; if (sp.to && sp.to_basis === 'filing' && sp.to <= today()) end[q(sp.to)]++; }
+  for (const sp of es.flatMap((e) => e.spans || [])) { if (sp.from && sp.from_basis === 'filing' && sp.from <= today()) add[q(sp.from)]++; if (sp.to && (sp.to_basis === 'filing' || sp.to_basis === 'no_longer_subject') && sp.to <= today()) end[q(sp.to)]++; }
   const max = Math.max(1, ...add, ...end), bw = Math.max(1.5, (w - 16) / QS.length * 0.6), mid = 16, h = 13;
   add.forEach((n, j) => { if (n) kids.push(mk('rect', { x: x(j) - bw / 2, y: mid - n / max * h, width: bw, height: n / max * h, class: 'gx-bar-add' })); if (end[j]) kids.push(mk('rect', { x: x(j) - bw / 2, y: mid + 1, width: bw, height: end[j] / max * h, class: 'gx-bar-end' })); });
   kids.push(mk('line', { x1: x(0), x2: x(QS.length), y1: mid + 0.5, y2: mid + 0.5, class: 'gx-hist-base' }));
