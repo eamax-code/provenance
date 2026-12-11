@@ -102,7 +102,8 @@ BUDGETS = {
     "company brief (loaded on click)": (["companies/page/brief.js"], 2_800),
     # the company stub page (P1-9), loaded only when the public overview says not found or not public: 2.2 KB
     "company stub page (loaded when not public)": (["companies/page/stub.js"], 2_600),
-    "shell": (["shell/shell.css", "shell/shell.js"], 10_500),
+    # + chat hidden unless /v1/stats says features.chat (11 Dec): 10.6 KB
+    "shell": (["shell/shell.css", "shell/shell.js"], 10_700),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),
     # the Download CSV helper (P1-14, 6 Dec), loaded by search, ipos, managers and activists: 1.1 KB

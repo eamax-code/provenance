@@ -187,6 +187,7 @@
           var note = document.getElementById('live-note');
           if (note) note.textContent = 'Live from /v1/stats, ' + d.generated_at.replace('T', ' ').slice(0, 16) + ' UTC. Latest filing ' + (d.filings.latest_filing_date || 'none') + '.';
           // one mapping version on every page: each [data-mapping] says what /v1/stats says
+          document.documentElement.classList.toggle('chat-on', !!(d.features && d.features.chat));
           Shell.last = d; document.querySelectorAll('[data-mapping]').forEach(function (e) { e.textContent = d.mapping_version; });
           document.dispatchEvent(new CustomEvent('shell:stats', { detail: d }));
         })

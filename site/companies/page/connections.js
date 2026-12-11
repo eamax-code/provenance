@@ -5,8 +5,9 @@
    on this company. Every connection is cited on /graph/ and in the API. Text from the API goes in by textContent. */
 import { KINDS, scene } from '/graph/model.js';
 
-// the SVG renderer's few styles, here so the company page's own stylesheet carries none of them
-const CSS = '.co-graph{position:relative;height:380px;border-radius:4px;background:var(--bg-2);overflow:hidden;touch-action:none}'
+// the SVG renderer's few styles, here so the company page's own stylesheet carries none of them; letter-spacing
+// reset because the page's body spacing resolves to pixels, which inside the SVG become user units (~1px a letter)
+const CSS = '.co-graph{position:relative;height:380px;border-radius:4px;background:var(--bg-2);overflow:hidden;touch-action:none;letter-spacing:normal}'
   + '.co-graph .gx-svg{display:block;width:100%;height:100%;cursor:grab}.co-graph .gx-hub,.co-graph .gx-node,.co-graph .gx-t .gx-svg-ring{cursor:pointer}'
   + '.co-graph .gx-svg-ring{font:600 calc(var(--u,.1)*12.5px) var(--face);fill:var(--ink);paint-order:stroke;stroke:var(--bg-2);stroke-width:calc(var(--u,.1)*3px)}'
   + '.co-graph .gx-svg-label{font:calc(var(--u,.1)*12.5px) var(--face);fill:var(--ink);paint-order:stroke;stroke:var(--bg-2);stroke-width:calc(var(--u,.1)*3px)}'

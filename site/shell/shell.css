@@ -244,3 +244,5 @@ table td a { text-decoration-line: underline; text-decoration-color: var(--link-
 .site-ss::before { content: ""; position: absolute; left: 12px; top: 11px; width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; }
 .site-ss::after { content: ""; position: absolute; left: 25px; top: 23px; width: 2px; height: 8px; background: var(--ink); transform: rotate(-45deg); }
 .site-ss:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+/* chat, off at launch: shown when /v1/stats features.chat; [data-nochat] reads without it */
+html:not(.chat-on) :is(a[href^="/chat/"], li:has(> a[href^="/chat/"]), [data-chat]), .chat-on [data-nochat] { display: none !important; }

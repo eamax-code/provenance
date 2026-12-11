@@ -470,10 +470,13 @@ async function view(page, theme, width) {
     // that page (this page's live DOM, or another page's HTML as served). After the expectations, so links an
     // expectation reveals (an error state's way out) are checked too. Fragments that carry state (#price=, #/x, #id:run)
     // and the script-routed pages' fragments (/app/, /chat/, /playground/) are not anchors. API paths are not pages.
-    const lk = await send('Runtime.evaluate', { returnByValue: true, expression: `[...document.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => h.startsWith(location.origin + '/'))` }, sessionId).catch(() => null);
+    // A chat link the shell hides (chat off: /chat/ is a 404 by design) is not a link the reader can follow.
+    const lk = await send('Runtime.evaluate', { returnByValue: true, expression: `[...document.querySelectorAll('a[href]')].filter((a) => !(a.matches('a[href^="/chat/"]') && getComputedStyle(a).display === 'none')).map((a) => a.href).filter((h) => h.startsWith(location.origin + '/'))` }, sessionId).catch(() => null);
     for (const href of new Set((lk && lk.result && lk.result.value) || [])) {
       const u = new URL(href), key = u.pathname + u.search;
       if (/^\/(v1|mcp)(\/|$)/.test(u.pathname)) continue;
+      // a page that stubs /v1/stats sets its own chat state: on a chat-off server its shown /chat/ links are 404s by design
+      if (!chatOn && /^\/chat\//.test(u.pathname) && (page.stubs || []).some((st) => /v1\/stats/.test(st.match))) continue;
       if (!linkCache.has(key)) linkCache.set(key, fetch(base + key, { headers: { Accept: 'text/html' } }).then(async (r) => ({ status: r.status, html: r.ok ? await r.text() : '' })).catch(() => ({ status: 0, html: '' })));
       const got = await linkCache.get(key);
       const self = key === new URL(base + page.path).pathname + new URL(base + page.path).search;
@@ -580,8 +583,13 @@ const results = [];
 let failures = 0;
 const hasTestKey = (() => { try { return !!readFileSync(join(homedir(), '.config/provenance/ui-test-key'), 'utf8').trim(); } catch { return false; } })();
 let skipped = 0;
+// chat is off at launch (owner, 11 Dec): a check marked "chat": "on" runs only when /v1/stats says features.chat (or
+// has no features: an older server, chat on), one marked "off" only when it says false; skipped and said so otherwise
+const chatOn = await fetch(base + '/v1/stats').then((r) => r.json()).then((d) => !d.features || !!d.features.chat).catch(() => true);
+let chatSkipped = 0;
 for (const page of config.pages) {
   if (only && !only.has(page.path)) continue;
+  if (page.chat && (page.chat === 'on') !== chatOn) { console.log(`skip ${page.path} (needs chat ${page.chat})`); chatSkipped++; continue; }
   // a check that needs the ui test key is skipped, and said so on every run, when no key is on this machine
   if (page.storage && Object.values(page.storage).includes('@ui-test-key') && !hasTestKey) { console.log(`skip ${page.path} (needs the ui test key)`); skipped++; continue; }
   for (const theme of page.themes || [null]) {
@@ -606,6 +614,6 @@ for (const page of config.pages) {
   }
 }
 if (flag('json')) console.log(JSON.stringify(results, null, 2));
-else console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : ''));
+else console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : ''));
 ws.close(); cleanup();
 process.exit(failures ? 1 : 0);

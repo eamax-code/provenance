@@ -29,7 +29,7 @@
   "name": "Provenance Filings API",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Any",
-  "description": "Source-linked SEC filing data for developers, analysts and AI agents: an API, a chat and an explorer. Independent of and not affiliated with the U.S. Securities and Exchange Commission.",
+  "description": "Source-linked SEC filing data for developers, analysts and AI agents: an API, MCP and an explorer. Independent of and not affiliated with the U.S. Securities and Exchange Commission.",
   "offers": [
     {"@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD"},
     {"@type": "Offer", "name": "Analyst", "price": "19", "priceCurrency": "USD", "billingIncrement": "P1M"},
@@ -149,6 +149,7 @@ code, pre { font-family: var(--code); }
 .demo-head h2 { grid-column: 1 / span 7; }
 .demo-head p { grid-column: 8 / span 5; max-width: 44ch; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px clamp(20px, 3vw, 44px); margin: clamp(32px, 4vw, 56px) 0 20px; }
+html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the tabs' room when chat, and so its tab, is off */
 .tab { padding: 0 0 8px; border: 0; border-bottom: 4px solid transparent; background: none; font: 800 var(--step-head)/1.05 var(--face); letter-spacing: -0.045em; color: color-mix(in srgb, var(--ink) 55%, var(--bg)); cursor: pointer; transition: color var(--t-hover) ease, border-color var(--t-hover) ease; }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent-hi); }
@@ -474,7 +475,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   <div class="hero-grid grid12">
     <div class="hero-copy">
       <h1 id="hero-title"><span>Every figure</span> <span>cites its filing.</span></h1>
-      <p class="intro">Financials, filings, insiders and IPOs for the <span data-live-stat="companies">US public companies</span> that file with the SEC, through a REST API, MCP and a chat. Click any number to open the filing it came from.</p>
+      <p class="intro">Financials, filings, insiders and IPOs for the <span data-live-stat="companies">US public companies</span> that file with the SEC, through a REST API<span data-nochat> and MCP</span><span data-chat>, MCP and a chat</span>. Click any number to open the filing it came from.</p>
       <div class="actions">
         <a class="button" href="/account/">Get a free key</a>
         <a class="button quiet" href="/playground/">Try a call</a>
@@ -529,10 +530,11 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 
 <section class="section wrap" id="demo" aria-labelledby="demo-title">
   <div class="demo-head grid12">
-    <h2 id="demo-title" data-reveal>Explore. Ask.</h2>
-    <p>One dataset behind both. The Explorer tab loads live from this server without a key; the chat tab is a real answer from the chat, with its citations.</p>
+    <h2 id="demo-title" data-reveal>Explore<span data-chat>. Ask</span>.</h2>
+    <p data-chat>One dataset behind both. The Explorer tab loads live from this server without a key; the chat tab is a real answer from the chat, with its citations.</p>
+    <p data-nochat>The Explorer below loads live from this server without a key.</p>
   </div>
-  <div class="tabs" role="tablist" aria-label="Product demo">
+  <div class="tabs" role="tablist" aria-label="Product demo" data-chat>
     <button class="tab" type="button" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="true">Company Explorer</button>
     <button class="tab" type="button" role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="false" tabindex="-1">Financial Chat</button>
   </div>
@@ -541,7 +543,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     <div class="tabpanel" role="tabpanel" id="panel-explorer" aria-labelledby="tab-explorer" tabindex="0">
       <div class="panel-copy">
         <h3>Search a company and see where each figure came from.</h3>
-        <p>Identity, key figures year by year, and the latest filings with their 8-K items. Every value links to its filing on sec.gov. To compare companies, ask the chat.</p>
+        <p>Identity, key figures year by year, and the latest filings with their 8-K items. Every value links to its filing on sec.gov.<span data-chat> To compare companies, ask the chat.</span></p>
         <div class="actions">
           <a class="button" href="/app/">Open Explorer</a>
           <a class="button quiet" href="/companies/">Browse companies</a>
@@ -591,7 +593,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       </div>
     </div>
 
-    <div class="tabpanel" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" tabindex="0" hidden>
+    <div class="tabpanel" role="tabpanel" id="panel-chat" data-chat aria-labelledby="tab-chat" tabindex="0" hidden>
       <div class="panel-copy">
         <h3>Ask in plain English, get cited answers.</h3>
         <p>The chat answers from the filings stored here and checks every number against the data before it shows the answer. Comparisons and lists across companies, such as rankings, recent IPOs or who filed a form, come back as tables.</p>
@@ -755,7 +757,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     <caption class="vh">Coverage by market</caption>
     <thead><tr><th scope="col">Market</th><th scope="col">Status</th><th scope="col">What you get</th></tr></thead>
     <tbody>
-      <tr><th scope="row">United States</th><td><span class="mstatus now">Available now</span></td><td>SEC filings, financial statements, company identity, 8-K events, leadership changes and IPOs, through the API, the chat and the explorer.</td></tr>
+      <tr><th scope="row">United States</th><td><span class="mstatus now">Available now</span></td><td>SEC filings, financial statements, company identity, 8-K events, leadership changes and IPOs, through the API<span data-chat>, the chat</span> and the explorer.</td></tr>
       <tr><th scope="row">United Kingdom</th><td><span class="mstatus">Listings today</span></td><td>Listings and issuer identity from FCA FIRDS and GLEIF. Filings and financials are planned.</td></tr>
       <tr><th scope="row">Europe and other markets</th><td><span class="mstatus">Listings today</span></td><td>Listings from ESMA FIRDS and GLEIF for the venues covered. More exchanges and filings later.</td></tr>
           </tbody>
@@ -803,7 +805,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       <details name="faq"><summary>Where do the figures come from?<span class="plus" aria-hidden="true"></span></summary><p>From the XBRL financial data inside each company's 10-K and 10-Q filings. Every value keeps the filing's accession number and its XBRL tag, and links to the filing's page on sec.gov.</p></details>
       <details name="faq"><summary>How fresh is fresh?<span class="plus" aria-hidden="true"></span></summary><p>Watched companies are checked every five minutes by default. The freshness endpoint reports the last successful fetch and when the latest filing was processed, and it only gives a latency figure when the SEC provides an exact acceptance time to compare against.</p></details>
       <details name="faq"><summary>Which companies and metrics are covered?<span class="plus" aria-hidden="true"></span></summary><p>Every US company that files with the SEC: its filings, financial statements from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric, plus ratios), 8-K events, insiders, 5% holders and IPO terms. The counts, the quality of each metric and the forms read are on <a href="/coverage/">Coverage</a>.</p></details>
-      <details name="faq"><summary>What does the chat do?<span class="plus" aria-hidden="true"></span></summary><p>It answers questions from the filings stored here, cites every figure, and checks each number against the data before showing the answer. Lists across companies, such as recent IPOs, who filed a form or rankings, come back as tables. A model running on this server writes it; your question is not sent to an outside AI service.</p></details>
+      <details name="faq" data-chat><summary>What does the chat do?<span class="plus" aria-hidden="true"></span></summary><p>It answers questions from the filings stored here, cites every figure, and checks each number against the data before showing the answer. Lists across companies, such as recent IPOs, who filed a form or rankings, come back as tables. A model running on this server writes it; your question is not sent to an outside AI service.</p></details>
       <details name="faq"><summary>Can I redistribute the data?<span class="plus" aria-hidden="true"></span></summary><p>Everything comes from SEC filings and each row links to its filing. Before building a bulk redistribution product on top, read our data-rights notes and get your own legal review; we document the open questions rather than pretend they are settled.</p></details>
       <details name="faq"><summary>How do webhooks stay trustworthy?<span class="plus" aria-hidden="true"></span></summary><p>Each watch gets its own secret. Deliveries carry a timestamp and an HMAC-SHA256 signature over the body, plus a stable event ID for de-duplication. We never follow redirects or deliver to private network addresses.</p></details>
     </div>
