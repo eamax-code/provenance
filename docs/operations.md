@@ -184,11 +184,17 @@ is tested before it lands. Since 11 Dec 2026 (O-1: a LATERAL query with a broken
 SQLite suite, which never reaches the PostgreSQL branch).
 
 ```sh
-X=$(mktemp -d); git archive HEAD | tar -x -C $X   # then copy the files being landed into $X
-DB=$(set -a; . ~/.config/provenance/local.env; print -r -- "${DATABASE_URL%/*}/provenance_test")
-cd $X && env -i HOME=$HOME PATH=/usr/bin:/bin:/opt/homebrew/bin TEST_DATABASE_URL="$DB" \
-  /path/to/provenance/.venv/bin/python -m pytest -q -p no:cacheprovider
+GATE_ID=mychange scripts/gate/run_pg_gate.sh path/one.py path/two.md   # the files being landed
+GATE_ID=mychange scripts/gate/commit_stage.sh list.txt message.txt    # list: one path per line
 ```
+
+- `scripts/gate/run_pg_gate.sh` runs the suite on a clean export of HEAD with the listed files laid
+  over it, on PostgreSQL (`$TEST_DATABASE_URL`, or `provenance_test` next to `DATABASE_URL` from
+  `$PROVENANCE_ENV_FILE`). A pass writes a stamp: `db=postgresql`, HEAD, and each file's blob hash
+  (`~/.cache/provenance-gate/stamp.ID`).
+- `scripts/gate/commit_stage.sh` commits only with that stamp: PostgreSQL, the current HEAD, every
+  landed file byte for byte. It stages only the listed paths and keeps other edits in the working
+  copy (a 3-way merge; a conflict stops before the commit). Everyone who lands code uses it.
 
 - `provenance_test` is a database on the local PostgreSQL whose name contains "test": the suite
   drops and recreates every table in it. Never point it anywhere else; never print the URL.
