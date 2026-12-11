@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import threading
 from datetime import UTC, date, datetime, timedelta
@@ -21,10 +22,24 @@ SPEC = importlib.util.spec_from_file_location(
 bp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bp)
 
+# rsync is the transport and gpg encrypts what it carries. Without them these tests fail, not
+# skip: a test that skips in the gate protects nothing (PM, 11 Dec). Set PROVENANCE_ALLOW_NO_GPG=1
+# to skip them knowingly on a machine without the tools.
+MISSING = [t for t in ("rsync", "gpg") if shutil.which(t) is None]
+ALLOW_MISSING = os.environ.get("PROVENANCE_ALLOW_NO_GPG") == "1"
 pytestmark = pytest.mark.skipif(
-    shutil.which("rsync") is None or shutil.which("gpg") is None,
-    reason="rsync is the transport and gpg encrypts what it carries",
+    bool(MISSING) and ALLOW_MISSING,
+    reason=f"{', '.join(MISSING)} not on PATH, and PROVENANCE_ALLOW_NO_GPG=1",
 )
+
+
+@pytest.fixture(autouse=True)
+def _tools():
+    if MISSING:
+        pytest.fail(
+            f"{', '.join(MISSING)} not on PATH: put it there (docs/operations.md, 'Test gate'), "
+            "or set PROVENANCE_ALLOW_NO_GPG=1 to skip these knowingly"
+        )
 
 
 @pytest.fixture

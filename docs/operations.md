@@ -174,6 +174,26 @@ Check afterwards: `alembic current` reports head, `/readyz` is ready, and the st
 filings from today. Everything except accounts, API keys, watches, deliveries and usage can be
 rebuilt from public sources; the `.sec_cache` directory is disposable.
 
+## Test gate
+
+Before every commit, the full suite runs on a clean export of HEAD plus the files being landed.
+Other sessions' uncommitted edits are left out. It runs in a clean environment: SQLite and no
+network.
+
+```sh
+X=$(mktemp -d); git archive HEAD | tar -x -C $X   # then copy the files being landed into $X
+cd $X && env -i HOME=$HOME PATH=/usr/bin:/bin:/opt/homebrew/bin TEST_DATABASE_URL= \
+  /path/to/provenance/.venv/bin/python -m pytest -q -p no:cacheprovider
+```
+
+- The gate passes on pytest's exit code, and its summary is reported as is (passed, skipped).
+- PATH carries the tools the backup tests drive: rsync and zsh (in /usr/bin on macOS) and gpg
+  (/opt/homebrew/bin on this Mac; /usr/bin on Linux). Without gpg or rsync,
+  tests/unit/test_backup_prod.py fails rather than skips. A test that skips in the gate
+  protects nothing: encryption could regress and still land green (11 Dec).
+  `PROVENANCE_ALLOW_NO_GPG=1` skips them knowingly, never in the gate.
+- Baseline on 11 Dec 2026: 7 skipped (Postgres-only, live-SEC and live-LLM tests).
+
 ## Long-running jobs: run them detached
 
 The review server (:8771), SEC reader passes and long gates run detached from the terminal or
