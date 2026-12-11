@@ -14,7 +14,8 @@ import math
 import re
 from datetime import date, timedelta
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, func, select, true
+from sqlalchemy.dialects.postgresql import array as sa_array
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -334,21 +335,36 @@ def _group_key(name: str) -> str:
     return " ".join(words[:2])
 
 
+# the latest reported revenue first; ties on the period end broken by the filing, so a company's
+# basis never flips between page loads (O-1, PM 11 Dec)
+_LATEST_REVENUE = (FinancialFact.period_end.desc(), FinancialFact.filed_date.desc(),
+                   FinancialFact.accession_number.desc(), FinancialFact.id.desc())  # fmt: skip
+
+
 def _accounting(db: Session, ciks: list[str]) -> dict[str, str]:
-    """us-gaap or ifrs per company, from the taxonomy of its latest reported revenue."""
+    """us-gaap or ifrs per company, from the taxonomy of its latest reported revenue.
+
+    O-1: one index walk per company (LATERAL ... LIMIT 1 on (cik, metric, period_end)), not every
+    revenue row of every candidate: peers widened to a 2-digit SIC ask for hundreds of companies,
+    and DISTINCT ON read all their revenue rows (2.4-3.3 s for 677)."""
     if not ciks:
         return {}
-    rows = db.execute(
-        select(FinancialFact.cik, FinancialFact.source_taxonomy)
-        .where(FinancialFact.cik.in_(ciks), FinancialFact.metric == "revenue",
-               FinancialFact.derived.is_(False))
-        .order_by(FinancialFact.cik, FinancialFact.period_end.desc())
-        .distinct(FinancialFact.cik)
-    ).all() if db.bind.dialect.name == "postgresql" else [
-        (c, db.scalar(select(FinancialFact.source_taxonomy).where(
-            FinancialFact.cik == c, FinancialFact.metric == "revenue",
-            FinancialFact.derived.is_(False)).order_by(FinancialFact.period_end.desc()).limit(1)))
-        for c in ciks]  # fmt: skip
+    one = (
+        select(FinancialFact.source_taxonomy)
+        .where(FinancialFact.metric == "revenue", FinancialFact.derived.is_(False))
+        .order_by(*_LATEST_REVENUE)
+        .limit(1)
+    )
+    if db.bind.dialect.name == "postgresql":
+        k = (
+            func.unnest(sa_array(sorted(set(ciks)), type_=String))
+            .table_valued("cik")
+            .render_derived(name="k")
+        )
+        latest = one.where(FinancialFact.cik == k.c.cik).lateral("f")
+        rows = db.execute(select(k.c.cik, latest.c.source_taxonomy).join(latest, true())).all()
+    else:
+        rows = [(c, db.scalar(one.where(FinancialFact.cik == c))) for c in sorted(set(ciks))]
     return {c: ("ifrs" if (t or "").startswith("ifrs") else "us-gaap") for c, t in rows if t}
 
 

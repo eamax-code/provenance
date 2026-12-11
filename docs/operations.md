@@ -815,6 +815,81 @@ ms), within the 30 s version recheck. A first attempt used a $999-a-share sale, 
 outlier rule keeps out of value ranking, so it was not seen on a value-sorted page: a fault in
 the drill, not the cache.
 
+## O-1 overview latency (2026-12-11, launch blocker)
+
+The company page's main call was slow for some companies and the load tests missed it: P6 measured
+`/v1/companies/{cik}` (the profile), not the overview, and the earlier R-2 runs read six
+hand-picked companies whose peer search never widens. The cost depended on the company.
+Record: provenance-review/2026-12-10/o1/ (sample rule and seed recorded before the draw).
+
+- **Companies:** the 40 showcase companies (A) and 40 drawn at random from the 20,547 others with
+  filings (B, `random.Random(20261211)`), full local data, one uvicorn worker, one sequential
+  client, 1 cold and 2 to 5 warm rounds, load average 4-8 from other sessions.
+- **Cause 1, peers (88% of the overview):** the accounting basis of every peer candidate came from
+  `DISTINCT ON (cik)` over `financial_facts`, which read every revenue row of every candidate.
+  When the 4-digit SIC band is thin the peers widen to 2 digits (677 candidates for SIC 28): about
+  88,000 rows, 2.4-3.3 s. Now one index walk per company (`LATERAL ... LIMIT 1`): 3.4 ms. Ties on
+  the period end are broken by the filing date, accession and id, so a company's basis never
+  flips between loads. Census of all 20,634 companies: the same basis for all 13,248 that have
+  one, except one tie (TC BioPharm, 1872812: two later US GAAP filings and one IFRS on the same
+  period end; the new pick is the later filings' US GAAP).
+- **Cause 2, the latest 13F quarter (about 250 ms on each of the compact overview, valuation inputs
+  and shares):** `max(report_period)` over 12.7M holdings. Now the filings' period index walked
+  backwards to the first filing with holdings of that period: about 8 ms. Census of 320 dates
+  (every 13F period, a day either side, today): the same answer for all.
+- No cache, no data or field change.
+
+**Target (warm p95 < 300 ms, p99 < 1 s, A and B), the overviews alone, old and new at the same load:**
+
+| | keyed p50 / p95 / p99 / max | public (A) p50 / p95 / p99 |
+|---|---|---|
+| before (aa19efd) | 200 / 950 / 1,570 / 2,111 | 9 / 461 / 694 |
+| after | 102-105 / 187-193 / 251-254 / 296 | 8 / 142 / 197-203 |
+
+**Under the runbook mix** (`load_smoke.py --rps 25 --seconds 240 --random 40 --seed 20261211`,
+2 workers, 6,000 requests each, 0 errors): keyed overview p95 1,695 -> 306 ms, p99 2,893 -> 980;
+public overview 834 -> 318, 1,970 -> 1,247; graph depth 1 and 2 p99 1.8-2.0 s -> 0.9-1.0 s. The
+after run had load average 10-14 on the machine (before: 7-10). The 8-17 s tail of the first
+measurement is gone.
+
+**Every first-load call, route by route** (A and B; before at load 5-8, after paced under the key's
+limit at load 6-10, which made the untouched routes about twice as slow):
+
+| Route (first load of the company page and the main pages) | before warm p50 / p95 / p99 | after warm p50 / p95 / p99 | cold p95 before / after |
+|---|---|---|---|
+| overview (keyed) | 261.2 / 1894.5 / 3072.1 | 185.5 / 335.2 / 424.1 | 2054.8 / 474.8 |
+| overview (public) | 171.5 / 1740.6 / 4489.2 | 126.3 / 217.8 / 294.7 | 2426.8 / 206.1 |
+| fund holders | 104.0 / 978.9 / 2062.5 | 121.1 / 619.7 / 890.3 | 184.4 / 204.2 |
+| overview compact (keyed) | 312.7 / 394.8 / 430.2 | 54.5 / 155.4 / 192.4 | 420.7 / 112.9 |
+| valuation inputs | 302.6 / 350.7 / 423.4 | 61.5 / 139.7 / 186.6 | 337.4 / 103.3 |
+| shares | 277.4 / 320.8 / 336.2 | 37.9 / 61.4 / 73.6 | 310.7 / 63.3 |
+| company graph (keyed) | 57.7 / 222.0 / 305.7 | 79.8 / 291.7 / 404.8 | 178.2 / 223.2 |
+| search (filings) | 68.0 / 150.8 / 188.1 | 76.3 / 180.1 / 193.1 | 327.9 / 1010.7 |
+| insiders | 18.1 / 44.1 / 132.9 | 33.4 / 81.3 / 186.9 | 44.0 / 75.0 |
+| search (companies) | 26.5 / 36.3 / 38.7 | 33.2 / 36.4 / 37.5 | 30.1 / 32.5 |
+| earnings | 17.4 / 30.6 / 34.0 | 23.7 / 47.6 / 61.7 | 26.7 / 53.3 |
+| company calendar | 13.1 / 24.8 / 26.5 | 25.2 / 52.7 / 58.5 | 22.9 / 50.9 |
+| dividends | 12.4 / 22.8 / 25.3 | 24.5 / 57.1 / 61.2 | 23.2 / 53.3 |
+| graph neighborhood (keyed) | 11.2 / 17.1 / 20.9 | 15.6 / 25.1 / 33.9 | 587.2 / 569.8 |
+| filings list | 10.6 / 16.5 / 18.7 | 19.2 / 36.1 / 39.2 | 15.8 / 36.4 |
+| company profile | 10.5 / 16.2 / 17.4 | 19.1 / 35.5 / 40.8 | 14.6 / 38.0 |
+| news | 10.2 / 15.4 / 18.6 | 11.9 / 19.3 / 23.5 | 14.6 / 18.1 |
+| splits | 10.9 / 15.1 / 17.6 | 16.3 / 27.0 / 36.6 | 14.6 / 26.2 |
+| graph neighborhood (public) | 8.0 / 10.9 / 12.4 | 8.1 / 9.7 / 10.4 | 438.6 / 346.5 |
+| market calendar (keyed) | 6.5 / 8.2 / 8.4 | 13.6 / 22.0 / 24.1 | 1768.2 / 2036.2 |
+| coverage (public) | 4.4 / 5.2 / 5.4 | 4.7 / 6.9 / 7.4 | 5.3 / 5.8 |
+| stats | 2.7 / 4.2 / 5.3 | 4.5 / 6.9 / 7.3 | 3.9 / 7.7 |
+| market calendar (public) | 2.2 / 2.9 / 4.1 | 6.4 / 9.9 / 10.3 | 3.4 / 13.0 |
+
+Still open: fund holders (warm p95 0.6-1.0 s, p99 0.9-2.1 s; `nport.build`), ticket O-2. A cold
+first request of the keyed market calendar (about 2 s), a company's first graph neighbourhood
+(about 0.6 s) and the first filing search (about 1 s) are one-off cache fills.
+
+`load_smoke.py` now carries the overview, keyed and public (target p95 300 ms), and draws its
+companies: the server's showcase plus `--random` companies with filings by `--seed`, both printed
+with the results. The public overview reads showcase companies only: earlier full-mix runs
+counted fast 404s from two non-showcase companies in that line (noted in those sections).
+
 ## P6 load test (2026-12-11, before the Hetzner deploy)
 
 `scripts/load_smoke.py --rps 25 --seconds 240 --endpoints "search names,company,graph depth

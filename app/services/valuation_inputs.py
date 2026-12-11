@@ -22,6 +22,7 @@ from app.db.models import (
     CoverShareClasses,
     DividendFact,
     Filing,
+    Filing13F,
     FinancialFact,
     Holding13F,
     IssuerCusip,
@@ -283,6 +284,27 @@ def _debt(db: Session, cik: str, ref: date, as_of, rep: str | None = None) -> di
     return _sum(db, cik, parts, "long-term debt + its current portion", same_end=True)
 
 
+def latest_13f_quarter(db: Session, ref: date) -> date | None:
+    """The latest 13F report period with holdings on file, on or before `ref`.
+
+    O-1: walks the filings' period index backwards and stops at the first filing with holdings
+    of that period, instead of max() over every holding (12.7M rows, about 250 ms on each of the
+    company page's compact overview, valuation inputs and shares calls). The same answer at every
+    period boundary (census of 320 dates, provenance-review/2026-12-10/o1/q13f_census.json)."""
+    held = (
+        select(Holding13F.accession_number)
+        .where(Holding13F.accession_number == Filing13F.accession_number,
+               Holding13F.report_period == Filing13F.report_period)
+        .exists()
+    )  # fmt: skip
+    return db.scalar(
+        select(Filing13F.report_period)
+        .where(Filing13F.report_period <= ref, held)
+        .order_by(Filing13F.report_period.desc())
+        .limit(1)
+    )
+
+
 def share_basis(db: Session, cik: str, ref: date, as_of) -> tuple[str, str | None, str | None]:
     """(share_basis, developer reason, shares reason) by the contract's rule."""
     annual = db.execute(select(Filing.form_type, Filing.filing_date)
@@ -305,8 +327,7 @@ def share_basis(db: Session, cik: str, ref: date, as_of) -> tuple[str, str | Non
             return "single", "the cover lists one class", None if have else "no_cover_count"
     # classes: common-class CUSIPs held in the latest 13F quarter (a CUSIP replaced in a
     # reorganisation is not a second class)
-    latest_q = db.scalar(select(func.max(Holding13F.report_period))
-                         .where(Holding13F.report_period <= ref))  # fmt: skip
+    latest_q = latest_13f_quarter(db, ref)
     classes = 0
     if latest_q:
         from app.services.cusips import debt_issue_number, is_share_class

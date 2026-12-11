@@ -92,3 +92,35 @@ def test_a_successor_without_revenue_is_sized_by_its_predecessor(db, industry):
     assert p["sized_by_predecessor"] == "0000800009" and p["revenue_band"] == [5e9, 500e9]
     assert all(c["cik"] not in ("0000800009", "0000800010") for c in p["companies"])
     assert "(as last reported by its predecessor)" in p["basis"]
+
+
+def test_accounting_basis_is_the_latest_revenue_with_ties_broken_by_the_filing(db):
+    # O-1: one row per company, the latest period end; on a tie, the later filing, then the higher
+    # accession; a derived fact never counts
+    def fact(cik, end, filed, acc, tax, derived=False):
+        f = _fact(cik, 1_000, tax)
+        f.period_end, f.filed_date, f.accession_number, f.derived = end, filed, acc, derived
+        f.observation_key = hashlib.sha256(f"{cik}{end}{acc}{derived}".encode()).hexdigest()
+        return f
+
+    for cik in ("0000800101", "0000800102", "0000800103", "0000800104"):
+        db.add(Company(cik=cik, legal_name=cik, sic_code="3571", source_url="https://www.sec.gov/",
+                       first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
+    d1, d2 = date(2024, 12, 31), date(2025, 12, 31)
+    db.add_all([
+        fact("0000800101", d1, date(2025, 2, 1), "a-1", "ifrs-full"),
+        fact("0000800101", d2, date(2026, 2, 1), "a-2", "us-gaap"),  # latest period: us-gaap
+        fact("0000800102", d2, date(2026, 2, 1), "b-1", "us-gaap"),
+        fact("0000800102", d2, date(2026, 5, 1), "b-2", "ifrs-full"),  # tie: the later filing
+        fact("0000800103", d2, date(2026, 2, 1), "c-1", "us-gaap"),
+        fact("0000800103", d2, date(2026, 2, 1), "c-2", "ifrs-full"),  # tie: the higher accession
+        fact("0000800104", d1, date(2025, 2, 1), "d-1", "us-gaap"),
+        fact("0000800104", d2, date(2026, 2, 1), "d-2", "ifrs-full", derived=True),  # never
+    ])  # fmt: skip
+    db.commit()
+    got = company_overview._accounting(db, ["0000800101", "0000800102", "0000800103",
+                                            "0000800104", "0000800199"])  # fmt: skip
+    assert got == {"0000800101": "us-gaap", "0000800102": "ifrs", "0000800103": "ifrs",
+                   "0000800104": "us-gaap"}  # fmt: skip
+    for _ in range(3):  # the same answer every call
+        assert company_overview._accounting(db, ["0000800103"]) == {"0000800103": "ifrs"}

@@ -283,15 +283,18 @@ needs the public address, so it comes in section 8.
    chmod 600 /root/load.out
    KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/load.out)
    PROVENANCE_LOAD_KEY=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc run --rm --no-deps -T \
-     -e PROVENANCE_LOAD_KEY app python scripts/load_smoke.py --base http://app:8000 --rps 25 \
-     --seconds 240 --endpoints "search names,company,graph depth 1,graph depth 2,filings,calendar,market calendar" \
+     -e PROVENANCE_LOAD_KEY app python scripts/load_smoke.py --base http://app:8000 --rps 25 --random 40 \
+     --seconds 240 --endpoints "search names,company,overview,keyed overview,graph depth 1,graph depth 2,filings,calendar,market calendar" \
      > /root/p6-load.json
    dc run --rm --no-deps -T app python scripts/revoke_api_key.py "$KEY_ID"
    rm /root/load.out
    ```
 
    In `/root/p6-load.json` no endpoint may have a 5xx under `errors`. Compare the p95 values with
-   docs/operations.md, "P6 load test".
+   docs/operations.md, "P6 load test" and "O-1 overview latency" (the overview, public and keyed:
+   p95 under 300 ms). The companies are the showcase plus 40 drawn at random from those with
+   filings; the output names them and the seed (`--seed N` repeats a run). A slow endpoint on a
+   drawn company is a finding, not bad luck: note the company and the seed.
 4. **A sign-in email arrives (OWNER).** Open the same SSH tunnel as in step 8.1, then go to
    `http://localhost:8000/account/` and ask for a sign-in link to your own address. The email
    must arrive within a few minutes, from `EMAIL_FROM`, and not in spam. Its link points to

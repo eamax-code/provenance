@@ -151,8 +151,19 @@ def test_share_basis_and_sector_basis(db, value_co):
     company = db.query(Company).filter_by(cik=CIK).one()
 
     # two common classes held on the latest 13F quarter: multi_class, shares blank per class
+    from app.db.models import Filing13F, utcnow
+
+    filed: set[int] = set()
+
     def hold(cusip, filers):
         for n in filers:
+            if n not in filed:  # each holding sits on its filing, as every 13F load stores it
+                filed.add(n)
+                db.add(Filing13F(accession_number=f"0000{n:06d}-26-000001",
+                                 filer_cik=f"{n:010d}", filer_name="M",
+                                 report_period=date(2026, 9, 30),
+                                 filing_date=date(2026, 11, 14), form_type="13F-HR",
+                                 source="test", created_at=utcnow()))  # fmt: skip
             db.add(Holding13F(accession_number=f"0000{n:06d}-26-000001", cusip=cusip,
                               filer_cik=f"{n:010d}", report_period=date(2026, 9, 30),
                               filing_date=date(2026, 11, 14), shares=Decimal(10),
@@ -254,8 +265,10 @@ def test_a_convenience_translation_never_displaces_the_reported_currency(db):
             rows.append(_f(CIK, "revenue", Decimal(1000) * rate, unit, s, e, "quarterly", acc,
                            filed, "Revenues"))  # fmt: skip
     # the translation comes from a later filing, so "the latest" alone would pick it
-    for unit, value, acc, filed in (("HKD", 500, _acc(4), date(2026, 10, 28)),
-                                    ("USD", 64, _acc(5), date(2026, 10, 29))):
+    for unit, value, acc, filed in (
+        ("HKD", 500, _acc(4), date(2026, 10, 28)),
+        ("USD", 64, _acc(5), date(2026, 10, 29)),
+    ):
         rows.append(_f(CIK, "stockholders_equity", value, unit, None, Q[3][1], "other", acc,
                        filed, "StockholdersEquity"))  # fmt: skip
     for year, units in ((2024, ("HKD",)), (2025, ("HKD", "USD"))):
@@ -332,3 +345,25 @@ def test_a_ttm_of_two_revenue_lines_is_mixed_unless_they_overlap(db, value_co):
     db.add(overlap)
     db.commit()
     assert V.build(db, company)["inputs"]["revenue_ttm"]["value"] == 460.0
+
+
+def test_the_latest_13f_quarter_is_the_latest_with_holdings_by_the_date(db):
+    # O-1: read from the filings' period index; a filing without holdings (13F-NT) never counts
+    from app.db.models import Filing13F, utcnow
+
+    assert V.latest_13f_quarter(db, date(2026, 12, 11)) is None
+    for i, (period, holds) in enumerate([(date(2026, 3, 31), True), (date(2026, 6, 30), True),
+                                         (date(2026, 9, 30), False)]):  # fmt: skip
+        acc = f"0000002001-26-{i:06d}"
+        db.add(Filing13F(accession_number=acc, filer_cik="0000002001", filer_name="M",
+                         report_period=period, filing_date=period, form_type="13F-HR",
+                         source="test", created_at=utcnow()))  # fmt: skip
+        if holds:
+            db.add(Holding13F(accession_number=acc, cusip="037833100", filer_cik="0000002001",
+                              report_period=period, filing_date=period, title_of_class="COM",
+                              shares=Decimal(1), value_usd=Decimal(1)))  # fmt: skip
+    db.commit()
+    assert V.latest_13f_quarter(db, date(2026, 12, 11)) == date(2026, 6, 30)  # NT skipped
+    assert V.latest_13f_quarter(db, date(2026, 6, 29)) == date(2026, 3, 31)  # by the date
+    assert V.latest_13f_quarter(db, date(2026, 6, 30)) == date(2026, 6, 30)  # on the day
+    assert V.latest_13f_quarter(db, date(2026, 3, 30)) is None

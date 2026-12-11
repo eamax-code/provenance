@@ -8,9 +8,11 @@ never from the command line, where any process listing would show it.
 
 Requests are spread over the endpoints below in turn (facts, screen, search, MCP, the public
 overview, the keyed company overview, ownership, stats and coverage), at an open-loop rate:
-a slow response never slows the rate.
+a slow response never slows the rate. Per-company endpoints cycle through the server's showcase
+and --random companies with filings drawn by --seed (default: from the clock); the seed and the
+companies are printed with the results, so a run can be repeated.
 Prints p50/p95/p99, errors and the targets (p95: facts < 500 ms, screen < 2 s, stats and
-coverage < 100 ms) as JSON.
+coverage < 100 ms, the overview < 300 ms) as JSON.
 """
 
 from __future__ import annotations
@@ -26,7 +28,11 @@ from datetime import date, timedelta
 
 import httpx
 
-CIKS = ("320193", "789019", "19617", "1326160", "726728", "1067983")
+# the companies every per-company endpoint cycles through; main() replaces both with the server's
+# showcase plus a seeded random sample of companies with filings ingested (O-1, PM 11 Dec: a
+# hand-picked six missed a cost that only some companies have). These are the fallbacks.
+CIKS: tuple[str, ...] = ("320193", "789019", "19617", "1326160", "726728", "1067983")
+SHOWCASE: tuple[str, ...] = ("320193", "789019", "19617", "1067983")  # the public overview's
 TARGET_P95_MS = {
     "facts": 500,
     "screen": 2000,
@@ -56,6 +62,9 @@ TARGET_P95_MS = {
     "market calendar": 300,
     "market calendar public": 300,
     "market ics": 300,
+    # O-1 (PM, 11 Dec): the company page's main call, keyed and public (warm p95 < 300 ms)
+    "overview": 300,
+    "keyed overview": 300,
 }
 # the palette's names (ui's check, 2026-11-24) and the read set of 10-K changes
 TERMS = (
@@ -146,7 +155,9 @@ def _plan(i: int, cik: str, only, watchlist) -> list[tuple[str, str, str, dict |
         ("mcp", "POST", "/mcp", {"jsonrpc": "2.0", "id": i, "method": "tools/call",
                                  "params": {"name": "get_figures",
                                             "arguments": {"cik": cik, "metric": "net_income"}}}),
-        ("overview", "GET", f"/v1/public/companies/{cik}/overview", None),
+        ("overview", "GET", f"/v1/public/companies/"
+                            f"{cik if cik in SHOWCASE else SHOWCASE[i % len(SHOWCASE)]}/overview",
+         None),
         ("company", "GET", f"/v1/companies/{cik}", None),
         ("ownership", "GET", f"/v1/companies/{cik}/ownership", None),
         ("stats", "GET", "/v1/stats", None),
@@ -199,6 +210,30 @@ def _plan(i: int, cik: str, only, watchlist) -> list[tuple[str, str, str, dict |
     return plan
 
 
+def pick_companies(client: httpx.Client, n: int, seed: int) -> tuple[list[str], list[str]]:
+    """(showcase, sample): the server's public showcase, and `n` companies with filings ingested
+    drawn by random.Random(seed) from GET /v1/companies?ingested=true&sort=cik (one offset each,
+    without repeats, showcase excluded)."""
+    import random
+
+    show = [str(int(c["cik"])) for c in client.get("/v1/public/companies").json()["data"]]
+    first = client.get("/v1/companies", params={"ingested": "true", "sort": "cik", "limit": 1})
+    first.raise_for_status()
+    total = first.json()["meta"]["total_matched"]
+    rng, sample, seen = random.Random(seed), [], set()
+    while len(sample) < min(n, max(0, total - len(show))) and len(seen) < total:
+        off = rng.randrange(total)
+        if off in seen:
+            continue
+        seen.add(off)
+        r = client.get("/v1/companies", params={"ingested": "true", "sort": "cik", "limit": 1,
+                                                "offset": off})  # fmt: skip
+        cik = str(int(r.json()["data"][0]["cik"]))
+        if cik not in show:
+            sample.append(cik)
+    return show, sample
+
+
 def pct(values: list[float], q: float) -> float | None:
     if not values:
         return None
@@ -217,6 +252,18 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=64)
     ap.add_argument("--endpoints", default="", help="comma-separated names (default: all)")
     ap.add_argument("--watchlist", default=None, help="a watchlist id of --key, for its /rows")
+    ap.add_argument(
+        "--random",
+        type=int,
+        default=20,
+        help="companies with filings drawn at random, besides the showcase",
+    )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="the draw's seed (default: from the clock; printed in the output)",
+    )
     ap.add_argument(
         "--demo",
         default="",
@@ -237,6 +284,17 @@ def main() -> int:
     client = httpx.Client(base_url=args.base, timeout=30,
                           headers={"X-API-Key": "demo" if demo_ciks else key},
                           limits=httpx.Limits(max_connections=args.workers))  # fmt: skip
+
+    global CIKS, SHOWCASE
+    seed = args.seed if args.seed is not None else int(time.time())
+    if not demo_ciks:
+        show, sample = pick_companies(client, args.random, seed)
+        if show:
+            SHOWCASE = tuple(show)
+        # interleaved, then the rest
+        mixed = [c for pair in zip(show, sample, strict=False) for c in pair]
+        mixed += show[len(sample) :] + sample[len(show) :]
+        CIKS = tuple(mixed) or CIKS
 
     def one(i: int) -> None:
         name, method, path, body = (
@@ -265,7 +323,9 @@ def main() -> int:
             pool.submit(one, i)
     elapsed = time.perf_counter() - t0
     out = {"requests": total, "seconds": round(elapsed, 1),
-           "achieved_rps": round(total / elapsed, 1), "endpoints": {}}  # fmt: skip
+           "achieved_rps": round(total / elapsed, 1), "seed": None if demo_ciks else seed,
+           "companies": {"showcase": list(SHOWCASE), "all": list(CIKS)},
+           "endpoints": {}}  # fmt: skip
     for name, ms in sorted(results.items()):
         p95 = pct(ms, 0.95)
         target = TARGET_P95_MS.get(name)

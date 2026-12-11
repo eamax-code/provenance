@@ -155,7 +155,14 @@ def test_the_cover_decides_share_basis_even_beside_an_undimensioned_total(db):
 
 
 def test_a_one_class_cover_outranks_a_stale_13f_class(db):
+    from app.db.models import Filing13F, utcnow
+
     company = _company(db)
+    for n in range(1, 21):  # each holding sits on its filing, as every 13F load stores it
+        db.add(Filing13F(accession_number=f"0000{n:06d}-26-000002", filer_cik=f"{n:010d}",
+                         filer_name="M", report_period=date(2026, 9, 30),
+                         filing_date=date(2026, 11, 14), form_type="13F-HR", source="test",
+                         created_at=utcnow()))  # fmt: skip
     for c in ("960000101", "960000200"):
         db.add(IssuerCusip(cusip=c, cik="0000000960", class_title="COM", method="schedule_13dg"))
         for n in range(1, 21):
