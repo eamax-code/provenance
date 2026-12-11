@@ -356,7 +356,12 @@ async function view(page, theme, width) {
       if (r0.result?.value) break;
       await sleep(250);
     }
-    await sleep(900);
+    // settle on a condition, not a clock (PM, 11 Dec): no API request unanswered and no finite animation running, for
+    // 200 ms, at most the 900 ms it used to wait for every view (an endless animation does not hold it)
+    const busy = async () => sent.size > 0 || !!((await send('Runtime.evaluate', { expression: `document.getAnimations().some((a) => a.playState === 'running' && isFinite(a.effect && a.effect.getComputedTiming().endTime))`, returnByValue: true }, sessionId).catch(() => null)) || {}).result?.value;
+    for (let t = 0, quiet = 0; t < 900; t += 100) { quiet = (await busy()) ? 0 : quiet + 100; if (quiet >= 200) break; await sleep(100); }
+    // when the settle ended, in the page's clock, so a check can prove it waited for a late answer
+    await send('Runtime.evaluate', { expression: 'window.__uiSettledAt = performance.now()' }, sessionId).catch(() => {});
     // waitFor: content drawn late (a chart behind a lazy script) is audited once it is there, up to 8 s more
     if (page.waitFor) for (let t = 0; t < 32; t++) { const w = await send('Runtime.evaluate', { expression: page.waitFor, returnByValue: true }, sessionId).catch(() => null); if (w && w.result && w.result.value) break; await sleep(250); }
     const r = await send('Runtime.evaluate', { expression: `(${audit})()`, returnByValue: true }, sessionId);
@@ -386,7 +391,8 @@ async function view(page, theme, width) {
       if (P.input) {
         const f = await send('Runtime.evaluate', { returnByValue: true, expression: `(()=>{const i=document.querySelector(${JSON.stringify(P.input)});if(!i)return false;i.scrollIntoView({block:'center'});i.focus();return document.activeElement===i})()` }, sessionId);
         if (!(f.result && f.result.value)) res.fail.push('privacy: no field ' + P.input);
-        await sleep(1500);
+        // the page's own requests answered before typing (up to the 1.5 s it used to wait), so they are not counted as typing's
+        for (let t = 0, quiet = 0; t < 1500 && quiet < 300; t += 100) { quiet = sent.size > 0 ? 0 : quiet + 100; await sleep(100); }
         const before = reqs.filter((q) => !q.extra).length, at = Date.now();
         for (const ch of String(P.value)) { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch }, sessionId); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }, sessionId); await sleep(60); }
         await sleep(2500);
@@ -586,7 +592,7 @@ let skipped = 0;
 // chat is off at launch (owner, 11 Dec): a check marked "chat": "on" runs only when /v1/stats says features.chat (or
 // has no features: an older server, chat on), one marked "off" only when it says false; skipped and said so otherwise
 const chatOn = await fetch(base + '/v1/stats').then((r) => r.json()).then((d) => !d.features || !!d.features.chat).catch(() => true);
-let chatSkipped = 0;
+let chatSkipped = 0, retries = 0;
 for (const page of config.pages) {
   if (only && !only.has(page.path)) continue;
   if (page.chat && (page.chat === 'on') !== chatOn) { console.log(`skip ${page.path} (needs chat ${page.chat})`); chatSkipped++; continue; }
@@ -594,20 +600,23 @@ for (const page of config.pages) {
   if (page.storage && Object.values(page.storage).includes('@ui-test-key') && !hasTestKey) { console.log(`skip ${page.path} (needs the ui test key)`); skipped++; continue; }
   for (const theme of page.themes || [null]) {
     for (const width of page.widths || widths) {
-      // the public per-IP limit can answer 429 when views run back to back: wait and look again
-      // how long the view took, retries included: a flake under load leaves its timing in the log (PM, 11 Dec)
-      let res; const t0 = Date.now();
+      // a per-address limit can answer 429 when views run back to back: wait and look again. How long the view
+      // took, retries included, and each retry with the path that answered 429, so limit noise never reads as
+      // latency (PM, 11 Dec)
+      let res, retry = []; const t0 = Date.now();
       for (let attempt = 0; attempt < 3; attempt++) {
         res = await view(page, theme, width);
-        if (!res.fail.some((f) => / 429 /.test(f))) break;
-        await sleep(30000);
+        const hit = res.fail.filter((f) => / 429 /.test(f));
+        if (!hit.length || attempt === 2) break;
+        retry.push(...hit.map((f) => (f.match(/\[([^\]]+)\]\s*$/) || [])[1] || 'the page'));
+        retries++; await sleep(30000);
       }
       const ms = Date.now() - t0;
       failures += res.fail.length;
       results.push({ path: page.path, theme, width, ms, ...res });
       if (!flag('json')) {
         const label = `${page.path}${theme ? ' [' + theme + ']' : ''} @${width}`;
-        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s)`);
+        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s${retry.length ? ', retried after a 429 on ' + [...new Set(retry)].join(', ') : ''})`);
         for (const f of res.fail) console.log('     ✗ ' + f);
         for (const w of res.warn) console.log('     · ' + w);
         for (const a of res.api || []) console.log('     ⇢ ' + a);
@@ -618,6 +627,6 @@ for (const page of config.pages) {
 if (flag('json')) console.log(JSON.stringify(results, null, 2));
 // the slowest views, above the totals (the gate reads the last line)
 else if (results.length > 1) console.log('\nslowest views:\n  ' + results.slice().sort((a, b) => b.ms - a.ms).slice(0, 10).map((r) => `${r.path}${r.theme ? ' [' + r.theme + ']' : ''} @${r.width} ${(r.ms / 1000).toFixed(1)} s`).join('\n  '));
-if (!flag('json')) console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : ''));
+if (!flag('json')) console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : '') + ` 429 retries: ${retries}.`);
 ws.close(); cleanup();
 process.exit(failures ? 1 : 0);
