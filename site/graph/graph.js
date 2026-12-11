@@ -116,15 +116,33 @@ async function api(path) {
   if (!r) return { ok: false, status: 0, b: {} };
   return { ok: r.ok, status: r.status, b: await r.json().catch(() => ({})) };
 }
+// one step out, the graph loads its whole history once (G-1b) and the time strip filters it here, with no request per
+// date; two steps out (a key) still asks the API for each date
+const histMode = () => S.depth === 1 || !key();
+const today = () => new Date().toISOString().slice(0, 10);
+const asOf = () => S.as_of || today();
+// the contract's rule: in force on d when from <= d (or from is null) and (to is null or d < to)
+const spanAt = (e, d) => (e.spans || []).find((s) => (s.from == null || s.from <= d) && (s.to == null || d < s.to));
+const inForce = (e, d) => !e.spans || !!spanAt(e, d);
+// a role ended by the two-year rule: to = the last filing on it + two years + a day, so that filing's date is exact
+const lastFiled = (s) => { const t = new Date(s.to + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); t.setUTCFullYear(t.getUTCFullYear() - 2); return t.toISOString().slice(0, 10); };
+// a role drawn unconfirmed (dashed, faint, said in words): past its last filing nothing on file says it went on, or
+// the owner's latest Form 3/4/5 does not tick its box (a fact about that filing, never an end; as of the date shown)
+function unconfirmed(e, d) {
+  const s = spanAt(hist(e) || e, d), a = e.attrs || {};
+  if (s && s.to && s.to_basis === 'two_years_without_filing' && d > lastFiled(s)) return { last: lastFiled(s) };
+  if (a.box_on_latest_filing === false && a.latest_filing && (!e.spans || !S.as_of)) return { latest: a.latest_filing }; // a history's flag is today's
+  return null;
+}
 function neighbourhood(node, depth) {
   const p = new URLSearchParams({ node });
-  if (S.as_of) p.set('as_of', S.as_of);
+  if (histMode()) p.set('history', 'true'); else if (S.as_of) p.set('as_of', S.as_of);
   if (key()) { p.set('depth', String(depth)); p.set('limit', '150'); if (S.kinds.size !== Object.keys(KINDS).length) p.set('kinds', [...S.kinds].join(',')); return api('/v1/graph/neighborhood?' + p); }
   return api('/v1/public/graph/neighborhood?' + p);
 }
 
 /* ---- the graph held on the page: the centre's neighbourhood plus whatever was expanded ---- */
-const G = { nodes: new Map(), edges: new Map(), meta: null, expanded: new Set(), route: null };
+const G = { nodes: new Map(), edges: new Map(), meta: null, expanded: new Set(), route: null, at: new Map() };
 function merge(b, replace) {
   if (replace) { G.nodes.clear(); G.edges.clear(); G.expanded.clear(); }
   for (const n of b.nodes || []) G.nodes.set(n.id, Object.assign({}, G.nodes.get(n.id), n));
@@ -134,9 +152,26 @@ function merge(b, replace) {
   for (const n of G.nodes.values()) n.shown_edges = c.get(n.id) || 0;
 }
 // what the response holds, as the kinds filter leaves it: the list view and the panel use all of it
+// a capped history may lack what was in force on a date, today included (PM): then the API's answer for that date
+// (as_of; the plain response today) is what is drawn and listed, asked once per date; the history only drives the bars
+const capped = () => !!(G.meta && G.meta.history && G.meta.truncated);
+let atT = 0;
+async function atDate(d) {
+  if (G.at.has(d)) return; G.at.set(d, null);
+  const r = await api((key() ? '/v1/graph/neighborhood?' : '/v1/public/graph/neighborhood?') + new URLSearchParams(d ? { node: S.node, as_of: d } : { node: S.node }));
+  if (!r.ok) { G.at.delete(d); return; }
+  G.at.set(d, r.b); for (const n of r.b.nodes || []) if (!G.nodes.has(n.id)) G.nodes.set(n.id, n);
+  if ((S.as_of || '') === d) draw();
+}
+// with a history, what was in force on the strip's date: a node shows while one of its connections does (the centre always)
 function data() {
-  const ns = [...G.nodes.values()].filter((n) => S.kinds.has(n.kind) || n.id === S.node), ids = new Set(ns.map((n) => n.id));
-  return { nodes: ns, edges: [...G.edges.values()].filter((e) => ids.has(e.source) && ids.has(e.target)) };
+  const d = asOf(), b = capped() && G.at.get(S.as_of || ''), hist = !b && !!(G.meta && G.meta.history), now = (b ? b.edges : [...G.edges.values()]).filter((e) => !hist || inForce(e, d)), on = new Set([S.node]);
+  for (const e of now) on.add(e.source), on.add(e.target);
+  const ns = (b ? b.nodes.map((n) => G.nodes.get(n.id) || n) : [...G.nodes.values()]).filter((n) => (S.kinds.has(n.kind) || n.id === S.node) && (!hist || on.has(n.id))), ids = new Set(ns.map((n) => n.id));
+  const es = now.filter((e) => ids.has(e.source) && ids.has(e.target));
+  for (const e of es) e.unconfirmed = unconfirmed(e, d);
+  if (hist || b) { const c = new Map(); for (const e of es) for (const id of [e.source, e.target]) c.set(id, (c.get(id) || 0) + 1); for (const n of ns) n.shown_edges = c.get(n.id) || 0; }
+  return { nodes: ns, edges: es };
 }
 // each family's members in their order: holders by the value as filed on their tie to the centre, people by role
 // (the chief executive, officers, directors, 10% owners), the rest by name. A filed figure or a role, never a score.
@@ -206,7 +241,8 @@ function layout(sc) {
 function draw() {
   const sc = scene();
   if (R) { R.set(sc.nodes, sc.edges, pos, { center: S.node, totals: G.ringTotals, aggs: sc.aggs, open: FANS ? S.open : null, rg: sc.rg, top: sc.top, all: (() => { const v = data(); return { nodes: v.nodes.length, edges: v.edges.length }; })() }); R.select(S.sel || S.node); R.route(G.route); }
-  layout(sc); panel(); list(); legend();
+  layout(sc); panel(); list(); legend(); histStrip();
+  if (capped() && !G.at.has(S.as_of || '')) { clearTimeout(atT); const d = S.as_of || ''; atT = setTimeout(() => atDate(d), G.at.size ? 250 : 0); }
   if (!raised && S.open && S.node && (!S.sel || S.sel === S.node)) raise(S.open); // a link with ?open= on a phone, once its panel is there
 }
 
@@ -221,7 +257,7 @@ async function load(replace) {
     status(r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 && !key() ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund or nonprofit, two steps out and paths.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.');
     return;
   }
-  G.meta = r.b; G.route = null; merge(r.b, replace);
+  G.meta = r.b; G.route = null; merge(r.b, replace); G.cov = r.b.history ? r.b.coverage || {} : null; if (replace) G.at.clear(); setRange(rangeStart());
   if (!G.nodes.has(S.sel)) S.sel = S.node;
   status(''); syncUrl();
   await renderer(); draw();
@@ -266,13 +302,32 @@ function cite(c) {
 }
 // a bare form number reads as a form: "Form 4", "Form 25-NSE"; named forms (10-K, 13F-HR, SCHEDULE 13G) as filed
 export function formName(f) { return !f ? 'Filing' : /^\d/.test(f) ? 'Form ' + f : f; }
-function span(e) { return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—'; }
+// an answer drawn from the plain or as_of response takes its span from the history when that holds the same edge
+const hist = (e) => e.spans ? e : G.meta && G.meta.history && (G.edges.get(e.id) || {}).spans ? G.edges.get(e.id) : null;
+function span(e) {
+  const h = hist(e), s = h && spanAt(h, asOf());
+  if (!s) return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—';
+  if (s.from == null && s.to == null) return e.point_in_time === false ? 'current address' : 'from a date not stated';
+  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? ' to ' + day(s.to) : ', in force');
+}
+// how a role is unconfirmed, in words: nothing filed on it since its last filing, or its box not ticked on the latest
+const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
+// under a connection: its span, the filing that first showed it, and the filing or rule that ended it
+function spanLine(e) {
+  const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, out = span(e) === '—' ? [cite(e.citation)] : [span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
+  if (s && s.to && s.to_basis === 'filing') out.push(' · ended: ', cite(s.citation_to));
+  else if (s && s.to && s.to_basis === 'two_years_without_filing') out.push(' · last filing on the role ' + day(lastFiled(s)) + '; no departure on file, so taken as ended ' + day(s.to) + ', two years on');
+  else if (s && s.to && s.to_basis === 'not_reported') out.push(' · then no report on file for the next quarter by its deadline: a gap, not an exit');
+  if (u) out.push(...(u.latest ? [' · not ticked on the latest ', cite(u.latest)] : [' · ' + uncText(u)]));
+  const more = h ? h.spans.length - 1 : 0; if (more > 0) out.push(' · ' + more + ' other span' + (more === 1 ? '' : 's') + ' on file');
+  return out;
+}
 function edgeRow(e, from) {
   const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
   const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
   const a = e.attrs || {}, extra = a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
   return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
-    el('span', { class: 'gx-sub' }, span(e) === '—' ? [cite(e.citation)] : [span(e), ' · ', cite(e.citation)])]);
+    el('span', { class: 'gx-sub' }, spanLine(e))]);
 }
 function panel() {
   const p = $('gx-panel'), n = G.nodes.get(S.sel || S.node); if (!n) return;
@@ -326,7 +381,7 @@ function list() {
       el('tbody', {}, ns.map((n) => el('tr', { 'data-id': n.id }, [el('td', {}, [el('button', { type: 'button', class: 'linkish', text: n.label, on: { click: () => { setView('graph'); select(n.id, true); } } })]), el('td', { text: KINDS[n.kind] ? KINDS[n.kind].name : n.kind }), el('td', { text: idLine(n) }), el('td', { class: 'n', text: String(n.shown_edges || 0) })])))])]),
     el('h3', { text: v.edges.length + ' connection' + (v.edges.length === 1 ? '' : 's') + ', each with its filing' }),
     el('div', { class: 'tw' }, [el('table', { class: 'gx-t', id: 'gx-list-edges' }, [el('thead', {}, [el('tr', {}, ['From', 'Relation', 'To', 'In force', 'Filing'].map((h) => el('th', { scope: 'col', text: h })))]),
-      el('tbody', {}, v.edges.map((e) => el('tr', { 'data-id': e.id }, [el('td', { text: (G.nodes.get(e.source) || {}).label || e.source }), el('td', { text: REL[e.kind] || e.kind }), el('td', { text: (G.nodes.get(e.target) || {}).label || e.target }), el('td', { class: 'gx-nw', text: span(e) }), el('td', {}, [cite(e.citation)])])))])])]);
+      el('tbody', {}, v.edges.map((e) => el('tr', { 'data-id': e.id }, [el('td', { text: (G.nodes.get(e.source) || {}).label || e.source }), el('td', { text: REL[e.kind] || e.kind }), el('td', { text: (G.nodes.get(e.target) || {}).label || e.target }), el('td', { class: 'gx-nw', text: span(e) + (e.unconfirmed ? ' · ' + uncText(e.unconfirmed) : '') }), el('td', {}, [cite(e.citation)])])))])])]);
 }
 function setView(v) {
   S.view = v; syncUrl();
@@ -337,22 +392,22 @@ function setView(v) {
 
 /* ---- the legend: shapes, what size means, and what a cap left out ---- */
 function legend() {
-  const m = G.meta || {}, c = m.counts || {}, om = c.omitted_nodes_by_kind || {}, kb = m.kept_by || {};
+  const m = (capped() && G.at.get(S.as_of || '')) || G.meta || {}, c = m.counts || {}, om = c.omitted_nodes_by_kind || {}, kb = m.kept_by || {}; // the counts, kept_by and notes of the answer drawn
   const left = Object.keys(om).filter((k) => om[k]).map((k) => om[k].toLocaleString('en-US') + ' ' + (KINDS[k] ? KINDS[k].name.toLowerCase() : k) + (om[k] === 1 ? '' : 's') + (kb[k] ? ' (kept by ' + kb[k] + ')' : ''));
   const style = getComputedStyle(document.documentElement);
   fill($('gx-legend'), [
     el('ul', { class: 'gx-key', 'aria-label': 'Kinds' }, Object.entries(KINDS).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 14, style.getPropertyValue(d.tint).trim()), d.name]))),
     el('p', { class: 'gx-size', text: 'Each family is one ring until opened: its button or its ring opens it, Esc folds it. Size = number of connections shown, in a narrow range. Thin lines are connections; hover or focus one for its filing.' }),
     m.truncated ? el('p', { class: 'gx-trunc', text: 'Capped at ' + (m.nodes || []).length + ' nodes. Left out: ' + (left.join('; ') || 'some nodes') + '.' }) : null]);
-  const capped = Object.entries(G.ringTotals || {}).filter(([f, t]) => f === S.open && t.shown && t.shown < t.total); // only the open family is drawn, so only it can be capped
-  if (capped.length) $('gx-legend').append(el('p', { class: 'gx-capped' }, capped.flatMap(([f, t], i) => [i ? ' · ' : '', RINGS[f].name + ': the first ' + t.shown + ' of ' + t.total + ' shown. ', el('button', { type: 'button', class: 'linkish', text: 'Show all ' + t.total, on: { click: () => showAll(f) } })])));
+  const capd = Object.entries(G.ringTotals || {}).filter(([f, t]) => f === S.open && t.shown && t.shown < t.total); // only the open family is drawn, so only it can be capped
+  if (capd.length) $('gx-legend').append(el('p', { class: 'gx-capped' }, capd.flatMap(([f, t], i) => [i ? ' · ' : '', RINGS[f].name + ': the first ' + t.shown + ' of ' + t.total + ' shown. ', el('button', { type: 'button', class: 'linkish', text: 'Show all ' + t.total, on: { click: () => showAll(f) } })])));
   $('gx-notes').textContent = (m.notes || []).join(' ');
   const shown = new Set([...G.nodes.values()].map((n) => n.kind)), fams = new Set([...G.edges.values()].map((e) => FAMILY[e.kind] || 'rel'));
   let key = $('gx-key'); if (!key) { key = el('details', { class: 'gx-keyfloat', id: 'gx-key' }); let seen = false; try { seen = localStorage.getItem('gx-key-seen') === '1'; localStorage.setItem('gx-key-seen', '1'); } catch (e) {} if (!seen && FANS) key.open = true; if (FANS) $('gx-canvas').append(key); else $('gx-canvas').after(key); } // on a phone the key opens below the canvas, never over it
   const line = (f, t) => el('li', {}, [el('i', { class: 'gx-ln gx-ln-' + f, 'aria-hidden': 'true' }), t]);
   fill(key, [el('summary', { text: 'Key' }),
     el('ul', {}, Object.entries(KINDS).filter(([k]) => shown.has(k)).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]))),
-    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding (the value as filed is in the panel)') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null].filter(Boolean)),
+    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding (the value as filed is in the panel)') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null, data().edges.some((e) => e.unconfirmed) ? line('unc', 'a role not confirmed by its latest filing') : null].filter(Boolean)),
     el('p', { text: 'A ring is a family; open it to see who is in it' })]);
 }
 
@@ -390,22 +445,80 @@ function routePanel() {
 }
 
 /* ---- the time strip: quarter ends from 2009 to today ---- */
-const QS = (() => { const out = [], now = new Date(); for (let y = 2009; y <= now.getUTCFullYear(); y++) for (const md of ['03-31', '06-30', '09-30', '12-31']) { const d = y + '-' + md; if (new Date(d) < now) out.push(d); } return out; })();
+// the slider's quarter ends, from a start to today; with a history it starts a quarter before the large families'
+// first coverage (a place link or a security alone does not set the scale), or at an earlier date the URL names
+const quarters = (from) => { const out = [], now = new Date(); for (let y = +from.slice(0, 4); y <= now.getUTCFullYear(); y++) for (const md of ['03-31', '06-30', '09-30', '12-31']) { const d = y + '-' + md; if (d >= from && new Date(d) < now) out.push(d); } return out; };
+let QS = quarters('2009-03-31'), setRange = () => {};
+const BIG = ['officer_of', 'director_of', 'ten_pct_owner_of', 'activist_stake', 'holds', 'fund_holds', 'subsidiary_of'];
+function rangeStart() {
+  const f = BIG.map((k) => G.cov && G.cov[k] && G.cov[k].from).filter(Boolean).sort()[0]; if (!f) return '2009-03-31';
+  const q = quarters('2009-03-31').filter((t) => t < f), s = q[q.length - 1] || '2009-03-31';
+  return S.as_of && S.as_of < s ? quarters('2009-03-31').filter((t) => t <= S.as_of).pop() || '2009-03-31' : s;
+}
 function timeStrip() {
-  const r = $('gx-asof'); r.max = String(QS.length); // the last step is today
+  const r = $('gx-asof');
   const at = (d) => d ? Math.max(0, QS.findIndex((q) => q >= d)) : QS.length;
   const show = () => { const i = +r.value; $('gx-asof-label').textContent = i >= QS.length ? 'today' : day(QS[i]); r.setAttribute('aria-valuetext', i >= QS.length ? 'today' : day(QS[i])); };
-  r.value = String(S.as_of ? at(S.as_of) : QS.length); show();
-  // a tick per year (every other year on a narrow strip), placed where that year's first quarter end sits
-  const ticks = el('div', { class: 'gx-ticks', 'aria-hidden': 'true' }), step = matchMedia('(max-width: 860px)').matches ? 4 : 2;
-  QS.forEach((q, i) => { const y = +q.slice(0, 4); if (q.slice(5) === '03-31' && (y - 2009) % step === 0) ticks.append(el('span', { style: 'left:' + (i / QS.length * 100).toFixed(2) + '%', text: String(y) })); });
-  r.after(ticks);
+  // the years under the slider, where each year's first quarter end sits: as many as fit with room between them (the
+  // same budget as the graph's names: none drawn on another), so every 2nd, 3rd or 4th year on a narrow strip
+  // "from <date>" at the left end, and the years clear of it
+  const ticks = el('div', { class: 'gx-ticks', 'aria-hidden': 'true' }); r.after(ticks);
+  const years = () => {
+    const w = ticks.clientWidth, n = QS.length / 4, step = [1, 2, 3, 4, 5, 6, 8].find((k) => w / n * k >= 46) || 10, from = el('span', { class: 'gx-from', text: 'from ' + day(QS[0]) });
+    ticks.replaceChildren(from); const fw = from.offsetWidth;
+    ticks.append(...QS.map((q, i) => [q, i]).filter(([q, i]) => q.slice(5) === '03-31' && (+q.slice(0, 4) - 2009) % step === 0 && i / QS.length * w - 16 > fw + 8).map(([q, i]) => el('span', { style: 'left:' + (i / QS.length * 100).toFixed(2) + '%', text: q.slice(0, 4) })));
+  };
+  new ResizeObserver(years).observe(ticks);
+  setRange = (from) => { QS = quarters(from); r.max = String(QS.length); r.value = String(S.as_of ? at(S.as_of) : QS.length); show(); years(); }; // the last step is today
+  setRange(QS[0]);
   let t = null;
-  const go = () => { const i = +r.value; S.as_of = i >= QS.length ? null : QS[i]; show(); clearTimeout(t); t = setTimeout(() => load(true), 250); };
+  const go = () => { const i = +r.value; S.as_of = i >= QS.length ? null : QS[i]; show(); clearTimeout(t); if (G.meta && G.meta.history) { syncUrl(); draw(); return; } t = setTimeout(() => load(true), 250); }; // a history is filtered here, no request
   r.addEventListener('input', go);
   $('gx-prev').onclick = () => { r.value = String(Math.max(0, +r.value - 1)); go(); };
   $('gx-next').onclick = () => { r.value = String(Math.min(QS.length, +r.value + 1)); go(); };
   $('gx-today').onclick = () => { r.value = String(QS.length); go(); };
+}
+
+/* ---- the strip with a history: what each quarter added and ended, and where nothing is loaded ---- */
+// coverage is per kind of connection: before its date nothing of that kind is loaded, which is not the same as none
+const COV = { officer_of: 'officers', director_of: 'directors', ten_pct_owner_of: '10% owners', subsidiary_of: 'subsidiaries (Exhibit 21)', holds: 'holders (13F)', fund_holds: 'fund holdings (N-PORT)', activist_stake: '13D/G stakes', issues: 'securities (Form 25)' };
+const COV_ROWS = ['gov', 'hold', 'sub'], NOTE = 'Each connection as its filings showed it on that date.';
+// 13F and N-PORT are loaded from the first filing held (from_filed), the others from from
+const covFrom = (v) => v && (v.from_filed || v.from);
+function histStrip() {
+  const svg = $('gx-hist'), note = $('gx-asof-note'), about = $('gx-about');
+  if (!G.cov) { svg.hidden = about.hidden = !!G.meta; note.textContent = NOTE; return; }
+  const d = asOf(), ok = (e) => [e.source, e.target].every((id) => id === S.node || S.kinds.has((G.nodes.get(id) || {}).kind));
+  const es = [...G.edges.values()].filter(ok), i = S.as_of ? Math.max(0, QS.findIndex((q) => q >= S.as_of)) : QS.length;
+  const NS = 'http://www.w3.org/2000/svg', mk = (t, a) => { const x = document.createElementNS(NS, t); for (const k in a) x.setAttribute(k, a[k]); return x; };
+  svg.hidden = false;
+  const w = svg.clientWidth || 600, x = (j) => 8 + j / QS.length * (w - 16), q = (iso) => { const j = QS.findIndex((t) => t >= iso); return j < 0 ? QS.length : j; }, kids = [];
+  svg.setAttribute('viewBox', '0 0 ' + w + ' 46');
+  // per quarter: above the line what a filing first showed (a start in the first filing we hold is not an addition),
+  // below it what a filing ended. A rule's end (two years without a filing, no 13F report by the deadline) is a gap,
+  // not an exit, and is not drawn
+  const add = new Array(QS.length + 1).fill(0), end = add.slice();
+  for (const sp of es.flatMap((e) => e.spans || [])) { if (sp.from && sp.from_basis === 'filing' && sp.from <= today()) add[q(sp.from)]++; if (sp.to && sp.to_basis === 'filing' && sp.to <= today()) end[q(sp.to)]++; }
+  const max = Math.max(1, ...add, ...end), bw = Math.max(1.5, (w - 16) / QS.length * 0.6), mid = 16, h = 13;
+  add.forEach((n, j) => { if (n) kids.push(mk('rect', { x: x(j) - bw / 2, y: mid - n / max * h, width: bw, height: n / max * h, class: 'gx-bar-add' })); if (end[j]) kids.push(mk('rect', { x: x(j) - bw / 2, y: mid + 1, width: bw, height: end[j] / max * h, class: 'gx-bar-end' })); });
+  kids.push(mk('line', { x1: x(0), x2: x(QS.length), y1: mid + 0.5, y2: mid + 0.5, class: 'gx-hist-base' }));
+  // a row per family: hatched where nothing of it is loaded, light where part of it is, solid where all of it is
+  COV_ROWS.filter((f) => Object.keys(G.cov).some((k) => FAMILY[k] === f && covFrom(G.cov[k]))).forEach((f, r) => {
+    const fr = Object.entries(G.cov).filter(([k]) => FAMILY[k] === f).map(([, v]) => covFrom(v)).filter(Boolean).sort(), a = x(q(fr[0])), b = x(q(fr[fr.length - 1])), y = 34 + r * 4;
+    kids.push(mk('rect', { x: x(0), y, width: Math.max(0, a - x(0)), height: 3, class: 'gx-cov-none' }), mk('rect', { x: a, y, width: Math.max(0, b - a), height: 3, class: 'gx-cov-part' }), mk('rect', { x: b, y, width: Math.max(0, x(QS.length) - b), height: 3, class: 'gx-cov-all' }));
+  });
+  kids.push(mk('line', { x1: x(i), x2: x(i), y1: 0, y2: 30, class: 'gx-hist-now' }));
+  const defs = mk('defs', {}), hatch = mk('pattern', { id: 'gx-hatch', width: 4, height: 4, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+  hatch.append(mk('line', { x1: 0, y1: 0, x2: 0, y2: 4, class: 'gx-hatch-line' })); defs.append(hatch);
+  svg.replaceChildren(defs, ...kids);
+  // in words, for everyone (the drawing is decoration for those who can see it)
+  const missing = Object.entries(G.cov).filter(([, v]) => covFrom(v) && covFrom(v) > d).sort((a, b) => covFrom(a[1]).localeCompare(covFrom(b[1])))
+    .map(([k, v]) => (COV[k] || REL[k] || k) + ' ' + day(covFrom(v)) + (v.from_filed ? ' (filed for periods from ' + day(v.from) + ')' : ''));
+  // one line in view; the cap and what is not loaded yet behind "About this date"
+  const n = data().edges.length, wait = capped() && !G.at.get(S.as_of || ''), when = S.as_of ? day(S.as_of) : 'today';
+  note.textContent = n + ' connection' + (n === 1 ? '' : 's') + ' in force ' + (S.as_of ? 'on ' + day(S.as_of) : 'today') + ' · ' + add[i] + ' started, ' + end[i] + ' ended by a filing this quarter' + (wait ? ' · loading the full picture for ' + when : '');
+  $('gx-about-text').textContent = [capped() ? (wait ? 'The history is capped: the full picture for ' + when + ' is loading from the API.' : 'The history is capped, so this date is drawn from the API as of that day.') : '',
+    missing.length ? 'Not loaded before their first filings held: ' + missing.join(', ') + '. Before those dates none are shown, which is not the same as none.' : ''].filter(Boolean).join(' ') || NOTE;
 }
 
 /* ---- the searches: one typeahead across kinds with a key; companies only without ---- */

@@ -286,8 +286,9 @@ async function view(page, theme, width) {
     listeners.push({ session: sessionId, method: 'Log.entryAdded', fn: (p) => { if (p.entry.level !== 'error') return; const t = (/Content Security Policy/.test(p.entry.text) ? 'CSP: ' : 'console: ') + p.entry.text.slice(0, 200) + (p.entry.source === 'network' && p.entry.url ? ' [' + p.entry.url.replace(/^https?:\/\/[^/]+/, '') + ']' : ''); errors.push(t); if (p.entry.source === 'network') netErr.set(t, { url: p.entry.url || '', id: p.entry.networkRequestId }); } });
     listeners.push({ session: sessionId, method: 'Runtime.consoleAPICalled', fn: (p) => { if (p.type === 'error') errors.push('console.error: ' + p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)); } });
     // every API answer the page got, so a failing live check can say what the page was given (PM, 11 Dec)
-    const api = [];
-    listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; if (/\/v1\//.test(p.response.url)) api.push({ id: p.requestId, url: p.response.url, status: p.response.status }); } });
+    const api = [], sent = new Map(); // and every API request sent, so one still unanswered shows as pending
+    listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => { if (/\/v1\//.test(p.request.url)) sent.set(p.requestId, { url: p.request.url, t: Date.now() }); } });
+    listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; sent.delete(p.requestId); if (/\/v1\//.test(p.response.url)) api.push({ id: p.requestId, url: p.response.url, status: p.response.status }); } });
     // privacy (P-01b): every request the page makes, with the headers actually sent (Referer included), from the first one
     const reqs = [];
     if (page.privacy) {
@@ -533,6 +534,7 @@ async function view(page, theme, width) {
         res.api.push(`${a.status} ${url} items=${n} ${JSON.stringify(body.slice(0, 500))}`);
       }
       if (api.length > 12) res.api.push(`… and ${api.length - 12} more`);
+      for (const q of sent.values()) res.api.push(`pending ${Date.now() - q.t} ms, no answer yet: ${q.url.replace(/^https?:\/\/[^/]+/, '').replace(/([?&](?:key|api_key|token)=)[^&]*/gi, '$1…')}`);
     }
     if (out && !keyed) {
       mkdirSync(out, { recursive: true });

@@ -111,10 +111,12 @@
   <div class="gx-time" id="gx-time">
     <label for="gx-asof">As of <b id="gx-asof-label">today</b></label>
     <button type="button" class="gx-step" id="gx-prev" aria-label="One quarter earlier">◀</button>
+    <svg class="gx-hist" id="gx-hist" aria-hidden="true"></svg>
     <input type="range" id="gx-asof" min="0" max="0" step="1" value="0" aria-describedby="gx-asof-note">
     <button type="button" class="gx-step" id="gx-next" aria-label="One quarter later">▶</button>
     <button type="button" class="linkish" id="gx-today">Today</button>
     <p class="gx-asof-note" id="gx-asof-note">Each connection as its filings showed it on that date.</p>
+    <details class="gx-about" id="gx-about"><summary>About this date</summary><p id="gx-about-text">Each connection as its filings showed it on that date.</p></details>
   </div>
   <div class="gx-legend" id="gx-legend"></div>
   <p class="notes" id="gx-notes"></p>

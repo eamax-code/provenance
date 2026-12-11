@@ -57,6 +57,7 @@ export function mount(host, o) {
       if (!hot) p.setAttribute('stroke-opacity', '0.35');
       if (f === 'hold') { p.setAttribute('stroke-dasharray', '0.05 0.6'); p.setAttribute('stroke-linecap', 'round'); }
       if (f === 'sub') p.setAttribute('stroke-dasharray', '0.3 0.5');
+      if (e.unconfirmed) { p.setAttribute('stroke-dasharray', '0.15 0.5'); p.setAttribute('stroke', tok('--soft')); p.dataset.unconfirmed = '1'; }
       if (route) p.setAttribute('opacity', '0.2');
       return p;
     }));
@@ -77,10 +78,10 @@ export function mount(host, o) {
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.onPick(n.id); } });
       return g;
     }));
-    // a name that would sit on another is not drawn (the centre's and the families' go first)
+    // a name on another is not drawn (the centre's and families' first)
     const first = nodeText.filter((t) => t.dataset.for === center || t.dataset.for === sel), rest = nodeText.filter((t) => !first.includes(t));
     gT.replaceChildren(...first, ...famText, ...rest);
-    // nothing under the open key; a family's name there or within 16 px of the open family moves beside its ring
+    // nothing under the key; a family name there or near the open family moves beside its ring
     const k = host.querySelector('.gx-keyfloat'), m = svg.getScreenCTM(), boxes = [];
     if (k && m) { const inv = m.inverse(), q = k.getBoundingClientRect(), a = new DOMPoint(q.left, q.top).matrixTransform(inv), b = new DOMPoint(q.right, q.bottom).matrixTransform(inv); boxes.push([a.x, a.y, b.x, b.y]); }
     const ov = (r, L) => L.some((o2) => r[0] < o2[2] && r[2] > o2[0] && r[1] < o2[3] && r[3] > o2[1]), hit = (r) => ov(r, boxes), u = 16 * vb.w / (svg.clientWidth || 800);
@@ -90,7 +91,7 @@ export function mount(host, o) {
       for (const [ax, ay, an] of t.dataset.alts ? JSON.parse(t.dataset.alts) : []) { if (!hit(r) && !ov(r, nb)) break; t.setAttribute('x', ax); t.setAttribute('y', ay); t.setAttribute('text-anchor', an); b = t.getBBox(); r = [b.x, b.y, b.x + b.width, b.y + b.height]; }
       const e = u / 4, dx = Math.max(0, vb.x + e - r[0]) - Math.max(0, r[2] - vb.x - vb.w + e), dy = Math.max(0, vb.y + e - r[1]) - Math.max(0, r[3] - vb.y - vb.h + e);
       if (dx || dy) { t.setAttribute('x', +t.getAttribute('x') + dx); t.setAttribute('y', +t.getAttribute('y') + dy); r = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]; }
-      if (rest.includes(t) && hit(r)) t.setAttribute('visibility', 'hidden'); else boxes.push(r);
+      if (rest.includes(t) && (hit(r) || ov(r, nodes.filter((n) => n.id !== t.dataset.for).map((n) => { const [x, y] = xy(n.id), q = scale(n) * 10; return [x - q, y - q, x + q, y + q]; })))) t.setAttribute('visibility', 'hidden'); else boxes.push(r); // nor on another node
     }
     if (keep) { const f = svg.querySelector(`[data-id="${CSS.escape(keep)}"],[data-fam="${CSS.escape(keep)}"]`); if (f) f.focus({ preventScroll: true }); }
   }

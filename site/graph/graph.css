@@ -82,9 +82,19 @@
 .gx-time label { font-size: 14px; color: var(--soft); white-space: nowrap; } .gx-time label b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .gx-time input[type=range] { width: 100%; accent-color: var(--soft); min-height: 32px; }
 .gx-step { min-width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--ink); cursor: pointer; }
-.gx-ticks { grid-column: 3; grid-row: 2; position: relative; height: 16px; margin-top: -6px; }
+.gx-ticks { grid-column: 3; grid-row: 3; position: relative; height: 16px; margin-top: -6px; }
 .gx-ticks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 11.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.gx-asof-note { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--soft); }
+.gx-asof-note { grid-column: 1 / -1; grid-row: 4; margin: 0; font-size: 12.5px; color: var(--soft); }
+.gx-ticks .gx-from { left: 0; transform: none; } .gx-about { grid-column: 1 / -1; grid-row: 5; font-size: 12.5px; color: var(--soft); } .gx-about summary { cursor: pointer; min-height: 24px; color: var(--ink); } .gx-about p { margin: 2px 0 0; } .gx-about[hidden] { display: none; }
+/* history (G-1b): above the slider, per quarter, what a filing first showed (up) and what a filing ended (down), and a
+   row per family hatched where nothing of it is loaded; its height is kept from the start, so nothing moves */
+.gx-hist { grid-column: 3; grid-row: 1; display: block; width: 100%; height: 46px; }
+.gx-hist[hidden] { display: none; }
+.gx-time > label, .gx-time > .gx-step, .gx-time > input, .gx-time > #gx-today { grid-row: 2; }
+.gx-cov-none { fill: url(#gx-hatch); } .gx-hatch-line { stroke: var(--soft); stroke-width: 1.2; }
+.gx-cov-part { fill: var(--line); } .gx-cov-all { fill: var(--slate); }
+.gx-bar-add { fill: var(--soft); } .gx-bar-end { fill: var(--slate); } .gx-hist-base { stroke: var(--line); stroke-width: 1; } .gx-hist-now { stroke: var(--ink); stroke-width: 1.5; }
+.gx-ln-unc { border-top: 2px dashed var(--soft); opacity: 0.55; }
 .gx-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 13px; color: var(--soft); }
 .gx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
 .gx-key li { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
@@ -106,7 +116,10 @@
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) { .gx-panel { transition: none; } }
 @media (max-width: 860px) {
-  .gx-time { grid-template-columns: auto auto minmax(0, 1fr) auto; } .gx-time #gx-today { grid-column: 1 / -1; justify-self: start; }
+  /* the date on its own line, so the slider (and its years) get the width */
+  .gx-time { grid-template-columns: auto minmax(0, 1fr) auto; } .gx-time > label { grid-column: 1 / -1; grid-row: 1; }
+  .gx-hist { grid-column: 2; grid-row: 2; } .gx-time > .gx-step, .gx-time > input { grid-row: 3; } .gx-ticks { grid-column: 2; grid-row: 4; }
+  .gx-time #gx-today { grid-column: 1 / -1; grid-row: 5; justify-self: start; } .gx-asof-note { grid-row: 6; } .gx-about { grid-row: 7; }
   .gx-keyfloat { position: static; max-width: none; } /* below the canvas, between it and the sheet: the canvas keeps its size */
   /* a compact bar, so the graph shows above the sheet: the field names go to screen readers, the placeholders say them */
   .gx { gap: 8px; } .gx-bar { gap: 8px; } .gx-h { font-size: 1.05rem; margin: 0; flex-basis: 100%; }

@@ -40,7 +40,7 @@ export function mount(host, o) {
   const C = { mist: tok('--mist'), soft: tok('--soft'), slate: tok('--slate'), line: tok('--line'), ink: tok('--ink'), marker: tok('--accent-hi') };
   const lm = (c, op) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: op });
   const dm = (c, op, d, g) => new THREE.LineDashedMaterial({ color: c, transparent: true, opacity: op, dashSize: d, gapSize: g });
-  const mats = { hub: lm(C.line, 0.9), gov: lm(C.soft, 0.25), hold: dm(C.mist, 0.35, 0.1, 0.32), sub: dm(C.slate, 0.35, 0.3, 0.4), thin: lm(C.mist, 0.25), hot: lm(C.ink, 0.9), route: lm(C.marker, 1) };
+  const mats = { hub: lm(C.line, 0.9), gov: lm(C.soft, 0.25), hold: dm(C.mist, 0.35, 0.1, 0.32), sub: dm(C.slate, 0.35, 0.3, 0.4), unc: dm(C.soft, 0.3, 0.15, 0.5), thin: lm(C.mist, 0.25), hot: lm(C.ink, 0.9), route: lm(C.marker, 1) };
   const halo = new THREE.Mesh(new THREE.RingGeometry(1, 1.1, 48), new THREE.MeshBasicMaterial({ color: C.marker, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false }));
   halo.renderOrder = 5; halo.visible = false; world.add(halo);
   const pulse = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshBasicMaterial({ color: C.marker })); pulse.visible = false; world.add(pulse);
@@ -119,20 +119,21 @@ export function mount(host, o) {
     }
     for (const h of hubs) { const p = at(h.userData.agg.id); h.position.set(p[0], p[1] - 0.6, p[2]); }
     // lines: the faint spokes to the hubs, each family's own style, the selection's and the pointer's in ink, a route in the accent
-    const lists = { hub: [], gov: [], hold: [], sub: [], thin: [], hot: [], route: [] }, hv = hover && hover.id;
+    const lists = { hub: [], gov: [], hold: [], sub: [], unc: [], thin: [], hot: [], route: [] }, hv = hover && hover.id;
     for (const a of aggs) if (a.fam !== open) lists.hub.push({ id: 'hub:' + a.fam, source: center, target: a.id, hub: true }); // the open one's header sits on its arc, without a spoke
     for (const e of edges) {
       if (onRoute(e)) lists.route.push(e);
+      else if (e.unconfirmed) lists.unc.push(e); // a role its latest filing does not confirm: never solid
       else if (!dimming && [sel, hv].some((x) => x && x !== center && (e.source === x || e.target === x))) lists.hot.push(e);
       else (lists[fam(e)] || lists.thin).push(e);
     }
     for (const k of Object.keys(lists)) {
       const list = lists[k], g = lines[k].geometry;
       g.setAttribute('position', new THREE.BufferAttribute(k === 'hub' ? new Float32Array(list.flatMap((e) => [...at(e.source), ...at(e.target)])) : arcs(list, (e) => [e.source, e.target]), 3)); g.computeBoundingSphere();
-      if (k === 'hold' || k === 'sub') lines[k].computeLineDistances();
+      if (k === 'hold' || k === 'sub' || k === 'unc') lines[k].computeLineDistances();
       lines[k].userData.list = list;
     }
-    for (const k of ['gov', 'hold', 'sub', 'thin']) mats[k].opacity = dimming ? 0.08 : k === 'hold' || k === 'sub' ? 0.35 : 0.25;
+    for (const k of ['gov', 'hold', 'sub', 'unc', 'thin']) mats[k].opacity = dimming ? 0.08 : k === 'hold' || k === 'sub' || k === 'unc' ? 0.35 : 0.25;
     const sn = nodes.find((n) => n.id === sel);
     halo.visible = !!sn;
     if (sn) { const p = at(sn.id), s = scale(sn) * 1.35; halo.position.set(p[0], p[1], p[2]); halo.scale.set(s, s, s); halo.quaternion.copy(cam.quaternion); }
@@ -168,13 +169,14 @@ export function mount(host, o) {
     const px = (p, r) => { const c = proj(p), e = proj([p[0] + r, p[1], p[2]]); return c && e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 6; };
     const disc = (p, r) => { const c = proj(p), q = px(p, r); if (c) placed.push([c[0] - q, c[1] - q, c[0] + q, c[1] + q]); };
     for (const a of aggs) disc(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a));
+    for (const n of nodes) if (n.id !== center) disc(at(n.id), scale(n) * 0.95); // and the members: a name sits on no node
     if (center && nodes.some((n) => n.id === center)) disc(at(center), 1.6);
     const want = new Map(), cpt = proj([0, 0, 0]) || [w / 2, h / 2];
     const out = (pt, k) => { const dx = pt[0] - cpt[0], dy = pt[1] - cpt[1], m = Math.hypot(dx, dy) || 1; return [k * dx / m, k * dy / m]; };
     const node = (id, must) => {
       if (!id || want.has(id)) return; const n = nodes.find((x) => x.id === id); if (!n) return;
       const pt = proj(at(id)); if (!pt) return;
-      let span = labels.get(id); if (!span) { span = document.createElement('span'); span.setAttribute('aria-hidden', 'true'); labels.set(id, span); o.labels.append(span); } // a name is for the eye; the panel and the list say it to a screen reader
+      let span = labels.get(id); if (!span) { span = document.createElement('span'); span.setAttribute('aria-hidden', 'true'); span.dataset.for = id; labels.set(id, span); o.labels.append(span); } // a name is for the eye; the panel and the list say it to a screen reader
       const full = id === sel || (hover && hover.id === id) || busyIds.has(id), text = short(n.label, full) + (busyIds.has(id) ? ' · loading…' : '');
       span.className = 'gx-label' + (id === sel ? ' is-sel' : '') + (id === center ? ' is-centre' : ''); if (span.textContent !== text) span.textContent = text; span.style.opacity = route && !route.nodes.includes(id) ? 0.4 : 1;
       // the open family's names on the outer side of its arcs, along the ray from the centre
@@ -248,7 +250,7 @@ export function mount(host, o) {
     const m = (r) => Math.min(r[2] - r[0], r[3] - r[1]); return m(right) >= m(above) ? right : above;
   }
   // for the checks: every node's and hub's box on the screen, as drawn
-  canvas.gxBoxes = () => { const c = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight, b = (p, r) => { V.set(p[0], p[1], p[2]).project(cam); const x = (V.x + 1) / 2 * w + c.left, y = (1 - V.y) / 2 * h + c.top; V.set(p[0] + r, p[1], p[2]).project(cam); const q = Math.abs((V.x + 1) / 2 * w + c.left - x); return { left: x - q, right: x + q, top: y - q, bottom: y + q }; }; return nodes.map((n) => b(at(n.id), scale(n))).concat(aggs.map((a) => b(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a)))); };
+  canvas.gxBoxes = () => { const c = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight, b = (p, r) => { V.set(p[0], p[1], p[2]).project(cam); const x = (V.x + 1) / 2 * w + c.left, y = (1 - V.y) / 2 * h + c.top; V.set(p[0] + r, p[1], p[2]).project(cam); const q = Math.abs((V.x + 1) / 2 * w + c.left - x); return { left: x - q, right: x + q, top: y - q, bottom: y + q }; }; return nodes.map((n) => Object.assign(b(at(n.id), scale(n) * 0.95), { id: n.id })).concat(aggs.map((a) => b(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a)))); };
   function camera() {
     cam.position.set(view.r * Math.sin(view.phi) * Math.sin(view.theta), view.r * Math.cos(view.phi), view.r * Math.sin(view.phi) * Math.cos(view.theta));
     cam.lookAt(0, 0, 0);

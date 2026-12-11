@@ -107,12 +107,14 @@ BUDGETS = {
     "csv helper": (["csv.js"], 1_300),
     # find a company by ticker or name (P1-5, 6 Dec): /companies/ and the search filter (pick mode): 1.7 KB
     "company search": (["company-search.js"], 1_900),
-    # G-2 the knowledge graph (/graph/): the page, its controller and styles: 16.4 KB at launch; declutter (PM, 10 Dec): 18.7 KB
-    "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 19_500),
+    # G-2 the knowledge graph (/graph/): the page, its controller and styles: 16.4 KB at launch; declutter (PM, 10 Dec): 18.7 KB;
+    # with the G-1b history strip (11 Dec): 23.3 KB
+    "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 24_300),
     # its renderers and layout worker, each loaded on /graph/ only: three.js view 6.9 KB, SVG fallback 2.9 KB, worker 2.0 KB
-    # at launch; three.js view 10.3 KB after the key fit (PM, 11 Dec), SVG fallback 5.5 KB after the key fit (PM, 11 Dec)
-    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 10_800),
-    "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 5_800),
+    # at launch; three.js view 10.8 KB with the strip's unconfirmed line (11 Dec), SVG fallback 5.8 KB with the strip's
+    # unconfirmed line (11 Dec)
+    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 11_300),
+    "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 6_100),
     "graph, layout worker": (["graph/layout.worker.js"], 2_300),
     # three.js 0.187.0 for /graph/ only, interim: the official unminified build (419 KB) until scripts/vendor_three.py
     # writes the minified one (PM, 10 Dec); this line then drops to the minified size
