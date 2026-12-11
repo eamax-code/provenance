@@ -23,7 +23,8 @@ SITE = Path(__file__).resolve().parents[2] / "site"
 # first screens then moved to company-lower.js, loaded as they come near the screen, and the
 # first-load budget went back to 28 KB. company-lower.js has its own budget, raised to 8 KB when the
 # identity block (with the LEI match note) moved there from the first load (26.6 KB after), and to
-# 8.5 KB with 13F share classes and ADRs (8.0 KB after trimming its comments).
+# 8.5 KB with 13F share classes and ADRs (8.0 KB after trimming its comments), and to 9 KB with K-02b's
+# roles from Forms 3/4/5 and how a role ended (11 Dec; 8.7 KB after trimming).
 BUDGETS = {
     "company page": (
         ["companies/page/snapshot.html", "companies/page/page.css", "companies/page/page.js",
@@ -31,7 +32,7 @@ BUDGETS = {
         28_000,
     ),
     # the company seal (shell/seal.js, brand B-3, 24 Nov) is counted with each page that loads it
-    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 8_500),
+    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 9_000),
     # the figure view (issue #10) left the first load on 24 Nov: page.js loads it on first open
     "company page, figure view (loaded on open)": (["companies/page/figure-view.js"], 5_500),
     # budget item 1 (8 Dec): the statements, events, filings and API panel, loaded once the first screen is drawn: 4.5 KB

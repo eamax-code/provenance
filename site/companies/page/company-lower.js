@@ -80,7 +80,16 @@
   }
 
   /* ---- people: who leads it now, then each person's changes, newest first ---- */
-  var STATUS = { appointed: 'Appointed', departed: 'Departed', leaving: 'Leaving', 'in office': 'In office' };
+  // K-02b: roles from Forms 3/4/5 (the graph's rule); 8-K news as filed, never a status
+  // the data says a role ended, never that a person left the company: each ended role is named
+  var ROLE = { officer_of: 'Officer', director_of: 'Director', ten_pct_owner_of: '10% owner' };
+  var endText = function (r) {
+    var e = r.ended, n = (ROLE[r.role] || 'A') + ' role ';
+    if (e.to_basis === 'no_longer_subject') return n + 'ended by ' + P.date(e.to) + ' (Form ' + ((e.citation || {}).form || '4') + ' box)';
+    if (e.ended_on && e.ended_on < e.to) return n + 'ended ' + P.date(e.ended_on) + ' (filed ' + P.date(e.to) + ')';
+    if (e.to_basis === 'two_years_without_filing') return n + 'taken as ended ' + P.date(e.to) + ' (two years without a filing)';
+    return n + 'ended ' + P.date(e.to);
+  };
   function people(d) {
     var L = d.leadership || { changes: [] }, box = $('people-list'), now = $('people-now');
     box.textContent = ''; now.textContent = '';
@@ -91,7 +100,7 @@
       now.appendChild(el('div', { class: 'now-role' }, [
         el('dt', { text: r[1] }),
         el('dd', {}, p ? [el('b', { text: p.name }), el('span', { class: 'muted', text: (p.title ? ' · ' + p.title : '') }), el('br'),
-          el('span', { class: 'muted small' }, [(p.basis === '8-K item 5.02' && p.since ? 'since ' + P.date(p.since) + ', ' : '') + 'from ', srcLink(p.basis === '8-K item 5.02' ? '8-K' : 'Form 4', p.source_url, 'Filed ' + P.date(p.filing_date))])]
+          el('span', { class: 'muted small' }, [(p.since ? 'since ' + P.date(p.since) + ', ' : '') + 'from ', srcLink('Form ' + (p.basis === 'Form 3/4/5' ? '3, 4 or 5' : '4'), p.source_url, 'The latest, filed ' + P.date(p.filing_date))])]
           : [el('span', { class: 'muted', text: 'Not named in recent filings' })])
       ]));
     });
@@ -104,7 +113,8 @@
     }
     list.slice(0, 10).forEach(function (p) {
       var head = el('p', {}, [el('b', { text: p.name }), p.role ? ', ' + p.role : '']);
-      if (p.status && STATUS[p.status]) head.appendChild(el('span', { class: 'tag', text: STATUS[p.status] + (p.status === 'leaving' && p.leaving_on ? ' ' + P.date(p.leaving_on) : '') }));
+      if (p.current === true) head.appendChild(el('span', { class: 'tag', text: 'In office' }));
+      else if (p.current === false) (p.roles || []).filter(function (r) { return r.ended; }).forEach(function (r) { head.appendChild(el('span', { class: 'tag', text: endText(r) })); });
       var item = el('li', { class: 'person' + (p.current === false ? ' is-former' : '') }, [head]);
       var ul = el('ul');
       (p.events || []).slice().sort(function (a, b) { return a.filing_date < b.filing_date ? 1 : -1; }).forEach(function (ev) {
@@ -117,6 +127,7 @@
       item.appendChild(ul);
       box.appendChild(item);
     });
+    if (L.people && L.people.length) box.appendChild(el('p', { class: 'muted small', text: 'In office and the ends are read from Forms 3, 4 and 5. The 8-K news under each name is as filed and can be more recent: open the filing.' }));
   }
 
   /* ---- ownership from 13F: top holders by value, changes since the quarter before ---- */

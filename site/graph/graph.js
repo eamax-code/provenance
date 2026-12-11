@@ -230,28 +230,39 @@ function span(e) {
   const h = hist(e), s = h && spanAt(h, asOf());
   if (!s) return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—';
   if (s.from == null && s.to == null) return e.point_in_time === false ? 'current address' : 'from a date not stated';
-  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? (boxEnd(s) ? ', ' + boxEnd(s) : s.ended_on && s.ended_on < s.to ? ', left ' + day(s.ended_on) + ' (filed ' + day(s.to) + ')' : ' to ' + day(s.to)) : ', in force');
+  return fromText(s) + (!s.to ? ', in force' : later(s) ? ', in force · Later filings: ' + endWords(s) : (/^to /.test(endWords(s)) ? ' ' : ', ') + endWords(s));
 }
-// an end filed after it happened (ended_on, G-1d part 2): the role shows until the filing, so "left <date> (filed <date>)"
+const fromText = (s) => s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated';
 // the Section 16 box (G-1d) says the status had ended by that filing, not when: "ended by <date> (Form 4 box)"
 const boxEnd = (s) => s && s.to && s.to_basis === 'no_longer_subject' ? 'ended by ' + day(s.to) + ' (' + formName((s.citation_to || {}).form) + ' box)' : '';
+// how a span ended, in words; an end filed after it happened (ended_on, G-1d part 2) is "ended <date> (filed <date>)"
+const endWords = (s) => boxEnd(s) || (s.ended_on && s.ended_on < s.to ? 'ended ' + day(s.ended_on) + ' (filed ' + day(s.to) + ')' : 'to ' + day(s.to));
+// at a past date a span in force ends after it: its end (and a reopening) is what later filings show, not what was on
+// file that day, and is marked so (PM, 11 Dec). An end filed in advance was on file; a rule's end still ahead is not one
+const known = (s) => (s.citation_to && s.citation_to.filed_date) || s.to;
+const later = (s) => !!(s && s.to && asOf() < known(s) && known(s) <= today());
 // the filing whose Section 16 box ended the role in force at the date, for the list's Filing column
-const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return s && s.to && s.to_basis === 'no_longer_subject' ? [' · box: ', cite(s.citation_to)] : []; };
+const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return boxEnd(s) ? [later(s) ? ' · Later filings: box ' : ' · box: ', cite(s.citation_to)] : []; };
 // how a role is unconfirmed, in words: nothing filed on it since its last filing, or its box not ticked on the latest
 const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
-// under a connection: its span, the filing that first showed it, and the filing or rule that ended it
+// under a connection: its span and the filing that first showed it, what else was on file that day, then (marked)
+// what later filings show: the filing, box or rule that ended it, and a reopening
 function spanLine(e) {
-  const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, out = span(e) === '—' ? [cite(e.citation)] : [span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
-  if (s && s.to && s.to_basis === 'filing') out.push(' · ended: ', cite(s.citation_to));
-  else if (boxEnd(s)) out.push(' · "no longer subject to Section 16" ticked on ', cite(s.citation_to));
-  // a role the box ended and a later filing shows again: the gap between the two spans, said plainly
-  const next = s && s.to && h.spans.find((x) => x.from && x.from >= s.to), prev = s && s.from && h.spans.filter((x) => x.to && x.to <= s.from).pop();
-  if (next) out.push(' · on file again from ' + day(next.from));
+  const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, lat = later(s);
+  const out = span(e) === '—' ? [cite(e.citation)] : [lat ? fromText(s) + ', in force' : span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
+  const prev = s && s.from && h.spans.filter((x) => x.to && x.to <= s.from).pop();
   if (prev && boxEnd(prev)) out.push(' · an earlier span ' + boxEnd(prev));
-  else if (s && s.to && s.to_basis === 'two_years_without_filing') out.push(' · last filing on the role ' + day(lastFiled(s)) + '; no departure on file, so taken as ended ' + day(s.to) + ', two years on');
-  else if (s && s.to && s.to_basis === 'not_reported') out.push(' · then no report on file for the next quarter by its deadline: a gap, not an exit');
   if (u) out.push(...(u.latest ? [' · not ticked on the latest ', cite(u.latest)] : [' · ' + uncText(u)]));
   const more = h ? h.spans.length - 1 : 0; if (more > 0) out.push(' · ' + more + ' other span' + (more === 1 ? '' : 's') + ' on file');
+  const end = [];
+  if (s && s.to && s.to_basis === 'filing') end.push(lat ? endWords(s) + ': ' : 'ended: ', cite(s.citation_to));
+  else if (boxEnd(s)) end.push((lat ? boxEnd(s) + ': ' : '') + '"no longer subject to Section 16" ticked on ', cite(s.citation_to));
+  else if (s && s.to && s.to_basis === 'two_years_without_filing') end.push('last filing on the role ' + day(lastFiled(s)) + '; no departure on file, so taken as ended ' + day(s.to) + ', two years on');
+  else if (s && s.to && s.to_basis === 'not_reported') end.push('then no report on file for the next quarter by its deadline: a gap, not an exit');
+  // a role ended and a later filing shows again: the gap between the two spans, said plainly
+  const next = s && s.to && h.spans.find((x) => x.from && x.from >= s.to);
+  if (next) end.push(...(end.length ? [' · '] : []), 'on file again from ' + day(next.from));
+  if (end.length) out.push(lat || (next && asOf() < next.from) ? ' · Later filings: ' : ' · ', ...end);
   return out;
 }
 function edgeRow(e, from) {

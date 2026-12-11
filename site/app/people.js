@@ -43,9 +43,20 @@
       return el('li', {}, [el('span', { class: 'pp-role', text: { ceo: 'CEO', cfo: 'CFO', chair: 'Chair' }[k] }), el('b', { text: name(c.name) }),
         el('span', { class: 'muted small', text: (c.since ? ' since ' + day(c.since) : c.reporting_since ? ' reporting since ' + day(c.reporting_since) : '') + (c.basis ? ' · ' + c.basis : '') }), ARCHIVE.test(c.source_url || '') ? el('a', { href: c.source_url, target: '_blank', rel: 'noopener', text: 'source ↗' }) : null]);
     });
+    // K-02b: the Status column says whether a Form 3/4/5 role is in force, or how the last one ended (never from 8-K news)
+    var ROLE = { officer_of: 'Officer', director_of: 'Director', ten_pct_owner_of: '10% owner' };
+    var endText = function (r) {
+      var e = r.ended, n = (ROLE[r.role] || 'A') + ' role ';
+      if (e.to_basis === 'no_longer_subject') return n + 'ended by ' + day(e.to) + ' (Form ' + ((e.citation || {}).form || '4') + ' box)';
+      if (e.ended_on && e.ended_on < e.to) return n + 'ended ' + day(e.ended_on) + ' (filed ' + day(e.to) + ')';
+      if (e.to_basis === 'two_years_without_filing') return n + 'taken as ended ' + day(e.to) + ' (two years without a filing)';
+      return n + 'ended ' + day(e.to);
+    };
+    // a role ended, never "left the company": each ended role, named
+    var status = function (p) { return p.current === true ? 'In office' : p.current === false ? (p.roles || []).filter(function (r) { return r.ended; }).map(endText).join(' · ') : ''; };
     var row = function (p) {
       var ev = (p.events || [])[0];
-      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted', text: p.status || '' }),
+      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted', text: status(p) }),
         el('td', { class: 'muted', text: p.reporting_since ? day(p.reporting_since) : '—' }),
         el('td', {}, ev ? [el('span', { class: 'small', text: ev.change_label ? ev.change_label.charAt(0).toUpperCase() + ev.change_label.slice(1) + (ev.effective ? ', effective ' + ev.effective : '') + ' ' : '' }), ARCHIVE.test(ev.source_url || '') ? el('a', { href: ev.source_url, target: '_blank', rel: 'noopener', text: '8-K ' + day(ev.filing_date) + ' ↗' }) : null] : [el('span', { class: 'muted', text: '—' })])]);
     };
@@ -53,9 +64,9 @@
     var now = ppl.filter(function (p) { return p.current !== false; }), gone = ppl.filter(function (p) { return p.current === false; });
     var kids = [lead.length ? el('ul', { class: 'pp-lead' }, lead) : null];
     if (now.length) kids.push(el('div', { class: 'tw' }, [stack(el('table', { class: 'pp-table' }, [el('thead', {}, [head]), el('tbody', {}, now.map(row))]))]));
-    if (gone.length) { var dt = el('details', { class: 'pp-gone' }, [el('summary', { text: 'Left the company, ' + gone.length })]); dt.appendChild(el('div', { class: 'tw' }, [stack(el('table', { class: 'pp-table' }, [el('thead', {}, [head.cloneNode(true)]), el('tbody', {}, gone.map(row))]))])); kids.push(dt); }
+    if (gone.length) { var dt = el('details', { class: 'pp-gone' }, [el('summary', { text: 'No longer in a filed role, ' + gone.length })]); dt.appendChild(el('div', { class: 'tw' }, [stack(el('table', { class: 'pp-table' }, [el('thead', {}, [head.cloneNode(true)]), el('tbody', {}, gone.map(row))]))])); kids.push(dt); }
     if (!ppl.length && !lead.length) kids.push(note('No officer or director changes in the filings loaded since ' + day(L.since) + '.'));
-    kids.push(note('From 8-K item 5.02 and the officer titles on Forms 3, 4 and 5' + (L.since ? ', since ' + day(L.since) : '') + '.'));
+    kids.push(note('Roles and status from Forms 3, 4 and 5, by the knowledge graph\'s rule. The latest change is the 8-K item 5.02 news as filed' + (L.since ? ' since ' + day(L.since) : '') + ', and can be more recent than the roles shown.'));
     return sec('pp-off-h', 'Officers and directors', kids);
   }
 
