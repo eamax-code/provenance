@@ -14,7 +14,13 @@ from app.services import alerts
 
 
 @pytest.fixture(autouse=True)
-def _fresh():
+def _fresh(monkeypatch):
+    import shutil
+    from collections import namedtuple
+
+    # the conditions never depend on the machine running the tests (this Mac's disk is 95% full)
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(100, 10, 90))
     alerts.reset()
     yield
     alerts.reset()
@@ -124,3 +130,16 @@ def test_a_report_filed_more_than_the_slack_before_its_period_alerts(db, setting
     alerts.reset()
     found = alerts.conditions(db, settings, None)
     assert found["early_report_filings"].startswith("1 periodic report was filed more than 120")
+
+
+def test_a_disk_80_percent_full_alerts(db, settings, monkeypatch):
+    # P5 (PM, 10 Dec): the server's disk at 80% alerts, through the same channel
+    import shutil
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(100, 79, 21))
+    assert "disk_full" not in alerts.conditions(db, settings, None)
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(1000, 805, 195))
+    found = alerts.conditions(db, settings, None)
+    assert found["disk_full"].startswith("The disk is 80% full (195 bytes free")

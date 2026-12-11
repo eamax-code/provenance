@@ -82,3 +82,35 @@ def test_rate_limiter_enforces_min_interval(settings):
     limiter.wait()
     limiter.wait()
     assert time.monotonic() - start >= 0.09
+
+
+def test_the_halt_file_stops_every_request_whatever_the_rate_setting(settings, fake_sec):
+    # PM, 11 Dec: the halt is a safety stop, not part of the rate limiter. With the limiter off
+    # (SEC_MAX_REQUESTS_PER_SECOND=0, as in this suite) a halt file still stops every request,
+    # and a second 403 within 24 hours still writes it. The suite's state is in its own tmp dir.
+    from pathlib import Path
+
+    import pytest
+
+    from app.services.sec_client import SecClient, SecHalted
+
+    assert settings.sec_max_requests_per_second == 0
+    rate = Path(settings.sec_rate_file)
+    assert str(rate.parent) == settings.sec_state_dir  # never the real ~/.cache state
+    halt = rate.with_name(rate.name + ".halt")
+    client = SecClient(settings, http=fake_sec.client(), sleep=lambda s: None)
+    url = "https://data.sec.gov/submissions/CIK0000320193.json"
+    halt.write_text("403 at 1.0; earlier 403 at 0.5\n")
+    with pytest.raises(SecHalted):
+        client.get_json(url)
+    with pytest.raises(SecHalted):
+        client.download_file(url, rate.parent / "doc.html")
+    assert fake_sec.calls == []
+    halt.unlink()
+    assert client.get_json(url).data  # removed: reads again
+    # two 403s within 24 hours write the halt file, the limiter off all the same
+    fake_sec.fail_statuses = [403, 403, 403, 403, 403, 403]
+    for _ in range(2):
+        with pytest.raises(Exception):  # noqa: B017 - a 403 surfaces as an SEC error
+            client.with_retries(0).get_json(url + "?again")
+    assert halt.exists()

@@ -1,0 +1,12 @@
+# Host logs of the Provenance server (P5): the nightly backup and its hourly check write here
+# (deploy/systemd/). Container logs are capped by Docker (compose.prod.yml, x-logging).
+# Install: cp deploy/logrotate/provenance /etc/logrotate.d/provenance (docs/runbook-hetzner.md)
+/var/log/provenance-backup.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

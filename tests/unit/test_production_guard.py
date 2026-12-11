@@ -20,6 +20,7 @@ GOOD = {
     "email_provider": "smtp",
     "sec_state_dir": "/var/lib/provenance/sec-state",
     "sec_rate_file": "/var/lib/provenance/sec-state/sec-rate",
+    "sec_max_requests_per_second": 4.0,  # the test suite's environment sets 0
 }
 
 
@@ -56,6 +57,8 @@ def test_a_complete_production_configuration_has_no_fatal_problem():
         ({"sec_state_dir": ""}, "SEC_STATE_DIR"),
         ({"sec_state_dir": "/tmp"}, "SEC_STATE_DIR"),  # not a mounted volume
         ({"sec_rate_file": "~/.cache/provenance/sec-rate"}, "SEC_RATE_FILE"),
+        # 0 turns the machine limiter off, and with it the halt file (P5, 11 Dec)
+        ({"sec_max_requests_per_second": 0}, "SEC_MAX_REQUESTS_PER_SECOND"),
     ],
 )
 def test_each_unsafe_production_setting_is_refused_at_startup(over, says):

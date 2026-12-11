@@ -444,7 +444,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             path=route_template,
             status=response.status_code,
             duration_ms=duration_ms,
-            api_key=bool(api_key_id),
+            keyed=bool(api_key_id),  # "api_key" is a redacted name: it logged "[redacted]"
         )
         request_id_var.reset(token)
         return response

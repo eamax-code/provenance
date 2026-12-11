@@ -329,11 +329,12 @@ class SecClient:
         self.settings = settings
         self._sleep = sleep
         self._limiter = _shared_limiter(settings.sec_min_request_interval_seconds)
-        self._machine = (
-            MachineLimiter(settings.sec_rate_file, settings.sec_max_requests_per_second)
-            if settings.sec_max_requests_per_second > 0
-            else None
-        )
+        # the 403 record and the halt file are a safety stop, kept at any rate setting, 0
+        # included (PM, 11 Dec); the pacing is used only when a rate is set
+        rate = settings.sec_max_requests_per_second
+        self._state = MachineLimiter(settings.sec_rate_file,
+                                     rate if rate > 0 else MACHINE_MAX_PER_SECOND)  # fmt: skip
+        self._machine = self._state if rate > 0 else None
         self._cache_dir = Path(cache_dir or settings.sec_cache_dir)
         self.metrics = SecMetrics()
         self._own_http = http is None
@@ -433,6 +434,7 @@ class SecClient:
         correlation_id = f"sec_{uuid.uuid4().hex[:12]}"
         attempt = 0
         while True:
+            self._state.check_halt()  # every request, whatever the rate setting
             self._limiter.wait()
             if self._machine:
                 self._machine.wait()
@@ -490,12 +492,12 @@ class SecClient:
                     payload_hash=cached["payload_hash"],
                     retries=attempt,
                 )
-            if resp.status_code in (403, 429) and self._machine:
-                # SEC answers 403 when the rate threshold is exceeded: every process backs off
-                if resp.status_code == 403:
-                    self._machine.forbidden()
-                else:
-                    self._machine.pause(30)
+            # SEC answers 403 when the rate threshold is exceeded: every process backs off, and a
+            # second 403 within 24 hours halts them all (recorded at any rate setting)
+            if resp.status_code == 403:
+                self._state.forbidden()
+            elif resp.status_code == 429 and self._machine:
+                self._machine.pause(30)
             if resp.status_code in RETRY_STATUSES:
                 if attempt >= self.settings.sec_max_retries:
                     self.metrics.errors += 1
@@ -591,6 +593,7 @@ class SecClient:
                 headers["If-Modified-Since"] = meta["last_modified_raw"]
         attempt = 0
         while True:
+            self._state.check_halt()  # every request, whatever the rate setting
             self._limiter.wait()
             if self._machine:
                 self._machine.wait()
@@ -603,8 +606,8 @@ class SecClient:
                 with self.http.stream("GET", url, headers=headers) as resp:
                     status = resp.status_code
                     self.metrics.count(url, status)
-                    if status == 403 and self._machine:
-                        self._machine.forbidden()
+                    if status == 403:
+                        self._state.forbidden()  # at any rate setting
                     elif status == 429 and self._machine:
                         self._machine.pause(30)
                     if status == 304 and dest.exists():

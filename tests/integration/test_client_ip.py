@@ -9,6 +9,10 @@ from starlette.requests import Request
 
 from app.api.dependencies import client_ip
 
+# production settings from the test ones: the suite runs SEC at rate 0, which production
+# refuses (P5)
+PROD = {"app_env": "production", "sec_max_requests_per_second": 4.0}
+
 ADMIN = "a" * 32  # production refuses a shorter admin token (SEC-01 L-4)
 
 
@@ -66,7 +70,7 @@ def test_production_links_never_come_from_the_request(settings):
                    "path": "/", "headers": [(b"host", b"evil.example")]})  # fmt: skip
     dev = settings.model_copy(update={"app_env": "development", "public_base_url": ""})
     site = "https://provenance.example/"
-    prod = settings.model_copy(update={"app_env": "production", "public_base_url": site})
+    prod = settings.model_copy(update={**PROD, "public_base_url": site})
     assert public_origin(req, dev) == "http://evil.example"  # local development only
     assert public_origin(req, prod) == "https://provenance.example"
     unset = prod.model_copy(update={"public_base_url": ""})  # startup refuses this; never Host
@@ -79,7 +83,7 @@ def test_production_refuses_to_start_without_an_https_public_base_url(settings):
     from app.main import create_app
 
     for bad in ("", "http://provenance.example"):
-        prod = settings.model_copy(update={"app_env": "production", "public_base_url": bad,
+        prod = settings.model_copy(update={**PROD, "public_base_url": bad,
                                            "stats_refresh_seconds": 0,
                                            "admin_token": ADMIN})  # fmt: skip
         with pytest.raises(RuntimeError, match="PUBLIC_BASE_URL"):
@@ -91,7 +95,7 @@ def test_production_startup_warns_with_the_hop_count(settings, monkeypatch):
 
     said: list[str] = []
     monkeypatch.setattr(main.logger, "warning", lambda msg, *a, **k: said.append(msg % a))
-    prod = settings.model_copy(update={"app_env": "production", "trusted_proxy_hops": 2,
+    prod = settings.model_copy(update={**PROD, "trusted_proxy_hops": 2,
                                        "public_base_url": "https://provenance.example",
                                        "stats_refresh_seconds": 0,
                                        "admin_token": ADMIN})  # fmt: skip
@@ -116,7 +120,7 @@ def test_a_forged_host_never_reaches_a_production_link(client, settings, monkeyp
     monkeypatch.setattr(routes_account, "send_sign_in_email",
                         lambda s, to, link, minutes: sent.append(link))  # fmt: skip
     site = "https://provenance.example"
-    prod = settings.model_copy(update={"app_env": "production", "stats_refresh_seconds": 0,
+    prod = settings.model_copy(update={**PROD, "stats_refresh_seconds": 0,
                                        "public_base_url": site, "admin_token": ADMIN})  # fmt: skip
     evil = {"Host": "evil.example", "Origin": "http://evil.example"}
     with TestClient(create_app(prod)) as c:

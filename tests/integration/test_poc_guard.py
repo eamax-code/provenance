@@ -5,6 +5,10 @@ from __future__ import annotations
 
 import asyncio
 
+# production settings from the test ones: the suite runs SEC at rate 0, which production
+# refuses (P5)
+PROD = {"app_env": "production", "sec_max_requests_per_second": 4.0}
+
 SPELLINGS = ("/poc/themes/", "//poc/themes/", "/%2Fpoc/themes/", "/%252Fpoc/themes/",
              "/./poc/themes/", "/x/../poc/themes/", "/POC/themes/", "///poc/poc.css")  # fmt: skip
 
@@ -39,7 +43,7 @@ def test_production_refuses_every_spelling_of_the_prototypes(settings):
     from app.main import create_app
 
     prod = settings.model_copy(update={
-        "app_env": "production", "stats_refresh_seconds": 0, "admin_token": "a" * 32,
+        **PROD, "stats_refresh_seconds": 0, "admin_token": "a" * 32,
         "public_base_url": "https://provenance.example"})  # fmt: skip
     app = create_app(prod)
     assert {raw: _status(app, raw) for raw in SPELLINGS} == {raw: 404 for raw in SPELLINGS}

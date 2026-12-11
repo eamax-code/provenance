@@ -99,3 +99,19 @@ def test_the_backup_runs_nightly_and_its_freshness_check_hourly():
     for name in ("STORAGE_BOX_TARGET", "STORAGE_BOX_PORT", "STORAGE_BOX_SSH_KEY",
                  "ALERT_WEBHOOK_URL"):  # fmt: skip
         assert f"\n{name}=\n" in example
+
+
+def test_every_log_is_rotated(tmp_path):
+    # P5 (PM, 10 Dec): every container's log is capped (json-file), and the host's backup log is
+    # rotated by logrotate (deploy/logrotate/provenance)
+    yaml = pytest.importorskip("yaml")
+    compose = yaml.safe_load((DEPLOY / "compose.prod.yml").read_text())
+    for name, svc in compose["services"].items():
+        logging = svc.get("logging") or {}
+        opts = logging.get("options") or {}
+        assert logging.get("driver") == "json-file" and opts.get("max-size") and opts.get(
+            "max-file"), name  # fmt: skip
+    rule = (DEPLOY / "logrotate" / "provenance").read_text()
+    assert "/var/log/provenance-backup.log" in rule
+    for word in ("weekly", "rotate", "compress", "missingok", "copytruncate"):
+        assert word in rule, word

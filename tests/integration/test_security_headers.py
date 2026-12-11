@@ -64,6 +64,7 @@ def test_production_hides_the_prototypes_and_sends_hsts(settings, monkeypatch):
     from app.main import create_app
 
     monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "sec_max_requests_per_second", 4.0)  # production refuses 0
     monkeypatch.setattr(settings, "public_base_url", "https://provenance.example")
     monkeypatch.setattr(settings, "admin_token", "a" * 32)  # production needs 32+ (SEC-01 L-4)
     with TestClient(create_app(settings)) as c:

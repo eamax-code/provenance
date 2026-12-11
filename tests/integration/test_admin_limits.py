@@ -7,6 +7,10 @@ import pytest
 
 from app.api.dependencies import ADMIN_FAILURES_PER_HOUR
 
+# production settings from the test ones: the suite runs SEC at rate 0, which production
+# refuses (P5)
+PROD = {"app_env": "production", "sec_max_requests_per_second": 4.0}
+
 BODY = {"owner_email": "a@example.com", "plan": "builder", "label": "x"}
 
 
@@ -30,7 +34,7 @@ def test_failed_admin_tokens_are_limited_per_address(client, settings):
 def test_production_refuses_a_short_admin_token(settings):
     from app.main import create_app
 
-    base = {"app_env": "production", "stats_refresh_seconds": 0,
+    base = {**PROD, "stats_refresh_seconds": 0,
             "public_base_url": "https://provenance.example"}  # fmt: skip
     with pytest.raises(RuntimeError, match="ADMIN_TOKEN must be at least 32"):
         create_app(settings.model_copy(update={**base, "admin_token": "x" * 31}))

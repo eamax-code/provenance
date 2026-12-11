@@ -4,6 +4,12 @@
 #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
 name: provenance
 
+# every container's log is capped: 5 files of 50 MB (P5); the host's own logs are rotated by
+# deploy/logrotate/provenance
+x-logging: &logs
+  driver: json-file
+  options: {max-size: "50m", max-file: "5"}
+
 x-app: &app
   image: provenance:${APP_IMAGE_TAG:?set APP_IMAGE_TAG to the commit being deployed}
   build:
@@ -22,9 +28,7 @@ x-app: &app
   volumes:
     - seccache:/app/.sec_cache
     - secstate:/var/lib/provenance/sec-state
-  logging:
-    driver: json-file
-    options: {max-size: "50m", max-file: "5"}
+  logging: *logs
 
 services:
   db:
@@ -46,6 +50,7 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    logging: *logs
 
   migrate:
     <<: *app
@@ -91,6 +96,7 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    logging: *logs
 
 volumes:
   pgdata:

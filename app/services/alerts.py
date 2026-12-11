@@ -32,8 +32,28 @@ _last_sent: dict[str, float] = {}  # condition -> when it was last posted (this 
 # does could drop a calendar item, so it alerts. The count reads every filing, so it runs at most
 # once a day per process.
 EARLY_REPORTS_KNOWN = 0
+# P5 (PM, 10 Dec): the disk the database and the dumps share; "/" in the scheduler's container is
+# the server's root filesystem, where Docker keeps its volumes
+DISK_PATH = "/"
+DISK_ALERT_PERCENT = 80
 EARLY_REPORTS_EVERY_SECONDS = 86400
 _early: dict[str, float | int | None] = {"at": None, "count": None}
+
+
+def disk_full(path: str = DISK_PATH) -> str | None:
+    """The message when the disk is DISK_ALERT_PERCENT full or more, else None."""
+    import shutil
+
+    usage = shutil.disk_usage(path)
+    if not usage.total:
+        return None
+    percent = int(usage.used * 100 // usage.total)
+    if percent < DISK_ALERT_PERCENT:
+        return None
+    free = (f"{usage.free / 1024**3:.1f} GB" if usage.free >= 1024**3
+            else f"{usage.free} bytes")  # fmt: skip
+    return (f"The disk is {percent}% full ({free} free). The nightly dumps and the database "
+            "share it: see docs/runbook-hetzner.md, 'Disk'.")  # fmt: skip
 
 
 def early_report_filings(db: Session, now: float | None = None) -> int:
@@ -82,6 +102,9 @@ def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None
             )
         if snap.duplicate_filings:
             found["duplicate_filings"] = f"{snap.duplicate_filings} duplicate filings recorded."
+    full = disk_full()
+    if full:
+        found["disk_full"] = full
     early = early_report_filings(db)
     if early > EARLY_REPORTS_KNOWN:
         found["early_report_filings"] = (

@@ -256,6 +256,9 @@ class Settings(BaseSettings):
         import os
         from pathlib import Path
 
+        if self.sec_max_requests_per_second <= 0:  # 0 turns off the limiter and the halt file
+            return ("SEC_MAX_REQUESTS_PER_SECOND must be above 0 in production (the shared 4/s "
+                    "budget and the 403 halt file)")  # fmt: skip
         if not self.sec_state_dir:
             return "SEC_STATE_DIR must be set in production (the volume shared by SEC readers)"
         state = Path(self.sec_state_dir).expanduser().resolve()
