@@ -2908,6 +2908,11 @@ class KnowledgeGraphSpan(_Documented):
         description="filing (a filing shows the start) or first_loaded (in the first filing held, "
         "so the true start may be earlier); null when from is null"
     )
+    ended_on: str | None = Field(
+        None,
+        description="the end date a filing states (an effective or meeting date) when it is "
+        "earlier than `to`, the day the filings first showed the end; null otherwise",
+    )
 
 
 class KnowledgeGraphNode(_Documented):

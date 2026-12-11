@@ -395,6 +395,7 @@ def test_history_spans_end_at_the_filing_that_shows_the_end(client, auth, db):
             "citation_to": None,
             "to_basis": None,
             "from_basis": "first_loaded",
+            "ended_on": None,  # G-1d: no stated end date earlier than `to`
         }
     ]
     assert f25["spans"][0]["citation_from"]["accession_number"] == "0001354457-26-001062"

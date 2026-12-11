@@ -217,12 +217,15 @@ def _date_forms(d: date) -> list[str]:
     return [d.isoformat(), f"{d:%B} {d.day}, {d.year}", f"{d:%b}. {d.day}, {d.year}"]
 
 
-def _fetch_section(db: Session, sec: SecClient, f: Filing) -> FilingSection:
+def _fetch_section(db: Session, sec: SecClient, f: Filing,
+                   item: str = LEADERSHIP_ITEM) -> FilingSection:  # fmt: skip
+    """Fetch the 8-K's main document once and store one item's section (5.02 here; 5.07 for
+    the annual meeting dates of G-1d)."""
     url = document_url(f)
     row = FilingSection(
         cik=f.cik,
         accession_number=f.accession_number,
-        item=LEADERSHIP_ITEM,
+        item=item,
         source_url=url or f.source_url,
         status="fetch_failed",
         fetched_at=datetime.now(UTC),
@@ -230,7 +233,7 @@ def _fetch_section(db: Session, sec: SecClient, f: Filing) -> FilingSection:
     if url:
         try:
             doc = sec.get_text(url).data
-            section = item_section(html_to_text(doc))
+            section = item_section(html_to_text(doc), item)
             row.status, row.text = ("ok", section) if section else ("no_section", None)
         except SecClientError as exc:
             log_event(logger, logging.WARNING, "8-K fetch failed", url=url, error=str(exc))

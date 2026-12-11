@@ -275,6 +275,17 @@ class Ctx:
         out.sort(key=lambda h: -(h["percent"] or 0))
         return out
 
+    def filed_ends(self, issuer: str) -> dict:
+        """G-1d part 2: {owner CIK: [filed_ends.End]} for an issuer with 8-K changes on file."""
+        if issuer not in self.with_departures():
+            return {}
+        cache = self.__dict__.setdefault("_filed_ends", {})
+        if issuer not in cache:
+            from app.services import filed_ends
+
+            cache[issuer] = filed_ends.ends(self.db, issuer)
+        return cache[issuer]
+
     def with_departures(self) -> set[str]:
         """Issuers with any 8-K officer change on file (the departure check runs only there)."""
         if self._departures is None:
@@ -537,17 +548,6 @@ def _insider_rows(ctx: Ctx, issuer: str | None = None, owner: str | None = None)
                                      InsiderFiling.owner_cik)).all()  # fmt: skip
 
 
-def _departed(ctx: Ctx, issuer: str, names: list[str]) -> dict[str, dict]:
-    """{name_as_filed: ended} for owners an 8-K item 5.02 says have left by as_of."""
-    from app.services import leadership
-
-    if issuer not in ctx.with_departures():
-        return {}
-    owners = [{"kind": "person", "name_as_filed": n, "current": True} for n in names]
-    leadership.apply_to_roles(ctx.db, issuer, owners, ctx.as_of)
-    return {o["name_as_filed"]: o["ended"] for o in owners if o.get("ended")}
-
-
 def box_ends(r) -> bool:
     """G-1d: a Form 4 or 5 that ticks "no longer subject to Section 16" ends every role its owner
     held at the issuer (PM, 11 Dec); Form 3 has no such box. Originals only: an amendment
@@ -561,6 +561,14 @@ def no_longer_subject(rs: list, i: int) -> bool:
     rows are those filed by as_of (_insider_rows), so a filing after as_of never counts. A filing
     after the box that shows a role again reopens it."""
     return any(box_ends(r) for r in rs[i:])
+
+
+def filed_end(ctx: Ctx, issuer: str, owner: str, flag: str, last_shown) -> bool:
+    """G-1d part 2: whether an 8-K-stated end (filed_ends) has ended the role by the date: its
+    `to` (never before the citing filing) is on or before the date and after the last filing
+    showing the role, which would otherwise have reopened it."""
+    return any(flag in e.flags and last_shown < e.to <= ctx.today
+               for e in ctx.filed_ends(issuer).get(owner, ()))  # fmt: skip
 
 
 def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
@@ -579,6 +587,8 @@ def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
             if not at or (ctx.today - rs[at[-1]].filing_date).days > 365 * INSIDER_YEARS:
                 continue
             if no_longer_subject(rs, at[-1]):
+                continue
+            if filed_end(ctx, issuer, owner, flag, rs[at[-1]].filing_date):
                 continue
             shown = [rs[i] for i in at]
             out.append((issuer, owner, kind, shown[-1], shown, rs[-1]))
@@ -599,12 +609,9 @@ def insiders_of(ctx: Ctx, cik: str) -> dict[str, list]:
     rows = _insider_rows(ctx, issuer=cik)
     roles = _roles(ctx, rows)
     ctx.companies({r[1] for r in roles})  # owners that are companies, in one query
-    gone = _departed(ctx, cik, sorted({r[3].owner_name for r in roles}))
     out: dict[str, list] = defaultdict(list)
     for issuer, owner, kind, last, shown, latest in sorted(  # newest first; owner breaks a tie
             roles, key=lambda x: (x[3].filing_date, x[1]), reverse=True):  # fmt: skip
-        if last.owner_name in gone and kind != "ten_pct_owner_of":
-            continue
         nb = owner_node(ctx, owner, last.owner_name)
         cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
         out[kind].append((edge(kind, nb["id"], f"company:{issuer}", cite,
@@ -623,13 +630,10 @@ def roles_of(ctx: Ctx, owner: str, me: str) -> dict[str, list]:
     for r in roles:
         by_issuer[r[0]].append(r)
     for issuer, rs in by_issuer.items():
-        gone = _departed(ctx, issuer, [rs[0][3].owner_name])
         comp = comps.get(issuer)
         if comp is None:
             continue
         for _, _, kind, last, shown, latest in rs:
-            if last.owner_name in gone and kind != "ten_pct_owner_of":
-                continue
             cite = citation(issuer, last.accession_number, last.form_type, last.filing_date)
             out[kind].append((edge(kind, me, f"company:{issuer}", cite,
                                    since=shown[0].filing_date, last_seen=last.filing_date,

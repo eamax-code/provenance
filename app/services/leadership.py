@@ -117,6 +117,64 @@ def effective_date(text: str | None) -> date | None:
         return None
 
 
+_IMMEDIATE = re.compile(r"\bimmediate", re.I)
+_AT_MEETING = re.compile(r"\bannual\s+(?:general\s+)?(?:(?:share|stock)holders['’]?\s+)?meeting\b"
+                         r"|\bAGM\b", re.I)  # fmt: skip
+
+
+def stated_date(c, report_date: date | None = None) -> date | None:
+    """The date an 8-K change states: its effective date, or for "effective immediately" the 8-K's
+    period of report (Date of Report, the earliest event; PM 11 Dec), else the filing date."""
+    when = effective_date(c.effective)
+    if when is None and report_date is not None and _IMMEDIATE.search(c.effective or ""):
+        return report_date
+    return when or c.filing_date
+
+
+# a future point: a condition ("following ...", "upon ...") or a time with no day ("late 2026",
+# "March 2026", "2026"; census 1, PM 11 Dec)
+_FUTURE = re.compile(r"\b(?:following|upon|after|at\s+the\s+(?:end|close|conclusion|completion)|"
+                     r"once|when|on\s+or\s+about|later|subject\s+to|until|early|mid|late)\b"
+                     r"|\b(?:19|20)\d\d\b", re.I)  # fmt: skip
+
+
+def future_undated(c) -> bool:
+    """A departure or retirement at a future point the 8-K gives no day for ("following its
+    first-quarter 2027 financial reporting", "upon the appointment of his successor"): no end from
+    it until a filing gives the day (attempt 2 of the gate, PM 11 Dec). A dated one ("after the
+    close of business on March 1, 2024") keeps its end; an annual meeting is at_annual_meeting."""
+    return (c.change_type in ("departure", "retirement") and effective_date(c.effective) is None
+            and bool(_FUTURE.search(c.effective or ""))
+            and not _AT_MEETING.search(c.effective or ""))  # fmt: skip
+
+
+def undated_references(events) -> set:
+    """Departure or retirement events that only refer back to a dated announcement: no day stated,
+    and an earlier departure or retirement for the same person (by key_from_text), within 12 months
+    before it, states one ("follows the previously announced retirement of ..."). The dated event
+    decides and is cited, so the reference never moves an end earlier (attempt 3 of the gate, PM 11
+    Dec). Returns the ids of the references."""
+    out = set()
+    dated: dict[tuple, list] = {}
+    for c in sorted(events, key=lambda e: (e.filing_date or date.min, e.seq)):
+        if c.change_type not in ("departure", "retirement") or c.filing_date is None:
+            continue
+        key = key_from_text(c.person)
+        if effective_date(c.effective) is not None:
+            dated.setdefault(key, []).append(c.filing_date)
+        elif any(0 <= (c.filing_date - d).days <= 365 for d in dated.get(key, [])):
+            out.add(c.id)
+    return out
+
+
+def at_annual_meeting(c) -> bool:
+    """A departure or retirement whose effective text is an annual meeting with no day ("the 2024
+    annual meeting", "to be held in March 2024"): it ends at the meeting a 5.07 reports, not on the
+    8-K's filing date (G-1d, PM 11 Dec)."""
+    return (c.change_type in ("departure", "retirement") and effective_date(c.effective) is None
+            and bool(_AT_MEETING.search(c.effective or "")))  # fmt: skip
+
+
 def changes(db: Session, cik: str, as_of: date | None = None) -> list[OfficerChange]:
     stmt = select(OfficerChange).where(
         OfficerChange.cik == cik, OfficerChange.person.is_not(None),
@@ -141,7 +199,8 @@ def _status(events: list[OfficerChange], today: date) -> tuple[str, date | None,
 
 
 def apply_to_roles(db: Session, cik: str, owners: list[dict], as_of: date | None = None) -> None:
-    """K-02: end the insider role of anyone an 8-K says has left (in place on roles() output)."""
+    """K-02: end the insider role of anyone an 8-K says has left (in place on roles() output).
+    The company page's reading; the graph reads 8-K ends from filed_ends (G-1d)."""
     today = as_of or date.today()
     by_key: dict[tuple, list[OfficerChange]] = {}
     for c in changes(db, cik, as_of):

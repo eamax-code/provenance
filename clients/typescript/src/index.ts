@@ -1965,6 +1965,7 @@ export interface KnowledgeGraphSpan {
   citation_to: KnowledgeGraphCitation | null;
   to_basis: string | null;
   from_basis: string | null;
+  ended_on?: string | null;
 }
 
 export interface LatestFilingCard {

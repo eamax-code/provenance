@@ -48,13 +48,14 @@ COMPLETE_QUARTER_SHARE = (
 )
 
 
-def span(frm, to, cite_from, cite_to=None, basis=None, from_basis=None) -> dict:
+def span(frm, to, cite_from, cite_to=None, basis=None, from_basis=None, ended_on=None) -> dict:
     """from_basis: "filing" (a filing shows the start: an earlier loaded filing of the same kind
     did not have it, a Form 3 starts the role, a first 13D/G crosses 5%) or "first_loaded" (in
     the first filing held for it, so the true start may be earlier); null when from is null."""
     return {"from": frm.isoformat() if frm else None, "to": to.isoformat() if to else None,
             "citation_from": cite_from, "citation_to": cite_to, "to_basis": basis,
-            "from_basis": from_basis if frm else None}  # fmt: skip
+            "from_basis": from_basis if frm else None,
+            "ended_on": ended_on.isoformat() if ended_on else None}  # fmt: skip
 
 
 def span_problems(edges: list[dict]) -> list[tuple]:
@@ -133,24 +134,8 @@ def _cite_row(r, cik: str) -> dict:
 # -- insider roles -------------------------------------------------------------------------------
 
 
-def _departure(ctx: G.Ctx, issuer: str, name_as_filed: str):
-    """The 8-K item 5.02 event that ended this person's roles at the issuer, if any."""
-    from app.services import leadership
-
-    if issuer not in ctx.with_departures():
-        return None
-    key = leadership.key_from_filed(name_as_filed)
-    if not key:
-        return None
-    events = [c for c in leadership.changes(ctx.db, issuer)
-              if leadership.key_from_text(c.person) == key]  # fmt: skip
-    if not events:
-        return None
-    status, _, ev = leadership._status(events, ctx.today)
-    return ev if status == "departed" else None
-
-
-def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> list[dict]:
+def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure,
+               ends: list | None = None) -> list[dict]:  # fmt: skip
     """Spans of one role from one owner's filings at one issuer (date order), as the plain
     response reads them: shown on a filing, ended by a "no longer subject to Section 16" box
     (G-1d), an 8-K departure or two years after the last filing showing it. from_basis is
@@ -160,14 +145,47 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
 
     out, start, last, before, gap = [], None, None, False, False
     fb = "first_loaded"
-    dep_when = None  # an 8-K departure's date, for the officer and director roles
+    # an 8-K departure, for the officer and director roles: the stated date, and the day the end
+    # is first shown, which is never before the 8-K is filed (history replays what as_of showed;
+    # PM, 11 Dec): to = the later of the two, ended_on = the stated date when it is earlier
+    dep_when = dep_to = dep_on = None
     if departure is not None and flag != "is_ten_percent_owner":
-        dep_when = leadership.effective_date(departure.effective) or departure.filing_date
+        dep_when = leadership.stated_date(departure, getattr(departure, "report_date", None))
+        dep_to = max(dep_when, departure.filing_date)
+        dep_on = dep_when if dep_when < dep_to else None
 
-    def dep_cite():
-        return G.citation(issuer, departure.accession_number, "8-K", departure.filing_date)
+    def dep_span(start, fb):
+        return span(start.filing_date, dep_to, _cite_row(start, issuer),
+                    G.citation(issuer, departure.accession_number, "8-K", departure.filing_date),
+                    "filing", fb, ended_on=dep_on)  # fmt: skip
+
+    # G-1d part 2: ends an 8-K states (filed_ends: R1-R3), in date order; each closes the span
+    # open at its `to` unless the two-year rule or a departure ended it first
+    pending = sorted((e for e in ends or () if flag in e.flags), key=lambda e: e.to)
+
+    def close_filed(e):
+        nonlocal start, gap
+        if r_last_gap(e.to):
+            gap = True
+            out.append(span(start.filing_date, last.filing_date + TWO_YEARS_END,
+                            _cite_row(start, issuer), None, "two_years_without_filing",
+                            fb))  # fmt: skip
+        elif dep_to is not None and start.filing_date < dep_to < e.to:
+            out.append(dep_span(start, fb))
+        else:
+            out.append(span(start.filing_date, e.to, _cite_row(start, issuer),
+                            G.citation(issuer, e.accession, e.form, e.filed), "filing", fb,
+                            ended_on=e.ended_on))  # fmt: skip
+        start = None
+
+    def r_last_gap(day) -> bool:
+        return day - last.filing_date > TWO_YEARS
 
     for r in rows:
+        while pending and pending[0].to <= r.filing_date:
+            e = pending.pop(0)
+            if start is not None and start.filing_date < e.to:
+                close_filed(e)
         if getattr(r, flag):
             if start is not None and r.filing_date - last.filing_date > TWO_YEARS:
                 gap = True  # the next span reopens after the rule closed this one
@@ -197,10 +215,9 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                 out.append(span(start.filing_date, last.filing_date + TWO_YEARS_END,
                                 _cite_row(start, issuer), None, "two_years_without_filing",
                                 fb))  # fmt: skip
-            elif dep_when is not None and start.filing_date < dep_when < r.filing_date:
+            elif dep_to is not None and start.filing_date < dep_to < r.filing_date:
                 # an 8-K departure inside the span ended it first, as the plain response reads
-                out.append(span(start.filing_date, dep_when, _cite_row(start, issuer),
-                                dep_cite(), "filing", fb))  # fmt: skip
+                out.append(dep_span(start, fb))
             else:
                 out.append(span(start.filing_date, r.filing_date, _cite_row(start, issuer),
                                 _cite_row(r, issuer), "no_longer_subject", fb))  # fmt: skip
@@ -209,11 +226,14 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
         # says so): filers tick these boxes inconsistently (PM, 10 Dec)
         before = True
     if start is not None:
-        when = dep_when
-        # a departure ends the role unless the two-year rule ended it first
-        if when is not None and start.filing_date < when < last.filing_date + TWO_YEARS_END:
-            out.append(span(start.filing_date, when, _cite_row(start, issuer), dep_cite(),
-                            "filing", fb))  # fmt: skip
+        # the earliest of a filed end and a departure, unless the two-year rule ended it first
+        rule_end = last.filing_date + TWO_YEARS_END
+        filed = next((e for e in pending if start.filing_date < e.to < rule_end), None)
+        dep_ok = dep_to is not None and start.filing_date < dep_to < rule_end
+        if filed is not None and (not dep_ok or filed.to < dep_to):
+            close_filed(filed)
+        elif dep_ok:
+            out.append(dep_span(start, fb))
         elif ctx.today - last.filing_date > TWO_YEARS:
             out.append(
                 span(
@@ -240,9 +260,9 @@ def _role_edges(ctx: G.Ctx, rows, center_is_issuer: bool, me: str) -> dict[str, 
         ctx.companies({i for i, _ in by_pair})
     out: dict[str, list] = defaultdict(list)
     for (issuer, owner), rs in by_pair.items():
-        dep = _departure(ctx, issuer, rs[-1].owner_name)
+        dep = None  # 8-K departures are filed ends (filed_ends), since census 1 (PM, 11 Dec)
         for flag, kind in G.ROLE_EDGES:
-            spans = role_spans(ctx, rs, flag, issuer, dep)
+            spans = role_spans(ctx, rs, flag, issuer, dep, ctx.filed_ends(issuer).get(owner))
             if not spans:
                 continue
             if center_is_issuer:

@@ -77,7 +77,7 @@ Ids are typed, `kind:key`:
 
 | kind | source → target | from | in force on `as_of` when |
 |---|---|---|---|
-| `officer_of`, `director_of`, `ten_pct_owner_of` | person or company → company | Forms 3, 4 and 5 reporting-owner relationships | a filing on or before `as_of` shows it, and the role has not ended by `as_of`. A role ends at an 8-K item 5.02 departure (its date is `until`), at an original Form 4 or 5 (not an amendment) by the owner at the issuer, filed by `as_of`, that ticks "no longer subject to Section 16", unless a later filing by the owner at the issuer, also filed by `as_of`, shows the role again (G-1d: the box ends all three roles; Form 3 has no such box), or two years after the last filing showing it (shown through that day): insiders do not file when they leave. `last_seen` says when the role was last shown. A later filing without the box does not end it (filers tick these boxes inconsistently); `box_on_latest_filing` says whether the owner's latest Form 3/4/5 at the issuer filed by `as_of` ticks the role's box, and when it does not, `latest_filing` (form, filed date, accession, Archives URL) cites that filing. It is a flag on the latest filing, not a departure, and never ends or changes a span |
+| `officer_of`, `director_of`, `ten_pct_owner_of` | person or company → company | Forms 3, 4 and 5 reporting-owner relationships | a filing on or before `as_of` shows it, and the role has not ended by `as_of`. A role ends at an end an 8-K states under G-1d part 2 (below: R1-R3, and a departure or retirement at an annual meeting; an 8-K departure or retirement with a stated day does not end a role in the graph at present, see "Departures and retirements"), at an original Form 4 or 5 (not an amendment) by the owner at the issuer, filed by `as_of`, that ticks "no longer subject to Section 16", unless a later filing by the owner at the issuer, also filed by `as_of`, shows the role again (G-1d: the box ends all three roles; Form 3 has no such box), or two years after the last filing showing it (shown through that day): insiders do not file when they leave. `last_seen` says when the role was last shown. A later filing without the box does not end it (filers tick these boxes inconsistently); `box_on_latest_filing` says whether the owner's latest Form 3/4/5 at the issuer filed by `as_of` ticks the role's box, and when it does not, `latest_filing` (form, filed date, accession, Archives URL) cites that filing. It is a flag on the latest filing, not a departure, and never ends or changes a span |
 | `holds` | fund (13F manager) → company | 13F holdings matched to the issuer by CUSIP | one quarter for every manager: the latest quarter whose filing deadline has passed by `as_of` (45 days after the quarter ends, moved to the next business day when that is a weekend or US federal holiday: Rule 0-3(a)) (and that the loaded data reaches); the manager's holdings filings for that quarter made by `as_of`, after amendment precedence, list it (a 0 value as filed counts). A manager with no report for that quarter by `as_of` has no edge. attrs `quarter`, `shares` and `value_usd` as filed |
 | `fund_holds` | fund (N-PORT series) → company | N-PORT holdings matched to the issuer | it is in the series' latest N-PORT report filed by `as_of`, when that report's `report_date` is within 400 days of `as_of` (an older report is no longer in force); attrs `report_date`, `balance` and `value_usd` as filed. From a series (`fund:S…`), its latest report holds, without the 400-day window |
 | `subsidiary_of` | company or org → company | Exhibit 21 | it is listed in the parent's latest Exhibit 21 filed by `as_of`; attrs `jurisdiction` as listed |
@@ -133,7 +133,54 @@ force around the node, each with its `spans`.
 - Every span has `from` before `to`, and the spans of one edge never overlap
   (`graph_history.span_problems`, a test and a gate scan). A role shown and dropped on the same
   day by two filings was never in force and has no span.
-- `to` is null while the edge is in force.
+- `to` is null while the edge is in force. Otherwise it is the day the filings first showed
+  the end: history replays what `as_of` showed (PM, 11 Dec), so a filed end never shows before
+  the filing that states it. An 8-K filed after the end it reports (a 5.07 filed after the annual
+  meeting) ends the span on its filing date, and between the stated date and the filing the role
+  still shows in force. An end announced in advance ends the span on its effective date.
+- `ended_on`: the end date the citing filing states (an effective date, or for G-1d's 5.07 rule
+  the annual meeting's date) when it is earlier than `to`; null otherwise, and always null for
+  rule ends and box ends (`no_longer_subject`, whose box states no date). A client can say "left
+  <ended_on> (filed <to>)".
+
+Ends an 8-K states (G-1d part 2, PM 11 Dec; `app/services/filed_ends.py`), each `to_basis`
+`filing` citing that 8-K, each person matched to the issuer's Form 3/4/5 owners by exact first and
+last name (unmatched or ambiguous: no end):
+- R1: an item 5.02 appointment that names the predecessor it succeeds (first and last name in the
+  text) ends the predecessor's `officer_of` when their latest Form 3/4/5 holds the same title
+  (chief executive, chief financial, chair, or the same words) and the text gives them no
+  continuing role; on their own stated date if the text gives one, else the successor's
+  effective date.
+- R2: an item 5.02 role change to a role that is not an officer's (non-executive chair, director,
+  advisor, senior advisor, consultant; never executive chair or vice chair) ends `officer_of` on
+  its effective date. Anything unclear ends nothing.
+- R3: a director who will not stand for re-election leaves `director_of` at the annual meeting the
+  issuer's next item 5.07 reports (filed within 15 months; a special meeting's does not count; in
+  the year the 5.02 names, if it names one), unless that 5.07 names them. The span cites the 5.07.
+  A departure or retirement whose stated time is an annual meeting with no day ("will not stand
+  for re-election at the 2024 Annual General Meeting ... to be held in March 2024") is read the
+  same way: the roles it covers end at that meeting, not on the 5.02's filing date; the director
+  role does not end when the 5.07 names the person.
+- Departures and retirements with a stated day: **off in the graph** (PM, 11 Dec). The final
+  census of their ends at the showcase found 6 wrong of 91 (limit 3), so until ticket G-1d-dep
+  lands the graph ends those roles by the two-year rule or a Section 16 box; the company page's
+  leadership section keeps its own reading. The rules below are built and tested, not applied.
+  Departures and retirements (8-K item 5.02; census 1, PM 11 Dec): an event ends only the roles
+  it names (board wording `director_of`, officer wording `officer_of`, both when both or neither);
+  per person and role the latest dated event decides, so a later event about the other role, or an
+  undated reference back to a dated announcement, never moves it. The officer role ends at a named
+  successor's start when the 8-K ties it to one ("effective upon the appointment of her successor",
+  or a successor appointed to the same job: the CEO/CFO/CAO/GC/chair patterns, the same words, or
+  EVP/SVP titles with the same functional part) and that start is earlier; when unsure, the later
+  stated date. Nothing ends while the text keeps the person in an officer title ("will continue to
+  serve as a Senior Vice President", "will assume the role of Executive Vice President, Senior
+  Advisor"), or at a future point with no day ("following ...", "late 2026", "March 2026").
+- "Effective immediately": the stated date is the 8-K's period of report (its Date of Report, the
+  earliest event), a date the filing states; `to` is still the filing date, `ended_on` that date
+  when earlier. Without a period of report there is no `ended_on`.
+- An end is in force from the later of its stated date and its filing's date (`ended_on` keeps the
+  stated date when earlier). A later filing showing the role reopens it. The earliest end wins.
+- These ends exist where the issuer's 8-Ks have been read: at launch, the showcase companies'.
 
 `to_basis` says how a span ended:
 

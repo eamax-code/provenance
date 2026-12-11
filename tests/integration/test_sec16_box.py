@@ -328,3 +328,65 @@ def test_the_box_file_stops_on_a_conflict_and_on_a_wrong_checksum(db, tmp_path):
     )  # the checksum no longer holds
     with pytest.raises(insiders.BoxFileError, match="sha256"):
         insiders.apply_sec16_box_file(db, path)
+
+
+def test_a_departure_shows_from_its_filing_with_the_stated_date_kept():
+    # PM, 11 Dec: history replays what as_of showed. A departure stated as effective before its
+    # 8-K was filed ends the span on the filing date, with ended_on the stated date; one
+    # announced in advance ends on its effective date (ended_on null)
+    rows = [_row("a1", date(2023, 1, 10), director=True)]
+    late = N(effective="effective March 1, 2024", filing_date=date(2024, 3, 4),
+             accession_number="0000320193-24-000060")  # fmt: skip
+    (s,) = H.role_spans(N(today=date(2025, 6, 1)), rows, "is_director", "0000320193", late)
+    assert (s["to"], s["ended_on"], s["to_basis"]) == ("2024-03-04", "2024-03-01", "filing")
+    early = N(effective="effective May 1, 2024", filing_date=date(2024, 3, 4),
+              accession_number="0000320193-24-000061")  # fmt: skip
+    (s,) = H.role_spans(N(today=date(2025, 6, 1)), rows, "is_director", "0000320193", early)
+    assert (s["to"], s["ended_on"], s["to_basis"]) == ("2024-05-01", None, "filing")
+    # a box end never sets ended_on
+    boxed = rows + [_row("b1", date(2024, 6, 1), box=True)]
+    (s,) = H.role_spans(N(today=date(2025, 6, 1)), boxed, "is_director", "0000320193", None)
+    assert (s["to_basis"], s["ended_on"]) == ("no_longer_subject", None)
+
+
+@pytest.mark.usefixtures("connected")
+def test_plain_and_history_agree_around_a_departure_filed_after_it_took_effect(
+    client, auth, db, monkeypatch
+):
+    from app.services import filed_ends as _fe
+
+    monkeypatch.setattr(_fe, "DEPARTURE_ENDS", True)  # the departure path, tested on
+    from app.db.models import OfficerChange
+
+    filed = TODAY - timedelta(days=100)
+    effective = filed - timedelta(days=5)
+    _owner(db, "0000009005", [("0000009005-24-000001", TODAY - timedelta(days=500), None, True,
+                               False)])  # fmt: skip
+    db.add(
+        OfficerChange(
+            cik=AAPL,
+            accession_number="0000320193-26-000077",
+            filing_date=filed,
+            seq=1,
+            person="Owner Box",
+            role="Director",
+            change_type="departure",
+            effective=effective.strftime("effective %B %-d, %Y"),
+            verified=True,
+            source_url="https://www.sec.gov/Archives/x",
+            extractor_version="t",
+        )
+    )
+    db.commit()
+    graph.clear_cache()
+    edge = f"e_director_of:person:0000009005>company:{AAPL}"
+    (s,) = {e["id"]: e for e in hist(client, auth, f"company:{AAPL}", limit=300)["edges"]}[
+        edge]["spans"]  # fmt: skip
+    assert (s["to"], s["ended_on"]) == (filed.isoformat(), effective.isoformat())
+    for d, shown in ((effective - timedelta(days=1), True), (effective, True),
+                     (filed - timedelta(days=1), True), (filed, False)):  # fmt: skip
+        graph.clear_cache()
+        ids = {e["id"] for e in nb(client, auth, f"company:{AAPL}", limit=300,
+                                   as_of=d.isoformat())["edges"]}  # fmt: skip
+        assert (edge in ids) is shown, (d, shown)
+        assert _in_force(s, d.isoformat()) is shown, d

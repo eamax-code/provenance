@@ -1924,7 +1924,7 @@ class KnowledgeGraphPath(TypedDict, total=False):
 KnowledgeGraphPathResponse = TypedDict("KnowledgeGraphPathResponse", {"from": "str", "to": "str", "as_of": "str", "max_hops": "int", "found": "bool", "complete": "bool", "searched_hops": "int", "paths": "list[KnowledgeGraphPath]", "notes": "list[str]"}, total=False)
 
 
-KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str | None", "to": "str | None", "citation_from": "KnowledgeGraphCitation | None", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None", "from_basis": "str | None"}, total=False)
+KnowledgeGraphSpan = TypedDict("KnowledgeGraphSpan", {"from": "str | None", "to": "str | None", "citation_from": "KnowledgeGraphCitation | None", "citation_to": "KnowledgeGraphCitation | None", "to_basis": "str | None", "from_basis": "str | None", "ended_on": "str | None"}, total=False)
 
 
 class LatestFilingCard(TypedDict, total=False):
