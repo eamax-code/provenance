@@ -426,6 +426,7 @@ class OverviewResponseLeadershipPeopleMatch(_Documented):
 
 class OverviewResponseLeadershipPeopleEvent(_Documented):
     filing_date: str | None
+    accession_number: str | None = None
     change: str | None
     change_label: str | None
     role: str | None
@@ -435,15 +436,38 @@ class OverviewResponseLeadershipPeopleEvent(_Documented):
     source_url: str | None
 
 
+class OverviewResponseLeadershipRoleEnded(_Documented):
+    to: str | None = Field(description="the day the filings first showed the end (as /graph/)")
+    ended_on: str | None = Field(description="the end date a filing states, when earlier than to")
+    to_basis: str | None = Field(description="filing, no_longer_subject or "
+                                 "two_years_without_filing, as the graph history")  # fmt: skip
+    citation: KnowledgeGraphCitation | None
+
+
+class OverviewResponseLeadershipRole(_Documented):
+    role: str = Field(description="officer_of, director_of or ten_pct_owner_of")
+    in_force: bool = Field(description="in force by the graph's rule (Forms 3/4/5, the Section 16 "
+                           "box, the 8-K ends R1-R3, the two-year rule)")  # fmt: skip
+    title: str | None = Field(description="the officer title on the latest Form 3/4/5 showing it")
+    since: str | None = Field(description="the first Form 3/4/5 showing the role")
+    last_seen: str | None = Field(description="the latest Form 3/4/5 showing the role")
+    ended: OverviewResponseLeadershipRoleEnded | None = Field(
+        description="null while in force; otherwise how and when the graph history ended it"
+    )
+
+
 class OverviewResponseLeadershipPeople(_Documented):
     name: str | None
     aliases: list[str]
     match: OverviewResponseLeadershipPeopleMatch | None
-    current: bool | None
+    current: bool | None = Field(description="any role in force (roles); null when the person "
+                                 "matches no reporting owner")  # fmt: skip
     role: str | None
-    status: str | None
+    roles: list[OverviewResponseLeadershipRole] = Field(
+        description="K-02b: the matched reporting owner's roles at the issuer; 8-K news (events) "
+        "never ends a role here, so an announcement may be more recent than these"
+    )
     reporting_since: str | None
-    leaving_on: str | None
     events: list[OverviewResponseLeadershipPeopleEvent]
 
 

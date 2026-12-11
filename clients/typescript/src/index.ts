@@ -3088,14 +3088,14 @@ export interface OverviewResponseLeadershipPeople {
   match: OverviewResponseLeadershipPeopleMatch | null;
   current: boolean | null;
   role: string | null;
-  status: string | null;
+  roles: Array<OverviewResponseLeadershipRole>;
   reporting_since: string | null;
-  leaving_on: string | null;
   events: Array<OverviewResponseLeadershipPeopleEvent>;
 }
 
 export interface OverviewResponseLeadershipPeopleEvent {
   filing_date: string | null;
+  accession_number?: string | null;
   change: string | null;
   change_label: string | null;
   role: string | null;
@@ -3109,6 +3109,22 @@ export interface OverviewResponseLeadershipPeopleMatch {
   method: string | null;
   confidence: string | null;
   reporting_owner_cik: string | null;
+}
+
+export interface OverviewResponseLeadershipRole {
+  role: string;
+  in_force: boolean;
+  title: string | null;
+  since: string | null;
+  last_seen: string | null;
+  ended: OverviewResponseLeadershipRoleEnded | null;
+}
+
+export interface OverviewResponseLeadershipRoleEnded {
+  to: string | null;
+  ended_on: string | null;
+  to_basis: string | null;
+  citation: KnowledgeGraphCitation | null;
 }
 
 export interface OverviewResponseOwnership {

@@ -3025,14 +3025,14 @@ class OverviewResponseLeadershipPeople(TypedDict, total=False):
     match: OverviewResponseLeadershipPeopleMatch | None
     current: bool | None
     role: str | None
-    status: str | None
+    roles: list[OverviewResponseLeadershipRole]
     reporting_since: str | None
-    leaving_on: str | None
     events: list[OverviewResponseLeadershipPeopleEvent]
 
 
 class OverviewResponseLeadershipPeopleEvent(TypedDict, total=False):
     filing_date: str | None
+    accession_number: str | None
     change: str | None
     change_label: str | None
     role: str | None
@@ -3046,6 +3046,22 @@ class OverviewResponseLeadershipPeopleMatch(TypedDict, total=False):
     method: str | None
     confidence: str | None
     reporting_owner_cik: str | None
+
+
+class OverviewResponseLeadershipRole(TypedDict, total=False):
+    role: str
+    in_force: bool
+    title: str | None
+    since: str | None
+    last_seen: str | None
+    ended: OverviewResponseLeadershipRoleEnded | None
+
+
+class OverviewResponseLeadershipRoleEnded(TypedDict, total=False):
+    to: str | None
+    ended_on: str | None
+    to_basis: str | None
+    citation: KnowledgeGraphCitation | None
 
 
 class OverviewResponseOwnership(TypedDict, total=False):

@@ -35,7 +35,7 @@ from app.schemas.graph import (
     SubsidiaryList,
     SubsidiaryOut,
 )
-from app.services import beneficial_owners, company_graph, insiders, subsidiaries
+from app.services import beneficial_owners, company_graph, insiders, leadership, subsidiaries
 from app.services.sec_client import SecClientError, filing_index_url
 
 logger = logging.getLogger("app.api.graph")
@@ -177,6 +177,7 @@ def list_insiders(
     if as_of is None:
         _maybe_refresh(request, background, db, settings, cik)
     owners = insiders.roles(db, cik, as_of)
+    leadership.mark_current(db, cik, owners, as_of)  # roles in force by the graph's rule (K-02b)
     if not former:
         owners = [o for o in owners if o["current"]]
     insiders.activity(db, cik, owners, as_of)

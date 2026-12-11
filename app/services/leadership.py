@@ -49,7 +49,13 @@ _NICK_GROUPS = (
     "douglas doug", "gerald jerry", "kimberly kim", "deborah deb debbie", "rebecca becky",
     "victoria vicki", "theodore ted", "philip phil", "bradford brad", "bradley brad",
 )  # fmt: skip
-NICKNAMES = {n: g.split()[0] for g in _NICK_GROUPS for n in g.split()}
+# a name may sit in more than one group (kate: katherine and catherine; steve: steven and
+# stephen), so each name maps to every formal name it can stand for (K-02b: a single map let the
+# last group win, and "Kate Adams" never matched "ADAMS KATHERINE L.")
+NICKNAMES: dict[str, frozenset[str]] = {}
+for _g in _NICK_GROUPS:
+    for _n in _g.split():
+        NICKNAMES[_n] = NICKNAMES.get(_n, frozenset()) | {_g.split()[0]}
 
 
 def _tokens(name: str) -> list[str]:
@@ -88,7 +94,7 @@ def match_people(owner_name_as_filed: str, person: str | None) -> tuple[str, str
         return None
     if a[1] == b[1]:
         return "name_exact", "high"
-    if NICKNAMES.get(a[1], a[1]) == NICKNAMES.get(b[1], b[1]):
+    if NICKNAMES.get(a[1], frozenset({a[1]})) & NICKNAMES.get(b[1], frozenset({b[1]})):
         return "name_nickname", "high"
     if a[1][0] == b[1][0] and (len(a[1]) == 1 or len(b[1]) == 1):
         return "name_initial", "medium"
@@ -222,91 +228,147 @@ def apply_to_roles(db: Session, cik: str, owners: list[dict], as_of: date | None
             o["leaving_on"] = leaving.isoformat()
 
 
+_CHAIR_FIELDS = ("officer_title", "other_text")  # a director-only chair names it in otherText
+
+
+def roles_in_force(db: Session, cik: str, as_of: date | None = None) -> dict[str, dict]:
+    """K-02b (PM, 11 Dec): each reporting owner's roles at the issuer by the graph's own rule
+    (graph._roles: Forms 3/4/5, the Section 16 box, the 8-K ends R1-R3, the two-year rule), so the
+    company page, the insiders list and the graph agree. 8-K departures and retirements with a
+    stated day end nothing here, as in the graph (filed_ends.DEPARTURE_ENDS).
+
+    {owner_cik: {"name_as_filed", "rows": [the owner's rows], "roles": [{"role", "flag",
+    "in_force", "title", "since", "last_seen", "ended"}]}}; `ended` is the graph history's span end
+    ({to, ended_on, to_basis, citation}) for a role no longer in force, when a filing or rule
+    ended it by the date."""
+    from collections import defaultdict
+
+    from app.services import graph as G
+    from app.services import graph_history as H
+
+    ctx = G.Ctx(db, as_of)
+    today = ctx.today
+    rows = G._insider_rows(ctx, issuer=cik)
+    by_owner: dict[str, list] = defaultdict(list)
+    for r in rows:
+        by_owner[r.owner_cik].append(r)
+    in_force = {(owner, kind): last for _, owner, kind, last, _shown, _l in G._roles(ctx, rows)}
+    ends = ctx.filed_ends(cik)
+    out: dict[str, dict] = {}
+    for owner, rs in by_owner.items():
+        known = [e for e in ends.get(owner, ()) if e.filed <= today]  # filed by the date
+        roles = []
+        for flag, kind in G.ROLE_EDGES:
+            shown = [r for r in rs if getattr(r, flag)]
+            if not shown:
+                continue
+            last = in_force.get((owner, kind))
+            role = {"role": kind, "flag": flag, "in_force": last is not None,
+                    "title": (last or shown[-1]).officer_title if flag == "is_officer" else None,
+                    "since": shown[0].filing_date.isoformat(),
+                    "last_seen": shown[-1].filing_date.isoformat(), "ended": None}  # fmt: skip
+            if last is None:
+                spans = H.role_spans(ctx, rs, flag, cik, None, known)
+                past = [x for x in spans if x["to"] and x["to"] <= today.isoformat()]
+                if past:
+                    x = past[-1]
+                    role["ended"] = {
+                        "to": x["to"],
+                        "ended_on": x.get("ended_on"),
+                        "to_basis": x["to_basis"],
+                        "citation": x["citation_to"],
+                    }
+            roles.append(role)
+        out[owner] = {"name_as_filed": rs[-1].owner_name, "rows": rs, "roles": roles}
+    return out
+
+
+def mark_current(db: Session, cik: str, owners: list[dict], as_of: date | None = None) -> None:
+    """K-02b: `current` on insiders.roles() output by roles_in_force (any role in force), in
+    place of "a filing within two years" and of the 8-K reading (apply_to_roles)."""
+    rif = roles_in_force(db, cik, as_of)
+    for o in owners:
+        entry = rif.get(o["owner_cik"])
+        o["current"] = bool(entry and any(r["in_force"] for r in entry["roles"]))
+
+
+def _pick(cik: str, rif: dict, display: dict, pattern, chair: bool) -> dict | None:
+    """The person in force whose filing showing the title is the most recent (PM, 11 Dec: an old
+    CEO whose departure end is off and a new CEO's Form 3, the new one wins). A single value:
+    co-holders are a known limitation of the shape."""
+    best = None
+    for owner, entry in rif.items():
+        live = {r["flag"] for r in entry["roles"] if r["in_force"]}
+        flags = ("is_officer", "is_director") if chair else ("is_officer",)
+        if not live & set(flags):
+            continue
+        fields = _CHAIR_FIELDS if chair else ("officer_title",)
+        hits = [(r, t) for r in entry["rows"] if any(getattr(r, f, False) for f in flags)
+                for t in [next((getattr(r, f) for f in fields
+                                if getattr(r, f, None) and pattern.search(getattr(r, f))), None)]
+                if t]  # fmt: skip
+        if not hits:
+            continue
+        last_r, title = hits[-1]
+        key = (last_r.filing_date, last_r.accession_number)
+        if best is None or key > best[0]:
+            best = (key, owner, title, hits[0][0], last_r)
+    if best is None:
+        return None
+    _, owner, title, first_r, last_r = best
+    name = display.get(owner) or entry_name(rif[owner]["name_as_filed"])
+    return {"name": name, "title": title, "since": first_r.filing_date.isoformat(),
+            "basis": "Form 3/4/5", "reporting_since": rif[owner]["rows"][0].filing_date.isoformat(),
+            "filing_date": last_r.filing_date.isoformat(),
+            "source_url": filing_index_url(cik, last_r.accession_number)}  # fmt: skip
+
+
+def entry_name(name_as_filed: str) -> str:
+    from app.services.insiders import display_name
+
+    return display_name(name_as_filed)
+
+
 def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = None) -> dict:
-    """U-03: people grouped with their 8-K events newest first, and the current CEO, CFO and
-    chair. `owners` is insiders.roles() output after apply_to_roles()."""
-    today = as_of or date.today()
+    """U-03 with K-02b (PM, 11 Dec): people named in 8-K item 5.02 with their announcements, and
+    the current CEO, CFO and chair, where every role in force comes from roles_in_force (the
+    graph's rule). The 8-K news is shown as filed (events), never turned into a status: roles end
+    only by the filings rules, so an announcement may be more recent than the roles shown."""
+    rif = roles_in_force(db, cik, as_of)
     owner_list = [o for o in owners if o.get("kind") == "person"]
+    display = {o["owner_cik"]: o["name"] for o in owners}
     groups: dict[tuple, list[OfficerChange]] = {}
     for c in changes(db, cik, as_of):
         k = key_from_text(c.person)
         if k:
             groups.setdefault(k, []).append(c)
     people = []
-    owner_for: dict[tuple, dict] = {}
-    for k, events in groups.items():
-        status, leaving, ev = _status(events, today)
+    for events in groups.values():
         found = [(o, m) for o in owner_list if (m := match_people(o["name_as_filed"],
                                                                  events[-1].person))]  # fmt: skip
         o, match = found[0] if len(found) == 1 else (None, None)  # ambiguous stays unmatched
-        if o is not None:
-            owner_for[k] = o
-        current = status in ("appointed", "leaving", "in office") or bool(o and o["current"])
-        if status == "departed":
-            current = False
+        entry = rif.get(o["owner_cik"]) if o else None
+        roles = [{kk: v for kk, v in r.items() if kk != "flag"} for r in entry["roles"]] \
+            if entry else []  # fmt: skip
         spelled = sorted({e.person for e in events if e.person})
         people.append({
             "name": o["name"] if o else events[-1].person,
             "aliases": [n for n in spelled if not o or n != o["name"]],
             "match": {"method": match[0], "confidence": match[1],
                       "reporting_owner_cik": o["owner_cik"]} if o else None,
-            "current": current,
-            "role": (o["role"] if o else None) or events[-1].role, "status": status,
+            "current": any(r["in_force"] for r in roles) if entry else None,
+            "role": (o["role"] if o else None) or events[-1].role,
+            "roles": roles,
             "reporting_since": o["first_filed"].isoformat() if o and o["first_filed"] else None,
-            "leaving_on": leaving.isoformat() if leaving else None,
             "events": [{
                 "filing_date": e.filing_date.isoformat() if e.filing_date else None,
+                "accession_number": e.accession_number,
                 "change": e.change_type, "change_label": CHANGE_LABELS.get(e.change_type),
                 "role": e.role, "effective": e.effective, "sentence": describe(e),
                 "verified": e.verified, "source_url": e.source_url,
             } for e in reversed(events)],
         })  # fmt: skip
     people.sort(key=lambda p: p["events"][0]["filing_date"] or "", reverse=True)
-    departed = {k for k, ev in groups.items() if _status(ev, today)[0] == "departed"}
-
-    current: dict[str, dict | None] = {}
-    for role, pattern in ROLES.items():
-        pick = None
-        appointed = [(k, e) for k, ev in groups.items() if k not in departed for e in ev
-                     if e.change_type in STARTS_ROLE and pattern.search(new_role(e))]  # fmt: skip
-        # people who moved out of this role by a role change that has taken effect
-        left = {
-            k for k, ev in groups.items() for e in ev
-            if e.change_type == "role_change" and pattern.search(e.role or "")
-            and not pattern.search(new_role(e))
-            and (effective_date(e.effective) or e.filing_date or date.min) <= today
-        }  # fmt: skip
-        if appointed:
-            k, e = max(appointed, key=lambda x: (x[1].filing_date or date.min, x[1].seq))
-            o = owner_for.get(k)
-            pick = {"name": o["name"] if o else e.person, "title": new_role(e),
-                    "since": (effective_date(e.effective) or e.filing_date).isoformat()
-                    if (e.effective or e.filing_date) else None,
-                    "basis": "8-K item 5.02",
-                    "reporting_since": o["first_filed"].isoformat()
-                    if o and o["first_filed"] else None,
-                    "filing_date": e.filing_date.isoformat() if e.filing_date else None,
-                    "source_url": e.source_url}  # fmt: skip
-        moved = {id(owner_for[k]) for k in left if k in owner_for}
-        holders = [o for o in owners if o["current"] and o.get("kind") == "person"
-                   and pattern.search(o.get("officer_title") or o.get("role") or "")
-                   and key_from_filed(o["name_as_filed"]) not in departed
-                   and id(o) not in moved]  # fmt: skip
-        if holders:
-            o = max(holders, key=lambda x: x["last_filed"])
-            same = pick is not None and (
-                pick["name"] == o["name"] or match_people(o["name_as_filed"], pick["name"])
-            )
-            # a Form 4 wins only when someone else took the role after the 8-K appointment
-            newer = pick is None or (not same and o["first_filed"] and o["first_filed"].isoformat()
-                                     > (pick["filing_date"] or ""))  # fmt: skip
-            if newer:
-                pick = {"name": o["name"], "title": o.get("officer_title") or o["role"],
-                        "since": None,  # Form 4 says only since when the person reports
-                        "reporting_since": o["first_filed"].isoformat()
-                        if o["first_filed"] else None,
-                        "basis": "Form 4 officer title",
-                        "filing_date": o["last_filed"].isoformat(),
-                        "source_url": filing_index_url(cik, o["last_accession"])}  # fmt: skip
-        current[role] = pick
+    current = {role: _pick(cik, rif, display, pattern, role == "chair")
+               for role, pattern in ROLES.items()}  # fmt: skip
     return {"current_leadership": current, "people": people[:PEOPLE_MAX]}

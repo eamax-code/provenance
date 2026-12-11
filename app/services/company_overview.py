@@ -314,9 +314,9 @@ def _leadership(db: Session, cik: str, today: date) -> dict:
 
 
 def _people(db: Session, cik: str, today: date) -> dict:
-    """U-03: leadership by person and the current CEO, CFO and chair (with K-02)."""
+    """U-03: leadership by person and the current CEO, CFO and chair; roles in force by the
+    graph's rule (K-02b), 8-K news as filed."""
     owners = insiders.roles(db, cik, today)
-    leadership.apply_to_roles(db, cik, owners, today)
     return leadership.overview(db, cik, owners, today)
 
 

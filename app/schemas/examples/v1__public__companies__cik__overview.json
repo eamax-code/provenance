@@ -275,7 +275,7 @@
    }
   ],
   "leadership": {
-   "since": "2023-12-09",
+   "since": "2023-12-12",
    "item_502_filings": 8,
    "changes": [
     {
@@ -298,30 +298,30 @@
    "current_leadership": {
     "ceo": {
      "name": "John Ternus",
-     "title": "Chief Executive Officer",
+     "title": "CEO",
      "since": "2026-09-01",
-     "basis": "8-K item 5.02",
+     "basis": "Form 3/4/5",
      "reporting_since": "2026-09-01",
-     "filing_date": "2026-04-20",
-     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126015711/ef20071035_8k.htm"
+     "filing_date": "2026-10-05",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126038669/0001140361-26-038669-index.html"
     },
     "cfo": {
      "name": "Kevan Parekh",
      "title": "Senior Vice President, CFO",
-     "since": null,
+     "since": "2025-01-10",
+     "basis": "Form 3/4/5",
      "reporting_since": "2025-01-10",
-     "basis": "Form 4 officer title",
      "filing_date": "2026-10-19",
      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126040126/0001140361-26-040126-index.html"
     },
     "chair": {
      "name": "Timothy D Cook",
-     "title": "Executive Chair of Board",
-     "since": "2026-09-01",
-     "basis": "8-K item 5.02",
+     "title": "Executive Chair",
+     "since": "2026-09-29",
+     "basis": "Form 3/4/5",
      "reporting_since": "2022-09-27",
-     "filing_date": "2026-04-20",
-     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126015711/ef20071035_8k.htm"
+     "filing_date": "2026-10-05",
+     "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000114036126038674/0001140361-26-038674-index.html"
     }
    },
    "people": [
@@ -337,12 +337,21 @@
      },
      "current": true,
      "role": "Executive Chair, Director",
-     "status": "in office",
+     "roles": [
+      {
+       "role": "officer_of",
+       "in_force": true,
+       "title": "Executive Chair",
+       "since": "2022-09-27",
+       "last_seen": "2026-10-05",
+       "ended": null
+      }
+     ],
      "reporting_since": "2022-09-27",
-     "leaving_on": null,
      "events": [
       {
        "filing_date": "2026-04-20",
+       "accession_number": "0001140361-26-015711",
        "change": "role_change",
        "change_label": "changes role",
        "role": "Chief Executive Officer",

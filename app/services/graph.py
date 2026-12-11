@@ -535,7 +535,8 @@ def _insider_rows(ctx: Ctx, issuer: str | None = None, owner: str | None = None)
                InsiderFiling.is_director, InsiderFiling.is_officer,
                InsiderFiling.is_ten_percent_owner, InsiderFiling.officer_title,
                InsiderFiling.not_subject_sec16, InsiderFiling.accession_number,
-               InsiderFiling.form_type, InsiderFiling.filing_date)  # fmt: skip
+               InsiderFiling.form_type, InsiderFiling.filing_date,
+               InsiderFiling.other_text)  # fmt: skip
     q = (
         q.where(InsiderFiling.issuer_cik == issuer)
         if issuer

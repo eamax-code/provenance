@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import pytest
+
 from app.db.models import Company, InsiderFiling, OfficerChange, utcnow
 from app.services import insiders, leadership
 
@@ -37,6 +39,20 @@ def test_keys_match_across_forms_and_8ks():
     assert not chair.search("Vice Chair and President") and not chair.search("Vice-Chairman")
 
 
+@pytest.mark.parametrize("filed,text,same", [
+    ("ADAMS KATHERINE L.", "Kate Adams", True),  # kate is in two groups: katherine, catherine
+    ("ADAMS CATHERINE", "Kate Adams", True),
+    ("ADAMS KATHERINE", "Catherine Adams", False),
+    ("COOK STEPHEN", "Steve Cook", True),
+    ("COOK STEVEN", "Steve Cook", True),
+    ("COOK STEVEN", "Stephen Cook", False),
+    ("COOK EDWARD", "Ted Cook", True),
+    ("COOK THEODORE", "Ted Cook", True),
+])  # fmt: skip
+def test_a_nickname_in_two_groups_matches_both(filed, text, same):
+    assert (leadership.match_people(filed, text) is not None) is same
+
+
 def test_departure_ends_the_role_and_leadership_is_by_person(db):
     db.add(Company(cik=CIK, legal_name="Apple Inc.", quality_status="ok",
                    source_url="https://www.sec.gov/", first_detected_at=utcnow()))  # fmt: skip
@@ -59,51 +75,53 @@ def test_departure_ends_the_role_and_leadership_is_by_person(db):
     assert by["MAESTRI LUCA"]["current"] is False  # ended by the 8-K, not by two quiet years
     assert by["MAESTRI LUCA"]["ended"]["basis"] == "8-K item 5.02"
     assert by["WILLIAMS JEFFREY E"]["current"] is True and by["WILLIAMS JEFFREY E"]["leaving_on"]
+    # K-02b (PM, 11 Dec): the overview reads roles from the graph's rule; 8-K news is shown as
+    # filed, never as a status, so Maestri's departure (an 8-K end, off in the graph) leaves his
+    # role in force under the two-year rule
     out = leadership.overview(db, CIK, owners)
     cur = out["current_leadership"]
-    assert cur["ceo"]["name"] == "Timothy D Cook" and cur["ceo"]["basis"] == "Form 4 officer title"
-    assert cur["cfo"]["name"] == "Kevan Parekh" and cur["cfo"]["basis"] == "8-K item 5.02"
+    assert cur["ceo"]["name"] == "Timothy D Cook" and cur["ceo"]["basis"] == "Form 3/4/5"
+    # two CFO titles in force: the more recent filing showing the title wins
+    assert cur["cfo"]["name"] == "Kevan Parekh" and cur["cfo"]["basis"] == "Form 3/4/5"
     assert cur["chair"] is None
     people = {p["name"]: p for p in out["people"]}
     # the Form 4 (legal) name, with the 8-K spelling as an alias
-    assert people["Jeffrey E Williams"]["status"] == "leaving"
+    assert "status" not in people["Jeffrey E Williams"] and "leaving_on" not in people[
+        "Jeffrey E Williams"]  # fmt: skip
     assert people["Jeffrey E Williams"]["aliases"] == ["Jeff Williams"]
     assert people["Jeffrey E Williams"]["match"]["method"] == "name_nickname"
-    assert people["Luca Maestri"]["status"] == "departed" and not people["Luca Maestri"]["current"]
+    assert people["Luca Maestri"]["current"] is True  # roles end only by the filings rules
+    assert people["Luca Maestri"]["events"][0]["change"] == "departure"
     assert out["people"][0]["name"] == "Jeffrey E Williams"  # newest event first
 
 
 def test_apple_cook_and_ternus(db):
-    """Cook moves to Executive Chair and Ternus becomes CEO on 1 Sep 2026 (8-K 5.02); their
-    Forms 4 say only since when each reports. The role start comes from the 8-K."""
+    """K-02b: the current CEO and chair come from the titles on Forms 3/4/5 in force, the most
+    recent filing showing the title winning; the 8-K announcement is news (people[].events)."""
     db.add(Company(cik=CIK, legal_name="Apple Inc.", quality_status="ok",
                    source_url="https://www.sec.gov/", first_detected_at=utcnow()))  # fmt: skip
-    _filing(db, 1, 1, "COOK TIMOTHY D", "Chief Executive Officer", date(2022, 9, 27),
+    _filing(db, 1, 1, "COOK TIMOTHY D", "Chief Executive Officer", date(2026, 5, 2),
             director=True)  # fmt: skip
-    _filing(db, 2, 2, "TERNUS JOHN", "SVP, Hardware Engineering", TODAY - timedelta(days=40))
-    # as the extraction stores it: the role left in `role`, the new one in `what`
+    _filing(db, 4, 1, "COOK TIMOTHY D", "Executive Chair", date(2026, 9, 3), director=True)
+    _filing(db, 2, 2, "TERNUS JOHN", "Chief Executive Officer", date(2026, 9, 2))
+    _filing(db, 3, 3, "LEVINSON ARTHUR D", None, date(2026, 8, 1), officer=False, director=True)
     _change(db, 1, "Tim Cook", "Chief Executive Officer", "role_change", date(2026, 4, 20),
             "September 1, 2026",
             "transitions from Chief Executive Officer to Executive Chair of Board")  # fmt: skip
-    _change(db, 3, "Art Levinson", "Chair of the Board", "role_change", date(2026, 4, 20),
-            "September 1, 2026", "becomes Lead Independent Director")  # fmt: skip
-    _filing(db, 3, 3, "LEVINSON ARTHUR D", None, TODAY - timedelta(days=50), officer=False,
-            director=True)  # fmt: skip
     _change(db, 2, "John Ternus", "Chief Executive Officer", "appointment", date(2026, 4, 20),
             "September 1, 2026")  # fmt: skip
     db.commit()
     owners = insiders.roles(db, CIK)
-    leadership.apply_to_roles(db, CIK, owners)
     out = leadership.overview(db, CIK, owners, date(2026, 11, 22))
     cur = out["current_leadership"]
-    assert cur["chair"]["title"] == "Executive Chair of Board"  # Levinson moved out of the chair
+    # Cook's CEO title (May) and Ternus's (2 Sep) are both on a filing in force: Ternus's is newer
     assert (cur["ceo"]["name"], cur["ceo"]["since"], cur["ceo"]["basis"]) == (
-        "John Ternus", "2026-09-01", "8-K item 5.02"
-    )  # fmt: skip
-    assert (cur["chair"]["name"], cur["chair"]["since"]) == ("Timothy D Cook", "2026-09-01")
-    assert cur["chair"]["reporting_since"] == "2022-09-27"  # Form 4: reporting, not the role
+        "John Ternus", "2026-09-02", "Form 3/4/5")  # fmt: skip
+    assert (cur["chair"]["name"], cur["chair"]["title"]) == ("Timothy D Cook", "Executive Chair")
+    assert cur["chair"]["reporting_since"] == "2026-05-02"
     cook = next(p for p in out["people"] if p["name"] == "Timothy D Cook")
     assert cook["aliases"] == ["Tim Cook"] and cook["match"]["confidence"] == "high"
+    assert cook["events"][0]["change"] == "role_change"
     assert leadership.match_people("COOK TIMOTHY D", "Tim Cook") == ("name_nickname", "high")
     assert leadership.match_people("COOK T", "Tim Cook") == ("name_initial", "medium")
     assert leadership.match_people("COOK THOMAS", "Tim Cook") is None

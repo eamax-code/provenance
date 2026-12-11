@@ -97,7 +97,7 @@ def build(
     owners: list[dict] = []
     if "insiders" in layers or "interlocks" in layers:
         owners = insiders.roles(db, cik, as_of)
-        leadership.apply_to_roles(db, cik, owners, as_of)  # an 8-K departure ends a role (K-02)
+        leadership.mark_current(db, cik, owners, as_of)  # the graph's rule (K-02b)
         if not former:
             owners = [o for o in owners if o["current"]]
         insiders.activity(db, cik, owners, as_of)
@@ -136,8 +136,6 @@ def build(
                     "type": kind,
                     "label": o["role"],
                     "current": o["current"],
-                    "ended": o.get("ended"),
-                    "leaving_on": o.get("leaving_on"),
                     "since": o["first_filed"],
                     "last": o["last_filed"],
                     "filings": o["filings"],
