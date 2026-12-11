@@ -95,6 +95,7 @@
 .gx-cov-part { fill: var(--line); } .gx-cov-all { fill: var(--slate); }
 .gx-bar-add { fill: var(--soft); } .gx-bar-end { fill: var(--slate); } .gx-hist-base { stroke: var(--line); stroke-width: 1; } .gx-hist-now { stroke: var(--ink); stroke-width: 1.5; }
 .gx-ln-unc { border-top: 2px dashed var(--soft); opacity: 0.55; }
+.gx-disc { margin: 0; font-size: 13px; color: var(--soft); }
 .gx-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 13px; color: var(--soft); }
 .gx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
 .gx-key li { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }

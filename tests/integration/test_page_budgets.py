@@ -38,6 +38,8 @@ BUDGETS = {
     "company page, middle sections (loaded after the first screen)": (["companies/page/company-mid.js"], 5_000),
     # AV-14 Announcements on the company page, loaded near the screen: 2.1 KB
     "company page, announcements (loaded near the screen)": (["companies/page/announcements.js"], 2_500),
+    # G-3 (11 Dec): 2.1 KB, plus the SVG renderer and the layout worker on their own lines
+    "company page, connections (loaded near the screen)": (["companies/page/connections.js"], 2_250),
     # chat: 25.3 KB on 23 Nov with C-01/C-02 (figure chips, how, hand-off); 27.3 KB on 24 Nov with C-08
     # (CSV per table, a link per answer, a visible Copy), so the budget went to 28 KB
     # B-G1 (25 Nov): chat and ipos raised to their real first loads, app/app.css counted (no new
@@ -116,6 +118,8 @@ BUDGETS = {
     "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 11_300),
     "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 6_100),
     "graph, layout worker": (["graph/layout.worker.js"], 2_300),
+    # G-3 (11 Dec): 2.6 KB
+    "graph model (shared by /graph/ and the company page)": (["graph/model.js"], 2_700),
     # three.js 0.187.0 for /graph/ only, interim: the official unminified build (419 KB) until scripts/vendor_three.py
     # writes the minified one (PM, 10 Dec); this line then drops to the minified size
     "three.js, interim unminified (loaded on /graph/)": (["vendor/three/0.187.0/three.module.js", "vendor/three/0.187.0/three.core.js"], 425_000),

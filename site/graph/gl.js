@@ -10,7 +10,7 @@
    is open; reduced motion has no tween or pulse. Keyboard on the canvas: arrows turn, + and - zoom, [ and ] step
    the selection, Esc folds the open family. */
 import * as THREE from '/vendor/three/0.187.0/three.module.js';
-import { FAMILY, RINGS } from '/graph/graph.js';
+import { FAMILY, RINGS } from '/graph/model.js';
 
 const GEOM = {
   cube: () => new THREE.BoxGeometry(1.5, 1.5, 1.5),

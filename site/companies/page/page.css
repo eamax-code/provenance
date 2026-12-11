@@ -136,3 +136,6 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
   h2, h3 { break-after: avoid; }
   td [data-pf]::after, .ks-v[data-pf]::after { content: attr(data-pf); display: block; font: 400 7.5pt var(--face); color: var(--soft); }
 }
+/* Connections (G-3): the box keeps its size before the graph loads */
+.co-graph { position: relative; height: 380px; border-radius: 4px; background: var(--bg-2); overflow: hidden; } .co-graph[hidden] { display: none; }
+@media (max-width: 760px) { .co-graph { height: 300px; } }

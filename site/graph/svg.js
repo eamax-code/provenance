@@ -2,7 +2,7 @@
    drawn in SVG from straight above. Each family is one ring, a button (Tab, then Enter opens it, again folds it);
    each node is a focusable button (Enter selects it); a connection is a faint arc through its family's ring and shows
    its filing on hover. Labels have the same budget as the 3D view. Drag to pan, wheel to zoom. */
-import { SHAPE_D, FAMILY, RINGS } from '/graph/graph.js';
+import { SHAPE_D, FAMILY, RINGS } from '/graph/model.js';
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 

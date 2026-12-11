@@ -390,7 +390,9 @@ async function view(page, theme, width) {
         const before = reqs.filter((q) => !q.extra).length, at = Date.now();
         for (const ch of String(P.value)) { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch }, sessionId); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }, sessionId); await sleep(60); }
         await sleep(2500);
-        const after = reqs.filter((q) => !q.extra && q.t >= at);
+        // a same-origin static file loaded lazily (no query string) carries no value; every request is still checked for the value below
+        const quiet = (u) => { try { const x = new URL(u); return x.origin === new URL(base).origin && !x.search && /\.(m?js|css|woff2?|svg|png|avif|webp|jpe?g)$/.test(x.pathname); } catch { return false; } };
+        const after = reqs.filter((q) => !q.extra && q.t >= at && !quiet(q.url));
         if (after.length) res.fail.push(`privacy: ${after.length} request(s) after typing: ` + after.slice(0, 3).map((q) => q.url.replace(/^https?:\/\/[^/]+/, '')).join(', '));
         if (reqs.filter((q) => !q.extra).length < before) res.fail.push('privacy: request log broken');
         if (P.expect) { const r3 = await send('Runtime.evaluate', { returnByValue: true, expression: P.expect }, sessionId); if (!(r3.result && r3.result.value)) res.fail.push('privacy: the typed value did not take effect'); }

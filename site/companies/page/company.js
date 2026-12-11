@@ -33,7 +33,7 @@
   /* ---- the statements, events, filings and API panel (company-mid.js) load once the first screen is drawn ---- */
   var midP = null;
   function mid() { return midP || (midP = lazy('/companies/page/company-mid.js').catch(function (e) { midP = null; throw e; })); }
-  function middle(d) { mid().then(function () { if (data === d) { window.CompanyMid(d); anchor(); } }).catch(function () {}); }
+  function middle(d) { mid().then(function () { if (data === d) { window.CompanyMid(d); anchor(); conn(d); } }).catch(function () {}); } // Connections waits for the sections above it, so "near the screen" means near
 
   /* ---- the lower sections load when they come near the screen (or after a short wait) ---- */
   var LOWER = ['segments', 'people', 'ownership', 'peers', 'identity'], lowerData = null, lowerLoading = false;
@@ -155,6 +155,13 @@
   function value(d) { var h = $('value'); lzs('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(P.cik, { asOf: d.as_of }).then(function (r) { if (data === d) V.mount(h, r, { cik: P.cik, level: 'h2', asOf: d.as_of, hash: location.hash, name: d.company.display_name }); }); }).catch(function () {}); }
 
   // Q-05 fund holders, lazy near the screen
+  // Connections (G-3): the graph's depth-1 families, its SVG view only, loaded when the section nears the screen
+  function conn(d) {
+    var h = $('connections'), go = function () { import('/companies/page/connections.js').then(function (M) { if (data === d) return M.mount(h, P.cik, d.as_of); }).catch(function () {}); };
+    $('co-graph-open').href = '/graph/?node=company:' + String(P.cik).padStart(10, '0') + (d.as_of ? '&as_of=' + d.as_of : '');
+    h.hidden = false; if (!window.IntersectionObserver) return go();
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '400px 0px' }); io.observe(h);
+  }
   function funds(d) {
     var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () {}); };
     if (!window.IntersectionObserver) return go('value');
