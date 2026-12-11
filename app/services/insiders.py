@@ -510,6 +510,91 @@ def apply_sec16_box(db: Session, path: Path) -> dict:
             "owner_rows_updated": updated}  # fmt: skip
 
 
+def apply_sec16_box_from_cache(db: Session, client: SecClient) -> dict:
+    """G-1d backfill for rows read from a filing's XML (not a data set), stored before the box
+    was kept: the box from that XML when the SEC cache on disk holds it. Cache only: never a
+    request (an uncached filing is counted, not fetched). An XML without the element stays null,
+    as a blank in the data sets does."""
+    todo = db.execute(
+        select(InsiderFiling.accession_number, Filing.primary_document, Filing.source_url)
+        .join(Filing, Filing.accession_number == InsiderFiling.accession_number)
+        .where(InsiderFiling.not_subject_sec16.is_(None),
+               InsiderFiling.source.not_like("dataset:%"))
+        .distinct()
+    ).all()  # fmt: skip
+    seen, cached, ticked, clear = set(), 0, [], []
+    for acc, doc, src in todo:
+        if acc in seen:
+            continue
+        seen.add(acc)
+        url = _xml_url(Filing(primary_document=doc, source_url=src))
+        entry = client._cache_read(url) if url else None
+        if not entry or not entry.get("body"):
+            continue
+        cached += 1
+        try:
+            box = _flag(_find(safe_xml(entry["body"]), "notSubjectToSection16"))
+        except Exception:  # noqa: BLE001 - a cached body that is not XML gives no box
+            continue
+        if box is not None:
+            (ticked if box else clear).append(acc)
+    for value, accs in ((True, ticked), (False, clear)):
+        for chunk in _chunks(accs, 5000):
+            db.execute(update(InsiderFiling).where(InsiderFiling.accession_number.in_(chunk))
+                       .values(not_subject_sec16=value))  # fmt: skip
+    db.commit()
+    return {"xml_filings_without_box": len(seen), "cached": cached,
+            "box_read": len(ticked) + len(clear), "ticked": len(ticked),
+            "not_cached": len(seen) - cached}  # fmt: skip
+
+
+class BoxFileError(Exception):
+    pass
+
+
+def apply_sec16_box_file(db: Session, path: Path) -> dict:
+    """G-1d: apply a file of (accession_number, not_subject_sec16) read from filings' XML
+    (deploy/data/sec16_box_xml.csv, PM 11 Dec), so the server needs no SEC reads for rows the dump
+    already holds. The file's sha256 must match `<file>.sha256` beside it. Idempotent: a null
+    value is set (applied), an equal one is left (skipped), an accession the database does not
+    hold is not applied (refused). A non-null value that differs stops the whole file before
+    anything is written."""
+    want = hashlib.sha256(path.read_bytes()).hexdigest()
+    side = path.with_name(path.name + ".sha256")
+    stated = side.read_text().split()[0] if side.exists() else None
+    if stated != want:
+        raise BoxFileError(f"{path.name}: sha256 {want} does not match {side.name} ({stated})")
+    values: dict[str, bool] = {}
+    with path.open(newline="") as fh:
+        for r in csv.DictReader(fh):
+            v = _flag(r["not_subject_sec16"])
+            if v is None:
+                raise BoxFileError(f"{r['accession_number']}: not a true/false value")
+            values[r["accession_number"].strip()] = v
+    have: dict[str, set] = {}
+    for chunk in _chunks(list(values), 5000):
+        for acc, box in db.execute(select(InsiderFiling.accession_number,
+                                          InsiderFiling.not_subject_sec16)
+                                   .where(InsiderFiling.accession_number.in_(chunk))):  # fmt: skip
+            have.setdefault(acc, set()).add(box)
+    conflicts = [acc for acc, boxes in have.items()
+                 if any(b is not None and b != values[acc] for b in boxes)]  # fmt: skip
+    if conflicts:
+        raise BoxFileError(f"{len(conflicts)} accession(s) hold a different value; nothing "
+                           f"written: {', '.join(sorted(conflicts)[:10])}")  # fmt: skip
+    todo = {acc: values[acc] for acc, boxes in have.items() if None in boxes}
+    for value in (True, False):
+        accs = [a for a, v in todo.items() if v is value]
+        for chunk in _chunks(accs, 5000):
+            db.execute(update(InsiderFiling)
+                       .where(InsiderFiling.accession_number.in_(chunk),
+                              InsiderFiling.not_subject_sec16.is_(None))
+                       .values(not_subject_sec16=value))  # fmt: skip
+    db.commit()
+    return {"applied": len(todo), "skipped": len(have) - len(todo),
+            "refused": len(values) - len(have)}  # fmt: skip
+
+
 def dataset_coverage(db: Session) -> date | None:
     """The newest filing date the loaded data sets cover."""
     return db.scalar(select(func.max(InsiderDataset.last_filing_date)))

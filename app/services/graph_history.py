@@ -6,9 +6,9 @@ Span ends (to_basis):
 - filing: a filing shows the end (an 8-K departure, the next
   13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G
   below 5%, a Form 25);
-- no_longer_subject: an insider role ended by a Form 3, 4 or 5 that ticks "no longer subject to
-  Section 16" (G-1d); `to` is that filing's date. The box says the status had ended by then, not
-  when;
+- no_longer_subject: an insider role ended by an original Form 4 or 5 that ticks "no longer
+  subject to Section 16" (G-1d); `to` is that filing's date. The box says the status had ended
+  by then, not when;
 - two_years_without_filing: an insider role with no departure on file; shown through the day two
   years after its last filing, `to` the day after;
 - not_reported: a rule end, not a filed one: a 13F manager with no report for the quarter in

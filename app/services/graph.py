@@ -549,16 +549,17 @@ def _departed(ctx: Ctx, issuer: str, names: list[str]) -> dict[str, dict]:
 
 
 def box_ends(r) -> bool:
-    """G-1d: a Form 3, 4 or 5 that ticks "no longer subject to Section 16" ends every role its
-    owner held at the issuer (PM, 11 Dec). Originals only: an amendment restates an earlier filing
-    and is no dating event (box ticks on 4/A and 5/A are contradicted within a year 37.5% of the
-    time, against 4.15% on originals)."""
+    """G-1d: a Form 4 or 5 that ticks "no longer subject to Section 16" ends every role its owner
+    held at the issuer (PM, 11 Dec); Form 3 has no such box. Originals only: an amendment
+    restates an earlier filing and is no dating event (box ticks on 4/A and 5/A are contradicted
+    within a year 37.5% of the time, against 4.15% on originals)."""
     return bool(getattr(r, "not_subject_sec16", None)) and not (r.form_type or "").endswith("/A")
 
 
 def no_longer_subject(rs: list, i: int) -> bool:
-    """Whether the owner's rows at one issuer (date order) hold a box end at or after row i. A
-    filing after the box that shows a role again reopens it."""
+    """Whether the owner's rows at one issuer (date order) hold a box end at or after row i. The
+    rows are those filed by as_of (_insider_rows), so a filing after as_of never counts. A filing
+    after the box that shows a role again reopens it."""
     return any(box_ends(r) for r in rs[i:])
 
 

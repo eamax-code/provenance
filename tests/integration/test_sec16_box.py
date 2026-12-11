@@ -7,7 +7,7 @@ column are filled from the data sets (scripts/backfill_sec16_box.py)."""
 from __future__ import annotations
 
 import zipfile
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace as N
 
 import pytest
@@ -90,6 +90,52 @@ def test_a_stored_filing_keeps_the_box_and_the_backfill_fills_older_rows(db, tmp
                .filter(InsiderFiling.accession_number.like("0000000002-%")).all())  # fmt: skip
     assert box == {"0000000002-24-000001": True, "0000000002-24-000002": False,
                    "0000000002-24-000003": None}  # fmt: skip
+
+
+@pytest.mark.usefixtures("connected")
+def test_rows_read_from_xml_get_the_box_from_the_cache_without_a_request(db, settings, tmp_path):
+    # PM, 11 Dec: rows read from the filing's XML (not a data set) carry the box from that XML;
+    # rows stored before the column are filled from the SEC cache on disk, with no request
+    import gzip
+    import hashlib
+    import json
+
+    from app.db.models import Filing
+    from app.services.sec_client import SecClient
+
+    client = SecClient(settings, cache_dir=tmp_path / "cache")
+    base = "https://www.sec.gov/Archives/edgar/data/320193/0000000003250000"
+
+    def xml(box):
+        tag = f"<notSubjectToSection16>{box}</notSubjectToSection16>" if box is not None else ""
+        return f"<ownershipDocument><documentType>4</documentType>{tag}</ownershipDocument>"
+
+    cases = {"0000000003-25-000001": ("1", True), "0000000003-25-000002": ("0", False),
+             "0000000003-25-000003": (None, None), "0000000003-25-000004": "uncached"}  # fmt: skip
+    for i, (acc, case) in enumerate(cases.items()):
+        db.add(Filing(cik=AAPL, accession_number=acc, form_type="4", filing_date=date(2025, 3, 1),
+                      source_url=f"{base}{i}/{acc}-index.htm", primary_document="doc.xml",
+                      first_detected_at=datetime.now(UTC), quality_status="ok"))  # fmt: skip
+        db.add(InsiderFiling(accession_number=acc, issuer_cik=AAPL, owner_cik=f"00000030{i:02d}",
+                             owner_name="X", is_director=True, form_type="4",
+                             filing_date=date(2025, 3, 1), source="filing"))  # fmt: skip
+        if case != "uncached":
+            url = f"{base}{i}/doc.xml"
+            path = client._cache_path(url)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(path, "wt", encoding="utf-8") as fh:
+                json.dump({"body": xml(case[0]), "status": 200}, fh)
+            assert hashlib.sha256(url.encode()).hexdigest() in path.name
+    db.commit()
+    before = client.metrics.requests
+    got = insiders.apply_sec16_box_from_cache(db, client)
+    assert got == {"xml_filings_without_box": 4, "cached": 3, "box_read": 2, "ticked": 1,
+                   "not_cached": 1}  # fmt: skip
+    assert client.metrics.requests == before  # nothing was fetched
+    box = dict(db.query(InsiderFiling.accession_number, InsiderFiling.not_subject_sec16)
+               .filter(InsiderFiling.accession_number.like("0000000003-%")).all())  # fmt: skip
+    assert box == {"0000000003-25-000001": True, "0000000003-25-000002": False,
+                   "0000000003-25-000003": None, "0000000003-25-000004": None}  # fmt: skip
 
 
 def _row(acc, d, box=None, form="4", **flags):
@@ -212,3 +258,73 @@ def test_plain_and_history_agree_on_box_ends_at_every_boundary(client, auth, db)
                                      as_of=d.isoformat())["edges"]}  # fmt: skip
         for e in (left, ten, back, stays):
             assert (e in plain) == any(_in_force(s, d.isoformat()) for s in by[e]["spans"]), (d, e)
+
+
+@pytest.mark.usefixtures("connected")
+def test_the_plain_view_reads_only_filings_made_by_as_of(client, auth, db):
+    # PM, 11 Dec: a reopening filing counts from its own date, never before (no look-ahead), and
+    # a box filed after as_of ends nothing on as_of
+    _owner(db, "0000009004", [("0000009004-24-000001", TODAY - timedelta(days=600), None, True,
+                               False),
+                              ("0000009004-25-000002", TODAY - timedelta(days=400), True, False,
+                               False),
+                              ("0000009004-26-000003", TODAY - timedelta(days=100), None, True,
+                               False)])  # fmt: skip
+    db.commit()
+    edge = f"e_director_of:person:0000009004>company:{AAPL}"
+    for days, shown in ((401, True), (400, False), (101, False), (100, True)):
+        graph.clear_cache()
+        d = (TODAY - timedelta(days=days)).isoformat()
+        ids = {e["id"] for e in nb(client, auth, f"company:{AAPL}", limit=300, as_of=d)["edges"]}
+        assert (edge in ids) is shown, (d, shown)
+
+
+def _box_file(tmp_path, rows):
+    import hashlib
+
+    path = tmp_path / "sec16_box_xml.csv"
+    path.write_text("accession_number,not_subject_sec16\n"
+                    + "".join(f"{a},{'true' if v else 'false'}\n" for a, v in rows))  # fmt: skip
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    (tmp_path / "sec16_box_xml.csv.sha256").write_text(f"{digest}  sec16_box_xml.csv\n")
+    return path
+
+
+def _xml_rows(db, accs):
+    for i, acc in enumerate(accs):
+        db.add(InsiderFiling(accession_number=acc, issuer_cik=AAPL, owner_cik=f"00000040{i:02d}",
+                             owner_name="X", is_director=True, form_type="4",
+                             filing_date=date(2025, 3, 1), source="filing"))  # fmt: skip
+    db.commit()
+
+
+def test_the_box_file_applies_once_then_changes_nothing(db, tmp_path):
+    # PM, 11 Dec: the local values for rows read from XML ship as a file (no SEC reads on the
+    # server); applying it is idempotent and refuses an accession the database does not hold
+    _xml_rows(db, ["0000000004-25-000001", "0000000004-25-000002"])
+    path = _box_file(tmp_path, [("0000000004-25-000001", True), ("0000000004-25-000002", False),
+                                ("0000000004-25-000009", True)])  # fmt: skip
+    assert insiders.apply_sec16_box_file(db, path) == {"applied": 2, "skipped": 0, "refused": 1}
+    assert insiders.apply_sec16_box_file(db, path) == {"applied": 0, "skipped": 2, "refused": 1}
+    box = dict(db.query(InsiderFiling.accession_number, InsiderFiling.not_subject_sec16)
+               .filter(InsiderFiling.accession_number.like("0000000004-%")).all())  # fmt: skip
+    assert box == {"0000000004-25-000001": True, "0000000004-25-000002": False}
+
+
+def test_the_box_file_stops_on_a_conflict_and_on_a_wrong_checksum(db, tmp_path):
+    _xml_rows(db, ["0000000004-25-000001", "0000000004-25-000002"])
+    db.query(InsiderFiling).filter_by(accession_number="0000000004-25-000002").update(
+        {"not_subject_sec16": True}
+    )
+    db.commit()
+    path = _box_file(tmp_path, [("0000000004-25-000001", True), ("0000000004-25-000002", False)])
+    with pytest.raises(insiders.BoxFileError, match="0000000004-25-000002"):
+        insiders.apply_sec16_box_file(db, path)
+    # nothing was written: the conflict stops the whole file before any row
+    assert db.query(InsiderFiling.not_subject_sec16).filter_by(
+        accession_number="0000000004-25-000001").scalar() is None  # fmt: skip
+    path.write_text(
+        path.read_text() + "0000000004-25-000003,true\n"
+    )  # the checksum no longer holds
+    with pytest.raises(insiders.BoxFileError, match="sha256"):
+        insiders.apply_sec16_box_file(db, path)

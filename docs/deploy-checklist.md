@@ -50,7 +50,10 @@ launch records, not in the repository.
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
 5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________` (the
        local database gave 636,202 and 26,685) (runbook 5.7).
-6. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
+6. [ ] XML box file: `sha256sum -c` says OK; `applied` `________`, `skipped` `________`, `refused`
+       `________`, equal to the file's counts: expected applied 11,390, skipped 0, refused 0 (all
+       11,390 rows were filed by 7 Dec, before the dump). A second run: applied 0 (runbook 5.7).
+7. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
 
 ## D. Checks before DNS
 

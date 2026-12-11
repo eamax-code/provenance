@@ -209,6 +209,9 @@ Never copy it off the server. If it is lost, it refills from SEC.
    dc run --rm migrate
    dc run --rm --no-deps -T app python scripts/backfill_sec16_box.py --download --dir /tmp/insiders \
      | tail -1
+   (cd deploy/data && sha256sum -c sec16_box_xml.csv.sha256)
+   dc run --rm --no-deps -T -v "$PWD/deploy/data:/data:ro" app \
+     python scripts/backfill_sec16_box.py --from-file /data/sec16_box_xml.csv
    dc up -d app scheduler current8k
    ```
 
@@ -217,6 +220,13 @@ Never copy it off the server. If it is lost, it refills from SEC.
    a time through the SEC limiter (a few minutes), into a folder the container drops afterwards.
    Its last line gives `box_read` and `box_ticked`: write them into the checklist. The local
    database gave 636,202 and 26,685. New quarters carry the box already.
+
+   The second command applies the box for filings the dump holds that were read from their XML,
+   not from a data set. The values were read locally from those XMLs (deploy/data, with its
+   sha256), so the server makes no SEC reads for them. The `sha256sum -c` line must say `OK`.
+   The apply prints `applied`, `skipped` and `refused` counts (expected: see the checklist). A
+   second run applies nothing. It stops without writing if any value differs from one already
+   stored. Filings read after the dump get the box from the server's own XML reads.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.
