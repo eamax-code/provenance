@@ -141,3 +141,15 @@ def test_llms_files_leave_chat_out_while_it_is_off(settings, monkeypatch):
     monkeypatch.setattr(settings, "chat_enabled", True)
     with TestClient(create_app(settings)) as c:
         assert {p: c.get(p).text for p in files} == files  # on: the files as written
+
+
+def test_production_warns_when_news_is_on_while_chat_is_off(settings):
+    # PM, 11 Dec: headlines feed only chat's forecasts; with chat off, news is a source with no
+    # use, and the data-sources page no longer names GDELT
+    prod = settings.model_copy(update={"app_env": "production", "news_enabled": True})
+    (w,) = [w for w in prod.startup_warnings() if "NEWS_ENABLED" in w]
+    assert "CHAT_ENABLED" in w and "GDELT" in w
+    for update in ({"news_enabled": False}, {"chat_enabled": True},
+                   {"app_env": "development"}):  # fmt: skip
+        quiet = prod.model_copy(update=update)
+        assert not [w for w in quiet.startup_warnings() if "NEWS_ENABLED" in w], update

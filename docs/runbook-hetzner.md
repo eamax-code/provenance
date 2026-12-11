@@ -23,8 +23,10 @@ Conventions:
 ## 1. Accounts and machines (OWNER)
 
 1. Create the Hetzner account and add a payment method.
-2. Order a **CPX32** server (Ubuntu 24.04, location of your choice) and a **Storage Box BX11** in
-   the same location.
+2. Order a **CPX32** server (Ubuntu 24.04) and a **Storage Box BX11**, both in the same German
+   location. The recommendation is Falkenstein (FSN1), with Nuremberg (NBG1) as the alternative;
+   confirm the choice when ordering. Keeping both in one place makes the nightly copy and the
+   restore drill fast and free of traffic charges.
 3. On your own computer, make an SSH key for the server if you don't have one
    (`ssh-keygen -t ed25519`). Add its public half when ordering the server.
 4. In Hetzner Cloud, create a firewall for the server:
@@ -33,8 +35,20 @@ Conventions:
 5. In the Storage Box's settings, turn on **SSH support**. Note its user name (`u123456`) and
    host (`u123456.your-storagebox.de`).
 6. Buy the domain. Don't point DNS at the server yet: that comes in section 8, after the checks.
-7. For sign-in email, create the AWS account and SES SMTP credentials for your domain. Keep them
-   for step 3.4.
+7. Sign-in email through Amazon SES. A new SES account starts in the **sandbox**, where it sends
+   only to addresses you have verified, so sign-in mail to real users would fail. In the SES
+   console, in one region:
+   1. Create the AWS account.
+   2. Verify the domain ("Create identity", domain). SES shows three DKIM CNAME records. Add them
+      at your DNS provider, with an SPF TXT record (`v=spf1 include:amazonses.com ~all`; if the
+      domain already has one, add `include:amazonses.com` to it) and a DMARC TXT record at
+      `_dmarc.<domain>` (`v=DMARC1; p=none; rua=mailto:<a mailbox you read>`). These records can
+      go in before the A record: they don't point the site anywhere. The identity shows
+      "Verified" within the hour.
+   3. Request production access ("Account dashboard", "Request production access"). Describe the
+      mail as one-time sign-in links that users ask for. AWS answers within about a day.
+   4. Create SMTP credentials ("SMTP settings"). Keep the user name and password for step 3.4,
+      and note the region's SMTP host.
 
 ## 2. Prepare the server
 
@@ -71,7 +85,8 @@ Conventions:
    Leave `ADMIN_TOKEN` empty if you want the admin route off.
 3. Fill in the rest with an editor (`nano deploy/.env.prod`). Each name's comment in the file
    says what it is:
-   - `APP_IMAGE_TAG`: the commit you checked out, for example `2c709dc`.
+   - `APP_IMAGE_TAG`: set it from the checkout, so the tag and the image always agree:
+     `sed -i "s|^APP_IMAGE_TAG=.*|APP_IMAGE_TAG=$(git rev-parse --short=7 HEAD)|" deploy/.env.prod`.
    - `SITE_DOMAIN`: the host name, for example `provenance.example`.
    - `PUBLIC_BASE_URL`: `https://` plus that host name.
    - `POSTGRES_USER` and `POSTGRES_DB`: `provenance`.
@@ -86,7 +101,10 @@ Conventions:
      `LLM_ENABLED` is false. See docs/operations.md, "Chat and the language model in
      production": while the model is off, new officer changes from 8-K item 5.02 are not
      extracted, and a daily operator alert says so.
-   - `NEWS_ENABLED`: leave it empty (off), or `NEWS_PROVIDER=gdelt`. `google_rss` is refused.
+   - `NEWS_ENABLED` and `NEWS_PROVIDER`: **leave both empty.** News is off at launch: headlines
+     feed only chat's forecasts, and chat is off. Turning news on later also needs the
+     data-sources legal page to name GDELT again (the launch edits drop that section). The app
+     refuses `google_rss` in production.
 4. Sign-in email (SES): `EMAIL_PROVIDER=smtp`, `EMAIL_FROM` (an address on your verified
    domain), `SMTP_HOST` (`email-smtp.<region>.amazonaws.com`), `SMTP_PORT=587`,
    `SMTP_USE_TLS=true`, and the SES SMTP user name and password from step 1.7.
@@ -119,6 +137,7 @@ alerts at once.
    ```bash
    ssh-keygen -t ed25519 -N '' -f /root/.ssh/storagebox
    ssh-copy-id -p 23 -s -i /root/.ssh/storagebox.pub u123456@u123456.your-storagebox.de
+   # answer "yes" to the host key: the backup checks it strictly from then on
    echo "mkdir provenance" | sftp -P 23 -i /root/.ssh/storagebox u123456@u123456.your-storagebox.de
    ```
 
@@ -154,8 +173,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
 ## 5. First start and the data
 
 1. Build the image for the checked-out commit, from the repository root:
-   `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short HEAD) .`.
-   The tag must equal `APP_IMAGE_TAG`.
+   `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short=7 HEAD) .`.
+   The tag equals `APP_IMAGE_TAG` (step 3.3 set it with the same command).
 2. Start only the database: `dc up -d db`, then wait for `dc ps` to show it healthy.
 3. **OWNER, from the computer holding the P3 dump** (`provenance-backups/p3-2026-12-10T2258Z/`,
    6.2 GB, with `manifest.json` and `SHA256SUMS`): copy it to the server.
@@ -182,23 +201,44 @@ Never copy it off the server. If it is lost, it refills from SEC.
 6. Compare with the manifest. Every table with data must hold its exact row count, the
    schema-only tables must be empty, and alembic must match:
    `python3 deploy/verify_restore.py /srv/p3/manifest.json --record /root/p3-verify.json`.
-   The last line must start with `ok`.
+   The last line must start with `ok`. Then free its 6.2 GB, which the restore drill needs (the
+   owner's computer keeps the original): `rm -rf /srv/p3 && df -h /`.
 7. Migrations, then the rest of the stack, but not Caddy yet:
    `dc run --rm migrate && dc up -d app scheduler current8k`.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.
 
+**The days between the dump and go-live.** The P3 dump was taken on 10 Dec 2026, and in it the
+EDGAR daily indexes were read through 4 Dec. From step 7 the scheduler fills the gap by itself:
+
+- the hourly filings tracker reads every daily index not yet read, one request per business day
+  from 5 Dec to yesterday, so every filing of the gap is recorded. It then refreshes the
+  companies those filings name, oldest first, up to 1,500 a run: their filings, their XBRL facts
+  after a periodic report, and their Forms 3, 4 and 5 after an insider filing. A gap of two or
+  three weeks names a few thousand companies, which takes a few hourly runs;
+- the daily connections job loads any quarterly insider data set newer than the one loaded, and
+  the fails-to-deliver files published since its last run.
+
+Not filled: officer changes from 8-K item 5.02. `current8k` reads only new 8-Ks as they are
+filed, and with the model off it extracts nothing anyway (docs/operations.md, "Chat and the
+language model in production"). The latest-filings feed and full-text search cover only today
+and yesterday; the daily indexes cover the rest.
+
 ## 6. Checks before anyone can reach it
 
-Do all of these before DNS (section 8). The checklist has a line for each.
+Do all of these before DNS (section 8). The checklist has a line for each. The SEC-01 probe
+needs the public address, so it comes in section 8.
 
-1. **Restore drill at full size.** Run one backup (step 4.5). Then restore the newest Storage Box
-   copy into a throwaway database, and serve the API from it:
+1. **Restore drill at full size.** Run one backup (step 4.5). Check the free space first with
+   `df -h /`: the drill fetches and decrypts the nightly copy and restores a second full database
+   (about 51 GB) beside the live one, so it needs about 70 GB free. The 80% disk alert may fire
+   during the drill; that is expected, and the space comes back when the drill cleans up. Then
+   restore the newest Storage Box copy into a throwaway database, and serve the API from it:
 
    ```bash
    set -a; eval "$(grep -E '^(STORAGE_BOX_[A-Z_]+|BACKUP_PASSPHRASE_FILE)=' deploy/.env.prod)"; set +a
-   python3 deploy/restore_drill.py --api-image provenance:$(git rev-parse --short HEAD) \
+   python3 deploy/restore_drill.py --api-image provenance:$(git rev-parse --short=7 HEAD) \
      --env-file deploy/.env.prod --record /root/drill-$(date +%F).json
    ```
 
@@ -230,19 +270,12 @@ Do all of these before DNS (section 8). The checklist has a line for each.
 
    In `/root/p6-load.json` no endpoint may have a 5xx under `errors`. Compare the p95 values with
    docs/operations.md, "P6 load test".
-4. **Security headers and limits.** After Caddy is up (section 8, step 3), run the SEC-01 probe
-   against the public address. Make a temporary key as in step 3, labelled "SEC-01 probe", then:
-
-   ```bash
-   PROVENANCE_PROBE_KEY=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc run --rm \
-     --no-deps -T -e PROVENANCE_PROBE_KEY app python scripts/security_probe.py \
-     --base https://<domain> --out /tmp/probe.json
-   dc run --rm --no-deps -T app python scripts/revoke_api_key.py "$KEY_ID"
-   rm /root/load.out
-   ```
-
-   Every line must say PASS. It uses up the server's own admin attempts for an hour, which is
-   harmless.
+4. **A sign-in email arrives (OWNER).** Open the same SSH tunnel as in step 8.1, then go to
+   `http://localhost:8000/account/` and ask for a sign-in link to your own address. The email
+   must arrive within a few minutes, from `EMAIL_FROM`, and not in spam. Its link points to
+   `https://<domain>`, which only works after section 8; arrival is what this step checks. If
+   nothing comes, check the SES identity is "Verified" and production access is granted (step
+   1.7), and read `dc logs --since 10m app | grep -i smtp`.
 
 ## 7. Uptime monitor (OWNER)
 
@@ -254,14 +287,49 @@ Do all of these before DNS (section 8). The checklist has a line for each.
 
 ## 8. Go live
 
-1. **OWNER:** read the legal pages on the running site and give the go to deploy.
-2. **OWNER:** point the domain's A record (and AAAA, if the server has IPv6) at the server.
+1. **OWNER:** read the legal pages this server serves, before DNS, through an SSH tunnel to the
+   app (nothing else can reach it yet):
+   1. On the server, find the app's address on the compose network:
+      `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' provenance-app-1`.
+   2. On your own computer: `ssh -N -L 8000:<that address>:8000 root@<server address>`, and leave
+      it running.
+   3. In a browser on your computer, open `http://localhost:8000/legal/terms/`,
+      `/legal/privacy/`, `/legal/acceptable-use/` and `/legal/data-sources/`. Check that they
+      carry the operator's company name and registered address, and the fixes from the legal
+      review (checklist A).
+   4. Stop the tunnel with Ctrl-C.
+2. **OWNER:** give the go to deploy.
+3. **OWNER:** point the domain's A record (and AAAA, if the server has IPv6) at the server.
    Wait until `dig +short <domain>` returns the server's address.
-3. Start Caddy: `dc up -d caddy`. It fetches the TLS certificate on the first request. Check that
+4. Start Caddy: `dc up -d caddy`. It fetches the TLS certificate on the first request. Check that
    `curl -sI https://<domain>/healthz` shows `200` and a `strict-transport-security` header.
-4. Turn on the uptime monitor (section 7).
-5. Watch the first poll: within the hour, `/v1/stats` should show today's filings, and
-   `dc logs --since 1h scheduler | grep -c '"level": "ERROR"'` should print `0`.
+5. **SEC-01 probe** through the public address, with a temporary key revoked right after:
+
+   ```bash
+   dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan enterprise \
+     --label "SEC-01 probe" > /root/probe-key.out
+   chmod 600 /root/probe-key.out
+   KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/probe-key.out)
+   PROVENANCE_PROBE_KEY=$(sed -n 's/^API key (shown once): //p' /root/probe-key.out) dc run --rm \
+     --no-deps -T -e PROVENANCE_PROBE_KEY app python scripts/security_probe.py \
+     --base https://<domain> --out /dev/stdout > /root/probe.txt
+   dc run --rm --no-deps -T app python scripts/revoke_api_key.py "$KEY_ID"
+   rm /root/probe-key.out
+   grep -c '^FAIL' /root/probe.txt
+   ```
+
+   The last command must print `0`, and `/root/probe.txt` must end with `13/13 passed` (the JSON
+   record is written above that line). It uses up the server's own admin attempts for an hour,
+   which is harmless.
+6. Turn on the uptime monitor (section 7).
+7. Check the first polls. After an hour,
+   `dc logs --since 1h scheduler | grep -c '"level": "ERROR"'` should print `0`. Read the newest
+   filing date:
+   `curl -s https://<domain>/v1/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['filings']['latest_filing_date'])"`.
+   On a US business day, after filings begin (about 06:00 New York time), it should be today. At
+   other times it should be the last business day. A date further back means the tracker has not
+   caught up yet (see "The days between the dump and go-live"). Check it again after the next
+   hourly run, and look at the scheduler's log if it hasn't moved.
 
 ## Updating to a new commit
 
@@ -312,6 +380,74 @@ When the alert fires:
 - **SEC halt.** After a 403 from SEC, the SEC readers stop machine-wide: a `sec-rate.halt` file
   in the `secstate` volume. Leave it in place until the cause is known (usually too many requests
   or a missing contact in `SEC_USER_AGENT`). The API keeps serving stored data meanwhile.
-- **Restore after data loss.** Stop `app scheduler current8k`. Restore the newest nightly as in
-  step 5.5 (the drill shows how to fetch and decrypt it). Run `migrate`, then start the stack
-  again. Everything except accounts, keys, watches and usage can be rebuilt from public sources.
+- **Restore after data loss.** See the next section.
+
+## Restore after data loss
+
+Every command is here, in order. Everything except accounts, keys, watches and usage can be
+rebuilt from public sources, but those cannot, so restore before rebuilding anything.
+
+1. Load the settings into the shell, and stop everything that writes:
+
+   ```bash
+   cd /opt/provenance
+   dc() { docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod "$@"; }
+   set -a; eval "$(grep -E '^(POSTGRES_USER|POSTGRES_DB|POSTGRES_PASSWORD|STORAGE_BOX_TARGET|STORAGE_BOX_PORT|STORAGE_BOX_SSH_KEY|BACKUP_PASSPHRASE_FILE)=' deploy/.env.prod)"; set +a
+   dc stop app scheduler current8k
+   PG=pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+   ```
+
+2. Pick the copy.
+   - **If the server's disk survived,** the newest nightly is in `/var/backups/provenance`,
+     unencrypted: `ls -l /var/backups/provenance/`. Set `DIR=/var/backups/provenance` and
+     `DUMP=<that file's name>`, then go to step 4.
+   - **Otherwise,** use the newest copy on the Storage Box (step 3). On a new server, first redo
+     sections 2 to 4. Write the passphrase from your password manager into
+     `/root/.config/provenance/backup-passphrase`, using step 4.1's `install -m 600` line and an
+     editor instead of the generator.
+3. Fetch and decrypt the newest Storage Box copy:
+
+   ```bash
+   mkdir -p /root/restore && cd /root/restore
+   SSH="ssh -p ${STORAGE_BOX_PORT:-23} -i $STORAGE_BOX_SSH_KEY"
+   rsync -e "$SSH" --list-only "$STORAGE_BOX_TARGET/daily/"
+   NAME=provenance-YYYY-MM-DD.dump.gpg   # the newest name in that list
+   rsync -t --partial -e "$SSH" "$STORAGE_BOX_TARGET/daily/$NAME" .
+   G=$(mktemp -d) && chmod 700 "$G"
+   gpg --homedir "$G" --batch --pinentry-mode loopback --no-symkey-cache \
+     --passphrase-file "$BACKUP_PASSPHRASE_FILE" --output "${NAME%.gpg}" --decrypt "$NAME"
+   rm -rf "$G" "$NAME"
+   DIR=/root/restore; DUMP=${NAME%.gpg}
+   cd /opt/provenance
+   ```
+
+   A wrong passphrase stops gpg here, with nothing written.
+4. Check that the dump is readable:
+   `docker run --rm -v "$DIR":/d:ro $PG pg_restore --list "/d/$DUMP" | grep -c 'TABLE DATA'`
+   must print a number near 80.
+5. Put the damaged database aside, and create an empty one. Check `df -h /` first: keeping the
+   damaged copy needs room for two databases (about 110 GB in all).
+
+   ```bash
+   # with room: keep it, renamed, until the restore checks out
+   dc exec -T db psql -U "$POSTGRES_USER" -d postgres \
+     -c "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO damaged_$(date +%Y%m%d)"
+   # without room, drop it instead:
+   #   dc exec -T db dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB"
+   dc exec -T db createdb -U "$POSTGRES_USER" "$POSTGRES_DB"
+   ```
+
+6. Restore with four jobs, and time it:
+
+   ```bash
+   time PGPASSWORD="$POSTGRES_PASSWORD" docker run --rm --network provenance_default -e PGPASSWORD \
+     -v "$DIR":/d:ro $PG pg_restore -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" --jobs 4 \
+     --no-owner --exit-on-error "/d/$DUMP"
+   unset POSTGRES_PASSWORD PGPASSWORD
+   ```
+
+7. Migrate and start the stack: `dc run --rm migrate && dc up -d app scheduler current8k`. Then
+   check `/readyz` as in step 5.8. The tracker catches up on filings since the dump by itself
+   ("The days between the dump and go-live").
+8. Once the site and the status page look right, remove the spare copies:
+   `dc exec -T db dropdb -U "$POSTGRES_USER" damaged_<date>` and `rm -rf /root/restore`.

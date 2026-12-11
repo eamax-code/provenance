@@ -241,6 +241,11 @@ class Settings(BaseSettings):
             "number of proxies in front that append to it (0 when the app is reached directly), "
             "or a caller can choose its own rate-limit address"
         ]
+        if self.news_enabled and not self.chat_on:
+            # headlines feed only chat's forecasts (PM, 11 Dec)
+            out.append("NEWS_ENABLED is on while CHAT_ENABLED is off: headlines feed only chat, "
+                       "so news fetches serve nothing; turning news on also needs the "
+                       "data-sources page to name GDELT again")  # fmt: skip
         return out
 
     def fatal_problems(self) -> list[str]:
