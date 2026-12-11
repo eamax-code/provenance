@@ -203,8 +203,20 @@ Never copy it off the server. If it is lost, it refills from SEC.
    `python3 deploy/verify_restore.py /srv/p3/manifest.json --record /root/p3-verify.json`.
    The last line must start with `ok`. Then free its 6.2 GB, which the restore drill needs (the
    owner's computer keeps the original): `rm -rf /srv/p3 && df -h /`.
-7. Migrations, then the rest of the stack, but not Caddy yet:
-   `dc run --rm migrate && dc up -d app scheduler current8k`.
+7. Migrations, then the Section 16 box backfill, then the rest of the stack, but not Caddy yet:
+
+   ```bash
+   dc run --rm migrate
+   dc run --rm --no-deps -T app python scripts/backfill_sec16_box.py --download --dir /tmp/insiders \
+     | tail -1
+   dc up -d app scheduler current8k
+   ```
+
+   The backfill reads the "no longer subject to Section 16" box onto the insider filings the dump
+   holds (G-1d). It downloads the 20 quarterly insider data sets the dump was loaded from, one at
+   a time through the SEC limiter (a few minutes), into a folder the container drops afterwards.
+   Its last line gives `box_read` and `box_ticked`: write them into the checklist. The local
+   database gave 636,202 and 26,685. New quarters carry the box already.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.

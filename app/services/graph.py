@@ -145,6 +145,7 @@ class Ctx:
             InsiderFiling.is_officer,
             InsiderFiling.is_ten_percent_owner,
             InsiderFiling.officer_title,
+            InsiderFiling.not_subject_sec16,
             InsiderFiling.accession_number,
             InsiderFiling.form_type,
             InsiderFiling.filing_date,
@@ -187,6 +188,7 @@ class Ctx:
             InsiderFiling.is_officer,
             InsiderFiling.is_ten_percent_owner,
             InsiderFiling.officer_title,
+            InsiderFiling.not_subject_sec16,
             InsiderFiling.accession_number,
             InsiderFiling.form_type,
             InsiderFiling.filing_date,
@@ -521,8 +523,8 @@ def _insider_rows(ctx: Ctx, issuer: str | None = None, owner: str | None = None)
     q = select(InsiderFiling.issuer_cik, InsiderFiling.owner_cik, InsiderFiling.owner_name,
                InsiderFiling.is_director, InsiderFiling.is_officer,
                InsiderFiling.is_ten_percent_owner, InsiderFiling.officer_title,
-               InsiderFiling.accession_number, InsiderFiling.form_type,
-               InsiderFiling.filing_date)  # fmt: skip
+               InsiderFiling.not_subject_sec16, InsiderFiling.accession_number,
+               InsiderFiling.form_type, InsiderFiling.filing_date)  # fmt: skip
     q = (
         q.where(InsiderFiling.issuer_cik == issuer)
         if issuer
@@ -546,20 +548,39 @@ def _departed(ctx: Ctx, issuer: str, names: list[str]) -> dict[str, dict]:
     return {o["name_as_filed"]: o["ended"] for o in owners if o.get("ended")}
 
 
+def box_ends(r) -> bool:
+    """G-1d: a Form 3, 4 or 5 that ticks "no longer subject to Section 16" ends every role its
+    owner held at the issuer (PM, 11 Dec). Originals only: an amendment restates an earlier filing
+    and is no dating event (box ticks on 4/A and 5/A are contradicted within a year 37.5% of the
+    time, against 4.15% on originals)."""
+    return bool(getattr(r, "not_subject_sec16", None)) and not (r.form_type or "").endswith("/A")
+
+
+def no_longer_subject(rs: list, i: int) -> bool:
+    """Whether the owner's rows at one issuer (date order) hold a box end at or after row i. A
+    filing after the box that shows a role again reopens it."""
+    return any(box_ends(r) for r in rs[i:])
+
+
 def _roles(ctx: Ctx, rows) -> list[tuple[str, str, str, dict, list]]:
     """[(issuer, owner, edge kind, latest row showing it, all rows showing it, the owner's latest
-    row at the issuer)] for roles in force on the date: shown on a filing within two years and
-    not ended by an 8-K. A later filing without the box does not end a role: filers tick these
-    boxes inconsistently (20% of such drops are ticked again later; PM, 10 Dec)."""
+    row at the issuer)] for roles in force on the date: shown on a filing within two years, not
+    ended by a later "no longer subject to Section 16" box (G-1d) and not ended by an 8-K. A
+    later filing without the role's box does not end a role: filers tick these boxes
+    inconsistently (20% of such drops are ticked again later; PM, 10 Dec)."""
     by_pair: dict[tuple, list] = defaultdict(list)
     for r in rows:
         by_pair[(r.issuer_cik, r.owner_cik)].append(r)
     out = []
     for (issuer, owner), rs in by_pair.items():
         for flag, kind in ROLE_EDGES:
-            shown = [r for r in rs if getattr(r, flag)]
-            if shown and (ctx.today - shown[-1].filing_date).days <= 365 * INSIDER_YEARS:
-                out.append((issuer, owner, kind, shown[-1], shown, rs[-1]))
+            at = [i for i, r in enumerate(rs) if getattr(r, flag)]
+            if not at or (ctx.today - rs[at[-1]].filing_date).days > 365 * INSIDER_YEARS:
+                continue
+            if no_longer_subject(rs, at[-1]):
+                continue
+            shown = [rs[i] for i in at]
+            out.append((issuer, owner, kind, shown[-1], shown, rs[-1]))
     return out
 
 

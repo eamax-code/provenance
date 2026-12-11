@@ -6,6 +6,9 @@ Span ends (to_basis):
 - filing: a filing shows the end (an 8-K departure, the next
   13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G
   below 5%, a Form 25);
+- no_longer_subject: an insider role ended by a Form 3, 4 or 5 that ticks "no longer subject to
+  Section 16" (G-1d); `to` is that filing's date. The box says the status had ended by then, not
+  when;
 - two_years_without_filing: an insider role with no departure on file; shown through the day two
   years after its last filing, `to` the day after;
 - not_reported: a rule end, not a filed one: a 13F manager with no report for the quarter in
@@ -149,11 +152,21 @@ def _departure(ctx: G.Ctx, issuer: str, name_as_filed: str):
 
 def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> list[dict]:
     """Spans of one role from one owner's filings at one issuer (date order), as the plain
-    response reads them: shown on a filing, ended by an 8-K departure or two years after the
-    last filing showing it. from_basis is "filing" when a Form 3 starts the role or an earlier
-    filing by the owner at the issuer did not show it, else "first_loaded"."""
+    response reads them: shown on a filing, ended by a "no longer subject to Section 16" box
+    (G-1d), an 8-K departure or two years after the last filing showing it. from_basis is
+    "filing" when a Form 3 starts the role or an earlier filing by the owner at the issuer did
+    not show it, else "first_loaded"."""
+    from app.services import leadership
+
     out, start, last, before, gap = [], None, None, False, False
     fb = "first_loaded"
+    dep_when = None  # an 8-K departure's date, for the officer and director roles
+    if departure is not None and flag != "is_ten_percent_owner":
+        dep_when = leadership.effective_date(departure.effective) or departure.filing_date
+
+    def dep_cite():
+        return G.citation(issuer, departure.accession_number, "8-K", departure.filing_date)
+
     for r in rows:
         if getattr(r, flag):
             if start is not None and r.filing_date - last.filing_date > TWO_YEARS:
@@ -176,20 +189,31 @@ def role_spans(ctx: G.Ctx, rows: list, flag: str, issuer: str, departure) -> lis
                 fb = "filing" if shown else "first_loaded"
                 gap = False
             last = r
+        if G.box_ends(r) and start is not None:
+            # G-1d: "no longer subject to Section 16" ends every role the owner held at the
+            # issuer by this filing's date (PM, 11 Dec), unless the two-year rule ended it first
+            gap = r.filing_date - last.filing_date > TWO_YEARS
+            if gap:
+                out.append(span(start.filing_date, last.filing_date + TWO_YEARS_END,
+                                _cite_row(start, issuer), None, "two_years_without_filing",
+                                fb))  # fmt: skip
+            elif dep_when is not None and start.filing_date < dep_when < r.filing_date:
+                # an 8-K departure inside the span ended it first, as the plain response reads
+                out.append(span(start.filing_date, dep_when, _cite_row(start, issuer),
+                                dep_cite(), "filing", fb))  # fmt: skip
+            else:
+                out.append(span(start.filing_date, r.filing_date, _cite_row(start, issuer),
+                                _cite_row(r, issuer), "no_longer_subject", fb))  # fmt: skip
+            start = None
         # a filing by the same owner without the box does not end the role (box_on_latest_filing
         # says so): filers tick these boxes inconsistently (PM, 10 Dec)
         before = True
     if start is not None:
-        when = None
-        if departure is not None and flag != "is_ten_percent_owner":
-            from app.services import leadership
-
-            when = leadership.effective_date(departure.effective) or departure.filing_date
+        when = dep_when
         # a departure ends the role unless the two-year rule ended it first
         if when is not None and start.filing_date < when < last.filing_date + TWO_YEARS_END:
-            out.append(span(start.filing_date, when, _cite_row(start, issuer),
-                            G.citation(issuer, departure.accession_number, "8-K",
-                                       departure.filing_date), "filing", fb))  # fmt: skip
+            out.append(span(start.filing_date, when, _cite_row(start, issuer), dep_cite(),
+                            "filing", fb))  # fmt: skip
         elif ctx.today - last.filing_date > TWO_YEARS:
             out.append(
                 span(
@@ -248,8 +272,8 @@ def _all_insider_rows(ctx: G.Ctx, issuer: str | None = None, owner: str | None =
         q = select(InsiderFiling.issuer_cik, InsiderFiling.owner_cik, InsiderFiling.owner_name,
                    InsiderFiling.is_director, InsiderFiling.is_officer,
                    InsiderFiling.is_ten_percent_owner, InsiderFiling.officer_title,
-                   InsiderFiling.accession_number, InsiderFiling.form_type,
-                   InsiderFiling.filing_date)  # fmt: skip
+                   InsiderFiling.not_subject_sec16, InsiderFiling.accession_number,
+                   InsiderFiling.form_type, InsiderFiling.filing_date)  # fmt: skip
         q = (
             q.where(InsiderFiling.issuer_cik == issuer)
             if issuer

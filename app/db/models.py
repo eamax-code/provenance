@@ -1585,6 +1585,8 @@ class InsiderFiling(Base):
     filing_date: Mapped[date] = mapped_column(Date, nullable=False)
     period_of_report: Mapped[date | None] = mapped_column(Date, nullable=True)
     plan_10b5_1: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # G-1d: the filing's "no longer subject to Section 16" box; null where not read
+    not_subject_sec16: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     source: Mapped[str] = mapped_column(Text, nullable=False)  # "dataset:2025q3" or "filing"
 
 

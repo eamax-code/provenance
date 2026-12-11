@@ -23,9 +23,13 @@ COPY app ./app
 COPY scripts ./scripts
 COPY site ./site
 COPY alembic.ini pyproject.toml ./
-# the SEC state volume (SEC_STATE_DIR) mounts here; a new named volume takes this owner
-RUN mkdir -p /app/.sec_cache /app/.markets_cache /var/lib/provenance/sec-state \
-    && chown appuser /app/.sec_cache /app/.markets_cache /var/lib/provenance/sec-state
+# the SEC state volume (SEC_STATE_DIR) mounts here; a new named volume takes this owner. Every
+# folder the jobs write to is made here: appuser cannot create one in /app (the daily connections
+# job's insider data sets failed without .sec_bulk; tests/unit/test_deploy_files.py)
+RUN mkdir -p /app/.sec_cache /app/.sec_bulk /app/.markets_cache /app/.news_cache \
+        /var/lib/provenance/sec-state \
+    && chown appuser /app/.sec_cache /app/.sec_bulk /app/.markets_cache /app/.news_cache \
+        /var/lib/provenance/sec-state
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status==200 else 1)"

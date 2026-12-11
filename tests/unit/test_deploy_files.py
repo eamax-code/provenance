@@ -128,3 +128,20 @@ def test_every_name_the_backup_scripts_read_is_in_the_example():
         assert names, script
         missing = sorted(n for n in names if f"\n{n}=\n" not in example)
         assert not missing, f"{script} reads {missing}, not in deploy/.env.prod.example"
+
+
+def test_the_image_makes_every_folder_the_jobs_write_to():
+    # P7/G-1d (11 Dec): the containers run as appuser and /app belongs to root, so a relative
+    # cache or download folder the image does not make cannot be created: the daily connections
+    # job's insider data sets (SEC_BULK_DIR) failed with "Permission denied" (checked in the image)
+    from app.core.config import Settings
+
+    docker = (DEPLOY / "Dockerfile").read_text()
+    made = re.search(r"RUN mkdir -p ([^&]+)&& chown appuser ([^\n]+)", docker.replace("\\\n", ""))
+    assert made, "the Dockerfile's mkdir/chown line"
+    created, owned = made.group(1).split(), made.group(2).split()
+    for name in ("sec_cache_dir", "sec_bulk_dir", "markets_cache_dir", "news_cache_dir"):
+        folder = Settings.model_fields[name].default
+        assert not folder.startswith("/"), name
+        path = f"/app/{folder}"
+        assert path in created and path in owned, f"{name}: the image must make and own {path}"

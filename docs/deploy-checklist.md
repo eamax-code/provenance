@@ -48,7 +48,9 @@ launch records, not in the repository.
 3. [ ] `verify_restore.py` ok: every table equals the manifest, the schema-only tables are empty,
        alembic is `b4d6f8a0c2e5`. Rows: `________` (runbook 5.6).
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
-5. [ ] `migrate` done; app, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
+5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________` (the
+       local database gave 636,202 and 26,685) (runbook 5.7).
+6. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
 
 ## D. Checks before DNS
 

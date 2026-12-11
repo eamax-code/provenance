@@ -2901,7 +2901,8 @@ class KnowledgeGraphSpan(_Documented):
     citation_from: KnowledgeGraphCitation | None
     citation_to: KnowledgeGraphCitation | None
     to_basis: str | None = Field(
-        description="filing, two_years_without_filing or not_reported; null while in force"
+        description="filing, no_longer_subject, two_years_without_filing or not_reported; null "
+        "while in force"
     )
     from_basis: str | None = Field(
         description="filing (a filing shows the start) or first_loaded (in the first filing held, "

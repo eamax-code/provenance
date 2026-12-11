@@ -27,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from xml.etree import ElementTree
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
@@ -243,6 +243,7 @@ def parse_dataset(path: Path, issuers: set[str] | None = None) -> Parsed:
                 "filing_date": filed,
                 "period_of_report": _date(r.get("PERIOD_OF_REPORT")),
                 "plan_10b5_1": _flag(r.get("AFF10B5ONE")),
+                "not_subject_sec16": _flag(r.get("NOT_SUBJECT_SEC16")),
             }
         seen: set[tuple[str, str]] = set()
         for r in _tsv(zf, "REPORTINGOWNER.TSV"):
@@ -332,6 +333,7 @@ def parse_ownership_xml(text: str, accession: str, filing_date: date) -> Parsed:
         "filing_date": filing_date,
         "period_of_report": _date(_find(root, "periodOfReport")),
         "plan_10b5_1": _flag(_find(root, "aff10b5One")),
+        "not_subject_sec16": _flag(_find(root, "notSubjectToSection16")),
     }
     for ro in (c for c in root if _local(c.tag) == "reportingOwner"):
         cik = _find(ro, "reportingOwnerId/rptOwnerCik") or ""
@@ -485,6 +487,27 @@ def load_dataset(db: Session, path: Path, quarter: str, issuers: set[str] | None
              "rows": n_rows, "last_filing_date": last and last.isoformat()}  # fmt: skip
     log_event(logger, logging.INFO, "insider dataset loaded", **stats)
     return stats
+
+
+def apply_sec16_box(db: Session, path: Path) -> dict:
+    """G-1d backfill: set not_subject_sec16 on the owner rows already stored from one quarterly
+    data set, from its SUBMISSION.TSV (the rows themselves are left as they are). Filings in the
+    data set that are not stored are skipped."""
+    ticked, clear = [], []
+    with zipfile.ZipFile(path) as zf:
+        for r in _tsv(zf, "SUBMISSION.TSV"):
+            box = _flag(r.get("NOT_SUBJECT_SEC16"))
+            if box is not None:
+                (ticked if box else clear).append(r["ACCESSION_NUMBER"].strip())
+    updated = 0
+    for value, accs in ((True, ticked), (False, clear)):
+        for chunk in _chunks(accs, 5000):
+            updated += db.execute(update(InsiderFiling)
+                                  .where(InsiderFiling.accession_number.in_(chunk))
+                                  .values(not_subject_sec16=value)).rowcount or 0  # fmt: skip
+    db.commit()
+    return {"data_set": path.name, "filings": len(ticked) + len(clear), "ticked": len(ticked),
+            "owner_rows_updated": updated}  # fmt: skip
 
 
 def dataset_coverage(db: Session) -> date | None:
