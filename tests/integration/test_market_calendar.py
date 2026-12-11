@@ -228,3 +228,69 @@ def test_the_public_twin_is_the_keyed_calendar_inside_the_keyless_window(client,
     finally:
         settings.public_rate_limit_per_minute = 0
         routes_public.ip_limiter.reset()
+
+
+# ---- the keyless window's shared inputs (PM, 11 Dec: an uncached week took 1.7 s) -----------
+
+
+def _gap_rows(db):
+    """Rows inside the window's loads but outside some weeks' own: a report period 505 days
+    back, a 2.02 release 530 days back, one filed 20 days ahead, and a report filed months
+    before its period (the slack)."""
+    _co(db, "0000999120", "GAP CO")
+    _f(db, "0000999120", "0000999120-25-000001", "10-Q", TODAY - timedelta(days=480),
+       report=TODAY - timedelta(days=505))  # fmt: skip
+    _f(db, "0000999120", "0000999120-25-000002", "8-K", TODAY - timedelta(days=530), "2.02")
+    _f(db, "0000999120", "0000999120-26-000003", "8-K", TODAY + timedelta(days=20), "2.02")
+    _f(db, "0000999120", "0000999120-26-000004", "10-Q", TODAY - timedelta(days=610),
+       report=TODAY - timedelta(days=470))  # fmt: skip
+    db.commit()
+
+
+def _accs(rows):
+    if isinstance(rows, dict):
+        return {cik: [f.accession_number for f in fs] for cik, fs in rows.items()}
+    return [f.accession_number for f in rows]
+
+
+def test_each_keyless_week_reads_exactly_the_rows_of_its_own_load(db):
+    from app.services import company_calendar as cc
+
+    _seed(db)
+    _gap_rows(db)
+    token = mc._today.set(TODAY)
+    try:
+        for d in range(-mc.KEYLESS_BACK, mc.KEYLESS_AHEAD - 5):
+            start = TODAY + timedelta(days=d)
+            end = start + timedelta(days=6)
+            lo = start - timedelta(days=cc.REPORT_HISTORY_DAYS)
+            assert _accs(mc._inputs(db, "reports", lo)) == _accs(
+                cc.report_filings(db, None, start)), start  # fmt: skip
+            r_lo = min(start, TODAY) - mc.YEAR - timedelta(days=mc.ACTIVE[1] + 40)
+            r_hi = max(end, TODAY)
+            assert _accs(mc._inputs(db, "releases", r_lo, r_hi)) == _accs(
+                mc._release_rows(db, r_lo, r_hi)), start  # fmt: skip
+        assert {k[0] for k in mc._inputs_cache} == {"reports", "releases"}  # one load each
+    finally:
+        mc._today.reset(token)
+
+
+def test_a_week_built_from_the_shared_inputs_equals_one_built_alone(db, monkeypatch):
+    _seed(db)
+    _gap_rows(db)
+    weeks = [TODAY + timedelta(days=d) for d in range(-mc.KEYLESS_BACK, mc.KEYLESS_AHEAD - 5)]
+    shared = [mc.build(db, s, s + timedelta(days=6), mc.KINDS, TODAY) for s in weeks]
+    assert mc._inputs_cache  # the window's loads were used
+    mc.reset_cache()
+    # no shared load covers any range: each week loads its own rows, as before 11 Dec
+    monkeypatch.setattr(mc, "_window", lambda kind, today: (date.max, date.min))
+    alone = [mc.build(db, s, s + timedelta(days=6), mc.KINDS, TODAY) for s in weeks]
+    assert {k[0] for k in mc._inputs_cache} <= {"companies"}
+    assert shared == alone
+    assert sum(len(b["data"]) for b in shared) > 0
+
+
+def test_a_range_outside_the_keyless_window_loads_its_own_rows(db):
+    _seed(db)
+    mc.build(db, date(2026, 11, 1), date(2026, 12, 31), mc.KINDS, TODAY)  # keyed range
+    assert {k[0] for k in mc._inputs_cache} <= {"companies"}

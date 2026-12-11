@@ -19,12 +19,37 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.logging import log_event
 from app.db.models import DataQualitySnapshot, IngestionRun
+from app.services import company_calendar
 
 logger = logging.getLogger("app.alerts")
 FAILED_RUNS_IN_A_ROW = 2
 PENDING_DELIVERY_SECONDS = 3600
 LATENCY_SLACK_SECONDS = 600
 _last_sent: dict[str, float] = {}  # condition -> when it was last posted (this process)
+# The market calendar's deadline query bounds filing_date at the report period less
+# company_calendar.REPORT_FILED_SLACK (PM, 11 Dec). Two periodic reports in the data predate their
+# period (1997, by 82 days; 2012, by 1 day), both inside the slack; none by more (11 Dec). One that
+# does could drop a calendar item, so it alerts. The count reads every filing, so it runs at most
+# once a day per process.
+EARLY_REPORTS_KNOWN = 0
+EARLY_REPORTS_EVERY_SECONDS = 86400
+_early: dict[str, float | int | None] = {"at": None, "count": None}
+
+
+def early_report_filings(db: Session, now: float | None = None) -> int:
+    """Periodic reports filed more than REPORT_FILED_SLACK before their period ends."""
+    from app.db.models import Filing
+    from app.services import company_calendar as cc
+
+    now = time.time() if now is None else now
+    if _early["at"] is not None and now - _early["at"] < EARLY_REPORTS_EVERY_SECONDS:
+        return int(_early["count"] or 0)
+    rows = db.execute(select(Filing.filing_date, Filing.report_date).where(
+        Filing.form_type.in_(cc.ANNUAL + cc.QUARTERLY + ("20-F",)),
+        Filing.filing_date < Filing.report_date))  # fmt: skip
+    count = sum(1 for filed, period in rows if period - filed > cc.REPORT_FILED_SLACK)
+    _early.update(at=now, count=count)
+    return count
 
 
 def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None) -> dict[str, str]:
@@ -57,6 +82,14 @@ def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None
             )
         if snap.duplicate_filings:
             found["duplicate_filings"] = f"{snap.duplicate_filings} duplicate filings recorded."
+    early = early_report_filings(db)
+    if early > EARLY_REPORTS_KNOWN:
+        found["early_report_filings"] = (
+            f"{early} periodic report{'s were' if early != 1 else ' was'} filed more than "
+            f"{company_calendar.REPORT_FILED_SLACK.days} days before the period ends. The market "
+            "calendar's deadline query may drop it: check the filing dates, and widen "
+            "company_calendar.REPORT_FILED_SLACK."
+        )
     return found
 
 
@@ -93,3 +126,4 @@ def check_and_notify(
 
 def reset() -> None:
     _last_sent.clear()
+    _early.update(at=None, count=None)

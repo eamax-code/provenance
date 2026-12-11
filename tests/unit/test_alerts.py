@@ -94,3 +94,33 @@ def test_retention_runs_once_a_day(db, settings, monkeypatch):
     assert len(calls) == 2
     monkeypatch.setattr(settings, "retention_enabled", False)
     assert maybe_purge(db, settings, None, now=day1) is None and len(calls) == 2
+
+
+def _report(db, n, filed, period, form="10-Q"):
+    from app.db.models import Filing
+
+    db.add(Filing(cik="0000999001", accession_number=f"0000999001-99-{n:06d}", form_type=form,
+                  filing_date=filed, report_date=period, source_url="https://www.sec.gov/x",
+                  first_detected_at=datetime.now(UTC), quality_status="ok"))  # fmt: skip
+    db.commit()
+
+
+def test_a_report_filed_more_than_the_slack_before_its_period_alerts(db, settings):
+    # PM, 11 Dec: the market calendar's deadline query bounds filing_date at the report period
+    # less 120 days (company_calendar.REPORT_FILED_SLACK). The data's two early reports are
+    # inside it (82 days, 1997; 1 day, 2012). One beyond it could drop an item: say so.
+    from datetime import date
+
+    from app.db.models import Company
+
+    db.add(Company(cik="0000999001", legal_name="EARLY CO", source_url="https://www.sec.gov/",
+                   first_detected_at=datetime.now(UTC), quality_status="ok"))  # fmt: skip
+    _report(db, 1, date(1997, 2, 28), date(1997, 5, 21), "10-K")  # 82 days before
+    _report(db, 2, date(2012, 5, 15), date(2012, 5, 16), "10-Q/A")  # 1 day
+    _report(db, 3, date(2026, 1, 1), date(2026, 5, 1))  # 120 days: inside the slack
+    assert "early_report_filings" not in alerts.conditions(db, settings, None)
+    _report(db, 4, date(2026, 1, 1), date(2026, 6, 30))  # 180 days before its period
+    assert "early_report_filings" not in alerts.conditions(db, settings, None)  # once a day
+    alerts.reset()
+    found = alerts.conditions(db, settings, None)
+    assert found["early_report_filings"].startswith("1 periodic report was filed more than 120")

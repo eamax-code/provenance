@@ -20,7 +20,9 @@ Kinds:
 from __future__ import annotations
 
 import collections
+import contextvars
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -63,14 +65,21 @@ def _src(cik: str, f: Filing) -> dict:
             "source_url": filing_index_url(cik, f.accession_number)}  # fmt: skip
 
 
-def _releases(db: Session, start: date, end: date) -> dict[str, list[Filing]]:
-    """{cik: the 2.02 releases from start to end, first filing of each}."""
-    q = select(Filing).where(
+def _release_rows(db: Session, start: date, end: date) -> list:
+    q = select(  # rows of what _earnings and _src read, not ORM objects (24,000 of them)
+        Filing.cik, Filing.accession_number, Filing.form_type, Filing.filing_date,
+        Filing.accepted_at, Filing.items).where(
         Filing.form_type.in_(("8-K", "8-K/A")), Filing.items.like(f"%{EARNINGS_ITEM}%"),
         Filing.filing_date >= start, Filing.filing_date <= end,
     ).order_by(Filing.cik, Filing.filing_date, Filing.accession_number)  # fmt: skip
+    return list(db.execute(q))
+
+
+def _releases(db: Session, start: date, end: date) -> dict[str, list[Filing]]:
+    """{cik: the 2.02 releases from start to end, first filing of each}."""
+    rows = _inputs(db, "releases", start, end)  # start and end are the load range
     out: dict[str, list[Filing]] = collections.defaultdict(list)
-    for f in db.scalars(q):
+    for f in rows:
         lst = out[f.cik]
         if not lst or (f.filing_date - lst[-1].filing_date).days > SAME_RELEASE_DAYS:
             lst.append(f)
@@ -116,7 +125,7 @@ def status_of(c, form: str) -> str:
 
 
 def _deadlines(db, start, end, today, companies) -> list[dict]:
-    reports = cc.report_filings(db, None, start)
+    reports = _inputs(db, "reports", start - timedelta(days=cc.REPORT_HISTORY_DAYS))
     groups: dict[tuple, dict] = {}
     for cik, fs in reports.items():
         c = companies.get(cik)
@@ -236,13 +245,87 @@ def cached_build(db: Session, start: date, end: date, kinds: tuple[str, ...],
 
 def reset_cache() -> None:
     _cache.clear()
+    _inputs_cache.clear()
+
+
+# -- inputs shared by the weeks of the keyless window (PM, 11 Dec: p95 under 300 ms a week) ----
+# An uncached week took 1.7 s, most of it three loads every week repeats: the companies, the
+# periodic reports from 500 days back (for the deadlines) and the 2.02 releases from about 14
+# months back (for the expected dates). They are loaded once per CACHE_SECONDS for the whole
+# keyless window (7 days back to 30 ahead) and each week takes exactly the rows its own load would
+# return. A range outside the window loads its own, as before.
+KEYLESS_BACK, KEYLESS_AHEAD = 7, 30
+_inputs_cache: dict[tuple, tuple[float, Any]] = {}
+
+
+def _window(kind: str, today: date) -> tuple[date | None, date | None]:
+    """The load range that covers every week of the keyless window: reports by report_date
+    from 500 days before its first day (company_calendar.report_filings); releases by
+    filing_date over _earnings' history range for its first and last days."""
+    w_start, w_end = today - timedelta(days=KEYLESS_BACK), today + timedelta(days=KEYLESS_AHEAD)
+    if kind == "reports":
+        return w_start - timedelta(days=cc.REPORT_HISTORY_DAYS), None
+    if kind == "releases":
+        return (min(w_start, today) - YEAR - timedelta(days=ACTIVE[1] + 40), max(w_end, today))
+    return None, None
+
+
+def _load(db: Session, kind: str, lo: date | None, hi: date | None):
+    if kind == "companies":
+        rows = db.execute(select(Company.cik, Company.legal_name, Company.ticker,
+                                 Company.registrant_name, Company.filer_category))  # fmt: skip
+        return {r.cik: r for r in rows}
+    if kind == "reports":
+        return cc.report_filings(db, None, lo + timedelta(days=cc.REPORT_HISTORY_DAYS))
+    return _release_rows(db, lo, hi)
+
+
+def _inputs(db: Session, kind: str, lo: date | None = None, hi: date | None = None):
+    """kind's rows for the load range [lo, hi] (hi None: open): exactly what its own load
+    returns, from the window's cached load when the range falls inside it."""
+    import time
+
+    today = _today.get() or date.today()
+    w_lo, w_hi = _window(kind, today)
+    if kind != "companies" and not (w_lo <= lo and (w_hi is None or (hi is not None
+                                                                     and hi <= w_hi))):  # fmt: skip
+        return _load(db, kind, lo, hi)  # outside the keyless window: its own load, as before
+    key = (kind, today)
+    hit = _inputs_cache.get(key)
+    if hit is None or time.monotonic() - hit[0] >= CACHE_SECONDS:
+        hit = (time.monotonic(), _load(db, kind, w_lo, w_hi))
+        for old in [k for k in _inputs_cache if k[1] != today]:
+            _inputs_cache.pop(old, None)  # a past day's window
+        _inputs_cache[key] = hit
+    data = hit[1]
+    if kind == "companies":
+        return data
+    if kind == "reports":  # each company's reports as report_filings(start) selects them
+        out = {}
+        slack = lo - cc.REPORT_FILED_SLACK
+        for cik, fs in data.items():
+            kept = [f for f in fs if f.report_date >= lo and f.filing_date >= slack]
+            if kept:
+                out[cik] = kept
+        return out
+    return [f for f in data if lo <= f.filing_date <= hi]
+
+
+# the day build() is computing for (the cache key of its inputs)
+_today: contextvars.ContextVar[date | None] = contextvars.ContextVar("calendar_today", default=None)
 
 
 def build(db: Session, start: date, end: date, kinds: tuple[str, ...], today: date) -> dict:
+    token = _today.set(today)
+    try:
+        return _build(db, start, end, kinds, today)
+    finally:
+        _today.reset(token)
+
+
+def _build(db: Session, start: date, end: date, kinds: tuple[str, ...], today: date) -> dict:
     # every company, once, with only what the items need (names, filer status)
-    rows = db.execute(select(Company.cik, Company.legal_name, Company.ticker,
-                             Company.registrant_name, Company.filer_category))  # fmt: skip
-    companies = {r.cik: r for r in rows}
+    companies = _inputs(db, "companies")
     items = []
     for kind in kinds:
         items += BUILDERS[kind](db, start, end, today, companies)

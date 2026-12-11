@@ -10,6 +10,7 @@ Late notices (NT 10-K, NT 10-Q, NT 20-F) are filings, not derived. Stored data o
 
 from __future__ import annotations
 
+import functools
 import json
 from datetime import date, timedelta
 
@@ -76,8 +77,15 @@ def federal_holidays(year: int) -> set[date]:
     }  # fmt: skip
 
 
+@functools.lru_cache(maxsize=64)
+def _holidays_from(year: int) -> frozenset[date]:
+    """This year's and next year's holidays: next_business_day runs for every deadline of every
+    company in a market calendar (55,000 times a week; 0.38 s uncached, 11 Dec)."""
+    return frozenset(federal_holidays(year) | federal_holidays(year + 1))
+
+
 def next_business_day(d: date) -> date:
-    hol = federal_holidays(d.year) | federal_holidays(d.year + 1)
+    hol = _holidays_from(d.year)
     while d.weekday() >= 5 or d in hol:
         d += timedelta(days=1)
     return d
@@ -103,17 +111,30 @@ def _src(f, why: str | None = None) -> dict:
     return out
 
 
+REPORT_HISTORY_DAYS = 500
+REPORT_FILED_SLACK = timedelta(days=120)
+# what the deadlines read of a report filing (_deadlines, _src): the rest is never loaded
+REPORT_COLUMNS = (Filing.cik, Filing.accession_number, Filing.form_type, Filing.filing_date,
+                  Filing.report_date, Filing.source_url)  # fmt: skip
+
+
 def report_filings(db: Session, ciks: list[str] | None, start: date) -> dict[str, list[Filing]]:
     """{cik: the 10-K, 10-Q and 20-F filings with a report period from 500 days before start,
     by period}: what the deadlines are derived from (one query for many companies)."""
-    q = select(Filing).where(
+    since = start - timedelta(days=REPORT_HISTORY_DAYS)  # last year's annual report too
+    # rows of the columns read, not ORM objects: 30,000 of them for a market calendar
+    q = select(*REPORT_COLUMNS).where(
         Filing.form_type.in_(ANNUAL + QUARTERLY + ("20-F",)), Filing.report_date.is_not(None),
-        Filing.report_date >= start - timedelta(days=500),  # last year's annual report too
+        Filing.report_date >= since,
+        # redundant (a report is filed after its period ends), so the (form_type, filing_date)
+        # index serves the query instead of a scan of every filing (1.4 s to 0.1 s, 11 Dec); the
+        # slack keeps the rare filing dated before its period (2 of them, 1997 and 2012)
+        Filing.filing_date >= since - REPORT_FILED_SLACK,
     ).order_by(Filing.cik, Filing.report_date)  # fmt: skip
     if ciks is not None:
         q = q.where(Filing.cik.in_(ciks))
     out: dict[str, list[Filing]] = {}
-    for f in db.scalars(q):
+    for f in db.execute(q):
         out.setdefault(f.cik, []).append(f)
     return out
 
