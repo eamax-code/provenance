@@ -193,9 +193,9 @@
         })
         .catch(function () { show('status-error', true); document.dispatchEvent(new CustomEvent('shell:stats', { detail: null })); });
     }
-    // once on every page (the mapping version, the shell:stats listeners); again every 30 s only while the figures
+    // once on every page (the mapping version, the shell:stats listeners); again every minute (the API caches it for 60 s) only while the figures
     // show and the tab is in view (P1-7)
-    load(); if (box) setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 30000);
+    load(); if (box) setInterval(function () { if (!document.hidden && box.offsetParent) load(); }, 60000);
   }
 
   /* data-origin: this host for {{BASE}} */
