@@ -230,8 +230,9 @@ function span(e) {
   const h = hist(e), s = h && spanAt(h, asOf());
   if (!s) return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—';
   if (s.from == null && s.to == null) return e.point_in_time === false ? 'current address' : 'from a date not stated';
-  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? (boxEnd(s) ? ', ' + boxEnd(s) : ' to ' + day(s.to)) : ', in force');
+  return (s.from ? (s.from_basis === 'first_loaded' ? 'from at least ' + day(s.from) + ' (no filing we hold shows its start)' : 'from ' + day(s.from)) : 'from a date not stated') + (s.to ? (boxEnd(s) ? ', ' + boxEnd(s) : s.ended_on && s.ended_on < s.to ? ', left ' + day(s.ended_on) + ' (filed ' + day(s.to) + ')' : ' to ' + day(s.to)) : ', in force');
 }
+// an end filed after it happened (ended_on, G-1d part 2): the role shows until the filing, so "left <date> (filed <date>)"
 // the Section 16 box (G-1d) says the status had ended by that filing, not when: "ended by <date> (Form 4 box)"
 const boxEnd = (s) => s && s.to && s.to_basis === 'no_longer_subject' ? 'ended by ' + day(s.to) + ' (' + formName((s.citation_to || {}).form) + ' box)' : '';
 // the filing whose Section 16 box ended the role in force at the date, for the list's Filing column

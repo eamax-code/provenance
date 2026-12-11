@@ -595,17 +595,19 @@ for (const page of config.pages) {
   for (const theme of page.themes || [null]) {
     for (const width of page.widths || widths) {
       // the public per-IP limit can answer 429 when views run back to back: wait and look again
-      let res;
+      // how long the view took, retries included: a flake under load leaves its timing in the log (PM, 11 Dec)
+      let res; const t0 = Date.now();
       for (let attempt = 0; attempt < 3; attempt++) {
         res = await view(page, theme, width);
         if (!res.fail.some((f) => / 429 /.test(f))) break;
         await sleep(30000);
       }
+      const ms = Date.now() - t0;
       failures += res.fail.length;
-      results.push({ path: page.path, theme, width, ...res });
+      results.push({ path: page.path, theme, width, ms, ...res });
       if (!flag('json')) {
         const label = `${page.path}${theme ? ' [' + theme + ']' : ''} @${width}`;
-        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label}`);
+        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s)`);
         for (const f of res.fail) console.log('     ✗ ' + f);
         for (const w of res.warn) console.log('     · ' + w);
         for (const a of res.api || []) console.log('     ⇢ ' + a);
@@ -614,6 +616,8 @@ for (const page of config.pages) {
   }
 }
 if (flag('json')) console.log(JSON.stringify(results, null, 2));
-else console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : ''));
+// the slowest views, above the totals (the gate reads the last line)
+else if (results.length > 1) console.log('\nslowest views:\n  ' + results.slice().sort((a, b) => b.ms - a.ms).slice(0, 10).map((r) => `${r.path}${r.theme ? ' [' + r.theme + ']' : ''} @${r.width} ${(r.ms / 1000).toFixed(1)} s`).join('\n  '));
+if (!flag('json')) console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : ''));
 ws.close(); cleanup();
 process.exit(failures ? 1 : 0);
