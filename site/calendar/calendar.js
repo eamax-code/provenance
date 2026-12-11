@@ -119,10 +119,13 @@
     }
     return grid;
   }
-  function listView(rows) {
+  // the chosen day (a month cell, or today) keeps its place in the list even when nothing is dated on it
+  function listView(rows, pick) {
     var m = byDate(rows), dates = Object.keys(m).sort();
     if (!dates.length) return null;
+    if (!m[pick]) { m[pick] = []; dates = dates.concat(pick).sort(); }
     return el('div', { class: 'cal-days' }, dates.map(function (k) {
+      if (!m[k].length) return el('section', { class: 'cal-lday' + (k === iso(today) ? ' is-today' : ''), id: 'd-' + k }, [el('h3', { text: dayHead(parse(k)) + ' ' + parse(k).getFullYear() }), el('p', { class: 'cal-none', text: 'Nothing dated on this day.' })]);
       var list = m[k].sort(sortDay), ul = el('ul', { class: 'cal-list' }, list.slice(0, 40).map(function (x) { return item(x, true); }));
       return el('section', { class: 'cal-lday' + (k === iso(today) ? ' is-today' : ''), id: 'd-' + k }, [el('h3', { text: dayHead(parse(k)) + ' ' + parse(k).getFullYear() }), ul, more(ul, list, 40)]);
     }));
@@ -183,7 +186,7 @@
       }
       var d = res.b, rows = shown(d);
       chips(d);
-      var view = S.view === 'week' ? week(rows, r) : S.view === 'month' ? month(rows, want) : listView(rows);
+      var view = S.view === 'week' ? week(rows, r) : S.view === 'month' ? month(rows, want) : listView(rows, iso(S.at));
       var cut = want[0] < r[0] || want[1] > r[1] ? el('p', { class: 'cal-cut' }, ['Without a key the calendar covers ' + day(iso(WIN[0])) + ' to ' + day(iso(WIN[1])) + '. ', el('a', { href: '/account/', text: 'Get a free key' }), ' for any range of up to 92 days.']) : null;
       body.replaceChildren.apply(body, [cut, view || el('p', { class: 'state', text: 'Nothing in these dates for the kinds shown.' })].filter(Boolean));
       $('cal-notes').textContent = (d.notes || []).join(' ');
