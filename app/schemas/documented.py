@@ -2691,6 +2691,11 @@ class StatsResponseQualitySnapshot(_Documented):
     listings: StatsResponseQualitySnapshotListings
 
 
+class StatsResponseFeatures(_Documented):
+    chat: bool = Field(description="Chat (/v1/chat and the /chat/ page) is offered; off at "
+                       "launch, when its routes answer 404")  # fmt: skip
+
+
 class StatsResponse(_Documented):
     service: StatsResponseService
     companies: StatsResponseCompanies
@@ -2706,6 +2711,7 @@ class StatsResponse(_Documented):
     cache_ttl_seconds: int | None
     source: str | None
     disclaimer: str | None
+    features: StatsResponseFeatures
 
 
 class EventTypesResponseData(_Documented):

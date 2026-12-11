@@ -68,7 +68,7 @@ def sitemap(
     ciks, _ = public_service.cached(
         "sitemap:ciks", lambda: public_service.showcase_ciks(db, settings)
     )
-    urls = [f"{base}{path}" for path in SITEMAP_PAGES]
+    urls = [f"{base}{path}" for path in SITEMAP_PAGES if settings.chat_on or path != "/chat/"]
     urls += [f"{base}/companies/{cik}" for cik in ciks]
     body = "".join(f"<url><loc>{escape(u)}</loc></url>" for u in urls)
     xml = (

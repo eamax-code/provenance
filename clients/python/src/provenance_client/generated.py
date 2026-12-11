@@ -4189,6 +4189,7 @@ class StatsResponse(TypedDict, total=False):
     cache_ttl_seconds: int | None
     source: str | None
     disclaimer: str | None
+    features: StatsResponseFeatures
 
 
 class StatsResponseCompanies(TypedDict, total=False):
@@ -4247,6 +4248,10 @@ class StatsResponseFactsByQuality(TypedDict, total=False):
     suspicious_period: int | None
     unit_doubtful: int | None
     invalid_source_value: int | None
+
+
+class StatsResponseFeatures(TypedDict, total=False):
+    chat: bool
 
 
 class StatsResponseFilings(TypedDict, total=False):

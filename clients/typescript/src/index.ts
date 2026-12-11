@@ -4254,6 +4254,7 @@ export interface StatsResponse {
   cache_ttl_seconds: number | null;
   source: string | null;
   disclaimer: string | null;
+  features: StatsResponseFeatures;
 }
 
 export interface StatsResponseCompanies {
@@ -4312,6 +4313,10 @@ export interface StatsResponseFactsByQuality {
   suspicious_period?: number | null;
   unit_doubtful?: number | null;
   invalid_source_value?: number | null;
+}
+
+export interface StatsResponseFeatures {
+  chat: boolean;
 }
 
 export interface StatsResponseFilings {

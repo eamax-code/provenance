@@ -110,3 +110,15 @@ def render_llms(current: str, spec: dict, tools: dict[str, dict[str, Any]]) -> s
         text = text.rstrip() + "\n\n" + block(spec) + "\n"
     lines = [tools_line(tools) if x.startswith(TOOLS_PREFIX) else x for x in text.splitlines()]
     return "\n".join(lines) + "\n"
+
+
+def without_chat(text: str) -> str:
+    """llms.txt or llms-full.txt as served while chat is off (P7): every line naming /v1/chat,
+    and every "## " section headed by one, left out."""
+    out, skipping = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            skipping = "/v1/chat" in line
+        if not skipping and "/v1/chat" not in line:
+            out.append(line)
+    return "\n".join(out) + "\n"

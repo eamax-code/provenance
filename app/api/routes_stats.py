@@ -36,4 +36,5 @@ def stats(
         "Too many requests to /v1/stats from this address.",
     )
     response.headers["Cache-Control"] = f"public, max-age={CACHE_TTL_SECONDS}"
-    return cached_stats(db, settings)
+    # P7: what this deployment offers, for the site to hide what is off (chat at launch)
+    return {**cached_stats(db, settings), "features": {"chat": settings.chat_on}}

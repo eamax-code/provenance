@@ -4,7 +4,7 @@
 > affiliated with, the U.S. Securities and Exchange Commission. No market data, no advice.
 
 ## Use
-- Try without signup: header `X-API-Key: demo` (or `?api_key=demo`) on read-only endpoints; showcase companies only (the chat answers about every loaded company), limit<=10, 20 requests/minute. Playground: /playground/
+- Try without signup: header `X-API-Key: demo` (or `?api_key=demo`) on read-only endpoints; showcase companies only, limit<=10, 20 requests/minute. Playground: /playground/
 - Base URL: this host. All /v1 endpoints need header `X-API-Key`.
 - OpenAPI 3.1: /openapi.json . Swagger UI: /docs .
 - Every endpoint with its parameters: /llms-full.txt (generated from the routes, like the endpoint list at the end of this file).
@@ -60,7 +60,7 @@
 - GET /v1/public/companies/{cik}  (public; profile, latest 10 filings, annual figures, freshness; showcase only)
 - GET /v1/public/listings/events  (public; recent new listings, delistings, suspensions on covered CA/EU/UK venues)
 - POST /v1/developer/key-requests {"email","use_case","plan"}  (public, rate limited; operator approves)
-- Accounts (browser, session cookie): /account/ to sign in by emailed one-time link, then create, name and revoke keys, see usage, pick the chat and Explorer theme. API: POST /v1/account/sign-in {email} ; POST /v1/account/verify {token} ; GET/PATCH /v1/account ; POST /v1/account/keys ; DELETE /v1/account/keys/{id} ; POST /v1/account/sign-out[-everywhere]
+- Accounts (browser, session cookie): /account/ to sign in by emailed one-time link, then create, name and revoke keys, see usage, pick the Explorer theme. API: POST /v1/account/sign-in {email} ; POST /v1/account/verify {token} ; GET/PATCH /v1/account ; POST /v1/account/keys ; DELETE /v1/account/keys/{id} ; POST /v1/account/sign-out[-everywhere]
 
 ## International listings (Europe / UK; key required)
 - GET /v1/markets/  venues covered (MIC, country, region, counts)

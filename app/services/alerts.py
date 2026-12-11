@@ -37,6 +37,8 @@ EARLY_REPORTS_KNOWN = 0
 DISK_PATH = "/"
 DISK_ALERT_PERCENT = 80
 EARLY_REPORTS_EVERY_SECONDS = 86400
+# a condition that holds by choice is said once a day, not every alert_repeat_seconds
+REPEAT_SECONDS = {"officer_extraction_off": 86400}
 _early: dict[str, float | int | None] = {"at": None, "count": None}
 
 
@@ -105,6 +107,13 @@ def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None
     full = disk_full()
     if full:
         found["disk_full"] = full
+    if settings.is_production and not settings.llm_enabled:
+        # PM, 11 Dec: production launches without the model (the owner's cost call)
+        found["officer_extraction_off"] = (
+            "Officer-change extraction is off: LLM_ENABLED is false, so new 8-K item 5.02 "
+            "filings are read but no officer changes are extracted from them. Existing rows are "
+            'still served. docs/operations.md, "Chat and the language model in production".'
+        )
     early = early_report_filings(db)
     if early > EARLY_REPORTS_KNOWN:
         found["early_report_filings"] = (
@@ -125,7 +134,8 @@ def check_and_notify(
     for key in list(_last_sent):
         if key not in found:  # resolved: a new occurrence alerts again at once
             del _last_sent[key]
-    due = [k for k in found if now - _last_sent.get(k, -1e12) >= settings.alert_repeat_seconds]
+    due = [k for k in found if now - _last_sent.get(k, -1e12)
+           >= REPEAT_SECONDS.get(k, settings.alert_repeat_seconds)]  # fmt: skip
     for key in due:
         log_event(logger, logging.WARNING, "alert", condition=key, message=found[key])
     if not due or not settings.alert_webhook_url:

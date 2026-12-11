@@ -143,3 +143,28 @@ def test_a_disk_80_percent_full_alerts(db, settings, monkeypatch):
     monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(1000, 805, 195))
     found = alerts.conditions(db, settings, None)
     assert found["disk_full"].startswith("The disk is 80% full (195 bytes free")
+
+
+def test_production_without_the_model_says_officer_changes_are_not_extracted(
+    db, settings, monkeypatch
+):
+    # PM, 11 Dec: production launches with LLM_ENABLED=false (a hosted model is the owner's cost
+    # call), so new 8-K item 5.02 officer changes are not extracted. The gap is said, once a day,
+    # so it is not forgotten; existing rows are still served.
+    monkeypatch.setattr(settings, "alert_webhook_url", "https://hooks.example.test/x")
+    assert "officer_extraction_off" not in alerts.conditions(db, settings, None)  # development
+    monkeypatch.setattr(settings, "app_env", "production")
+    found = alerts.conditions(db, settings, None)
+    assert "LLM_ENABLED is false" in found["officer_extraction_off"]
+    assert "5.02" in found["officer_extraction_off"]
+    sent, http = _webhook()
+    assert alerts.check_and_notify(db, settings, None, http=http, now=0) == [
+        "officer_extraction_off"
+    ]
+    for hour in range(1, 24):  # the hourly checks of one day post nothing more
+        assert alerts.check_and_notify(db, settings, None, http=http, now=hour * 3600) == []
+    assert alerts.check_and_notify(db, settings, None, http=http, now=86400) == [
+        "officer_extraction_off"
+    ]
+    monkeypatch.setattr(settings, "llm_enabled", True)
+    assert "officer_extraction_off" not in alerts.conditions(db, settings, None)

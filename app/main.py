@@ -493,6 +493,24 @@ register_url_convertor("accession", _Accession())
 register_url_convertor("tenkitem", _TenKItem())
 
 
+def _no_chat():
+    raise StarletteHTTPException(status_code=404)
+
+
+def _llms_without_chat(path: Path):
+    from fastapi.responses import PlainTextResponse
+
+    from app.services.llms_txt import without_chat
+
+    def serve():
+        if not path.is_file():
+            raise StarletteHTTPException(status_code=404)
+        return PlainTextResponse(without_chat(path.read_text(encoding="utf-8")),
+                                 headers={"Cache-Control": "public, max-age=3600"})  # fmt: skip
+
+    return serve
+
+
 class PrototypePathGuard:
     """SEC-01 L-1 (production): a path that reaches /poc/ under any spelling ("//poc/",
     "/%2Fpoc/", "/./poc/", "/x/../poc/", "/POC/") is routed as /poc/..., so the 404 route
@@ -607,7 +625,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_markets.router)
     app.include_router(routes_events.router)
     app.include_router(routes_events.types_router)
-    app.include_router(routes_chat.router)
+    if settings.chat_on:  # P7: off at launch; off, every chat route is a 404 and unlisted
+        app.include_router(routes_chat.router)
     app.include_router(routes_screen.router)
     app.include_router(routes_search.router)
     app.include_router(routes_site.router)
@@ -658,7 +677,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             version=app.version,
             description=app.description,
             routes=app.routes,
-            tags=OPENAPI_TAGS,
+            tags=[t for t in OPENAPI_TAGS if settings.chat_on or t["name"] != "chat"],
         )
         _document_enums_and_examples(schema)
         _legacy_operation_ids(app, schema)
@@ -779,6 +798,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not page.is_file():
                 raise StarletteHTTPException(status_code=404)  # browsers get the 404 page
             return HTMLResponse(page.read_text(encoding="utf-8"))
+
+        if not settings.chat_on:
+            # P7: chat is not offered: its page and every method on its routes answer 404 (the
+            # static mount would answer 405 to a POST or DELETE)
+            for path in ("/chat", "/chat/{rest:path}", "/v1/chat", "/v1/chat/{rest:path}"):
+                app.add_api_route(path, _no_chat, methods=["GET", "HEAD", "POST", "PUT", "PATCH",
+                                  "DELETE", "OPTIONS"], include_in_schema=False)  # fmt: skip
+            # and the files that describe the API for language models leave it out
+            for name in ("llms.txt", "llms-full.txt"):
+                app.add_api_route(f"/{name}", _llms_without_chat(site_dir / name),
+                                  include_in_schema=False)  # fmt: skip
 
         if settings.is_production:
             # the design prototypes are for review, never for visitors (GH #18)

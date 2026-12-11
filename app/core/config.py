@@ -18,7 +18,13 @@ _PLACEHOLDER_DOMAINS = ("@example.com", "@example.org", "@example.net", "replace
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+        # an empty line (NAME=) means the default: deploy/.env.prod.example lists every name
+        # empty, and LLM_ENABLED= would otherwise fail as a boolean (P7)
+        env_ignore_empty=True,
     )
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
@@ -127,6 +133,9 @@ class Settings(BaseSettings):
     # SEC-01 M-2: model calls in flight at once in this process; over it, chat answers 503
     llm_max_concurrency: int = Field(4, ge=1, le=64)
     llm_reasoning_tokens: int = 2500
+    # The chat routes and the /chat/ page (P7, owner 11 Dec: off at launch). Unset means off in
+    # production and on elsewhere; off, they answer 404 and /v1/stats reports features.chat false.
+    chat_enabled: bool | None = None
     # Headlines for forecasts (Google News RSS; personal, non-commercial use only).
     news_enabled: bool = True
     # "google_rss" is personal, non-commercial use only (development); "gdelt" is the GDELT
@@ -217,6 +226,10 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.app_env == "production"
 
+    @property
+    def chat_on(self) -> bool:
+        return (not self.is_production) if self.chat_enabled is None else self.chat_enabled
+
     def startup_warnings(self) -> list[str]:
         """Logged at startup in production: settings that are safe only if they match the
         deployment (no secret values)."""
@@ -248,6 +261,13 @@ class Settings(BaseSettings):
             problems.append(self._sec_contact_problem())
         if self.is_production and (p := self._sec_state_problem()):
             problems.append(p)
+        if self.is_production and not self.llm_enabled:
+            # nothing configured without a purpose (PM, 11 Dec): a model address or key with
+            # the model off is a mistake waiting to be switched on
+            for name in ("llm_provider", "llm_base_url", "llm_api_key"):
+                if name in self.model_fields_set:
+                    problems.append(f"{name.upper()} is set but LLM_ENABLED is false; remove it "
+                                    "or turn the model on")  # fmt: skip
         return problems
 
     def _sec_state_problem(self) -> str | None:

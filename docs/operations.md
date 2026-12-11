@@ -293,10 +293,31 @@ once if it returns after clearing:
 - the last two SEC poll runs failed;
 - a webhook or email delivery has waited more than an hour;
 - the 95th percentile from detection to processing exceeds the poll interval plus 10 minutes;
-- duplicate filings were recorded.
+- duplicate filings were recorded;
+- the disk is 80% full (P5);
+- a periodic report was filed more than 120 days before its period ends (the market calendar's
+  deadline query bound);
+- in production with `LLM_ENABLED=false`: officer changes from new 8-K item 5.02 filings are not
+  extracted. This one is said once a day, since it holds by choice (see "Chat and the language
+  model in production" below).
 
 Without the URL the same conditions are logged as `alert` warnings. API 5xx rates and host health
 come from the platform's own monitoring (Fly or Render metrics, the `/readyz` check).
+
+## Chat and the language model in production
+
+Owner, 11 Dec: chat is off at launch, and so is the language model (a hosted model is the
+owner's cost call).
+
+- `CHAT_ENABLED`: unset means off in production and on elsewhere. Off, `/v1/chat/*` and the
+  `/chat/` page answer 404, neither is in the OpenAPI document or the sitemap, and `/v1/stats`
+  reports `features.chat: false`, from which the site hides its chat links.
+- `LLM_ENABLED=false`: production refuses to start with `LLM_PROVIDER`, `LLM_BASE_URL` or
+  `LLM_API_KEY` set, so nothing is configured without a purpose. The same model reads officer
+  changes from 8-K item 5.02 (the `current8k` service), so while it is off, new
+  officer changes are not extracted. Rows already extracted are still served. The daily
+  `officer_extraction_off` alert keeps the gap in view.
+- An empty line in the env file (`NAME=`) means the default.
 
 ## Budget
 
