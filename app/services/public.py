@@ -16,6 +16,7 @@ from app.core.plans import (
     LAUNCH_STARTS,
     PLANS,
     PUBLIC_PLAN_NAMES,
+    launch_signup_ends,
     public_view,
 )
 from app.core.timeutil import iso_z
@@ -86,6 +87,16 @@ def _now_iso() -> str:
 # ---- plans --------------------------------------------------------------------------------
 
 
+def _day(iso: str | None):
+    from datetime import date
+
+    return date.fromisoformat(iso) if iso else None
+
+
+def _iso(d) -> str | None:
+    return d.isoformat() if d else None
+
+
 def public_plans(settings: Settings) -> PublicPlans:
     def build():
         out = []
@@ -102,6 +113,7 @@ def public_plans(settings: Settings) -> PublicPlans:
             launch_months=LAUNCH_MONTHS,
             launch_signup_window_months=LAUNCH_SIGNUP_WINDOW_MONTHS,
             launch_starts=LAUNCH_STARTS,
+            launch_signup_ends=_iso(launch_signup_ends(_day(LAUNCH_STARTS))),
             disclaimer=DISCLAIMER,
             generated_at=_now_iso(),
         )

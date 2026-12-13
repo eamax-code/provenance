@@ -17,11 +17,28 @@ and rounded down, so a saving is never overstated. Limits are unchanged.
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import asdict, dataclass, field
+from datetime import date, timedelta
 
 LAUNCH_MONTHS = 6  # a launch customer pays the launch price for its first 6 months, then list
 LAUNCH_SIGNUP_WINDOW_MONTHS = 3  # for sign-ups in the first 3 months after LAUNCH_STARTS
 LAUNCH_STARTS: str | None = None  # the launch date (ISO), set at go-live; None until then
+
+
+def launch_signup_ends(start: date | None,
+                       months: int = LAUNCH_SIGNUP_WINDOW_MONTHS) -> date | None:  # fmt: skip
+    """The last day a sign-up gets the launch price: the day before the same day of the month
+    `months` later, clamped to that month's end (31 Jan -> 30 Apr, 15 Feb -> 14 May; a start on
+    the 1st ends on the last day of the month before). None before the launch date is set.
+    Served, so the page never computes a date (PM, 13 Dec: setUTCMonth overflowed 31 Jan)."""
+    if start is None:
+        return None
+    m = start.month - 1 + months
+    year, month = start.year + m // 12, m % 12 + 1
+    if start.day == 1:
+        return date(year, month, 1) - timedelta(days=1)
+    return date(year, month, min(start.day - 1, calendar.monthrange(year, month)[1]))
 
 
 class ChatOnly(str):

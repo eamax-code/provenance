@@ -533,3 +533,17 @@ def test_the_static_plans_file_is_generated_with_chat_off():
     for p in static["data"]:
         assert p["chat_questions_per_day"] is None and p["forecasts"] is None, p["name"]
         assert not any("chat" in f.lower() for f in p["features"]), p["name"]
+
+
+def test_the_launch_signup_end_is_served_and_null_before_launch(client, monkeypatch):
+    from app.core import plans
+    from app.services import public as public_svc
+
+    _reset()
+    body = client.get("/v1/public/plans").json()
+    assert body["launch_starts"] is None and body["launch_signup_ends"] is None
+    monkeypatch.setattr(plans, "LAUNCH_STARTS", "2027-01-31")
+    monkeypatch.setattr(public_svc, "LAUNCH_STARTS", "2027-01-31")
+    _reset()
+    body = client.get("/v1/public/plans").json()
+    assert (body["launch_starts"], body["launch_signup_ends"]) == ("2027-01-31", "2027-04-30")

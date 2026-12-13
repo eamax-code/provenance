@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,7 @@ from app.core.plans import (  # noqa: E402
     LAUNCH_STARTS,
     PLANS,
     PUBLIC_PLAN_NAMES,
+    launch_signup_ends,
     public_view,
 )
 
@@ -56,7 +58,10 @@ def plans_json(chat_on: bool = False) -> str:
            "pricing_status": PublicPlans.model_fields["pricing_status"].default,
            "launch_months": LAUNCH_MONTHS,
            "launch_signup_window_months": LAUNCH_SIGNUP_WINDOW_MONTHS,
-           "launch_starts": LAUNCH_STARTS, "disclaimer": DISCLAIMER}  # fmt: skip
+           "launch_starts": LAUNCH_STARTS,
+           "launch_signup_ends": (launch_signup_ends(date.fromisoformat(LAUNCH_STARTS)).isoformat()
+                                  if LAUNCH_STARTS else None),
+           "disclaimer": DISCLAIMER}  # fmt: skip
     return json.dumps({"data": rows, **top, "source": "app/core/plans.py"}, indent=2) + "\n"
 
 

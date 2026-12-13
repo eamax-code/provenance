@@ -3911,6 +3911,7 @@ export interface PublicPlans {
   launch_months: number;
   launch_signup_window_months: number;
   launch_starts: string | null;
+  launch_signup_ends?: string | null;
   disclaimer: string;
   generated_at: string;
 }

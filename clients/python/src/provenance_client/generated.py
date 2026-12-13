@@ -3845,6 +3845,7 @@ class PublicPlans(TypedDict, total=False):
     launch_months: int
     launch_signup_window_months: int
     launch_starts: str | None
+    launch_signup_ends: str | None
     disclaimer: str
     generated_at: str
 

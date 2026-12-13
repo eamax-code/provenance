@@ -76,6 +76,10 @@ class PublicPlans(BaseModel):
     launch_starts: str | None = Field(
         description="The launch date (YYYY-MM-DD); null until go-live"
     )
+    launch_signup_ends: str | None = Field(
+        None,
+        description="The last day (YYYY-MM-DD) a sign-up gets the launch price; null until go-live",
+    )
     disclaimer: str
     generated_at: str
 

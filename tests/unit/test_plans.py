@@ -1,3 +1,5 @@
+import pytest
+
 from app.core.config import PLAN_LIMITS, Settings, plan_limits
 from app.core.plans import PLANS, PUBLIC_PLAN_NAMES, public_view
 
@@ -154,3 +156,22 @@ def test_every_number_in_a_feature_line_is_that_plans_own_limit():
                    webhook_signing_secret="w" * 20, max_export_rows=50)  # fmt: skip
     free = public_view(PLANS["free"], limits=plan_limits("free", low))
     assert "CSV export, 50 rows" in free["features"]
+
+
+@pytest.mark.parametrize("start,last", [
+    ("2027-01-31", "2027-04-30"),  # day 30 of April: no overflow into May
+    ("2027-02-15", "2027-05-14"),
+    ("2027-01-01", "2027-03-31"),  # the 1st: the window ends the month before
+    ("2027-11-30", "2028-02-29"),  # a leap February, clamped
+    ("2026-11-30", "2027-02-28"),
+    ("2027-03-31", "2027-06-30"),
+    ("2027-10-10", "2028-01-09"),  # across the year
+])  # fmt: skip
+def test_the_launch_signup_window_ends_on_its_last_qualifying_day(start, last):
+    # PM, 13 Dec: served, not computed in the page (setUTCMonth overflowed 31 Jan to 1 May)
+    from datetime import date
+
+    from app.core.plans import launch_signup_ends
+
+    assert launch_signup_ends(date.fromisoformat(start)) == date.fromisoformat(last)
+    assert launch_signup_ends(None) is None
