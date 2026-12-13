@@ -72,11 +72,17 @@
       "featured": false,
       "features": [
         "Everything in Free",
+        "50,000 requests a month",
+        "120 requests a minute",
         "25 watches by webhook",
-        "CSV export, 1,000 rows"
+        "CSV export, 1,000 rows",
+        "Email support"
       ],
       "launch_price_usd_per_month": 23,
       "feature_requires": [
+        null,
+        null,
+        null,
         null,
         null,
         null

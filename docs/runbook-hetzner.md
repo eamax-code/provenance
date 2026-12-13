@@ -100,7 +100,9 @@ Conventions:
      model are off at launch. The app refuses to start with a model address or key set while
      `LLM_ENABLED` is false. See docs/operations.md, "Chat and the language model in
      production": while the model is off, new officer changes from 8-K item 5.02 are not
-     extracted, and a daily operator alert says so.
+     extracted, and a daily operator alert says so. Turning chat on later is a code change too:
+     site/plans.json is generated with chat off and must be regenerated with `--chat on` and
+     deployed, or the plans keep hiding the chat lines (same section).
    - `NEWS_ENABLED` and `NEWS_PROVIDER`: **leave both empty.** News is off at launch: headlines
      feed only chat's forecasts, and chat is off. Turning news on later also needs the
      data-sources legal page to name GDELT again (the launch edits drop that section). The app

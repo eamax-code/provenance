@@ -365,6 +365,13 @@ owner's cost call).
   officer changes are not extracted. Rows already extracted are still served. The daily
   `officer_extraction_off` alert keeps the gap in view.
 - An empty line in the env file (`NAME=`) means the default.
+- The plans: with chat off, `/v1/public/plans` leaves out chat-only feature lines and nulls
+  `chat_questions_per_day` and `forecasts`, and `site/plans.json` is generated the same way
+  (13 Dec: no chat promises while chat is off). **Turning chat on** also means regenerating
+  plans.json with chat on, through the generated-file path, and deploying it:
+  `scripts/sync_plans.py --chat on --out DIR`, then land `site/plans.json=DIR/site/plans.json`
+  with `scripts/gate/commit_stage.sh` (section "Generated files"). The test that pins the static
+  file to chat off changes in the same commit.
 
 ## Budget
 

@@ -86,8 +86,8 @@ PLANS: dict[str, Plan] = {
             "All metrics with citations",
             "Point in time (as_of)",
             "MCP server",
-            "3 watches by webhook",
-            "CSV export, 100 rows",
+            "{max_watches} watches by webhook",
+            "CSV export, {max_export_rows:,} rows",
             "Attribution required",
         ),
     ),
@@ -115,9 +115,12 @@ PLANS: dict[str, Plan] = {
         features=(
             "Everything in Free",
             ChatOnly("Forecasts in chat"),
-            "25 watches by webhook",
-            "CSV export, 1,000 rows",
-            ChatOnly("200 chat questions a day"),
+            "{monthly_request_quota:,} requests a month",
+            "{rate_limit_per_minute:,} requests a minute",
+            "{max_watches} watches by webhook",
+            "CSV export, {max_export_rows:,} rows",
+            ChatOnly("{chat_questions_per_day:,} chat questions a day"),
+            "{support} support",
         ),
     ),
     "builder": Plan(
@@ -145,10 +148,10 @@ PLANS: dict[str, Plan] = {
         launch_price_usd_per_month=95,
         features=(
             "Commercial use in your product",
-            "100 watches, webhooks and live stream",
+            "{max_watches} watches, webhooks and live stream",
             "Alerts on event types across companies",
-            "500,000 requests a month",
-            "5 keys",
+            "{monthly_request_quota:,} requests a month",
+            "{max_keys} keys",
         ),
         with_billing={"overage_usd_per_1000": 0.50},
     ),
@@ -176,9 +179,9 @@ PLANS: dict[str, Plan] = {
         launch_price_usd_per_month=299,
         features=(
             "Everything in Builder",
-            "1,000 watches, 10 live streams",
-            "3,000,000 requests a month",
-            "20 keys",
+            "{max_watches:,} watches, {max_event_streams} live streams",
+            "{monthly_request_quota:,} requests a month",
+            "{max_keys} keys",
             "Graph export",
         ),
         with_billing={"overage_usd_per_1000": 0.30},
@@ -260,16 +263,19 @@ def _pct_down(part: int, whole: int) -> int:
     return part * 100 // whole
 
 
-def public_view(plan: Plan, chat_on: bool = False) -> dict:
+def public_view(plan: Plan, chat_on: bool = False, limits: dict | None = None) -> dict:
     """What a visitor may see: everything except the billing-only parts, with the launch and
     yearly figures computed from the prices (null where the plan has no such price). With chat
     off, chat-only feature lines are left out and the chat limits are null; feature_requires
-    marks each line ("chat" or null), one entry per feature."""
+    marks each line ("chat" or null), one entry per feature. A feature line may name the plan's
+    fields ("{monthly_request_quota:,} requests a month"): it is filled from `limits` (the
+    deployment's, plan_limits) over the plan's own, so a stated limit never drifts."""
     d = asdict(plan)
     for hidden in ("with_billing", "public"):
         d.pop(hidden)
     shown = [f for f in plan.features if chat_on or not isinstance(f, ChatOnly)]
-    d["features"] = [str(f) for f in shown]
+    values = {**asdict(plan), **(limits or {})}
+    d["features"] = [str(f).format(**values) for f in shown]
     d["feature_requires"] = ["chat" if isinstance(f, ChatOnly) else None for f in shown]
     if not chat_on:
         d["chat_questions_per_day"] = None

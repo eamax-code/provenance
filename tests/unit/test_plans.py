@@ -111,15 +111,16 @@ def test_chat_is_never_sold_while_chat_is_off():
     # off): chat-only feature lines and limits are left out of the public plans with chat off
     from app.core.plans import ChatOnly
 
-    chat_lines = {str(f) for n in PUBLIC_PLAN_NAMES for f in PLANS[n].features
-                  if isinstance(f, ChatOnly)}  # fmt: skip
+    rendered = [public_view(PLANS[n], chat_on=True) for n in PUBLIC_PLAN_NAMES]
+    chat_lines = {f for v in rendered for f, r in zip(v["features"], v["feature_requires"],
+                                                      strict=True) if r == "chat"}  # fmt: skip
     assert {"Forecasts in chat", "200 chat questions a day"} <= chat_lines
     for name in PUBLIC_PLAN_NAMES:
         off, on = public_view(PLANS[name], chat_on=False), public_view(PLANS[name], chat_on=True)
         assert not any("chat" in f.lower() for f in off["features"]), name
         assert off["chat_questions_per_day"] is None and off["forecasts"] is None, name
         assert on["chat_questions_per_day"] == PLANS[name].chat_questions_per_day, name
-        assert on["features"] == [str(f) for f in PLANS[name].features], name  # order kept
+        assert len(on["features"]) == len(PLANS[name].features), name  # every line, in order
         assert set(off) == set(on), name  # the same keys either way
         # ui's marker: one entry per feature line, "chat" on a chat-only line, else null
         assert len(on["feature_requires"]) == len(on["features"]), name
@@ -127,3 +128,29 @@ def test_chat_is_never_sold_while_chat_is_off():
             isinstance(f, ChatOnly) for f in PLANS[name].features], name  # fmt: skip
         assert off["feature_requires"] == [None] * len(off["features"]), name
     assert public_view(PLANS["analyst"], chat_on=True)["features"][1] == "Forecasts in chat"
+
+
+def test_every_number_in_a_feature_line_is_that_plans_own_limit():
+    # PM, 13 Dec: feature lines state the plan's real limits, rendered from them so they cannot
+    # drift; a number in a line that is not one of the plan's own values fails here
+    import re
+
+    s = _settings()
+    for name in PUBLIC_PLAN_NAMES:
+        for chat in (False, True):
+            limits = plan_limits(name, s)
+            v = public_view(PLANS[name], chat_on=chat, limits=limits)
+            own = {x for x in {**v, **limits}.values() if isinstance(x, int) and x is not True}
+            for line in v["features"]:
+                for num in re.findall(r"\d[\d,]*", line):
+                    assert int(num.replace(",", "")) in own, (name, line)
+    analyst = public_view(PLANS["analyst"], chat_on=False, limits=plan_limits("analyst", s))
+    assert analyst["features"] == [
+        "Everything in Free", "50,000 requests a month", "120 requests a minute",
+        "25 watches by webhook", "CSV export, 1,000 rows", "Email support",
+    ]  # fmt: skip
+    # a deployment that lowers Free's limits shows the lowered figure, never the table's
+    low = Settings(sec_user_agent="x contact=a@b.test", api_key_pepper="p" * 20,
+                   webhook_signing_secret="w" * 20, max_export_rows=50)  # fmt: skip
+    free = public_view(PLANS["free"], limits=plan_limits("free", low))
+    assert "CSV export, 50 rows" in free["features"]

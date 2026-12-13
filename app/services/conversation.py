@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -46,6 +47,8 @@ class Plan:
     kind: str
     days: int = DEFAULT_WINDOW_DAYS
     window_label: str = "the last 6 months"
+    since: date | None = None  # C-17: the window's own dates (a named year ends before today)
+    until: date | None = None
     form: str | None = None
     metric: str = "revenue"
     years: int = 3
@@ -213,6 +216,37 @@ def _is_private_raise(text: str) -> bool:
     )
 
 
+class Span(NamedTuple):
+    since: date
+    until: date
+    label: str
+
+
+def _named_year(text: str, today: date) -> Span | None:
+    """A named year is that calendar year (to today while it runs; a year not begun is the whole
+    year, which answers nothing filed); "since YYYY" runs from 1 January to today."""
+    m = _NAMED_YEAR.search(text)
+    if not m:
+        return None
+    y, since = int(m.group("year")), m.group("prep").lower() == "since"
+    start = date(y, 1, 1)
+    if since:
+        return Span(start, today, f"from {start.isoformat()} to {today.isoformat()}")
+    return Span(start, date(y, 12, 31) if y > today.year else min(date(y, 12, 31), today), str(y))
+
+
+def question_span(text: str, today: date, default_days: int, default_label: str) -> Span:
+    """C-17: the window a chat question names, for every intent: a named year, "since YYYY", a
+    relative window ("last 30 days", "this year"), else the intent's default; from today."""
+    named = _named_year(text, today)
+    if named:
+        return named
+    if _WINDOW.search(text):
+        days, label = _window(text, today)
+        return Span(today - timedelta(days=days), today, label)
+    return Span(today - timedelta(days=default_days), today, default_label)
+
+
 _NAMED_YEAR = re.compile(r"\b(?P<prep>in|during|for|throughout|since)\s+(?P<year>(?:19|20)\d{2})\b",
                          re.IGNORECASE)  # fmt: skip
 
@@ -242,14 +276,9 @@ def private_raise_filters(text: str, today: date) -> dict:
     q0 = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)  # this calendar quarter
     # a named year is that calendar year (to today while it runs); "since 2025" runs to today
     # (13 Dec 2026: "in 2026" fell through to the last 90 days)
-    year = _NAMED_YEAR.search(text)
+    year = _named_year(text, today)
     if year:
-        y, since = int(year.group("year")), year.group("prep").lower() == "since"
-        start, end = date(y, 1, 1), today if since else min(date(y, 12, 31), today)
-        if not since and y > today.year:
-            end = date(y, 12, 31)  # a year not begun: nothing filed yet, said as such
-        label = f"from {start.isoformat()} to {end.isoformat()}" if since else str(y)
-        out.update(start=start, end=end, label=label)
+        out.update(start=year.since, end=year.until, label=year.label)
     elif re.search(r"\blast quarter\b|\bprevious quarter\b", text, re.IGNORECASE):
         end = q0 - timedelta(days=1)
         start = date(end.year, 3 * ((end.month - 1) // 3) + 1, 1)
@@ -257,7 +286,7 @@ def private_raise_filters(text: str, today: date) -> dict:
     elif re.search(r"\bthis quarter\b", text, re.IGNORECASE):
         out.update(start=q0, end=today, label="this quarter")
     else:
-        days, label = _window(text)
+        days, label = _window(text, today)
         days = 90 if not _WINDOW.search(text) else days
         label = "the last 90 days" if not _WINDOW.search(text) else label
         out.update(start=today - timedelta(days=days), end=today, label=label)
@@ -338,10 +367,9 @@ def insider_screen_request(text: str, today: date) -> dict | None:
         out["titles"] = titles
     if re.search(r"\bdirectors?\b", text, re.IGNORECASE):
         out["roles"] = {"director"}
-    days, label = _window(text)
-    if not _WINDOW.search(text):
-        days, label = 30, "the last 30 days"
-    out.update(since=today - timedelta(days=min(days, 366)), until=today, label=label)
+    span = question_span(text, today, 30, "the last 30 days")
+    since = max(span.since, span.until - timedelta(days=366))  # the screen reads 366 days at most
+    out.update(since=since, until=span.until, label=span.label)
     return out
 
 
@@ -354,15 +382,17 @@ _ACTIVIST_KIND = (("exited", re.compile(r"\b(exit\w*|sold out|dropped below|belo
                   ("switched", re.compile(r"\b(switch\w*|13g)\b", re.I)))  # fmt: skip
 
 
-def activist_request(text: str) -> dict | None:
-    """{kind, since, label} for a question about activist stakes across companies, or None."""
+def activist_request(text: str, today: date | None = None) -> dict | None:
+    """{kind, days, since, until, label} for a question about activist stakes across companies,
+    or None. The window is the question's (a named year included), 366 days at most."""
     if not _ACTIVIST.search(text):
         return None
+    today = today or date.today()
     kind = next((k for k, rx in _ACTIVIST_KIND if rx.search(text)), "new")
-    days, label = _window(text)
-    if not _WINDOW.search(text):
-        days, label = 30, "the last 30 days"
-    return {"kind": kind, "days": min(max(days, 1), 366), "label": label}
+    span = question_span(text, today, 30, "the last 30 days")
+    since = max(span.since, span.until - timedelta(days=366))
+    return {"kind": kind, "days": min(max((span.until - since).days, 1), 366), "since": since,
+            "until": span.until, "label": span.label}  # fmt: skip
 
 
 def _activists(db: Session, p: Plan, today: date) -> DataAnswer:
@@ -370,10 +400,11 @@ def _activists(db: Session, p: Plan, today: date) -> DataAnswer:
     quoted only as filed, never summarised."""
     from app.services import activists as act
 
-    f = activist_request(p.filters.get("text", "")) or {"kind": "new", "days": 30,
-                                                         "label": "the last 30 days"}  # fmt: skip
-    since = today - timedelta(days=f["days"])
-    rows = act.across(db, since, today, f["kind"])
+    f = activist_request(p.filters.get("text", ""), today) or {
+        "kind": "new", "since": today - timedelta(days=30), "until": today,
+        "label": "the last 30 days"}  # fmt: skip
+    since, until = f["since"], f["until"]
+    rows = act.across(db, since, until, f["kind"])
     what = {"new": "new activist stakes (original Schedules 13D)",
             "increased": "activist stakes increased (13D/A)",
             "decreased": "activist stakes decreased (13D/A)",
@@ -454,15 +485,18 @@ def fund_request(text: str) -> dict | None:
     return None
 
 
-def plan(text: str, ctx: ConversationContext | None, db: Session | None = None) -> Plan | None:
-    """The cross-company intent a question names, or None for the company flow."""
+def plan(text: str, ctx: ConversationContext | None, db: Session | None = None,
+         today: date | None = None) -> Plan | None:  # fmt: skip
+    """The cross-company intent a question names, or None for the company flow. Windows are
+    counted from today (the caller's; the clock when none is given)."""
+    today = today or date.today()
     if _OUT_OF_SCOPE.search(text):
         return Plan("out_of_scope")
     if mention_request(text):
         return Plan("filing_search", filters={"text": text})
-    if insider_screen_request(text, date.today()):
+    if insider_screen_request(text, today):
         return Plan("insider_screen", filters={"text": text})
-    if activist_request(text):
+    if activist_request(text, today):
         return Plan("activists", filters={"text": text})
     fund = fund_request(text)
     if fund:
@@ -485,19 +519,21 @@ def plan(text: str, ctx: ConversationContext | None, db: Session | None = None) 
     if len(filters) >= 2 or (filters and re.search(r"\bcompan(y|ies)\b|\bwhich\b|\blist\b",
                                                    text, re.IGNORECASE)):  # fmt: skip
         return Plan("screen", filters=filters)
-    days, window_label = _window(text)
+    span = question_span(text, today, DEFAULT_WINDOW_DAYS, "the last 6 months")
+    days, window_label = (span.until - span.since).days, span.label
+    dates = {"days": days, "window_label": window_label, "since": span.since, "until": span.until}
     metric = _metric(text)
     years = _years(text)
     if ctx and ctx.ciks and _REFERS_BACK.search(text):
         return Plan("list_followup", metric=metric or "revenue", years=years or 3)
     if _IPO.search(text):
-        return Plan("ipos", days=days, window_label=window_label)
+        return Plan("ipos", **dates)
     form = _FORM.search(text)
     if form and _FILED.search(text):
         kind = (
             "filing_count" if _HOW_MANY.search(text) and "compan" not in text.lower() else "filers"
         )
-        return Plan(kind, days=days, window_label=window_label, form=form.group(1).upper())
+        return Plan(kind, **dates, form=form.group(1).upper())
     rank = _RANK.search(text)
     if rank and metric and re.search(r"\bcompan(y|ies)\b", text, re.IGNORECASE):
         low = rank.group(1).lower() in ("smallest", "lowest")
@@ -546,7 +582,8 @@ def _insider_screen(db: Session, p: Plan, today: date) -> DataAnswer:
 
     f = insider_screen_request(p.filters.get("text", ""), today) or {}
     codes = {scr.TYPES[f["type"]]} if f.get("type") in scr.TYPES else set(scr.TYPES.values())
-    s = scr.Screen(codes=codes, since=f.get("since", today - timedelta(30)), until=today,
+    s = scr.Screen(codes=codes, since=f.get("since", today - timedelta(30)),
+                   until=f.get("until", today),
                    as_of=today, min_value=f.get("min_value"), roles=f.get("roles", set()),
                    titles=f.get("titles", []), cluster=f.get("cluster", False))  # fmt: skip
     rows, _ = scr.screen(db, s)
@@ -561,7 +598,7 @@ def _insider_screen(db: Session, p: Plan, today: date) -> DataAnswer:
     when = f.get("label", "the last 30 days")
     how = [{"endpoint": "/v1/insider-transactions", "parameters": {
         k: v for k, v in {"type": f.get("type"), "since": s.since.isoformat(),
-                          "until": today.isoformat(), "min_value": f.get("min_value"),
+                          "until": s.until.isoformat(), "min_value": f.get("min_value"),
                           "title": ",".join(f.get("titles", [])) or None,
                           "role": "director" if f.get("roles") else None,
                           "cluster": True if f.get("cluster") else None}.items()
@@ -736,12 +773,18 @@ def _private_raises(db: Session, p: Plan, today: date) -> DataAnswer:
 # ---- intents -------------------------------------------------------------------------------
 
 
+def _dates(p: Plan, today: date) -> tuple[date, date]:
+    """The plan's window: its own dates (a named year), else the last p.days days to today."""
+    return p.since or today - timedelta(days=p.days), p.until or today
+
+
 def _ipos(db: Session, p: Plan, today: date) -> DataAnswer:
-    since = today - timedelta(days=p.days)
+    since, until = _dates(p, today)
     rows = db.scalars(
         select(MartCompany)
         .where(
             MartCompany.ipo_prospectus_date >= since,
+            MartCompany.ipo_prospectus_date <= until,
             MartCompany.first_registration_date.is_not(None),
             MartCompany.first_registration_date
             >= MartCompany.ipo_prospectus_date - timedelta(days=730),
@@ -803,10 +846,10 @@ def _ipos(db: Session, p: Plan, today: date) -> DataAnswer:
 
 
 def _filers(db: Session, p: Plan, today: date) -> DataAnswer:
-    since = today - timedelta(days=p.days)
+    since, until = _dates(p, today)
     filed = (
         select(Filing.cik, func.max(Filing.filing_date).label("last"), func.count().label("n"))
-        .where(Filing.form_type == p.form, Filing.filing_date >= since)
+        .where(Filing.form_type == p.form, Filing.filing_date >= since, Filing.filing_date <= until)
         .group_by(Filing.cik)
         .subquery()
     )
@@ -844,16 +887,22 @@ def _filers(db: Session, p: Plan, today: date) -> DataAnswer:
 
 
 def _filing_count(db: Session, p: Plan, today: date) -> DataAnswer:
-    since = today - timedelta(days=p.days)
+    since, until = _dates(p, today)
     first_month = since.replace(day=1)
     filings, companies = db.execute(
         select(
             func.coalesce(func.sum(MartFilingActivity.filings), 0),
             func.coalesce(func.max(MartFilingActivity.companies), 0),
-        ).where(MartFilingActivity.form_type == p.form, MartFilingActivity.month >= first_month)
+        ).where(
+            MartFilingActivity.form_type == p.form,
+            MartFilingActivity.month >= first_month,
+            MartFilingActivity.month <= until,
+        )
     ).one()
     exact = db.scalar(
-        select(func.count()).where(Filing.form_type == p.form, Filing.filing_date >= since)
+        select(func.count()).where(
+            Filing.form_type == p.form, Filing.filing_date >= since, Filing.filing_date <= until
+        )
     )
     n = int(exact if exact is not None else filings)
     return DataAnswer(
@@ -1248,14 +1297,16 @@ def _money(v: float | None, currency: str | None = "USD") -> str:
 
 def _when(p: Plan) -> str:
     label = p.window_label
-    return label if label.startswith(("this ", "today", "yesterday")) else f"in {label}"
+    return label if label.startswith(("this ", "today", "yesterday", "from ")) else f"in {label}"
 
 
 def _plural(n: int, one: str, many: str) -> str:
     return one if n == 1 else many
 
 
-def _window(text: str) -> tuple[int, str]:
+def _window(text: str, today: date | None = None) -> tuple[int, str]:
+    """Days back from today and the label for a relative window ("last 30 days", "this year");
+    today is the caller's (C-17: tests pin it), the clock only when none is given."""
     m = _WINDOW.search(text)
     if not m:
         return DEFAULT_WINDOW_DAYS, "the last 6 months"
@@ -1263,7 +1314,7 @@ def _window(text: str) -> tuple[int, str]:
         return (0 if m.group(4).lower() == "today" else 1), m.group(4).lower()
     if m.group(3):
         # "This year" starts on January 1, "this week" on Monday.
-        unit, today = m.group(3).lower(), date.today()
+        unit, today = m.group(3).lower(), today or date.today()
         start = {
             "week": today - timedelta(days=today.weekday()),
             "month": today.replace(day=1),
