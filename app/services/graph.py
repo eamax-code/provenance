@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.db.models import (
     BeneficialOwner,
     Company,
+    CoverSecurity,
     Filing,
     Filing13F,
     Form25Notice,
@@ -28,6 +29,7 @@ from app.db.models import (
     NportHolding,
     Subsidiary,
 )
+from app.services import cover_securities as cs
 from app.services.sec_client import filing_index_url
 
 MAX_LIMIT = 300
@@ -56,6 +58,7 @@ _ID = re.compile(
     r"^(?:company:(?P<company>\d{1,10})|person:(?P<person>\d{1,10})|"
     r"fund:(?P<fund>\d{1,10}|S\d{9})|security:(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)|"
     r"security:(?P<f25cik>\d{1,10}):(?P<f25acc>\d{10}-\d{2}-\d{6})|"
+    r"security:(?P<clscik>\d{1,10}):cls:(?P<clskey>[A-Za-z0-9-]{1,64})|"
     r"place:(?P<place>[A-Z]{2}(?:-[A-Z0-9]{1,3})?)|nonprofit:(?P<np>us:\d{9}|ca:\d{9}RR\d{4})|"
     r"org:(?P<orgcik>\d{1,10})(?::(?P<orgpos>\d{1,5}))?)$"
 )
@@ -123,6 +126,7 @@ class Ctx:
         self._ins: dict[str, list] = {}
         self._bo: dict[str, list] = {}
         self._f25: dict[str, list] = {}
+        self._cover: dict[tuple, tuple] = {}  # (cik, as_of) -> 12(b) classes, matched Form 25s
         self._named: dict[str, Company] = {}
         self._np_by_ein: dict[str, list] = {}
         self._own: dict[str, list] = {}  # owner CIK -> insider rows (people, orgs, managers)
@@ -464,6 +468,11 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
                 "label": li.short_name or li.isin,
                 "attrs": {"isin": li.isin},
             }
+        if g.get("clscik"):
+            cls = cover_class(ctx, _cik(g["clscik"]), node_id)
+            if cls is None:
+                raise NodeNotFound(node_id)
+            return cover_security_node(cls)
         n = db.get(Form25Notice, g["f25acc"])
         if n is None or n.cik != _cik(g["f25cik"]):
             raise NodeNotFound(node_id)
@@ -484,12 +493,10 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
 # rule 12d2-2(a)(1)-(4): the class was called for redemption, redeemed or paid at maturity,
 # substituted (a merger or conversion) or its rights extinguished; (b) exchange removal and (c)
 # issuer withdrawal are delistings only, and the security still exists (PM SME, 10 Dec)
-_CEASED = re.compile(r"12d2-2\s*\(a\)\s*\([1-4]\)")
-
-
 def class_ceased(n: Form25Notice) -> bool:
-    """A Form 25 that ends the security itself, not only its listing."""
-    return bool(n.rule_provision and _CEASED.search(n.rule_provision))
+    """A Form 25 that ends the security itself, not only its listing (cover_securities.ceased:
+    one rule for the Form 25 classes and the 12(b) cover classes)."""
+    return cs.ceased(n.rule_provision)
 
 
 def f25_issues_edge(n: Form25Notice, source: str, target: str) -> dict | None:
@@ -503,6 +510,80 @@ def f25_issues_edge(n: Form25Notice, source: str, target: str) -> dict | None:
         return None
     cite = citation(n.cik, n.accession_number, n.form_type, n.filing_date)
     return edge("issues", source, target, cite, since=n.filing_date, last_seen=n.filing_date)
+
+
+def cover_classes(ctx: Ctx, cik: str, as_of: date | None) -> tuple[list, set[str]]:
+    """(12(b) classes, accessions of the Form 25s matched to one) from a company's 10-K and 10-Q
+    covers and Form 25s filed by as_of (G-1g; app/services/cover_securities.py). as_of None
+    reads them all (history: every span)."""
+    key = (cik, as_of)
+    if key not in ctx._cover:
+        q = select(CoverSecurity).where(CoverSecurity.cik == cik)
+        n = select(Form25Notice).where(Form25Notice.cik == cik)
+        if as_of:
+            q = q.where(CoverSecurity.filed_date <= as_of)
+            n = n.where(Form25Notice.filing_date <= as_of)
+        covers: dict[str, dict] = {}
+        for r in ctx.db.scalars(q.order_by(CoverSecurity.accession_number, CoverSecurity.context)):
+            c = covers.setdefault(r.accession_number, {
+                "accession_number": r.accession_number, "form_type": r.form_type,
+                "filed_date": r.filed_date, "classes": []})  # fmt: skip
+            c["classes"].append((r.title, r.symbol, r.exchange))
+        notices = list(ctx.db.scalars(n.order_by(Form25Notice.filing_date)))
+        # the 15-month rule: the issuer's periodic reports, and the day its filing list is known
+        # whole to (its last fetch, or as_of if earlier)
+        rq = select(Filing.filing_date).where(Filing.cik == cik,
+                                              Filing.form_type.in_(cs.REPORT_FORMS),
+                                              Filing.filing_date.is_not(None))  # fmt: skip
+        if as_of:
+            rq = rq.where(Filing.filing_date <= as_of)
+        fetched = ctx.db.scalar(select(Company.last_successful_fetch_at).where(Company.cik == cik))
+        known = fetched.date() if fetched else None
+        if known and as_of:
+            known = min(known, as_of)
+        classes, unmatched = cs.class_history(cik, list(covers.values()), notices, citation,
+                                              reports=list(ctx.db.scalars(rq)),
+                                              known_through=known)  # fmt: skip
+        left = {x.accession_number for x in unmatched}
+        ctx._cover[key] = (classes, {x.accession_number for x in notices} - left)
+    return ctx._cover[key]
+
+
+def cover_class(ctx: Ctx, cik: str, node_id: str):
+    """The class as the covers filed by the request's date show it (its title and symbols then:
+    never a later rename)."""
+    return next((c for c in cover_classes(ctx, cik, ctx.as_of)[0] if c.id == node_id), None)
+
+
+def cover_security_node(cls) -> dict:
+    return {
+        "id": cls.id,
+        "kind": "security",
+        "label": cls.title,
+        "attrs": {"classes": [cls.category] if cls.category else [], "symbol": cls.symbol,
+                  "symbols": [{"symbol": sym, "from": a.isoformat(), "to": b.isoformat()}
+                              for sym, a, b in cls.symbols],
+                  "source": "12(b) cover"},
+    }  # fmt: skip
+
+
+def cover_issues_edge(cik: str, cls, sp) -> dict:
+    """issues from the 12(b) covers (G-1g): since the first cover listing the class, until a
+    Form 25's effective date when one filed by the date ends it; cited to the last cover that
+    listed it, last_seen its filed date."""
+    return edge("issues", f"company:{cik}", cls.id, sp.last_cite, since=sp.frm, until=sp.to,
+                last_seen=sp.last_listed, symbol=cls.symbol)  # fmt: skip
+
+
+def cover_listed_edge(cls, sp) -> dict:
+    """listed_on place:US, one edge per exchange the covers name (its id carries the MIC, else
+    the exchange as tagged), with the exchange as tagged, its MIC and the symbol."""
+    mic = cs.mic_of(sp.exchange)
+    e = edge("listed_on", cls.id, "place:US", sp.last_cite, since=sp.frm, until=sp.to,
+             last_seen=sp.last_listed, exchange=sp.exchange, mic=mic,
+             symbol=cls.symbol)  # fmt: skip
+    e["id"] += "@" + (mic or sp.exchange)
+    return e
 
 
 def security_f25_node(n: Form25Notice) -> dict:
@@ -1019,6 +1100,11 @@ def series_holdings(ctx: Ctx, series_id: str, me: str) -> list:
 
 def securities_of(ctx: Ctx, c: Company) -> list:
     out = []
+    classes, matched = cover_classes(ctx, c.cik, ctx.as_of)
+    for cls in classes:  # the 12(b) classes its covers list (G-1g)
+        sp = next((s for s in cls.spans if cs.in_force(s, ctx.today)), None)
+        if sp is not None:
+            out.append((cover_issues_edge(c.cik, cls, sp), cover_security_node(cls)))
     if c.cik in ctx._pre:
         notices = ctx._f25[c.cik]
     else:
@@ -1027,6 +1113,8 @@ def securities_of(ctx: Ctx, c: Company) -> list:
             q = q.where(Form25Notice.filing_date <= ctx.as_of)
         notices = ctx.db.scalars(q.order_by(Form25Notice.filing_date.desc()))
     for n in notices:
+        if n.accession_number in matched:  # it ended a cover class above
+            continue
         nb = security_f25_node(n)
         e = f25_issues_edge(n, f"company:{c.cik}", nb["id"])
         if e is not None:
@@ -1279,7 +1367,18 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
             by["activist_stake"] = stakes_by(ctx, _cik(key), node["id"])
         order.update(holds="value_usd as filed", fund_holds="value_usd as filed")
     elif kind == "security":
-        if g.get("isin"):
+        if g.get("clscik"):
+            cik = _cik(g["clscik"])
+            comp = ctx.companies([cik]).get(cik)
+            cls = next((x for x in cover_classes(ctx, cik, ctx.as_of)[0]
+                        if x.id == node["id"]), None)  # fmt: skip
+            if comp is not None and cls is not None:
+                sp = next((s for s in cls.spans if cs.in_force(s, ctx.today)), None)
+                if sp is not None:
+                    by["issues"] = [(cover_issues_edge(cik, cls, sp), company_node(comp))]
+                by["listed_on"] = [(cover_listed_edge(cls, s), place_node("US"))
+                                   for s in cls.listed if cs.in_force(s, ctx.today)]  # fmt: skip
+        elif g.get("isin"):
             lis = _listings(ctx, ListedInstrument.isin == g["isin"])
             out = []
             for li in lis:

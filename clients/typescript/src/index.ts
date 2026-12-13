@@ -1966,6 +1966,7 @@ export interface KnowledgeGraphSpan {
   to_basis: string | null;
   from_basis: string | null;
   ended_on?: string | null;
+  last_listed?: string | null;
 }
 
 export interface LatestFilingCard {

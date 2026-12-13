@@ -437,6 +437,30 @@ class CompanyAuditor(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class CoverSecurity(Base):
+    """One class of securities a 10-K or 10-Q cover lists as registered under Section 12(b)
+    (ticket G-1g, PM 13 Dec 2026): dei:Security12bTitle with the TradingSymbol and
+    SecurityExchangeName of the same context, as tagged, from the SEC's Financial Statement and
+    Notes data sets. A multi-class filer tags each class on a class-of-stock dimension
+    (`class_member`); a single class is untagged (null). The graph reads the spans from these
+    rows (app/services/cover_securities.py)."""
+
+    __tablename__ = "cover_securities"
+    __table_args__ = (Index("ix_cover_securities_cik_filed", "cik", "filed_date"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    context: Mapped[str] = mapped_column(Text, primary_key=True)  # the XBRL context of the class
+    cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    form_type: Mapped[str] = mapped_column(Text, nullable=False)
+    filed_date: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    class_member: Mapped[str | None] = mapped_column(Text, nullable=True)  # the dimension, if any
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    symbol: Mapped[str | None] = mapped_column(Text, nullable=True)  # as tagged
+    exchange: Mapped[str | None] = mapped_column(Text, nullable=True)  # as tagged
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class RegistrantSuccession(Base):
     """A company that continues under a new registrant (launch plan K-05), such as a new
     holding company. Facts stay under the CIK that filed them; readers join at query time."""

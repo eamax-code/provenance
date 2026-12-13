@@ -45,7 +45,7 @@ Ids are typed, `kind:key`:
 | `company` | `company:0000320193` (10-digit CIK) | the company's name |
 | `person` | `person:0001214156` (a reporting owner's CIK) | the name as filed |
 | `fund` | `fund:0001067983` (a 13F manager's CIK) or `fund:S000002277` (an N-PORT series) | the name as filed |
-| `security` | `security:US0378331005` (ISIN), or `security:0000320193:0001354457-26-001062` (the class a Form 25 names: issuer CIK and the Form 25's accession number) | the class or instrument as filed |
+| `security` | `security:US0378331005` (ISIN); `security:0000320193:cls:AAPL` (a Section 12(b) class the company's 10-K and 10-Q covers list: issuer CIK and the class's symbol with separators stripped, or `t-` and its title when the covers give no symbol); or `security:0000320193:0001354457-26-001062` (a class only a Form 25 names: issuer CIK and the Form 25's accession number) | the class or instrument as filed (a cover class: its latest title; attrs `symbol`, `classes`) |
 | `place` | `place:US-CA`, `place:CA-ON`, `place:GB` | the state, province or country |
 | `nonprofit` | `nonprofit:us:530196605`, `nonprofit:ca:118961838RR0001` | the legal name |
 | `org` | `org:0001336528` (an organization with an SEC CIK that is not a company here, such as a 13D/G filer) or `org:0000320193:<n>` (a subsidiary in that parent's Exhibit 21 lists, when it matches no company: n is its position in the latest list; a name only in older lists is numbered after the latest list's last position, most recent list first, so one subsidiary has one id on every date. A new list renumbers; stable name-based ids are ticket G-1e) | the name as filed or listed |
@@ -82,8 +82,8 @@ Ids are typed, `kind:key`:
 | `fund_holds` | fund (N-PORT series) → company | N-PORT holdings matched to the issuer | it is in the series' latest N-PORT report filed by `as_of`, when that report's `report_date` is within 400 days of `as_of` (an older report is no longer in force); attrs `report_date`, `balance` and `value_usd` as filed. From a series (`fund:S…`), its latest report holds, without the 400-day window |
 | `subsidiary_of` | company or org → company | Exhibit 21 | it is listed in the parent's latest Exhibit 21 filed by `as_of`; attrs `jurisdiction` as listed |
 | `activist_stake` | person, company or fund → company | Schedules 13D and 13G | per filer, its latest 13D/G for the issuer filed by `as_of` reports a stake at or above 5% (as `beneficial_owners.holders` groups them); the holder is as that schedule names it (its CIK and type), so a holder named as an adviser and later as an individual changes node; attrs `form`, `percent` as filed |
-| `issues` | company → security | Form 25 (a removed class), international listings (by LEI) | listings: admitted on or before `as_of` and not terminated by it. Form 25 (rule 12d2-2): the Form 25 is the first filing we hold that names its class, so the class is shown from its filed date (`since`), never before it. Under (b) exchange removal, (c) issuer withdrawal, an issuer-filed Form 25 or no provision, the security still exists: in force from the filed date, `until` null. Under (a)(1)–(4) (the class called for redemption, redeemed or paid at maturity, substituted in a merger or conversion, or its rights extinguished) the class had ceased by the filing that first names it: no edge on any date (the Form 25 stays on the filings and securities pages). Real spans before a delisting come with ticket G-1g (the 10-K/10-Q cover's 12(b) classes) |
-| `listed_on` | security → place (the venue's country) | international listings | admitted on or before `as_of` and not terminated by it; attrs `mic`, `symbol`. A Form 25 gives no `listed_on`: the listing it removes was never shown by an earlier filing we hold (G-1g). A delisting takes effect 10 days after the Form 25 is filed (12d2-2(d)(1)) |
+| `issues` | company → security | 10-K and 10-Q covers (their Section 12(b) classes, 2021 on), Form 25 (a removed class no cover lists), international listings (by LEI) | cover classes (G-1g, below): registered under Section 12(b) as the company's covers filed by `as_of` list it; `since` the first cover listing it, `until` a Form 25's effective date when one filed by `as_of` ends the class, or the day 15 months after the issuer's last periodic report when none followed by `as_of`, `last_seen` the last cover listing it; cited to that cover; attr `symbol`. Listings: admitted on or before `as_of` and not terminated by it. Form 25 classes no cover lists (rule 12d2-2): the Form 25 is the first filing we hold that names its class, so the class is shown from its filed date (`since`), never before it. Under (b) exchange removal, (c) issuer withdrawal, an issuer-filed Form 25 or no provision, the security still exists: in force from the filed date, `until` null. Under (a)(1)–(4) (the class called for redemption, redeemed or paid at maturity, substituted in a merger or conversion, or its rights extinguished) the class had ceased by the filing that first names it: no edge on any date (the Form 25 stays on the filings and securities pages) |
+| `listed_on` | security → place (the venue's country) | 10-K and 10-Q covers (a cover class's exchange), international listings | cover classes: one edge per exchange the covers name (its id ends `@` and the MIC, else the exchange as tagged), in force from the first cover naming that exchange; attrs `exchange` (as tagged), `mic` (a fixed map of the 12(b) exchanges, null when unknown), `symbol`. Listings: admitted on or before `as_of` and not terminated by it; attrs `mic`, `symbol`. A delisting takes effect 10 days after the Form 25 is filed (12d2-2(d)(1)) |
 | `located_in` | company → place | the business address on the company's filings | current address only, not point-in-time: `point_in_time: false` on the edge; shown once the company has a periodic filing (10-K, 10-Q, 20-F, 40-F, 8-K and amendments) filed by `as_of` |
 | `same_ein` | company ↔ nonprofit | the EIN on the company's filings and the IRS file | no dates; shown once the company has a periodic filing filed by `as_of`, as `located_in` |
 
@@ -120,7 +120,9 @@ force around the node, each with its `spans`.
   except for 13F holdings, where `from` = max(the quarter's 45-day deadline, the filed date)
   (a quarter is in force from its deadline; `citation_from` is still the filing), and for
   `located_in` and `same_ein`, where it is the company's first periodic filing held. A Form 25
-  class starts at the Form 25's filed date (`first_loaded`).
+  class starts at the Form 25's filed date (`first_loaded`). A cover class starts at the first
+  cover listing it: `first_loaded` on the company's first cover held (2021 for most: the class
+  may be older), else `filing`.
 - `from_basis` (10 Dec) says what `from` rests on:
   - `"filing"`: a filing shows the start. Either an earlier filing we hold of the same kind did
     not show it (the same 13F manager's or N-PORT series' earlier report, an earlier Exhibit 21,
@@ -146,6 +148,98 @@ force around the node, each with its `spans`.
 With the model off (production at launch, PM 14 Dec), 8-K-based ends (R1-R3) cover filings up to
 the data date; later roles end by the Section 16 box or the two-year rule. A rules-only reader of
 item 5.07 in the live 8-K job is ticket 21 (.scratch/backlog/issues/21-rules-only-5-07-reader.md).
+
+Section 12(b) classes from 10-K and 10-Q covers (G-1g, PM 13-14 Dec;
+`app/services/cover_securities.py`). Since 2019 a 10-K or 10-Q cover tags each class registered
+under Section 12(b) of the Exchange Act (`dei:Security12bTitle`, with the `TradingSymbol` and
+`SecurityExchangeName` of the same class); they are read from the SEC's Financial Statement and
+Notes data sets, 2021 on (originals only: an amendment restates part of a report), loaded with
+`scripts/load_cover_securities.py`: the covers run to the latest data set loaded (the data date),
+and later covers come with the next load, as for auditors and segments. A Form 25 filed after the
+data date still ends a class once the daily connections job has read it (`form25.load`).
+- `issues` here means registered under Section 12(b) as the covers list it. Its end means the
+  class left the 12(b) cover, a Form 25 ended it, or the issuer stopped filing periodic reports.
+  An end with `to_basis` `not_on_two_covers` or `fifteen_months_without_report` does not mean
+  the security ceased to exist: a delisted class can still trade over the counter or be
+  registered under Section 12(g).
+- A class ends when two consecutive covers that list at least one 12(b) class both omit it:
+  `to` is the second omitting cover's filed date, `to_basis` `"not_on_two_covers"`,
+  `ended_on` null (an omission states no date), and each span carries `last_listed`, the filed
+  date of the last cover that listed it. A cover with no 12(b) class ends nothing. One omitted
+  cover, then listed again, is no end: measured 14 Dec, 2.28% of spans had a one-cover gap as
+  tagged and 1.55% after normalising symbols, mostly a class left off one form type's cover;
+  the two-cover rule removes them. The cost: a class that really leaves the cover without a
+  Form 25 ends one cover late.
+- A Form 25 (rule 12d2-2) matched to the class: under (a)(1)–(4) (the class ceased) it ends
+  `issues` and `listed_on` on its effective date, filed + 10 days, `to_basis` `"filing"`; under
+  (b), (c), an issuer's Form 25 or no provision (a delisting only) it ends only the `listed_on`
+  run on the exchange it names (else the open one), and `issues` then ends by the two-cover rule
+  when the class leaves the cover. Whichever end comes first holds. An exchange transfer shows
+  one `issues` span and two `listed_on` runs.
+- Matching a Form 25 to a class (PM, 14 Dec, after a census failed: on 226 risky Form 25s read
+  blind from the filings, the earlier, finer matching disagreed on 39, ending a class that had
+  not ended on 9). A Form 25 ends a class only when:
+  - its description states a symbol the class has had (three characters or more), which ends
+    every open class with that symbol; or
+  - its description names one class (not a list: no semicolon, "&", list marker, or comma or
+    "and" before another class word or rate) and exactly one open class agrees with it: of a
+    category the description names (`form25.classify`; a cover title's category is its head
+    noun, the last class word before the first comma, semicolon or parenthesis once a part's
+    description is set aside: "Warrants for Common Stock" are warrants, "Class A ordinary
+    shares included as part of the units" are common, a fund named anywhere is a fund), and
+    whose rate, maturity year, full maturity date and series agree with the description when
+    both state one ("8 3/4%" is 8.750%; "Due 22" is 2022; "Class C" and "Series C" are one
+    designator). When the description's own head noun names a category, that class must be of
+    it ("Common Share Purchase Rights" name rights, never the common stock); this check only
+    removes an end.
+  Otherwise it ends none: the class is left to the two-cover and 15-month rules, and the Form 25
+  keeps its own `security:{cik}:{accession}` node as before. A cover filed the same day as a
+  Form 25 is read first. Measured on the census (226 Form 25s, 356 class ends in the blind
+  reading): this matching makes 117 of those ends and 0 that the reading does not; of the 239
+  it leaves, 79 end by the 15-month rule, 62 by the two-cover rule and 27 by another filed end,
+  6 were already closed, and 65 are open at the data date (22 classes the issuer's later covers
+  still list, 43 awaiting the issuer's next covers). Across the Form 25s filed 2021 on by
+  issuers with covers, 2,809 of 4,164 end a cover class.
+- No periodic report for 15 months (PM, 14 Dec): when the issuer has filed no 10-K or 10-Q (or
+  10-KT, 10-QT, an amendment of one, or a 20-F or 40-F) for 15 months after its last one filed
+  by `as_of`, every open class and `listed_on` run ends on that day: `to` is the last report's
+  filed date plus 15 months, `to_basis` `"fifteen_months_without_report"`, `citation_to` and
+  `ended_on` null, `last_listed` kept. A delisted, liquidated or deregistered issuer files no
+  more covers, and without this its classes would stay issued and listed for ever. The reports
+  come from the issuer's EDGAR filing list as last fetched; the rule never fires past that fetch
+  or past `as_of`, so it is causal. A Form 25 effective earlier ends the class first; a later
+  cover starts the class again (`from_basis` `"filing"`). Measured 14 Dec: 2,482 such ends on
+  2,477 classes of 1,305 issuers; a hand check of 10 drawn at random against the live EDGAR
+  filing lists found all 10 right (no 10-K or 10-Q in the window, the right last report; after
+  it the issuers filed a Form 15, a Form 25, merger filings or late-filing notices). The
+  Financial Statement data sets cover every month 2021-01 to 2026-10, and no 15-month end has
+  a cover from them inside its window.
+- One class whatever the symbol's spelling (separators stripped: `CP/40` and `CP40`); a cover
+  that tags only the title takes the symbol an earlier cover gave that title.
+- Ticker changes (PM, 14 Dec): a class is renamed, not ended, only when on one cover exactly one
+  open class of a title and category is missing and exactly one new symbol with the same title
+  and category appears (Ball: `BLL` to `BALL`). It keeps one span and its first node id; the
+  node's attrs give `symbol` (the latest) and `symbols`, each `{symbol, from, to}` by the covers
+  that tagged it. A Form 25 reaches the class by any symbol it has had. Every other change is an
+  end and a new class: two or more candidates on either side, or a title that changes with the
+  symbol (Crane's `CR` to `CXT`).
+- `listed_on`: one run per exchange the cover names for the class (Abbott lists ABT on NYSE and
+  the Chicago exchange at once: two runs). A cover naming the class only on other exchanges ends
+  a run on its filed date; a cover listing the class without an exchange is an omission of every
+  run (the two-cover rule). A delisting Form 25 ends the run on the exchange it names; one naming
+  no exchange ends the open run when there is one, and none when there are several.
+- A symbol tagged on classes of different titles on one cover (Microsoft tags its common stock
+  and every note "MSFT") names none of them; they are keyed by title. A title "None" or "N/A" is
+  no class. A span that would end on or before the day it starts (two covers of one date) is
+  not shown.
+- What the covers cannot show, stated as such: a class a filer lists on its 10-K covers only
+  shows one span a year (the 10-Q covers omit it twice); a class stays open after a company's
+  last cover held until a Form 25 matched to it, two omitting covers or the 15-month rule ends
+  it, so a Form 25 the matching leaves ends its class late (by the census, up to two covers or
+  15 months late) and an issuer still filing reports without 12(b) covers keeps it open; a
+  ticker change whose title also changes is an end and a new class (Ekso to CHRN; 67
+  same-title starts left unmerged across 2021-2026). Form 25 descriptions are kept to 1,000
+  characters, so a long list can lose its last classes (3 Form 25s).
 
 Ends an 8-K states (G-1d part 2, PM 11 Dec; `app/services/filed_ends.py`), each `to_basis`
 `filing` citing that 8-K, each person matched to the issuer's Form 3/4/5 owners by exact first and
@@ -193,6 +287,8 @@ last name (unmatched or ambiguous: no end):
 | `filing` | a filing shows the end: an 8-K item 5.02 departure, the next 13F or N-PORT report without the position, the next Exhibit 21 without the name, a 13D/G below 5% | that filing |
 | `no_longer_subject` | an insider role (officer, director or 10% owner) ended by an original Form 4 or 5 of its owner at the issuer that ticks "no longer subject to Section 16" (G-1d, 11 Dec; Form 3 has no such box, and none of the 78,827 Form 3 rows in the data sets carries one). The box ends every role the owner held there. `to` is that filing's date: the box says the status had ended by then, not when, so a client says "ended by <date>". A box on an amendment (4/A, 5/A) ends nothing: an amendment restates an earlier filing, and its box ticks are contradicted within a year 37.5% of the time (123 of 328), against 4.15% on originals. About 1 in 20 box ends is followed within a year by a filing from the same person showing the role again; that filing reopens the role as a new span (officer 5.35%, director 2.92%, 10% owner 4.82%; originals, the 20 quarterly insider data sets 2021q4–2026q3) | that filing |
 | `two_years_without_filing` | an insider role with no departure on file; it is shown through the day two years after its last filing, and `to` is the day after | null |
+| `not_on_two_covers` | a 12(b) class two consecutive 10-K or 10-Q covers omit; `to` is the second omitting cover's filed date | that cover |
+| `fifteen_months_without_report` | a rule end: the 12(b) class's issuer filed no periodic report for 15 months after its last one; `to` is that report's filed date plus 15 months | null |
 | `not_reported` | a rule end, not a filed one: the 13F manager filed no holdings report for the quarter in force by its 45-day deadline (`to` is the deadline; a late report restarts the edge on its filed date), or the N-PORT series' latest report left the 400-day window (`to` is `report_date` plus 401 days). A client shows it as a gap, not an exit | null |
 
 - 13F and N-PORT: consecutive periods merge into one span, and a gap opens a new one. For an
@@ -229,7 +325,7 @@ last name (unmatched or ambiguous: no end):
   - N-PORT: the same rule, by series and report quarter, with `from_filed`.
   - insiders and Exhibit 21: their first filing held for that company;
   - `activist_stake`: the first 13D/G held for that company;
-  - `issues`: the first Form 25 held for that company.
+  - `issues`: the first 10-K or 10-Q cover, or Form 25, held for that company.
 - Plain and history agree (10 Dec): on any date, the history's edges in force equal the plain
   (`as_of`) response's edges, when no cap binds. Every rule above is read the same way by both:
   the 13F quarter, the N-PORT window, a role's two years and departures, stakes per

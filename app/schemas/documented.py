@@ -2925,8 +2925,10 @@ class KnowledgeGraphSpan(_Documented):
     citation_from: KnowledgeGraphCitation | None
     citation_to: KnowledgeGraphCitation | None
     to_basis: str | None = Field(
-        description="filing, no_longer_subject, two_years_without_filing or not_reported; null "
-        "while in force"
+        description="filing, no_longer_subject, two_years_without_filing, not_reported, "
+        "not_on_two_covers (a 12(b) class two consecutive covers omit) or "
+        "fifteen_months_without_report (a 12(b) class whose issuer filed no 10-K or 10-Q for 15 "
+        "months); null while in force"
     )
     from_basis: str | None = Field(
         description="filing (a filing shows the start) or first_loaded (in the first filing held, "
@@ -2936,6 +2938,11 @@ class KnowledgeGraphSpan(_Documented):
         None,
         description="the end date a filing states (an effective or meeting date) when it is "
         "earlier than `to`, the day the filings first showed the end; null otherwise",
+    )
+    last_listed: str | None = Field(
+        None,
+        description="issues from 12(b) covers only: the filed date of the last cover that listed "
+        "the class",
     )
 
 
@@ -2976,8 +2983,8 @@ class KnowledgeGraphNeighborhoodResponse(_Documented):
     coverage: dict[str, dict[str, str | None]] | None = Field(
         None,
         description="History mode: where each edge kind's history starts (from: a period for 13F "
-        "and N-PORT, with from_filed, the first filed date loaded; for issues, the first Form 25 "
-        "held)",
+        "and N-PORT, with from_filed, the first filed date loaded; for issues, the first 10-K or "
+        "10-Q cover, or Form 25, held)",
     )
     nodes: list[KnowledgeGraphNode]
     edges: list[KnowledgeGraphEdge]

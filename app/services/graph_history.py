@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from app.db.models import (
     BeneficialOwner,
     Company,
+    CoverSecurity,
     Filing13F,
     Form25Notice,
     InsiderFiling,
@@ -863,12 +864,33 @@ def series_history(ctx: G.Ctx, series_id: str, me: str) -> tuple[list, date | No
 # -- the rest: Form 25, address, EIN --------------------------------------------------------
 
 
-def securities_history(ctx: G.Ctx, c: Company) -> list:
-    """Form 25 classes from their filed date (first_loaded), as the plain response shows them
-    (graph.f25_issues_edge: no look-ahead; a class that ceased under 12d2-2(a) has no span)."""
+def cover_spans(spans) -> list[dict]:
+    """A 12(b) class's spans (G-1g), each with last_listed: the filed date of the last cover that
+    listed it."""
     out = []
+    for sp in spans:
+        x = span(sp.frm, sp.to, sp.cite_from, sp.cite_to, sp.to_basis, sp.from_basis)
+        x["last_listed"] = sp.last_listed.isoformat() if sp.last_listed else None
+        out.append(x)
+    return out
+
+
+def securities_history(ctx: G.Ctx, c: Company) -> list:
+    """The 12(b) classes its 10-K and 10-Q covers list, every span (G-1g); then the Form 25
+    classes no cover class took, from their filed date (first_loaded), as the plain response
+    shows them (graph.f25_issues_edge: no look-ahead; a class that ceased under 12d2-2(a) has no
+    span)."""
+    out = []
+    classes, matched = G.cover_classes(ctx, c.cik, None)
+    for cls in classes:
+        e = dict(G.cover_issues_edge(c.cik, cls, cls.spans[-1]))
+        e["spans"] = cover_spans(cls.spans)
+        e["since"] = e["until"] = e["last_seen"] = None
+        out.append((e, G.cover_security_node(cls)))
     for n in ctx.db.scalars(select(Form25Notice).where(Form25Notice.cik == c.cik)
                             .order_by(Form25Notice.filing_date.desc())):  # fmt: skip
+        if n.accession_number in matched:
+            continue
         nb = G.security_f25_node(n)
         e = G.f25_issues_edge(n, f"company:{c.cik}", nb["id"])
         if e is not None:
@@ -986,8 +1008,12 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = N
             by["fund_holds"], d = fund_holders_history(ctx, cik)
             cov("fund_holds", d)
             by["issues"] = securities_history(ctx, c)
-            cov("issues", ctx.db.scalar(select(func.min(Form25Notice.filing_date)).where(
-                Form25Notice.cik == c.cik)))  # the first Form 25 held  # fmt: skip
+            firsts = [d for d in (
+                ctx.db.scalar(select(func.min(CoverSecurity.filed_date)).where(
+                    CoverSecurity.cik == c.cik)),
+                ctx.db.scalar(select(func.min(Form25Notice.filing_date)).where(
+                    Form25Notice.cik == c.cik))) if d is not None]  # fmt: skip
+            cov("issues", min(firsts) if firsts else None)  # the first cover or Form 25 held
             by["located_in"] = timeless(ctx, G.located(ctx, c))
             by["same_ein"] = timeless(ctx, G.same_ein(ctx, c))
             order.update(holds="value_usd as filed (largest in any span)",
