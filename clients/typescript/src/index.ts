@@ -3899,6 +3899,7 @@ export interface PublicPlan {
   max_watchlist_columns: number;
   forecasts: boolean;
   support: string;
+  type_watches?: boolean;
   features: Array<string>;
 }
 

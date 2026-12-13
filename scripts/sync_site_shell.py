@@ -187,22 +187,27 @@ def out_of_date() -> list[str]:
 
 
 def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _generated import Writer, add_args  # the guard: no write over uncommitted work
+
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true", help="report pages that are out of date")
+    add_args(ap)  # a page someone is editing needs --allow-dirty: the shell regions are rewritten
     args = ap.parse_args()
     if args.check:
         stale = out_of_date()
         for p in stale:
             print(f"out of date: site/{p}")
         return 1 if stale else 0
-    found = parts()
+    found, changed = parts(), {}
     for p in PAGES:
         path = SITE / p
         before = path.read_text()
         after = render(before, found, p)
         if after != before:
-            path.write_text(after)
-            print(f"updated site/{p}")
+            changed[path] = after
+    for path in Writer.from_args(SITE.parent, args).write_all(changed):
+        print(f"updated {path}")
     return 0
 
 

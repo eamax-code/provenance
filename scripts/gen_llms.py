@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+from _generated import Writer, add_args  # noqa: E402  (scripts/ is on the path)
 
 
 def build() -> tuple[str, str]:
@@ -29,6 +31,7 @@ def build() -> tuple[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="exit 1 when a file is out of date")
+    add_args(ap)
     args = ap.parse_args()
     llms, full = build()
     targets = {ROOT / "site" / "llms.txt": llms, ROOT / "site" / "llms-full.txt": full}
@@ -37,9 +40,8 @@ def main() -> int:
         for p in stale:
             print(f"out of date: {p.relative_to(ROOT)} (run scripts/gen_llms.py)")
         return 1 if stale else 0
-    for p in stale:
-        p.write_text(targets[p])
-        print(f"wrote {p.relative_to(ROOT)}")
+    for p in Writer.from_args(ROOT, args).write_all({p: targets[p] for p in stale}):
+        print(f"wrote {p}")
     return 0
 
 

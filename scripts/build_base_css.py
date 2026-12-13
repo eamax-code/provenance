@@ -62,13 +62,22 @@ def build() -> str:
 
 
 def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import argparse
+
+    from _generated import Writer, add_args  # the guard: no write over uncommitted work
+
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--check", action="store_true")
+    add_args(ap)
+    args = ap.parse_args()
     out, path = build(), SITE / "app" / "base.css"
-    if "--check" in sys.argv:
+    if args.check:
         ok = path.exists() and path.read_text() == out
         print("base.css is up to date" if ok else "base.css is stale: run scripts/build_base_css.py")
         return 0 if ok else 1
-    path.write_text(out)
-    print(f"wrote {path.relative_to(SITE.parent)}")
+    for p in Writer.from_args(SITE.parent, args).write_all({path: out}):
+        print(f"wrote {p}")
     return 0
 
 

@@ -11,6 +11,9 @@
 # - Other edits in the working copy stay: a working copy holding other sessions' or held work becomes a
 #   3-way merge of (HEAD, working copy, landed file); a conflict stops before the commit and changes
 #   nothing (11 Dec: copying a landing file over the working copy lost held hunks once).
+# - Never cp a generated or landing copy into the shared tree first (13 Dec: that erased a peer's
+#   hunks before this script ran, and the merge had nothing left to keep). List PATH=SRC here, or
+#   bring files into the working copy with land_generated.sh (docs/operations.md, "Generated files").
 # - After the commit, every landed path in HEAD equals its source byte for byte (exit 1 otherwise).
 #
 # Environment: GATE_ID (required), GATE_STATE_DIR (default ~/.cache/provenance-gate); KEEP_WT="p1 p2"

@@ -485,3 +485,28 @@ def test_coverage_note_in_plain_words_for_readers(client):
     assert ("reader", METRICS_NOTE_READER) in detail
     assert ("developer", b["metrics_note"]) in detail  # the field names stay, for developers
     assert "_pct" not in METRICS_NOTE_READER
+
+
+def test_the_static_plans_file_has_the_api_keys_at_every_level(client):
+    # 13 Dec: /plans.json lacked launch_months and the home page printed "first undefined
+    # months". Same keys as /v1/public/plans at every level, except generated_at (time-varying,
+    # the API's) and source (where the static copy comes from, the file's)
+    import json
+    from pathlib import Path
+
+    _reset()
+    api = client.get("/v1/public/plans").json()
+    static = json.loads((Path(__file__).resolve().parents[2] / "site" / "plans.json").read_text())
+
+    def keys(x, path=""):
+        if isinstance(x, dict):
+            out = set()
+            for k, v in x.items():
+                out |= {f"{path}/{k}"} | keys(v, f"{path}/{k}")
+            return out
+        if isinstance(x, list):
+            return set().union(*(keys(v, f"{path}[]") for v in x)) if x else set()
+        return set()
+
+    assert keys(api) - {"/generated_at"} == keys(static) - {"/source"}
+    assert [p["name"] for p in static["data"]] == [p["name"] for p in api["data"]]

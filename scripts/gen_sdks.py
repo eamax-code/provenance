@@ -431,8 +431,12 @@ def build() -> tuple[str, str]:
 
 
 def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _generated import Writer, add_args  # the guard: no write over uncommitted work
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
+    add_args(ap)
     args = ap.parse_args()
     py, ts = build()
     stale = [p for p, text in ((PY_OUT, py), (TS_OUT, ts))
@@ -441,10 +445,8 @@ def main() -> int:
         for p in stale:
             print(f"stale: {p.relative_to(ROOT)} (run scripts/gen_sdks.py)")
         return 1 if stale else 0
-    for p, text in ((PY_OUT, py), (TS_OUT, ts)):
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
-        print(f"wrote {p.relative_to(ROOT)}")
+    for p in Writer.from_args(ROOT, args).write_all({PY_OUT: py, TS_OUT: ts}):
+        print(f"wrote {p}")
     return 0
 
 

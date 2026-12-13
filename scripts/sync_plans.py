@@ -19,7 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.plans import PLANS, PUBLIC_PLAN_NAMES, public_view  # noqa: E402
+from app.core.plans import (  # noqa: E402
+    LAUNCH_MONTHS,
+    LAUNCH_SIGNUP_WINDOW_MONTHS,
+    LAUNCH_STARTS,
+    PLANS,
+    PUBLIC_PLAN_NAMES,
+    public_view,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _generated import Writer, add_args  # noqa: E402  (scripts/ is on the path)
 
 SITE = ROOT / "site"
 PLANS_JSON = SITE / "plans.json"
@@ -33,7 +43,18 @@ def plans_json() -> str:
         view = public_view(PLANS[name])
         view["keys"] = view.pop("max_keys")
         rows.append(view)
-    return json.dumps({"data": rows, "source": "app/core/plans.py"}, indent=2) + "\n"
+    # every top-level field of /v1/public/plans but generated_at (13 Dec: without launch_months the
+    # home page printed "for your first undefined months"); a test compares the keys
+    from app.core.config import Settings
+    from app.schemas.public import PublicPlans
+    from app.services.public import DISCLAIMER
+
+    top = {"max_export_rows": Settings.model_fields["max_export_rows"].default,
+           "pricing_status": PublicPlans.model_fields["pricing_status"].default,
+           "launch_months": LAUNCH_MONTHS,
+           "launch_signup_window_months": LAUNCH_SIGNUP_WINDOW_MONTHS,
+           "launch_starts": LAUNCH_STARTS, "disclaimer": DISCLAIMER}  # fmt: skip
+    return json.dumps({"data": rows, **top, "source": "app/core/plans.py"}, indent=2) + "\n"
 
 
 def offers() -> str:
@@ -67,14 +88,15 @@ def out_of_date() -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true")
+    add_args(ap)
     args = ap.parse_args()
     if args.check:
         stale = out_of_date()
         for path in stale:
             print(f"out of date: {path}")
         return 1 if stale else 0
-    PLANS_JSON.write_text(plans_json())
-    HOME.write_text(_home(HOME.read_text()))
+    files = {PLANS_JSON: plans_json(), HOME: _home(HOME.read_text())}
+    Writer.from_args(ROOT, args).write_all(files)
     print("plans written")
     return 0
 

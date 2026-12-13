@@ -161,7 +161,12 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--key-file", required=True, help="a file holding a local API key")
     ap.add_argument("--only", action="append", help="regenerate only this route template")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from _generated import Writer, add_args  # the guard: no write over uncommitted work
+
+    add_args(ap)
     args = ap.parse_args()
+    writer = Writer.from_args(ROOT, args)
     from _bootstrap import bootstrap
     from fastapi.testclient import TestClient
     from pydantic import TypeAdapter
@@ -202,9 +207,8 @@ def main() -> int:
         example = shorten(r.json())
         TypeAdapter(model).validate_python(example)  # a real response, still valid shortened
         name = path.strip("/").replace("/", "__").replace("{", "").replace("}", "")
-        (DIR / f"{name}.json").write_text(
-            json.dumps({"path": path, "example": example}, indent=1, ensure_ascii=False) + "\n",
-            encoding="utf-8")  # fmt: skip
+        writer.write_all({DIR / f"{name}.json": json.dumps(
+            {"path": path, "example": example}, indent=1, ensure_ascii=False) + "\n"})  # fmt: skip
         wrote += 1
     print(f"wrote {wrote} examples")
     for path, why in missing:

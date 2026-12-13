@@ -214,6 +214,25 @@ GATE_ID=mychange scripts/gate/commit_stage.sh list.txt message.txt    # list: on
   The second found the schema guard's test leaving `alembic_version` behind (not a model, so
   `drop_all` never removed it), which failed the next run; the engine fixture now drops it.
 
+## Generated files: never copy them into the shared tree
+
+The working tree is shared: other sessions' uncommitted work and held tickets live in it. A
+generated or landing copy copied over a file erases whatever else that file held. It happened
+twice: AV-17's schema block on 11 Dec, and a peer's site/index.html hunks on 13 Dec (a
+regenerated home page copied in from a clean export). Mechanical rules since 13 Dec:
+
+- Every generator that writes into the tree (`sync_plans`, `gen_llms`, `gen_sdks`,
+  `sync_site_shell`, `build_base_css`, `gen_openapi_examples`) writes through
+  `scripts/_generated.py`. In a git working tree it refuses a target whose working copy differs
+  from HEAD (exit 3, nothing written). `--out DIR` writes the same paths under DIR instead.
+  `--allow-dirty` overwrites knowingly: for a read-modify-write generator like `sync_site_shell`
+  over pages you are editing yourself. A clean export (not a git tree) is written as before.
+- Generated files reach the working copy only through `scripts/gate/land_generated.sh EXPORT
+  PATH...`: a 3-way merge (base HEAD, ours the working copy, theirs EXPORT/PATH). Other hunks
+  survive; a conflict stops it before anything is written.
+- To commit them, list `PATH=EXPORT/PATH` for `scripts/gate/commit_stage.sh`, which commits the
+  export's copy and merges the working copy the same way.
+
 ## Long-running jobs: run them detached
 
 The review server (:8771), SEC reader passes and long gates run detached from the terminal or

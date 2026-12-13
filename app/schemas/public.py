@@ -52,6 +52,9 @@ class PublicPlan(BaseModel):
     max_watchlist_columns: int = Field(description="Columns per watchlist")
     forecasts: bool
     support: str
+    type_watches: bool = Field(
+        False, description="Watches on event types across companies (T-01) are included"
+    )
     features: list[str]
 
 

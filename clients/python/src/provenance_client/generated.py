@@ -3833,6 +3833,7 @@ class PublicPlan(TypedDict, total=False):
     max_watchlist_columns: int
     forecasts: bool
     support: str
+    type_watches: bool
     features: list[str]
 
 

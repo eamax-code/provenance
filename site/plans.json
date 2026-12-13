@@ -191,5 +191,11 @@
       "keys": 100
     }
   ],
+  "max_export_rows": 1000,
+  "pricing_status": "launch",
+  "launch_months": 6,
+  "launch_signup_window_months": 3,
+  "launch_starts": null,
+  "disclaimer": "Data from SEC EDGAR. Provenance is independent and not affiliated with or endorsed by the SEC. Missing values mean the SEC endpoint did not expose a mappable fact. Not investment advice.",
   "source": "app/core/plans.py"
 }
