@@ -69,6 +69,7 @@ from app.api.identifier_middleware import CompanyIdentifierMiddleware
 from app.core import rate_limits
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
+from app.core.head_as_get import HeadAsGetMiddleware
 from app.core.logging import configure_logging, log_event, request_id_var
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import (
@@ -281,10 +282,13 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 FONTS = "public, max-age=604800"
 
 
-def cache_policy(path: str, content_type: str) -> str | None:
-    """The Cache-Control for a site response that did not set its own; None for the API."""
+def cache_policy(path: str, content_type: str, status: int = 200) -> str | None:
+    """The Cache-Control for a site response that did not set its own; None for the API. An
+    error is never cached long: a 404 kept a year would outlive the file being added."""
     if path.startswith(("/v1/", "/mcp", "/openapi.json", "/healthz", "/readyz")):
         return None
+    if status >= 400:
+        return "no-cache"
     if path.startswith("/vendor/"):
         return IMMUTABLE
     if path.startswith("/fonts/") and path.lower().endswith(".woff2"):
@@ -412,7 +416,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Request-ID"] = rid
         _rate_limit_headers(request, response)
         if "cache-control" not in response.headers:
-            policy = cache_policy(request.url.path, response.headers.get("content-type", ""))
+            policy = cache_policy(request.url.path, response.headers.get("content-type", ""),
+                                  response.status_code)  # fmt: skip
             if policy:
                 response.headers["Cache-Control"] = policy
         route = request.scope.get("route")
@@ -591,6 +596,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         site=site_dir if site_dir.is_dir() else None,
         hsts=settings.is_production,
     )
+    # outermost: a HEAD runs as the GET it stands for and is sent without the body
+    app.add_middleware(HeadAsGetMiddleware)
     install_error_handlers(app, site_dir if site_dir.is_dir() else None)
 
     app.include_router(routes_companies.router)

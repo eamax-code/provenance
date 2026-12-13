@@ -242,6 +242,14 @@ against a changed `plans.json` and showed the old cards). Long caching only wher
 changes: `site/vendor/<name>-<version>/` a year, `immutable` (a test keeps every vendored folder
 version-named; a new version is a new folder); the fonts a week. API responses set their own.
 
+An error (4xx or 5xx) is never cached long, whatever the path: a 404 kept a year would outlive
+the file being added.
+
+**HEAD** is answered as the GET it stands for, without the body (`app/core/head_as_get.py`):
+uptime monitors and link checkers send HEAD. It runs through every GET rule, so a keyed HEAD
+counts against the key's rate limit, monthly quota and usage like a GET (tested). A HEAD on
+`/v1/events/stream` stays open as its GET does, under the same per-key stream limit.
+
 ## Generated files: never copy them into the shared tree
 
 The working tree is shared: other sessions' uncommitted work and held tickets live in it. A

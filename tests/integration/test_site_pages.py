@@ -191,6 +191,17 @@ def test_cache_policy_unit():
         "public, max-age=604800")
 
 
+def test_an_error_is_never_cached_long(client):
+    # a 404 under a long-cached prefix would be kept a year even once the file exists
+    from app.main import cache_policy
+
+    r = client.get("/vendor/none-1.0/x.js")
+    assert r.status_code == 404 and r.headers["cache-control"] == "no-cache"
+    assert cache_policy("/vendor/chartjs-4.4.7/chart.umd.min.js", "text/javascript",
+                        404) == "no-cache"
+    assert cache_policy("/fonts/x.woff2", "font/woff2", 500) == "no-cache"
+
+
 def test_every_vendored_folder_names_its_version():
     # a year's immutable caching is only true when a new version gets a new URL
     import re

@@ -330,6 +330,14 @@ needs the public address, so it comes in section 8.
    Wait until `dig +short <domain>` returns the server's address.
 4. Start Caddy: `dc up -d caddy`. It fetches the TLS certificate on the first request. Check that
    `curl -sI https://<domain>/healthz` shows `200` and a `strict-transport-security` header.
+   Uptime monitors and link checkers send HEAD, so every kind of route must answer it as GET does
+   (200, no body):
+
+   ```bash
+   for p in /healthz /readyz /v1/stats /v1/public/plans /companies/320193 /; do
+     printf '%s %s\n' "$p" "$(curl -sI -o /dev/null -w '%{http_code}' https://<domain>$p)"
+   done
+   ```
 5. **SEC-01 probe** through the public address, with a temporary key revoked right after:
 
    ```bash
