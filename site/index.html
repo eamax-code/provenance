@@ -278,13 +278,29 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 .tier-price b { font-size: clamp(2.25rem, 3.4vw, 3.25rem); font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; }
 .tier-price.is-long b { font-size: clamp(1.75rem, 2.2vw, 2.25rem); }
 .tier-price span, .tier-year { color: var(--soft); font-size: var(--step-small); }
+/* pricing (owner, 13 Dec): monthly and yearly figures stacked in one cell, swapped by visibility, so the toggle never moves the page */
+.bill { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: var(--radius); background: var(--surface); }
+.bill button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.bill button[aria-pressed="true"] { background: var(--field); color: var(--field-ink); }
+.bill button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.launch-note { min-height: 3em; margin: 0 0 16px; }
+.tier-cost { display: grid; }
+.tier-cost > div { grid-area: 1 / 1; }
+.tiers .bill-y, .tiers[data-bill="y"] .bill-m { visibility: hidden; }
+.tiers[data-bill="y"] .bill-y { visibility: visible; }
+.tier-price s { color: var(--soft); font-size: var(--step-body); font-weight: 600; }
+.tier-deal { font-size: var(--step-small); color: var(--soft); }
+.tier-deal .tier-off { font-style: normal; font-weight: 800; color: var(--ink); }
+.tier.is-featured .tier-price s, .tier.is-featured .tier-deal { color: var(--field-soft); }
+.tier.is-featured .tier-deal .tier-off { color: var(--field-ink); }
+.tier-save { font-weight: 700; }
 .tier ul { list-style: none; padding: 0; display: grid; gap: 8px; align-content: start; font-size: var(--step-small); }
 .tier li { padding-left: 1.1em; position: relative; }
 .tier li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 0.4em; height: 0.4em; border-radius: 50%; background: currentColor; opacity: 0.5; }
 .tier .button { width: 100%; }
 .tier.is-featured .button.quiet { background: var(--field-ink); color: var(--field); }
 @media (max-width: 1200px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .tiers { grid-template-columns: minmax(0, 1fr); } .pricing-head h2, .pricing-head p { grid-column: 1 / -1; } .tier .tier-for { min-height: 0; } }
+@media (max-width: 760px) { .launch-note { min-height: 4.5em; } .tiers { grid-template-columns: minmax(0, 1fr); } .pricing-head h2, .pricing-head p { grid-column: 1 / -1; } .tier .tier-for { min-height: 0; } }
 .compare { margin-top: 48px; overflow-x: auto; }
 .compare table { width: 100%; border-collapse: collapse; font-size: var(--step-body); min-width: 760px; }
 .compare th, .compare td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--surface-2); }
@@ -783,6 +799,8 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     <h2 id="pricing-title" data-reveal>Pricing</h2>
     <p>The SEC publishes the filings for free, and we say so. You pay for normalization, stable identifiers, change detection, signed delivery and a schema your tools can trust. Citations, quality flags and point-in-time reads come with every plan.</p>
   </div>
+  <div class="bill" id="bill" role="group" aria-label="Billing period"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly</button></div>
+  <p class="fine launch-note" id="launch-note"></p>
   <div class="tiers" id="tiers" aria-live="polite"><p class="fine">Loading the plans… <a href="/developers/#limits">Plans and limits</a></p></div>
   <div class="compare" id="compare" hidden>
     <table>
@@ -806,6 +824,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       <details name="faq"><summary>How fresh is fresh?<span class="plus" aria-hidden="true"></span></summary><p>Watched companies are checked every five minutes by default. The freshness endpoint reports the last successful fetch and when the latest filing was processed, and it only gives a latency figure when the SEC provides an exact acceptance time to compare against.</p></details>
       <details name="faq"><summary>Which companies and metrics are covered?<span class="plus" aria-hidden="true"></span></summary><p>Every US company that files with the SEC: its filings, financial statements from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric, plus ratios), 8-K events, insiders, 5% holders and IPO terms. The counts, the quality of each metric and the forms read are on <a href="/coverage/">Coverage</a>.</p></details>
       <details name="faq" data-chat><summary>What does the chat do?<span class="plus" aria-hidden="true"></span></summary><p>It answers questions from the filings stored here, cites every figure, and checks each number against the data before showing the answer. Lists across companies, such as recent IPOs, who filed a form or rankings, come back as tables. A model running on this server writes it; your question is not sent to an outside AI service.</p></details>
+      <details name="faq"><summary>What is the launch price?<span class="plus" aria-hidden="true"></span></summary><p>If you sign up for a paid plan in the first months after launch, you pay the launch price shown on each plan for your first months, then the plan's list price. Each plan shows its discount and the months it lasts. The launch price is for monthly billing and does not combine with yearly billing; paying yearly costs less than the list price every month, and each plan shows what it saves in a year.</p></details>
       <details name="faq"><summary>Can I redistribute the data?<span class="plus" aria-hidden="true"></span></summary><p>Everything comes from SEC filings and each row links to its filing. Before building a bulk redistribution product on top, read our data-rights notes and get your own legal review; we document the open questions rather than pretend they are settled.</p></details>
       <details name="faq"><summary>How do webhooks stay trustworthy?<span class="plus" aria-hidden="true"></span></summary><p>Each watch gets its own secret. Deliveries carry a timestamp and an HMAC-SHA256 signature over the body, plus a stable event ID for de-duplication. We never follow redirects or deliver to private network addresses.</p></details>
     </div>

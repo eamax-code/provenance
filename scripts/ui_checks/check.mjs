@@ -102,6 +102,9 @@ function audit() {
   else if (!document.getElementById(skip.getAttribute('href').slice(1))) fail.push(`skip link target ${skip.getAttribute('href')} missing`);
   const h1s = [...document.querySelectorAll('h1')].filter(vis);
   if (h1s.length !== 1) fail.push(`${h1s.length} visible h1 (want 1)`);
+  // a missing field rendered as text, anywhere visible (PM, 13 Dec: "for your first undefined months")
+  const junk = (document.body.innerText || '').match(/\bundefined\b|\bNaN\b|\[object Object\]/);
+  if (junk) fail.push(`visible text says "${junk[0]}": a missing field rendered`);
   let last = 0;
   for (const h of [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(vis)) {
     const n = +h.tagName[1]; if (last && n > last + 1) warn.push(`heading skips h${last}→h${n}: "${h.textContent.trim().slice(0, 40)}"`); last = n;
@@ -324,7 +327,7 @@ async function view(page, theme, width) {
     }
     if (page.stubs) {
       // a stub either replaces a response (body) or adds fields to the real one (merge, at the response stage)
-      await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }, { urlPattern: '*/v1/*', requestStage: 'Response' }, { urlPattern: '*/openapi.json*', requestStage: 'Request' }, { urlPattern: '*/openapi.json*', requestStage: 'Response' }] }, sessionId);
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }, { urlPattern: '*/v1/*', requestStage: 'Response' }, { urlPattern: '*/openapi.json*', requestStage: 'Request' }, { urlPattern: '*/openapi.json*', requestStage: 'Response' }, { urlPattern: '*/plans.json*', requestStage: 'Request' }, { urlPattern: '*/plans.json*', requestStage: 'Response' }] }, sessionId);
       listeners.push({ session: sessionId, method: 'Fetch.requestPaused', fn: async (ev) => {
         const stub = page.stubs.find((st) => new RegExp(st.match).test(ev.request.url));
         const atResponse = ev.responseStatusCode !== undefined;

@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return n == null ? 'unlimited' : Number(n).toLocaleString('en-US'); };
   var day = function (iso) { return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
-  var PLAN = { free: 'Free', builder: 'Builder', pilot: 'Builder (pilot)', team: 'Team', enterprise: 'Enterprise', internal: 'Internal' };
+  var PLAN = { free: 'Free', analyst: 'Analyst', builder: 'Builder', pilot: 'Builder (pilot)', team: 'Team', enterprise: 'Enterprise', internal: 'Internal' };
 
   function api(method, path, body) {
     var opts = { method: method, credentials: 'same-origin', headers: { Accept: 'application/json' } };

@@ -115,15 +115,36 @@
     var int = function (n) { return n == null ? 'custom' : Number(n).toLocaleString('en-US'); };
     var yes = function (v) { return v ? 'Yes' : 'No'; };
     var forWhom = function (a) { return a ? 'For ' + (/^[A-Z]{2}/.test(a) ? a : a.charAt(0).toLowerCase() + a.slice(1)) + '.' : ''; };
+    // every price, % and saving from the plan table (pricing, owner 13 Dec): the list price struck through, the
+    // launch price with its discount for the first months, or, billed yearly, the per-month price and the year's
+    // saving. Both rows sit in one grid cell and swap by visibility, so the toggle never moves the page.
+    var usd = function (n) { return '$' + Number(n).toLocaleString('en-US'); };
+    var lm = d.launch_months, win = d.launch_signup_window_months;
+    var fdate = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? +m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : ''; };
+    var cost = function (p, rows) { return node('div', { class: 'tier-cost' }, rows); };
+    var row = function (bill, kids) { return node('div', { class: 'bill-' + bill }, kids); };
     tiers.replaceChildren.apply(tiers, plans.map(function (p) {
-      var paid = p.price_usd_per_month > 0, custom = p.price_usd_per_month == null;
+      var paid = p.price_usd_per_month > 0, custom = p.price_usd_per_month == null, launch = p.launch_price_usd_per_month != null;
       var cta = p.name === 'free' ? node('a', { class: 'button quiet', href: '/account/', text: 'Get a free key' })
         : node('a', { class: 'button' + (p.featured ? '' : ' quiet'), href: '/contact/?plan=' + encodeURIComponent(p.name), text: custom ? 'Talk to us' : 'Ask for ' + p.label });
-      return node('article', { class: 'tier' + (p.featured ? ' is-featured' : ''), 'aria-labelledby': 'tier-' + p.name }, [
+      var big = function (t) { return node('b', { text: t }); }, long = (p.price_display || '').length > 5 ? ' is-long' : '';
+      var monthly = custom ? [node('p', { class: 'tier-price' + long }, [big(p.price_display || ''), node('span', { text: 'a month, by contract' })]), node('p', { class: 'tier-year', text: 'Priced with you' })]
+        : !paid ? [node('p', { class: 'tier-price' }, [big(p.price_display || usd(0)), node('span', { text: 'for ever' })]), node('p', { class: 'tier-year', text: 'No card needed' })]
+        // three lines on every card: the prices, the discount and its terms, the saving; a figure the table lacks
+        // leaves its part out, never "undefined" (PM)
+        : launch ? [node('p', { class: 'tier-price' + ((usd(p.price_usd_per_month) + usd(p.launch_price_usd_per_month)).length > 7 ? ' is-long' : '') }, [node('s', { class: 'tier-list', text: usd(p.price_usd_per_month) }), big(usd(p.launch_price_usd_per_month)), node('span', { text: 'a month' })]),
+            p.launch_discount_pct != null || lm ? node('p', { class: 'tier-deal' }, [p.launch_discount_pct != null ? node('em', { class: 'tier-off', text: '\u2212' + p.launch_discount_pct + '%' }) : null,
+              lm ? (p.launch_discount_pct != null ? ' ' : '') + 'for your first ' + lm + ' months, then ' + usd(p.price_usd_per_month) + ' a month' : null]) : null,
+            lm && p.launch_saving_usd != null ? node('p', { class: 'tier-year' }, [node('strong', { class: 'tier-save', text: 'Save ' + usd(p.launch_saving_usd) + ' over your first ' + lm + ' months' })]) : null]
+        : [node('p', { class: 'tier-price' }, [big(usd(p.price_usd_per_month)), node('span', { text: 'a month' })]), node('p', { class: 'tier-year', text: '' })];
+      var yearly = custom || !paid || p.annual_price_usd_per_month == null ? monthly.filter(Boolean).map(function (n) { return n.cloneNode(true); })
+        : [node('p', { class: 'tier-price' }, [big(usd(p.annual_price_usd_per_month)), node('span', { text: 'a month, billed yearly' })]),
+           p.yearly_total_usd != null ? node('p', { class: 'tier-deal', text: usd(p.yearly_total_usd) + ' a year' }) : null,
+           p.yearly_saving_usd != null ? node('p', { class: 'tier-year' }, [node('strong', { class: 'tier-save', text: 'Save ' + usd(p.yearly_saving_usd) + ' a year' + (p.yearly_saving_pct != null ? ' (' + p.yearly_saving_pct + '%)' : '') })]) : null];
+      return node('article', { class: 'tier' + (p.featured ? ' is-featured' : ''), 'aria-labelledby': 'tier-' + p.name, 'data-plan': p.name }, [
         node('h3', { id: 'tier-' + p.name, text: p.label }),
         node('div', {}, [
-          node('p', { class: 'tier-price' + ((p.price_display || '').length > 5 ? ' is-long' : '') }, [node('b', { text: p.price_display || '' }), node('span', { text: custom ? 'a month, yearly contract' : paid ? 'a month' : 'for ever' })]),
-          node('p', { class: 'tier-year', text: paid && p.annual_price_usd_per_month ? '$' + p.annual_price_usd_per_month + ' a month, billed yearly' : (custom ? 'Priced with you' : 'No card needed') }),
+          cost(p, [row('m', monthly), row('y', yearly)]),
           p.featured && p.commercial_use ? node('p', { class: 'tier-badge', text: 'Commercial use included' }) : null
         ]),
         node('p', { class: 'tier-for', text: forWhom(p.audience) }),
@@ -131,6 +152,18 @@
         cta
       ]);
     }));
+    // who gets the launch price, from the same table: no dates until the launch date is set
+    var note = $('launch-note');
+    if (note && lm && win) {
+      var end = d.launch_starts ? new Date(d.launch_starts + 'T00:00:00Z') : null; if (end) end.setUTCMonth(end.getUTCMonth() + win);
+      var when = d.launch_starts ? 'for sign-ups from ' + fdate(d.launch_starts) + ' to ' + fdate(end.toISOString().slice(0, 10)) : 'for sign-ups in the first ' + win + ' months';
+      note.textContent = 'Launch price ' + when + ': the first ' + lm + ' months at the launch price, then the list price. It is for monthly billing and does not combine with yearly billing.';
+    }
+    var bt = document.querySelectorAll('#bill [data-bill]');
+    [].forEach.call(bt, function (b) { b.addEventListener('click', function () {
+      tiers.setAttribute('data-bill', b.getAttribute('data-bill'));
+      [].forEach.call(bt, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    }); });
     var ROWS = [
       ['Use', function (p) { return p.use || ''; }],
       ['Requests a minute', function (p) { return int(p.rate_limit_per_minute); }],

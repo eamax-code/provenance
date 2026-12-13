@@ -104,7 +104,7 @@
     { group: 'Company research', id: 'company-private-raises', path: '/v1/companies/{cik}/private-raises', desc: 'One issuer’s Form D offerings (often none for companies that file 10-Ks).',
       params: [{ name: 'cik', loc: 'path', req: true, def: '@cik' }, { name: 'limit', def: '5' }] },
     { group: 'Public (no key)', id: 'stats', path: '/v1/stats', nokey: true, desc: 'Coverage and health of this deployment.', params: [] },
-    { group: 'Public (no key)', id: 'plans', path: '/v1/public/plans', nokey: true, desc: 'Plan limits and pilot pricing.', params: [] }
+    { group: 'Public (no key)', id: 'plans', path: '/v1/public/plans', nokey: true, desc: 'Plan limits and prices: list, launch and yearly.', params: [] }
   ];
 
   var current = null, lang = 'curl', lastBody = null;

@@ -1,4 +1,5 @@
-/* Provenance public pages: directory, company, status, and landing live blocks.
+/* Provenance public pages: directory, company, status and listings (the home page's live blocks and prices are
+   home-live.js's).
    Keyless: only /v1/stats and /v1/public/* are called. */
 (function () {
   'use strict';
@@ -113,48 +114,8 @@
     }).catch(function () { setState('status-state', 'Live status unavailable right now.'); });
   }
 
-  /* ---- landing live blocks ---- */
-  function landing() {
-    if (!$('live-data')) return;
-    getJSON('/v1/public/plans').then(function (res) {
-      if (!res.ok) return;
-      res.body.data.forEach(function (p) {
-        var card = document.querySelector('.plan[data-plan="' + p.name + '"]'); if (!card) return;
-        var price = card.querySelector('[data-price]');
-        if (price && p.price_usd_per_month != null) { price.setAttribute('data-monthly', String(p.price_usd_per_month)); price.setAttribute('data-annual', String(p.annual_price_usd_per_month)); if (!document.getElementById('bill-annual') || document.getElementById('bill-annual').getAttribute('aria-pressed') !== 'true') price.textContent = '$' + p.price_usd_per_month; else price.textContent = '$' + p.annual_price_usd_per_month; }
-        var lim = { rate: fmtInt(p.rate_limit_per_minute) + ' requests / minute', monthly: fmtInt(p.monthly_request_quota) + ' requests / month', watches: fmtInt(p.max_watches) + ' watched companies', export: fmtInt(p.max_export_rows) + ' rows per export' };
-        Object.keys(lim).forEach(function (k) { var li = card.querySelector('[data-limit="' + k + '"]'); if (li) li.textContent = lim[k]; });
-        var row = function (key) { return document.querySelector('[data-compare="' + key + '"] [data-plan-col="' + p.name + '"]'); };
-        var cells = { rate: fmtInt(p.rate_limit_per_minute), monthly: fmtInt(p.monthly_request_quota), watches: fmtInt(p.max_watches), export: fmtInt(p.max_export_rows) };
-        Object.keys(cells).forEach(function (k) { var c = row(k); if (c) c.textContent = cells[k]; });
-      });
-      var tag = $('pricing-live'); if (tag) tag.textContent = 'Limits loaded live from /v1/public/plans · ' + res.body.pricing_status + ' pricing';
-    }).catch(function () {});
-    getJSON('/v1/public/companies').then(function (res) {
-      var grid = $('live-data-grid'); if (!grid) return;
-      if (!res.ok) throw new Error(res.status);
-      grid.innerHTML = '';
-      if (!res.body.data.length) { setState('live-data-state', 'No companies ingested yet. The operator seeds a universe with scripts/bulk_ingest.py.'); return; }
-      setState('live-data-state', '');
-      res.body.data.slice(0, 6).forEach(function (c) { grid.appendChild(companyCard(c)); });
-      var first = res.body.data.filter(function (c) { return c.latest_annual_revenue; })[0];
-      if (first) renderHeroSample(first);
-    }).catch(function () { setState('live-data-state', 'Live data unavailable right now; the sample above is illustrative.'); });
-  }
-  function renderHeroSample(c) {
-    var pre = $('hero-sample'), bar = $('hero-sample-url'); if (!pre) return;
-    var r = c.latest_annual_revenue;
-    var span = function (cls, text) { return el('span', { class: cls, text: text }); };
-    var lines = [
-      ['metric', '"revenue"', 's'], ['value', String(r.value), 'n'], ['unit', JSON.stringify(r.unit), 's'], ['period_start', JSON.stringify(r.period_start), 's'], ['period_end', JSON.stringify(r.period_end), 's'],
-      ['period_class', '"annual"', 's'], ['form_type', JSON.stringify(r.form_type), 's'], ['accession_number', JSON.stringify(r.accession_number), 's'], ['source_tag', JSON.stringify(r.source_tag), 's'], ['source_url', JSON.stringify(r.source_url), 's'],
-      ['mapping_version', JSON.stringify(r.mapping_version || ''), 's'], ['quality_status', JSON.stringify(r.quality_status), 's'], ['derived', 'false', 'n']
-    ];
-    pre.innerHTML = ''; pre.appendChild(document.createTextNode('{\n'));
-    lines.forEach(function (l, i) { pre.appendChild(document.createTextNode('  ')); pre.appendChild(span('k', '"' + l[0] + '"')); pre.appendChild(document.createTextNode(': ')); pre.appendChild(span(l[2], l[1])); pre.appendChild(document.createTextNode(i < lines.length - 1 ? ',\n' : '\n')); });
-    pre.appendChild(document.createTextNode('}  ')); pre.appendChild(span('c', '// live: ' + c.legal_name + ' latest annual revenue from /v1/public/companies'));
-    if (bar) bar.textContent = 'GET /v1/companies/' + c.cik + '/facts?metric=revenue&period=annual';
-  }
+
+
 
   /* ---- listings page ---- */
   var EVENT = { new_listing: 'New listing', ipo: 'First admission', delisting: 'Delisted', suspended: 'Suspended', reinstated: 'Reinstated', modified: 'Details changed' };
@@ -201,5 +162,5 @@
     }).catch(function () { setState('listings-state', 'Live data unavailable right now.'); });
   }
 
-  directory(); statusPage(); landing(); listingsPage();
+  directory(); statusPage(); listingsPage();
 })();
