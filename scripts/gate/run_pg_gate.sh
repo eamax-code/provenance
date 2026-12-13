@@ -14,7 +14,7 @@
 # suite drops and recreates every table in it. The URL is never printed.
 #
 # Environment: GATE_ID names the run (default "default"; stamp and log are GATE_STATE_DIR/stamp.ID and
-# log.ID, GATE_STATE_DIR by default ~/.cache/provenance-gate); PYTEST_ARGS narrows a run (a narrowed run
+# log.ID.<time>, GATE_STATE_DIR by default ~/.cache/provenance-gate); PYTEST_ARGS narrows a run (a narrowed run
 # never writes a stamp). Exit code: pytest's.
 R=${0:A:h:h:h}
 ID=${GATE_ID:-default}
@@ -32,7 +32,10 @@ X=$(mktemp -d) || exit 2
 trap 'rm -rf $X' EXIT
 (cd $R && git archive HEAD) | tar -x -C $X/ || exit 2
 HEADSHA=$(git -C $R rev-parse HEAD)
-STAMP=$STATE/stamp.$ID; LOG=$STATE/log.$ID
+# one log per run (log.ID.<time>, log.ID points at the latest): a rerun never overwrites a red
+# run's log (14 Dec: the record of a flaky failure was lost that way)
+STAMP=$STATE/stamp.$ID; LOG=$STATE/log.$ID.$(date +%Y%m%dT%H%M%S)
+ln -sf ${LOG:t} $STATE/log.$ID
 rm -f $STAMP
 hashes=()
 for a in "$@"; do

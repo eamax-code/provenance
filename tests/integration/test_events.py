@@ -204,12 +204,22 @@ def test_sse_stream_delivers_and_resumes_with_last_event_id(add_listings, client
     assert text.startswith("retry: ")
     assert [e[1] for e in events] == ["listing.new_listing", "listing.new_listing"]
     assert all(e[0] == e[2]["id"] for e in events)
-    assert ": heartbeat" in text  # idle connection keeps moving Last-Event-ID
 
     # Reconnecting with the last id replays nothing old and picks up what is new.
     add_listings(["CCC"])
     events, _, _ = _read_sse(client, auth, last_event_id=last_id)
     assert [e[2]["data"]["listing_key"] for e in events] == ["SYM:CCC"]
+
+
+def test_an_idle_stream_sends_heartbeats_that_move_the_event_id(client, auth, db, settings):
+    # 14 Dec: the heartbeat was asserted on a stream that also delivered events within a 0.4 s
+    # cap, so a loaded machine could spend the whole cap delivering and never go idle. Here the
+    # stream has no events, a heartbeat is due at once and the cap is long: deterministic.
+    settings.events_stream_heartbeat_seconds = 0
+    settings.events_stream_max_seconds = 2.0
+    events, last_id, text = _read_sse(client, auth)
+    assert events == [] and ": heartbeat" in text
+    assert last_id  # the heartbeat's id: block moves Last-Event-ID on an idle connection
 
 
 def test_sse_default_start_is_now(add_listings, client, auth, db):
