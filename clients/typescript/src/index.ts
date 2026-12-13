@@ -3893,14 +3893,15 @@ export interface PublicPlan {
   max_active_watches: number;
   max_event_streams: number;
   max_export_rows: number;
-  chat_questions_per_day: number;
+  chat_questions_per_day: number | null;
   max_watchlists: number;
   max_watchlist_companies: number;
   max_watchlist_columns: number;
-  forecasts: boolean;
+  forecasts: boolean | null;
   support: string;
   type_watches?: boolean;
   features: Array<string>;
+  feature_requires?: Array<string | null>;
 }
 
 export interface PublicPlans {

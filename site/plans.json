@@ -15,8 +15,8 @@
       "max_watches": 3,
       "max_active_watches": 3,
       "max_event_streams": 1,
-      "chat_questions_per_day": 20,
-      "forecasts": false,
+      "chat_questions_per_day": null,
+      "forecasts": null,
       "support": "Docs",
       "type_watches": false,
       "max_watchlists": 3,
@@ -32,6 +32,14 @@
         "Attribution required"
       ],
       "launch_price_usd_per_month": null,
+      "feature_requires": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
       "launch_discount_pct": null,
       "launch_saving_usd": null,
       "yearly_total_usd": null,
@@ -54,8 +62,8 @@
       "max_watches": 25,
       "max_active_watches": 50,
       "max_event_streams": 1,
-      "chat_questions_per_day": 200,
-      "forecasts": true,
+      "chat_questions_per_day": null,
+      "forecasts": null,
       "support": "Email",
       "type_watches": false,
       "max_watchlists": 25,
@@ -64,12 +72,15 @@
       "featured": false,
       "features": [
         "Everything in Free",
-        "Forecasts in chat",
         "25 watches by webhook",
-        "CSV export, 1,000 rows",
-        "200 chat questions a day"
+        "CSV export, 1,000 rows"
       ],
       "launch_price_usd_per_month": 23,
+      "feature_requires": [
+        null,
+        null,
+        null
+      ],
       "launch_discount_pct": 41,
       "launch_saving_usd": 96,
       "yearly_total_usd": 372,
@@ -92,8 +103,8 @@
       "max_watches": 100,
       "max_active_watches": 200,
       "max_event_streams": 3,
-      "chat_questions_per_day": 500,
-      "forecasts": true,
+      "chat_questions_per_day": null,
+      "forecasts": null,
       "support": "Email within two business days",
       "type_watches": true,
       "max_watchlists": 25,
@@ -108,6 +119,13 @@
         "5 keys"
       ],
       "launch_price_usd_per_month": 95,
+      "feature_requires": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
       "launch_discount_pct": 40,
       "launch_saving_usd": 384,
       "yearly_total_usd": 1524,
@@ -130,8 +148,8 @@
       "max_watches": 1000,
       "max_active_watches": 2000,
       "max_event_streams": 10,
-      "chat_questions_per_day": 2000,
-      "forecasts": true,
+      "chat_questions_per_day": null,
+      "forecasts": null,
       "support": "Priority, one business day",
       "type_watches": true,
       "max_watchlists": 25,
@@ -146,6 +164,13 @@
         "Graph export"
       ],
       "launch_price_usd_per_month": 299,
+      "feature_requires": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
       "launch_discount_pct": 40,
       "launch_saving_usd": 1200,
       "yearly_total_usd": 4788,
@@ -168,8 +193,8 @@
       "max_watches": 5000,
       "max_active_watches": 10000,
       "max_event_streams": 50,
-      "chat_questions_per_day": 5000,
-      "forecasts": true,
+      "chat_questions_per_day": null,
+      "forecasts": null,
       "support": "SLA",
       "type_watches": true,
       "max_watchlists": 25,
@@ -183,6 +208,12 @@
         "Annual contract"
       ],
       "launch_price_usd_per_month": null,
+      "feature_requires": [
+        null,
+        null,
+        null,
+        null
+      ],
       "launch_discount_pct": null,
       "launch_saving_usd": null,
       "yearly_total_usd": null,

@@ -104,3 +104,26 @@ def test_the_founding_offer_is_gone_and_pilot_is_not_sold():
     assert not hasattr(plans, "PILOT_UNTIL")
     assert "pilot" in PLANS and not PLANS["pilot"].public  # kept for keys granted by hand
     assert "pilot" not in PUBLIC_PLAN_NAMES
+
+
+def test_chat_is_never_sold_while_chat_is_off():
+    # PM, 13 Dec (launch blocker: the legal review counts chat promises as broken while chat is
+    # off): chat-only feature lines and limits are left out of the public plans with chat off
+    from app.core.plans import ChatOnly
+
+    chat_lines = {str(f) for n in PUBLIC_PLAN_NAMES for f in PLANS[n].features
+                  if isinstance(f, ChatOnly)}  # fmt: skip
+    assert {"Forecasts in chat", "200 chat questions a day"} <= chat_lines
+    for name in PUBLIC_PLAN_NAMES:
+        off, on = public_view(PLANS[name], chat_on=False), public_view(PLANS[name], chat_on=True)
+        assert not any("chat" in f.lower() for f in off["features"]), name
+        assert off["chat_questions_per_day"] is None and off["forecasts"] is None, name
+        assert on["chat_questions_per_day"] == PLANS[name].chat_questions_per_day, name
+        assert on["features"] == [str(f) for f in PLANS[name].features], name  # order kept
+        assert set(off) == set(on), name  # the same keys either way
+        # ui's marker: one entry per feature line, "chat" on a chat-only line, else null
+        assert len(on["feature_requires"]) == len(on["features"]), name
+        assert [r == "chat" for r in on["feature_requires"]] == [
+            isinstance(f, ChatOnly) for f in PLANS[name].features], name  # fmt: skip
+        assert off["feature_requires"] == [None] * len(off["features"]), name
+    assert public_view(PLANS["analyst"], chat_on=True)["features"][1] == "Forecasts in chat"

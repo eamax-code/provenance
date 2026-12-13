@@ -24,6 +24,11 @@ LAUNCH_SIGNUP_WINDOW_MONTHS = 3  # for sign-ups in the first 3 months after LAUN
 LAUNCH_STARTS: str | None = None  # the launch date (ISO), set at go-live; None until then
 
 
+class ChatOnly(str):
+    """A feature line that is true only while chat is on: never shown while chat is off (PM 13 Dec;
+    chat is off at launch, and a chat promise would be a broken one)."""
+
+
 @dataclass(frozen=True)
 class Plan:
     name: str
@@ -109,10 +114,10 @@ PLANS: dict[str, Plan] = {
         launch_price_usd_per_month=23,
         features=(
             "Everything in Free",
-            "Forecasts in chat",
+            ChatOnly("Forecasts in chat"),
             "25 watches by webhook",
             "CSV export, 1,000 rows",
-            "200 chat questions a day",
+            ChatOnly("200 chat questions a day"),
         ),
     ),
     "builder": Plan(
@@ -255,13 +260,20 @@ def _pct_down(part: int, whole: int) -> int:
     return part * 100 // whole
 
 
-def public_view(plan: Plan) -> dict:
+def public_view(plan: Plan, chat_on: bool = False) -> dict:
     """What a visitor may see: everything except the billing-only parts, with the launch and
-    yearly figures computed from the prices (null where the plan has no such price)."""
+    yearly figures computed from the prices (null where the plan has no such price). With chat
+    off, chat-only feature lines are left out and the chat limits are null; feature_requires
+    marks each line ("chat" or null), one entry per feature."""
     d = asdict(plan)
     for hidden in ("with_billing", "public"):
         d.pop(hidden)
-    d["features"] = list(plan.features)
+    shown = [f for f in plan.features if chat_on or not isinstance(f, ChatOnly)]
+    d["features"] = [str(f) for f in shown]
+    d["feature_requires"] = ["chat" if isinstance(f, ChatOnly) else None for f in shown]
+    if not chat_on:
+        d["chat_questions_per_day"] = None
+        d["forecasts"] = None
     monthly, launch, yearly = (plan.price_usd_per_month, plan.launch_price_usd_per_month,
                                plan.annual_price_usd_per_month)  # fmt: skip
     paid = bool(monthly)

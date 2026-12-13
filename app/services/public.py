@@ -90,9 +90,10 @@ def public_plans(settings: Settings) -> PublicPlans:
     def build():
         out = []
         for name in PUBLIC_PLAN_NAMES:
-            view = public_view(PLANS[name])
+            view = public_view(PLANS[name], chat_on=settings.chat_on)
             limits = plan_limits(name, settings)  # settings may lower Free's limits
-            view.update({k: limits[k] for k in limits if k in view})
+            # a limit the view left out (null: chat off) stays out
+            view.update({k: limits[k] for k in limits if view.get(k) is not None})
             view["keys"] = view.pop("max_keys")
             out.append(PublicPlan(**view))
         return PublicPlans(

@@ -40,7 +40,7 @@ _OFFERS = re.compile(r'("offers": \[)(.*?)(\n  \])', re.S)
 def plans_json() -> str:
     rows = []
     for name in PUBLIC_PLAN_NAMES:
-        view = public_view(PLANS[name])
+        view = public_view(PLANS[name], chat_on=False)  # production's default: chat off
         view["keys"] = view.pop("max_keys")
         rows.append(view)
     # every top-level field of /v1/public/plans but generated_at (13 Dec: without launch_months the

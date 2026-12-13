@@ -46,16 +46,23 @@ class PublicPlan(BaseModel):
     max_active_watches: int
     max_event_streams: int
     max_export_rows: int
-    chat_questions_per_day: int
+    chat_questions_per_day: int | None = Field(
+        description="Chat questions a day; null while chat is off on this deployment"
+    )
     max_watchlists: int = Field(description="Saved watchlists per key (X-07)")
     max_watchlist_companies: int = Field(description="Companies per watchlist")
     max_watchlist_columns: int = Field(description="Columns per watchlist")
-    forecasts: bool
+    forecasts: bool | None = Field(description="Forecasts in chat; null while chat is off")
     support: str
     type_watches: bool = Field(
         False, description="Watches on event types across companies (T-01) are included"
     )
     features: list[str]
+    feature_requires: list[str | None] = Field(
+        default_factory=list,
+        description='One per feature line: "chat" when the line holds only while chat is on, '
+        "else null (lines needing chat are left out while it is off)",
+    )
 
 
 class PublicPlans(BaseModel):

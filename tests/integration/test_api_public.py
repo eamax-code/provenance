@@ -1,3 +1,5 @@
+import pytest
+
 from app.services import public as public_service
 from tests.integration.test_section_search import stored_s1  # noqa: F401
 
@@ -510,3 +512,24 @@ def test_the_static_plans_file_has_the_api_keys_at_every_level(client):
 
     assert keys(api) - {"/generated_at"} == keys(static) - {"/source"}
     assert [p["name"] for p in static["data"]] == [p["name"] for p in api["data"]]
+
+
+@pytest.mark.parametrize("chat", [False, True])
+def test_public_plans_follow_the_chat_flag(client, settings, monkeypatch, chat):
+    _reset()
+    monkeypatch.setattr(settings, "chat_enabled", chat)  # as tests/integration/test_chat_off.py
+    plans = client.get("/v1/public/plans").json()["data"]
+    analyst = next(p for p in plans if p["name"] == "analyst")
+    assert ("Forecasts in chat" in analyst["features"]) is chat
+    assert (analyst["chat_questions_per_day"] is None) is (not chat)
+    assert (analyst["forecasts"] is None) is (not chat)
+
+
+def test_the_static_plans_file_is_generated_with_chat_off():
+    import json
+    from pathlib import Path
+
+    static = json.loads((Path(__file__).resolve().parents[2] / "site" / "plans.json").read_text())
+    for p in static["data"]:
+        assert p["chat_questions_per_day"] is None and p["forecasts"] is None, p["name"]
+        assert not any("chat" in f.lower() for f in p["features"]), p["name"]

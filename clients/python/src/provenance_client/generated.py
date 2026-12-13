@@ -3827,14 +3827,15 @@ class PublicPlan(TypedDict, total=False):
     max_active_watches: int
     max_event_streams: int
     max_export_rows: int
-    chat_questions_per_day: int
+    chat_questions_per_day: int | None
     max_watchlists: int
     max_watchlist_companies: int
     max_watchlist_columns: int
-    forecasts: bool
+    forecasts: bool | None
     support: str
     type_watches: bool
     features: list[str]
+    feature_requires: list[str | None]
 
 
 class PublicPlans(TypedDict, total=False):
