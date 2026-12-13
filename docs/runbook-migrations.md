@@ -9,6 +9,13 @@ dc() { docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod "$@
 #   -f deploy/compose.staging.yml --env-file deploy/.env.staging "$@"
 ```
 
+**Set `APP_IMAGE_TAG` first.** Before any `dc` command, the env file's `APP_IMAGE_TAG` must name
+an image that exists, built from a clean export of that commit (`git archive <commit>`, then
+`docker build -f deploy/Dockerfile -t provenance:<commit> <export>`). If the image is missing,
+compose builds it from `build: context: ..`, the working tree with whatever uncommitted work it
+holds, under that tag (14 Dec, local staging: a read-only `alembic current` did this). Never
+remove an image the env file still names.
+
 ## The rule
 
 Migrations run before code. The `migrate` service runs `alembic upgrade head` and exits. `app`,

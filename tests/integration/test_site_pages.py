@@ -149,11 +149,16 @@ def test_every_indexable_page_has_canonical_and_preview_tags():
     assert "canonical" not in (SITE / "companies" / "page" / "page.js").read_text()
 
 
-def test_static_files_are_cached_and_pages_revalidated(client):
+def test_the_site_is_revalidated_and_only_pinned_files_are_cached_long(client):
+    # PM, 14 Dec: a cached home-live.js ran against a changed plans.json for hours after a
+    # deploy. Pages, scripts, styles, JSON and text are revalidated every time (a cheap 304 by
+    # ETag); only files that never change at their URL (vendor/<name>-<version>/) are cached long
     css = client.get("/shell/shell.css")
-    assert css.headers["cache-control"].startswith("public, max-age=3600") and css.headers["etag"]
-    assert client.get("/img/og.png").headers["cache-control"].startswith("public, max-age=")
-    assert client.get("/developers/").headers["cache-control"] == "no-cache"
+    assert css.headers["cache-control"] == "no-cache" and css.headers["etag"]
+    again = client.get("/shell/shell.css", headers={"If-None-Match": css.headers["etag"]})
+    assert again.status_code == 304
+    for path in ("/developers/", "/plans.json", "/llms.txt", "/img/og.png", "/home-live.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
     assert client.get("/v1/public/plans").headers["cache-control"].startswith("public, max-age=")
     assert "cache-control" not in client.get("/healthz").headers
 
@@ -174,11 +179,28 @@ def test_cache_policy_unit():
 
     assert cache_policy("/v1/companies", "application/json") is None
     assert cache_policy("/mcp", "application/json") is None
-    assert cache_policy("/chat.js", "text/javascript").startswith("public, max-age=3600")
-    assert cache_policy("/IMG/X.JPG", "image/jpeg").startswith("public")
-    assert cache_policy("/img/footer-480.avif", "image/avif").startswith("public")  # P2-18
+    assert cache_policy("/chat.js", "text/javascript") == "no-cache"
+    assert cache_policy("/IMG/X.JPG", "image/jpeg") == "no-cache"
+    assert cache_policy("/img/footer-480.avif", "image/avif") == "no-cache"
     assert cache_policy("/status/", "text/html; charset=utf-8") == "no-cache"
-    assert cache_policy("/llms.txt", "text/plain") is None
+    assert cache_policy("/llms.txt", "text/plain") == "no-cache"
+    assert cache_policy("/plans.json", "application/json") == "no-cache"
+    year = "public, max-age=31536000, immutable"
+    assert cache_policy("/vendor/chartjs-4.4.7/chart.umd.min.js", "text/javascript") == year
+    assert cache_policy("/fonts/newsreader-latin-600.woff2", "font/woff2") == (
+        "public, max-age=604800")
+
+
+def test_every_vendored_folder_names_its_version():
+    # a year's immutable caching is only true when a new version gets a new URL
+    import re
+
+    for d in (SITE / "vendor").iterdir():
+        if not d.is_dir():
+            continue
+        named = re.search(r"\d+\.\d+", d.name) or all(
+            re.fullmatch(r"r?\d+(\.\d+)*", sub.name) for sub in d.iterdir() if sub.is_dir())
+        assert named, d.name
 
 
 def test_draft_legal_pages_are_linked_from_every_footer(client):

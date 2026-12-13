@@ -271,22 +271,25 @@ OLD_LAYOUT_COOKIE = "company_layout"
 logger = logging.getLogger("app.http")
 MCP_CHANNEL_HEADER = "x-provenance-channel"
 
-# Static files are not fingerprinted, so they are cached for an hour and then revalidated with
-# their ETag; pages are always revalidated so a deploy shows at once (GH #21).
-STATIC_MAX_AGE = 3600
-STATIC_SUFFIXES = (".css", ".js", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".avif", ".woff2",
-                   ".ico")  # fmt: skip
+# The site's files are not fingerprinted, so everything is revalidated on every use (no-cache: a
+# 304 by ETag when unchanged): a deploy shows at once, and a page never runs yesterday's script
+# against today's API (PM, 14 Dec: a cached home-live.js read a changed plans.json for hours).
+# Only files that never change at their URL are cached long: vendor/<name>-<version>/ (a new
+# version is a new folder, tested), and the fonts for a week (their files are replaced only with
+# a site change, never in place in a day).
+IMMUTABLE = "public, max-age=31536000, immutable"
+FONTS = "public, max-age=604800"
 
 
 def cache_policy(path: str, content_type: str) -> str | None:
     """The Cache-Control for a site response that did not set its own; None for the API."""
     if path.startswith(("/v1/", "/mcp", "/openapi.json", "/healthz", "/readyz")):
         return None
-    if path.lower().endswith(STATIC_SUFFIXES):
-        return f"public, max-age={STATIC_MAX_AGE}, stale-while-revalidate=86400"
-    if content_type.startswith("text/html"):
-        return "no-cache"
-    return None
+    if path.startswith("/vendor/"):
+        return IMMUTABLE
+    if path.startswith("/fonts/") and path.lower().endswith(".woff2"):
+        return FONTS
+    return "no-cache"
 
 
 DESCRIPTION = """

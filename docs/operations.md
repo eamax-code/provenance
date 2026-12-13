@@ -232,6 +232,16 @@ fetch used to count as read forever. Since 13 Dec (app/services/section_fetch.py
 - To look again at an exhausted section (a document SEC has since restored), set its status
   back to `fetch_failed` and `fetch_attempts` to 0; the next run reads it.
 
+## Browser caching of the site
+
+The site's files are not fingerprinted, so the server sends `Cache-Control: no-cache` for pages,
+scripts, styles, JSON (`/plans.json`), text (`/llms.txt`) and images: the browser keeps them but
+asks each time, and an unchanged file costs a 304 by its ETag. A deploy therefore shows at once,
+and a page never runs a cached script against a changed API (14 Dec: a cached `home-live.js` ran
+against a changed `plans.json` and showed the old cards). Long caching only where a URL never
+changes: `site/vendor/<name>-<version>/` a year, `immutable` (a test keeps every vendored folder
+version-named; a new version is a new folder); the fonts a week. API responses set their own.
+
 ## Generated files: never copy them into the shared tree
 
 The working tree is shared: other sessions' uncommitted work and held tickets live in it. A
