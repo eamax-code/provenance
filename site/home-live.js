@@ -132,7 +132,7 @@
         : !paid ? [node('p', { class: 'tier-price' }, [big(p.price_display || usd(0)), node('span', { text: 'for ever' })]), node('p', { class: 'tier-year', text: 'No card needed' })]
         // three lines on every card: the prices, the discount and its terms, the saving; a figure the table lacks
         // leaves its part out, never "undefined" (PM)
-        : launch ? [node('p', { class: 'tier-price' + ((usd(p.price_usd_per_month) + usd(p.launch_price_usd_per_month)).length > 7 ? ' is-long' : '') }, [node('s', { class: 'tier-list', text: usd(p.price_usd_per_month) }), big(usd(p.launch_price_usd_per_month)), node('span', { text: 'a month' })]),
+        : launch ? [node('p', { class: 'tier-price' }, [node('s', { class: 'tier-list', text: usd(p.price_usd_per_month) }), big(usd(p.launch_price_usd_per_month)), node('span', { text: 'a month' })]),
             p.launch_discount_pct != null || lm ? node('p', { class: 'tier-deal' }, [p.launch_discount_pct != null ? node('em', { class: 'tier-off', text: '\u2212' + p.launch_discount_pct + '%' }) : null,
               lm ? (p.launch_discount_pct != null ? ' ' : '') + 'for your first ' + lm + ' months, then ' + usd(p.price_usd_per_month) + ' a month' : null]) : null,
             lm && p.launch_saving_usd != null ? node('p', { class: 'tier-year' }, [node('strong', { class: 'tier-save', text: 'Save ' + usd(p.launch_saving_usd) + ' over your first ' + lm + ' months' })]) : null]
@@ -148,7 +148,8 @@
           p.featured && p.commercial_use ? node('p', { class: 'tier-badge', text: 'Commercial use included' }) : null
         ]),
         node('p', { class: 'tier-for', text: forWhom(p.audience) }),
-        node('ul', {}, (p.features || []).map(function (f) { return node('li', { text: f }); })),
+        // a feature that needs chat (the plan table's flag, never matched by words) is shown only while chat is on
+        node('ul', {}, (p.features || []).map(function (f, i) { return node('li', (p.feature_requires || [])[i] === 'chat' ? { 'data-chat': '', text: f } : { text: f }); })),
         cta
       ]);
     }));
@@ -171,15 +172,19 @@
       ['Watched companies', function (p) { return int(p.max_watches); }],
       ['Live event streams', function (p) { return int(p.max_event_streams); }],
       ['Rows per export', function (p) { return int(p.max_export_rows); }],
-      ['Chat questions a day', function (p) { return int(p.chat_questions_per_day); }],
-      ['Forecasts', function (p) { return yes(p.forecasts); }],
+      // chat's rows carry data-chat: the shell hides them while /v1/stats says chat is off (launch)
+      ['Chat questions a day', function (p) { return int(p.chat_questions_per_day); }, true],
+      ['Forecasts', function (p) { return yes(p.forecasts); }, true],
       ['Keys', function (p) { return int(p.keys); }],
       ['Support', function (p) { return p.support || ''; }]
     ];
     var feat = function (p) { return p.featured ? 'is-featured' : ''; };
     $('compare-head').replaceChildren(node('tr', {}, [node('th', { scope: 'col', text: 'Limit' })].concat(plans.map(function (p) { return node('th', { scope: 'col', class: feat(p), text: p.label }); }))));
+    // a row with no value on any plan is left out (chat's limits are null while chat is off: pv, 13 Dec)
+    var keyOf = { 'Chat questions a day': 'chat_questions_per_day', Forecasts: 'forecasts' };
+    ROWS = ROWS.filter(function (r) { var k = keyOf[r[0]]; return !k || plans.some(function (p) { return p[k] != null; }); });
     $('compare-body').replaceChildren.apply($('compare-body'), ROWS.map(function (r) {
-      return node('tr', {}, [node('th', { scope: 'row', text: r[0] })].concat(plans.map(function (p) { return node('td', { class: feat(p), text: r[1](p) }); })));
+      return node('tr', r[2] ? { 'data-chat': '' } : {}, [node('th', { scope: 'row', text: r[0] })].concat(plans.map(function (p) { return node('td', { class: feat(p), text: r[1](p) }); })));
     }));
     $('compare').hidden = false;
     // the watch-list slider runs up to the largest self-serve plan, with its marks from the same table

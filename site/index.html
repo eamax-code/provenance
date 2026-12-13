@@ -288,7 +288,7 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 .tier-cost > div { grid-area: 1 / 1; }
 .tiers .bill-y, .tiers[data-bill="y"] .bill-m { visibility: hidden; }
 .tiers[data-bill="y"] .bill-y { visibility: visible; }
-.tier-price s { color: var(--soft); font-size: var(--step-body); font-weight: 600; }
+.tier-price s { flex-basis: 100%; color: var(--soft); font-size: var(--step-body); font-weight: 600; } /* the list price on its own line: one price size on every paid card */
 .tier-deal { font-size: var(--step-small); color: var(--soft); }
 .tier-deal .tier-off { font-style: normal; font-weight: 800; color: var(--ink); }
 .tier.is-featured .tier-price s, .tier.is-featured .tier-deal { color: var(--field-soft); }
