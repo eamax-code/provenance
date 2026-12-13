@@ -4,6 +4,10 @@
 #     --env-file deploy/.env.staging up -d
 # deploy/.env.staging is made on this Mac (never committed) and names the same settings as
 # deploy/.env.prod.example, with SITE_DOMAIN=:80 and PUBLIC_BASE_URL=https://staging.localhost.
+# The SEC readers (scheduler, current8k) are opt-in here: a plain `up` never starts them, since
+# one IP gets one SEC reader (14 Dec 2026: staging's scheduler beside this Mac's jobs; its halt).
+# Start them only when a rehearsal needs live SEC, with nothing else reading:
+#   ... --profile sec-readers up -d scheduler current8k
 services:
   app:
     env_file: !override .env.staging
@@ -11,8 +15,10 @@ services:
     env_file: !override .env.staging
   scheduler:
     env_file: !override .env.staging
+    profiles: ["sec-readers"]
   current8k:
     env_file: !override .env.staging
+    profiles: ["sec-readers"]
   caddy:
     ports: !override
       - "127.0.0.1:8791:80"  # http only: TLS is production's

@@ -143,6 +143,10 @@ force around the node, each with its `spans`.
   rule ends and box ends (`no_longer_subject`, whose box states no date). A client can say "left
   <ended_on> (filed <to>)".
 
+With the model off (production at launch, PM 14 Dec), 8-K-based ends (R1-R3) cover filings up to
+the data date; later roles end by the Section 16 box or the two-year rule. A rules-only reader of
+item 5.07 in the live 8-K job is ticket 21 (.scratch/backlog/issues/21-rules-only-5-07-reader.md).
+
 Ends an 8-K states (G-1d part 2, PM 11 Dec; `app/services/filed_ends.py`), each `to_basis`
 `filing` citing that 8-K, each person matched to the issuer's Form 3/4/5 owners by exact first and
 last name (unmatched or ambiguous: no end):

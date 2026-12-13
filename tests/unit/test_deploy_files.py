@@ -84,6 +84,19 @@ def test_staging_publishes_only_loopback_and_keeps_its_env_file_out_of_git():
     assert re.search(r"^\.env\.\*$|^deploy/\.env\.staging$|^\.env\*$", ignore, re.M), "env ignored"
 
 
+def test_staging_never_starts_an_sec_reader_by_default_and_production_always_does():
+    # PM, 14 Dec: one SEC reader per IP. Staging's scheduler beside this Mac's jobs got the halt;
+    # its readers start only with --profile sec-readers. Production's are always on.
+    staging = (DEPLOY / "compose.staging.yml").read_text()
+    for service in ("scheduler", "current8k"):
+        block = re.search(rf"^  {service}:\n((?:    .*\n)+)", staging, re.M)
+        assert block and 'profiles: ["sec-readers"]' in block.group(1), service
+    # app, migrate and caddy start with a plain up
+    opt_in = re.findall(r"^  (\w+):\n(?:    .*\n)*?    profiles:", staging, re.M)
+    assert opt_in == ["scheduler", "current8k"]
+    assert "profiles:" not in (DEPLOY / "compose.prod.yml").read_text()
+
+
 def test_the_backup_runs_nightly_and_its_freshness_check_hourly():
     # P4 (PM, 11 Dec): a failed nightly alerts from the run itself, a missing one from the check
     units = DEPLOY / "systemd"

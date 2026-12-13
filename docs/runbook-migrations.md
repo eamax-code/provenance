@@ -16,6 +16,15 @@ compose builds it from `build: context: ..`, the working tree with whatever unco
 holds, under that tag (14 Dec, local staging: a read-only `alembic current` did this). Never
 remove an image the env file still names.
 
+**Local staging reads no SEC by default.** Its `scheduler` and `current8k` carry the
+`sec-readers` profile, so `dc up -d` starts app, Caddy and the database only, and staging serves
+the data it holds. One IP gets one SEC reader: on 13 Dec staging's scheduler read SEC beside this
+Mac's jobs, and a missing-object 403 counted as a rate 403 halted it. Start the readers only when
+a rehearsal needs live SEC, with nothing else on the machine reading, and stop them after:
+`dc --profile sec-readers up -d scheduler current8k`, then `dc stop scheduler current8k`. On the
+production server there is no profile: it is the one SEC reader, and local jobs stop once it is
+live (docs/operations.md, "One SEC reader per IP").
+
 ## The rule
 
 Migrations run before code. The `migrate` service runs `alembic upgrade head` and exits. `app`,

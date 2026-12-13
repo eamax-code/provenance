@@ -540,6 +540,23 @@ such as a daily index not yet published, answers 403 with S3's `AccessDenied` XM
   the pause means the SEC has blocked the address: wait an hour before one test request with
   `python scripts/sec_fetch.py <a filing index URL>`.
 
+### One SEC reader per IP
+
+SEC's fair access is per IP address, so one machine runs one set of SEC readers. On 13 Dec 2026
+local staging's scheduler read SEC beside this Mac's own jobs, each with its own limiter, and drew
+the halt above.
+
+- Local staging: its `scheduler` and `current8k` start only with `--profile sec-readers`
+  (docs/runbook-migrations.md), and only while nothing else on the Mac reads SEC.
+- This Mac: the hourly tracker job (`com.eamax.provenance.track-filings`) is unloaded since
+  14 Dec (PM), its plist kept, so it cannot come back on its own the day the local database
+  reaches the code's schema. The local database has tracked no new filings since 8 Dec; read
+  :8771's freshness with that in mind. To run it again, when no other reader runs:
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.eamax.provenance.track-filings.plist`
+  (and `launchctl bootout gui/$(id -u)/com.eamax.provenance.track-filings` to stop it).
+- Production: once the server is live it is the only SEC reader. Every local job that reads SEC
+  stops then (the tracker job stays unloaded; bulk loaders run on the server, not here).
+
 ### Hourly tracker skipping
 
 - **Symptom:** the status page's latest filing is hours old; the tracker log shows "skipped".
