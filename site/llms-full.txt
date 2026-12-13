@@ -1075,7 +1075,7 @@ Parameters:
 
 ## GET /v1/public/plans
 
-Plan limits and pilot pricing (public)
+Plan limits and prices: list, launch and yearly (public)
 
 Parameters:
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv

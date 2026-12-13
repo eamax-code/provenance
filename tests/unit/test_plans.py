@@ -28,10 +28,12 @@ def test_limits_come_from_the_one_plan_table():
                                      "max_watches", "max_export_rows",
                                      "chat_questions_per_day", "max_keys"))  # fmt: skip
         assert got == want, name
-    prices = {n: (PLANS[n].price_usd_per_month, PLANS[n].annual_price_usd_per_month)
-              for n in PUBLIC_PLAN_NAMES}  # fmt: skip
-    assert prices == {"free": (0, 0), "analyst": (19, 15), "builder": (79, 65),
-                      "team": (249, 199), "enterprise": (None, None)}  # fmt: skip
+    # the owner's prices of 13 Dec 2026: list, launch (first 6 months), yearly per month
+    prices = {n: (PLANS[n].price_usd_per_month, PLANS[n].launch_price_usd_per_month,
+                  PLANS[n].annual_price_usd_per_month) for n in PUBLIC_PLAN_NAMES}  # fmt: skip
+    assert prices == {"free": (0, None, 0), "analyst": (39, 23, 31), "builder": (159, 95, 127),
+                      "team": (499, 299, 399), "enterprise": (None, None, None)}  # fmt: skip
+    assert PLANS["enterprise"].price_display == "From $3,000"
     assert [n for n in PUBLIC_PLAN_NAMES if PLANS[n].featured] == ["builder"]
     assert [n for n in PUBLIC_PLAN_NAMES if PLANS[n].commercial_use] == [
         "builder", "team", "enterprise"
@@ -54,4 +56,51 @@ def test_static_plan_copies_match_the_table():
     import sync_plans
 
     assert sync_plans.out_of_date() == [], "run: python scripts/sync_plans.py"
-    assert '"Builder", "price": "79"' in sync_plans.offers()
+    # structured data states the list price only: search engines would show a launch price with
+    # no dates or conditions (PM, 13 Dec), at least until launch_starts is set
+    offers = sync_plans.offers()
+    assert '"Builder", "price": "159"' in offers and '"price": "95"' not in offers
+    assert all(f'"price": "{PLANS[n].launch_price_usd_per_month}"' not in offers
+               for n in PUBLIC_PLAN_NAMES if PLANS[n].launch_price_usd_per_month)  # fmt: skip
+
+
+def test_launch_and_yearly_figures_are_computed_and_never_overstated():
+    # pricing of 13 Dec 2026: every percentage is the floor of the true value; the launch price
+    # is below list; the yearly price a month is below the monthly list price
+    from fractions import Fraction
+    from math import floor
+
+    from app.core.plans import LAUNCH_MONTHS, LAUNCH_SIGNUP_WINDOW_MONTHS, LAUNCH_STARTS
+
+    assert (LAUNCH_MONTHS, LAUNCH_SIGNUP_WINDOW_MONTHS, LAUNCH_STARTS) == (6, 3, None)
+    got = {}
+    for name in PUBLIC_PLAN_NAMES:
+        p, v = PLANS[name], public_view(PLANS[name])
+        if not p.price_usd_per_month:  # Free and Enterprise: nothing to compute
+            assert v["launch_discount_pct"] is None and v["yearly_saving_pct"] is None, name
+            assert v["yearly_total_usd"] is None and v["yearly_saving_usd"] is None, name
+            assert v["launch_saving_usd"] is None, name
+            continue
+        monthly, launch, yearly = (p.price_usd_per_month, p.launch_price_usd_per_month,
+                                   p.annual_price_usd_per_month)  # fmt: skip
+        assert launch < monthly and yearly < monthly, name
+        assert v["launch_discount_pct"] == floor(Fraction(monthly - launch, monthly) * 100)
+        assert v["launch_saving_usd"] == (monthly - launch) * LAUNCH_MONTHS
+        assert v["yearly_total_usd"] == yearly * 12
+        assert v["yearly_saving_usd"] == (monthly - yearly) * 12
+        assert v["yearly_saving_pct"] == floor(Fraction(monthly - yearly, monthly) * 100)
+        got[name] = (v["launch_discount_pct"], v["launch_saving_usd"], v["yearly_total_usd"],
+                     v["yearly_saving_usd"], v["yearly_saving_pct"])  # fmt: skip
+    assert got == {"analyst": (41, 96, 372, 96, 20), "builder": (40, 384, 1524, 384, 20),
+                   "team": (40, 1200, 4788, 1200, 20)}  # fmt: skip
+
+
+def test_the_founding_offer_is_gone_and_pilot_is_not_sold():
+    import inspect
+
+    from app.core import plans
+
+    assert "founding" not in inspect.getsource(plans).lower()
+    assert not hasattr(plans, "PILOT_UNTIL")
+    assert "pilot" in PLANS and not PLANS["pilot"].public  # kept for keys granted by hand
+    assert "pilot" not in PUBLIC_PLAN_NAMES

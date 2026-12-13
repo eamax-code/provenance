@@ -20,10 +20,18 @@ def test_plans_are_public_and_match_config(client):
     builder = next(p for p in body["data"] if p["name"] == "builder")
     assert builder["featured"] is True and builder["rate_limit_per_minute"] == 300
     assert builder["monthly_request_quota"] == 500_000 and builder["max_watches"] == 100
-    assert builder["price_usd_per_month"] == 79 and builder["annual_price_usd_per_month"] == 65
+    assert builder["price_usd_per_month"] == 159 and builder["annual_price_usd_per_month"] == 127
+    # pricing of 13 Dec 2026, additive fields: the launch price and what yearly billing saves
+    assert (builder["launch_price_usd_per_month"], builder["launch_discount_pct"],
+            builder["yearly_total_usd"], builder["yearly_saving_usd"],
+            builder["yearly_saving_pct"]) == (95, 40, 1524, 384, 20)  # fmt: skip
+    assert builder["launch_saving_usd"] == 384
+    assert (body["launch_months"], body["launch_signup_window_months"],
+            body["launch_starts"]) == (6, 3, None)  # fmt: skip
     assert builder["commercial_use"] is True and builder["keys"] == 5 and builder["features"]
     ent = body["data"][-1]
-    assert ent["price_usd_per_month"] is None and ent["price_display"] == "From $1,500"
+    assert ent["price_usd_per_month"] is None and ent["price_display"] == "From $3,000"
+    assert ent["launch_price_usd_per_month"] is None and ent["launch_discount_pct"] is None
     assert "overage" not in r.text.lower() and "with_billing" not in r.text
     assert body["max_export_rows"] == 1000 and "not affiliated" in body["disclaimer"]
     assert r.headers["Cache-Control"].startswith("public, max-age=")

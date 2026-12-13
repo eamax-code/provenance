@@ -10,7 +10,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, plan_limits
-from app.core.plans import PLANS, PUBLIC_PLAN_NAMES, public_view
+from app.core.plans import (
+    LAUNCH_MONTHS,
+    LAUNCH_SIGNUP_WINDOW_MONTHS,
+    LAUNCH_STARTS,
+    PLANS,
+    PUBLIC_PLAN_NAMES,
+    public_view,
+)
 from app.core.timeutil import iso_z
 from app.db.models import Company, Filing, FinancialFact, ListingEvent, Market
 from app.schemas.companies import CompanyOut, FactOut, FilingOut, FreshnessOut
@@ -91,6 +98,9 @@ def public_plans(settings: Settings) -> PublicPlans:
         return PublicPlans(
             data=out,
             max_export_rows=settings.max_export_rows,
+            launch_months=LAUNCH_MONTHS,
+            launch_signup_window_months=LAUNCH_SIGNUP_WINDOW_MONTHS,
+            launch_starts=LAUNCH_STARTS,
             disclaimer=DISCLAIMER,
             generated_at=_now_iso(),
         )

@@ -3877,6 +3877,12 @@ export interface PublicPlan {
   price_usd_per_month: number | null;
   annual_price_usd_per_month: number | null;
   price_display: string;
+  launch_price_usd_per_month?: number | null;
+  launch_discount_pct?: number | null;
+  launch_saving_usd?: number | null;
+  yearly_total_usd?: number | null;
+  yearly_saving_usd?: number | null;
+  yearly_saving_pct?: number | null;
   audience: string;
   use: string;
   commercial_use: boolean;
@@ -3900,6 +3906,9 @@ export interface PublicPlans {
   data: Array<PublicPlan>;
   max_export_rows: number;
   pricing_status?: string;
+  launch_months: number;
+  launch_signup_window_months: number;
+  launch_starts: string | null;
   disclaimer: string;
   generated_at: string;
 }
@@ -5409,7 +5418,7 @@ export class ProvenanceClient {
     return this.request("GET", `/v1/public/calendar/market`, query, undefined, "json") as Promise<MarketCalendarResponse>;
   }
 
-  /** Plan limits and pilot pricing (public) (GET /v1/public/plans) */
+  /** Plan limits and prices: list, launch and yearly (public) (GET /v1/public/plans) */
   publicPlans(): Promise<PublicPlans> {
     return this.request("GET", `/v1/public/plans`, undefined, undefined, "json") as Promise<PublicPlans>;
   }

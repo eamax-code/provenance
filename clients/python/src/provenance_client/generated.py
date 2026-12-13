@@ -3811,6 +3811,12 @@ class PublicPlan(TypedDict, total=False):
     price_usd_per_month: int | None
     annual_price_usd_per_month: int | None
     price_display: str
+    launch_price_usd_per_month: int | None
+    launch_discount_pct: int | None
+    launch_saving_usd: int | None
+    yearly_total_usd: int | None
+    yearly_saving_usd: int | None
+    yearly_saving_pct: int | None
     audience: str
     use: str
     commercial_use: bool
@@ -3834,6 +3840,9 @@ class PublicPlans(TypedDict, total=False):
     data: list[PublicPlan]
     max_export_rows: int
     pricing_status: str
+    launch_months: int
+    launch_signup_window_months: int
+    launch_starts: str | None
     disclaimer: str
     generated_at: str
 
@@ -5808,7 +5817,7 @@ class Operations:
         return self._call("GET", "/v1/public/calendar/market", {"from": from_, "to": to, "kinds": kinds, "limit": limit, "offset": offset})
 
     def public_plans(self) -> PublicPlans:
-        """Plan limits and pilot pricing (public)
+        """Plan limits and prices: list, launch and yearly (public)
 
         GET /v1/public/plans"""
         return self._call("GET", "/v1/public/plans", {})

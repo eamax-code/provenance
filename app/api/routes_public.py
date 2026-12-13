@@ -72,7 +72,7 @@ def _guard(request: Request, response: Response) -> None:
     "/plans",
     response_model=PublicPlans,
     responses=_ERRORS,
-    summary="Plan limits and pilot pricing (public)",
+    summary="Plan limits and prices: list, launch and yearly (public)",
 )
 def plans(request: Request, response: Response, settings: Settings = Depends(settings_dep)):
     _guard(request, response)

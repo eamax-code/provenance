@@ -15,7 +15,27 @@ class PublicPlan(BaseModel):
     annual_price_usd_per_month: int | None = Field(
         description="Effective monthly price when billed yearly"
     )
-    price_display: str = Field(description='Price as shown, e.g. "$79" or "From $1,500"')
+    price_display: str = Field(description='List price as shown, e.g. "$159" or "From $3,000"')
+    launch_price_usd_per_month: int | None = Field(
+        None,
+        description="Launch price a month for a customer's first launch_months months "
+        "(sign-ups in the launch window, monthly billing; not with yearly); null = none",
+    )
+    launch_discount_pct: int | None = Field(
+        None, description="The launch price's saving on the list price, % rounded down"
+    )
+    launch_saving_usd: int | None = Field(
+        None, description="What the launch price saves over its launch_months months"
+    )
+    yearly_total_usd: int | None = Field(
+        None, description="What a year costs billed yearly (annual_price_usd_per_month x 12)"
+    )
+    yearly_saving_usd: int | None = Field(
+        None, description="What yearly billing saves over twelve months at the list price"
+    )
+    yearly_saving_pct: int | None = Field(
+        None, description="That saving as a % of twelve months at the list price, rounded down"
+    )
     audience: str
     use: str = Field(description="What the plan may be used for")
     commercial_use: bool = Field(description="Data may be shown to your own users")
@@ -38,7 +58,14 @@ class PublicPlan(BaseModel):
 class PublicPlans(BaseModel):
     data: list[PublicPlan]
     max_export_rows: int
-    pricing_status: str = "pilot"
+    pricing_status: str = Field("launch", description="launch: list prices with a launch price")
+    launch_months: int = Field(description="Months a launch customer pays the launch price")
+    launch_signup_window_months: int = Field(
+        description="Months after launch_starts in which a sign-up gets the launch price"
+    )
+    launch_starts: str | None = Field(
+        description="The launch date (YYYY-MM-DD); null until go-live"
+    )
     disclaimer: str
     generated_at: str
 

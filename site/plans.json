@@ -31,14 +31,20 @@
         "CSV export, 100 rows",
         "Attribution required"
       ],
+      "launch_price_usd_per_month": null,
+      "launch_discount_pct": null,
+      "launch_saving_usd": null,
+      "yearly_total_usd": null,
+      "yearly_saving_usd": null,
+      "yearly_saving_pct": null,
       "keys": 2
     },
     {
       "name": "analyst",
       "label": "Analyst",
-      "price_usd_per_month": 19,
-      "annual_price_usd_per_month": 15,
-      "price_display": "$19",
+      "price_usd_per_month": 39,
+      "annual_price_usd_per_month": 31,
+      "price_display": "$39",
       "audience": "Analysts, students and researchers",
       "use": "Personal",
       "commercial_use": false,
@@ -63,14 +69,20 @@
         "CSV export, 1,000 rows",
         "200 chat questions a day"
       ],
+      "launch_price_usd_per_month": 23,
+      "launch_discount_pct": 41,
+      "launch_saving_usd": 96,
+      "yearly_total_usd": 372,
+      "yearly_saving_usd": 96,
+      "yearly_saving_pct": 20,
       "keys": 2
     },
     {
       "name": "builder",
       "label": "Builder",
-      "price_usd_per_month": 79,
-      "annual_price_usd_per_month": 65,
-      "price_display": "$79",
+      "price_usd_per_month": 159,
+      "annual_price_usd_per_month": 127,
+      "price_display": "$159",
       "audience": "AI apps, fintech and dashboards",
       "use": "Commercial display with attribution",
       "commercial_use": true,
@@ -95,14 +107,20 @@
         "500,000 requests a month",
         "5 keys"
       ],
+      "launch_price_usd_per_month": 95,
+      "launch_discount_pct": 40,
+      "launch_saving_usd": 384,
+      "yearly_total_usd": 1524,
+      "yearly_saving_usd": 384,
+      "yearly_saving_pct": 20,
       "keys": 5
     },
     {
       "name": "team",
       "label": "Team",
-      "price_usd_per_month": 249,
-      "annual_price_usd_per_month": 199,
-      "price_display": "$249",
+      "price_usd_per_month": 499,
+      "annual_price_usd_per_month": 399,
+      "price_display": "$499",
       "audience": "Data teams and funds",
       "use": "Commercial, internal and display",
       "commercial_use": true,
@@ -127,6 +145,12 @@
         "20 keys",
         "Graph export"
       ],
+      "launch_price_usd_per_month": 299,
+      "launch_discount_pct": 40,
+      "launch_saving_usd": 1200,
+      "yearly_total_usd": 4788,
+      "yearly_saving_usd": 1200,
+      "yearly_saving_pct": 20,
       "keys": 20
     },
     {
@@ -134,7 +158,7 @@
       "label": "Enterprise",
       "price_usd_per_month": null,
       "annual_price_usd_per_month": null,
-      "price_display": "From $1,500",
+      "price_display": "From $3,000",
       "audience": "Resellers and platforms",
       "use": "Redistribution and resale by contract",
       "commercial_use": true,
@@ -158,6 +182,12 @@
         "SSO",
         "Annual contract"
       ],
+      "launch_price_usd_per_month": null,
+      "launch_discount_pct": null,
+      "launch_saving_usd": null,
+      "yearly_total_usd": null,
+      "yearly_saving_usd": null,
+      "yearly_saving_pct": null,
       "keys": 100
     }
   ],

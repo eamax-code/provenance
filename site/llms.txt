@@ -55,7 +55,7 @@
 - GET /v1/exports/facts?metric=&ciks=a,b&format={csv|json}&limit<=1000
 - GET /v1/exports/company-years?ciks=a,b&from_year=&to_year=&format={csv|json}&limit=  one row per company and fiscal year: revenue, operating_income, net_income, total_assets, operating_cash_flow (USD, from each year's annual report) and each figure's filing link; give ciks (max 50) or one fiscal year (from_year = to_year) across all companies; your own key only
 - GET /v1/stats  (public, no key; coverage and health of this deployment, cached 60s)
-- GET /v1/public/plans  (public; plan limits and pilot pricing)
+- GET /v1/public/plans  (public; plan limits and prices: list, launch and yearly)
 - GET /v1/public/companies  (public; showcase companies with latest filing and latest annual revenue)
 - GET /v1/public/companies/{cik}  (public; profile, latest 10 filings, annual figures, freshness; showcase only)
 - GET /v1/public/listings/events  (public; recent new listings, delistings, suspensions on covered CA/EU/UK venues)
@@ -181,7 +181,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/public/ipos/pipeline  Companies going public by stage, with deal terms (public)
 - GET /v1/public/ipos/{cik}  One company going public: milestones and deal terms with their evidence (public)
 - GET /v1/public/listings/events  Recent new listings, delistings and suspensions on covered venues (public)
-- GET /v1/public/plans  Plan limits and pilot pricing (public)
+- GET /v1/public/plans  Plan limits and prices: list, launch and yearly (public)
 - GET /v1/search  Search companies and the text of their filings
 - GET /v1/search/filings  Full-text search inside filings
 - GET /v1/stats  Public service statistics (no API key)

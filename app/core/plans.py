@@ -7,12 +7,21 @@ the home page and the /developers/ limits table are all built from PLANS
 Enforced today: rate limit, monthly quota, export rows, watches, event streams, chat questions
 a day, forecasts and keys per account. `commercial_use` is a label until the terms say more.
 Overage and agent credits launch with billing (G-02) and stay out of public output until then.
-Prices approved by the owner on 2026-11-22 ("fine for now").
+
+Prices set by the owner on 13 Dec 2026: list prices, a launch price (40% off list, for each
+customer's first LAUNCH_MONTHS months, for sign-ups in the LAUNCH_SIGNUP_WINDOW_MONTHS months
+after LAUNCH_STARTS, which is set at go-live) and yearly billing (about 20% off list). The two
+do not stack: the launch price is for monthly billing. Every percentage shown is computed here
+and rounded down, so a saving is never overstated. Limits are unchanged.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+
+LAUNCH_MONTHS = 6  # a launch customer pays the launch price for its first 6 months, then list
+LAUNCH_SIGNUP_WINDOW_MONTHS = 3  # for sign-ups in the first 3 months after LAUNCH_STARTS
+LAUNCH_STARTS: str | None = None  # the launch date (ISO), set at go-live; None until then
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,7 @@ class Plan:
     public: bool = True  # shown on the pricing page and /v1/public/plans
     features: tuple[str, ...] = ()
     with_billing: dict = field(default_factory=dict)  # hidden until billing (G-02)
+    launch_price_usd_per_month: int | None = None  # monthly, the first LAUNCH_MONTHS months
 
 
 PLANS: dict[str, Plan] = {
@@ -79,9 +89,9 @@ PLANS: dict[str, Plan] = {
     "analyst": Plan(
         "analyst",
         "Analyst",
-        19,
-        15,
-        "$19",
+        39,
+        31,
+        "$39",
         "Analysts, students and researchers",
         "Personal",
         False,
@@ -96,6 +106,7 @@ PLANS: dict[str, Plan] = {
         forecasts=True,
         max_keys=2,
         support="Email",
+        launch_price_usd_per_month=23,
         features=(
             "Everything in Free",
             "Forecasts in chat",
@@ -107,9 +118,9 @@ PLANS: dict[str, Plan] = {
     "builder": Plan(
         "builder",
         "Builder",
-        79,
-        65,
-        "$79",
+        159,
+        127,
+        "$159",
         "AI apps, fintech and dashboards",
         "Commercial display with attribution",
         True,
@@ -126,6 +137,7 @@ PLANS: dict[str, Plan] = {
         support="Email within two business days",
         type_watches=True,
         featured=True,
+        launch_price_usd_per_month=95,
         features=(
             "Commercial use in your product",
             "100 watches, webhooks and live stream",
@@ -138,9 +150,9 @@ PLANS: dict[str, Plan] = {
     "team": Plan(
         "team",
         "Team",
-        249,
-        199,
-        "$249",
+        499,
+        399,
+        "$499",
         "Data teams and funds",
         "Commercial, internal and display",
         True,
@@ -156,6 +168,7 @@ PLANS: dict[str, Plan] = {
         max_keys=20,
         support="Priority, one business day",
         type_watches=True,
+        launch_price_usd_per_month=299,
         features=(
             "Everything in Builder",
             "1,000 watches, 10 live streams",
@@ -170,7 +183,7 @@ PLANS: dict[str, Plan] = {
         "Enterprise",
         None,
         None,
-        "From $1,500",
+        "From $3,000",
         "Resellers and platforms",
         "Redistribution and resale by contract",
         True,
@@ -193,8 +206,7 @@ PLANS: dict[str, Plan] = {
             "Annual contract",
         ),
     ),
-    # Not sold: operator keys, and the first release's "pilot" keys, which keep Builder limits
-    # until 2027-01-31 (then Builder at the founding price, or Free).
+    # Not sold: operator keys, and "pilot" keys (below), granted by hand with Builder limits.
     "internal": Plan(
         "internal",
         "Internal",
@@ -221,7 +233,6 @@ PLANS: dict[str, Plan] = {
 }
 PLANS["pilot"] = Plan(**{**asdict(PLANS["builder"]), "name": "pilot", "label": "Pilot",
                          "public": False, "featured": False})  # fmt: skip
-PILOT_UNTIL = "2027-01-31"
 
 PUBLIC_PLAN_NAMES = tuple(n for n, p in PLANS.items() if p.public)
 # Plans a visitor can ask for on the key request form (Enterprise is a conversation).
@@ -239,10 +250,24 @@ def limits_of(name: str) -> dict[str, int]:
     return {f: getattr(plan, f) for f in LIMIT_FIELDS}
 
 
+def _pct_down(part: int, whole: int) -> int:
+    """part / whole as a whole percentage, rounded down (a saving is never overstated)."""
+    return part * 100 // whole
+
+
 def public_view(plan: Plan) -> dict:
-    """What a visitor may see: everything except the billing-only parts."""
+    """What a visitor may see: everything except the billing-only parts, with the launch and
+    yearly figures computed from the prices (null where the plan has no such price)."""
     d = asdict(plan)
     for hidden in ("with_billing", "public"):
         d.pop(hidden)
     d["features"] = list(plan.features)
+    monthly, launch, yearly = (plan.price_usd_per_month, plan.launch_price_usd_per_month,
+                               plan.annual_price_usd_per_month)  # fmt: skip
+    paid = bool(monthly)
+    d["launch_discount_pct"] = _pct_down(monthly - launch, monthly) if paid and launch else None
+    d["launch_saving_usd"] = (monthly - launch) * LAUNCH_MONTHS if paid and launch else None
+    d["yearly_total_usd"] = yearly * 12 if paid and yearly else None
+    d["yearly_saving_usd"] = (monthly - yearly) * 12 if paid and yearly else None
+    d["yearly_saving_pct"] = _pct_down(monthly - yearly, monthly) if paid and yearly else None
     return d
