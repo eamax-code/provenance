@@ -843,6 +843,28 @@ ms), within the 30 s version recheck. A first attempt used a $999-a-share sale, 
 outlier rule keeps out of value ranking, so it was not seen on a value-sorted page: a fault in
 the drill, not the cache.
 
+## O-2 fund holders latency (2026-12-11)
+
+`/v1/companies/{cik}/fund-holders` (the company page's Fund holders, loaded as it nears the screen,
+so on the path of every deep link below it, and the Explorer's Ownership tab). Record:
+provenance-review/2026-12-10/o2/. Same companies as O-1 (40 showcase, 40 random, seed 20261211).
+
+- **Cause:** `nport.build` read the company's N-PORT holdings three times, as ORM objects: for the
+  latest report date (cold, the whole tail: 706 ms for Microsoft's 10,068 holding rows), for the
+  window's holders, and again in accession chunks for the chosen reports. Now one read of the
+  holdings with their funds, as plain rows; the latest date, the holders and the rows come from it.
+- **Census:** old and new full output (every row and field, `limit` 100,000), all 5,772 companies
+  with holdings, today and at 2025-12-31: 11,544 calls each, 0 differences.
+- **Worst case:** Alphabet (1652044), 14,882 holding rows: 166 ms warm, 31.5 MB peak (tracemalloc).
+- **Alone** (one server, sequential, warm, old and new twice): p95 171-173 -> 114-117 ms, p99
+  238-243 -> 152-153 ms. The census had just read every company's holdings, so PostgreSQL's
+  buffers were warm for both: the first measurement's 0.6-1.0 s p95 came from a mixed run whose
+  other routes pushed these pages out.
+- **Runbook mix** (`load_smoke.py --rps 25 --seconds 240 --random 40 --seed 20261211`, 2 workers,
+  the runbook's endpoints with fund holders, 6,000 requests each, 0 errors): fund holders p95
+  316 -> 185 ms, p99 680 -> 311 ms (target 300 / 1,000).
+- `load_smoke.py` carries `fund holders` (target p95 300 ms), and so does the runbook's list.
+
 ## O-1 overview latency (2026-12-11, launch blocker)
 
 The company page's main call was slow for some companies and the load tests missed it: P6 measured

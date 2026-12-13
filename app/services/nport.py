@@ -287,6 +287,16 @@ def _sort_value(v: float | None, short: bool) -> float:
     return -abs(v) if short else v
 
 
+_FUND_COLS = (NportFund.accession_number, NportFund.form, NportFund.filing_date,
+              NportFund.report_date, NportFund.registrant_cik, NportFund.registrant_name,
+              NportFund.series_id, NportFund.series_name, NportFund.net_assets,
+              NportFund.source_file)  # fmt: skip
+_HOLDING_COLS = (NportHolding.holding_id, NportHolding.title, NportHolding.asset_cat,
+                 NportHolding.matched_by, NportHolding.balance, NportHolding.unit,
+                 NportHolding.value_usd, NportHolding.percentage,
+                 NportHolding.payoff_profile)  # fmt: skip
+
+
 def build(db: Session, cik: str, since: date | None = None, until: date | None = None,
           as_of: date | None = None, sort: str = "value", limit: int = 100,
           offset: int = 0) -> dict:  # fmt: skip
@@ -297,33 +307,33 @@ def build(db: Session, cik: str, since: date | None = None, until: date | None =
     eligible = [NportFund.source_file.in_(known)] if known else [NportFund.source_file.in_([""])]
     if as_of is not None:
         eligible.append(NportFund.filing_date <= as_of)
-    held = (
-        select(NportFund.report_date)
+    # O-2: the company's holdings with their funds, read once as plain rows (it was read three
+    # times as ORM objects: for the latest date, the window's holders and the chosen rows)
+    held = db.execute(
+        select(*_FUND_COLS, *_HOLDING_COLS)
         .join(NportHolding, NportHolding.accession_number == NportFund.accession_number)
         .where(NportHolding.cik == cik, *eligible)
-    )
-    latest = db.scalar(select(func.max(held.subquery().c.report_date)))
+    ).all()  # fmt: skip
+    latest = max((r.report_date for r in held), default=None)
     until = until or latest or as_of or date.today()
     since = since or until - timedelta(days=WINDOW_DAYS)
     in_window = [NportFund.report_date >= since, NportFund.report_date <= until, *eligible]
     # the funds that hold the company in the window, then every report of those series there
-    holders = db.execute(
-        select(NportFund).join(NportHolding, NportHolding.accession_number
-                               == NportFund.accession_number)
-        .where(NportHolding.cik == cik, *in_window).distinct()
-    ).scalars().all()  # fmt: skip
+    holders = list({r.accession_number: r for r in held
+                    if since <= r.report_date <= until}.values())  # fmt: skip
     series_ids = sorted({f.series_id for f in holders if f.series_id})
     registrants = sorted({f.registrant_cik for f in holders if not f.series_id})
     reports: list = list(holders)
     for part in _chunks(series_ids):
-        reports += db.scalars(select(NportFund).where(NportFund.series_id.in_(part), *in_window))
+        reports += db.execute(select(*_FUND_COLS)
+                              .where(NportFund.series_id.in_(part), *in_window)).all()  # fmt: skip
     for part in _chunks(registrants):
-        reports += db.scalars(
-            select(NportFund).where(
+        reports += db.execute(
+            select(*_FUND_COLS).where(
                 NportFund.registrant_cik.in_(part), NportFund.series_id.is_(None), *in_window
             )
-        )
-    best: dict[tuple, NportFund] = {}
+        ).all()
+    best: dict[tuple, object] = {}
     for f in reports:  # the latest report per series; an amendment replaces its original
         k = _series_key(f)
         if k not in best or (f.report_date, f.filing_date, f.accession_number) > (
@@ -338,38 +348,35 @@ def build(db: Session, cik: str, since: date | None = None, until: date | None =
         if f.form == "NPORT-P":
             originals[(_series_key(f), f.report_date)] = f.accession_number
     rows = []
-    for part in _chunks(sorted(chosen)):
-        for h in db.scalars(
-            select(NportHolding).where(
-                NportHolding.cik == cik, NportHolding.accession_number.in_(part)
-            )
-        ):
-            f = chosen[h.accession_number]
-            payoff = (h.payoff_profile or "").lower() or None
-            amends = None
-            if f.form == "NPORT-P/A":
-                amends = originals.get((_series_key(f), f.report_date))
-            rows.append({
-                "fund": {"series_id": f.series_id, "series_name": f.series_name,
-                         "registrant_cik": f.registrant_cik,
-                         "registrant_name": f.registrant_name},
-                "report_date": f.report_date.isoformat(),
-                "fund_net_assets_usd": _f(f.net_assets),
-                "class_label": h.title,
-                "asset_category": {"EC": "common", "EP": "preferred"}.get(h.asset_cat),
-                "identified_by": "issuer" if h.matched_by == "lei" else "security",
-                "shares": _f(h.balance),
-                "unit": "shares" if h.unit == "NS" else "other",
-                "value_usd": _f(h.value_usd),
-                "pct_of_fund": _f(h.percentage),
-                "payoff": payoff if payoff in ("long", "short") else None,
-                "filing": {"accession_number": f.accession_number, "form": f.form,
-                           "filed_date": f.filing_date.isoformat(),
-                           "source_url": _archives(f.registrant_cik, f.accession_number),
-                           "amends": amends},
-                "source": {"file": f.source_file, "dataset": _dataset(f.source_file)},
-                "_tie": (f.accession_number, h.holding_id),
-            })  # fmt: skip
+    for h in held:  # the chosen reports' holdings of this company, from the same read
+        f = chosen.get(h.accession_number)
+        if f is None:
+            continue
+        payoff = (h.payoff_profile or "").lower() or None
+        amends = None
+        if f.form == "NPORT-P/A":
+            amends = originals.get((_series_key(f), f.report_date))
+        rows.append({
+            "fund": {"series_id": f.series_id, "series_name": f.series_name,
+                     "registrant_cik": f.registrant_cik,
+                     "registrant_name": f.registrant_name},
+            "report_date": f.report_date.isoformat(),
+            "fund_net_assets_usd": _f(f.net_assets),
+            "class_label": h.title,
+            "asset_category": {"EC": "common", "EP": "preferred"}.get(h.asset_cat),
+            "identified_by": "issuer" if h.matched_by == "lei" else "security",
+            "shares": _f(h.balance),
+            "unit": "shares" if h.unit == "NS" else "other",
+            "value_usd": _f(h.value_usd),
+            "pct_of_fund": _f(h.percentage),
+            "payoff": payoff if payoff in ("long", "short") else None,
+            "filing": {"accession_number": f.accession_number, "form": f.form,
+                       "filed_date": f.filing_date.isoformat(),
+                       "source_url": _archives(f.registrant_cik, f.accession_number),
+                       "amends": amends},
+            "source": {"file": f.source_file, "dataset": _dataset(f.source_file)},
+            "_tie": (f.accession_number, h.holding_id),
+        })  # fmt: skip
     short = lambda r: r["payoff"] == "short"  # noqa: E731
     keys = {
         "value": lambda r: (-_sort_value(r["value_usd"], short(r)), r["_tie"]),

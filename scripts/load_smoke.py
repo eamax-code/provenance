@@ -65,6 +65,8 @@ TARGET_P95_MS = {
     # O-1 (PM, 11 Dec): the company page's main call, keyed and public (warm p95 < 300 ms)
     "overview": 300,
     "keyed overview": 300,
+    # O-2 (PM, 11 Dec): the company page's fund holders and the Explorer's Ownership tab
+    "fund holders": 300,
 }
 # the palette's names (ui's check, 2026-11-24) and the read set of 10-K changes
 TERMS = (
@@ -165,6 +167,7 @@ def _plan(i: int, cik: str, only, watchlist) -> list[tuple[str, str, str, dict |
         ("timeline", "GET", f"/v1/companies/{cik}/timeline?limit=50", None),
         ("statements", "GET", f"/v1/companies/{cik}/statements/income?period=annual", None),
         ("keyed overview", "GET", f"/v1/companies/{cik}/overview", None),
+        ("fund holders", "GET", f"/v1/companies/{cik}/fund-holders?sort=value&limit=10", None),
         ("search names", "GET", f"/v1/companies/search?q={TERMS[i % len(TERMS)]}&limit=8", None),
         ("search all", "GET", f"/v1/search?q={TERMS[i % len(TERMS)]}", None),
         ("executive pay", "GET", f"/v1/companies/{cik}/executive-pay", None),

@@ -363,7 +363,7 @@ Directors, officers and 10% owners from Forms 3, 4 and 5
 Parameters:
 - `cik` (path, required; string, max length 13): A company: its CIK, or a ticker (BRK.B or BRK-B), ISIN or LEI, resolved to the CIK (X-Resolved-CIK; ambiguous: 409 with candidates)
 - `as_of` (query, optional; string): Use only filings made by this date
-- `former` (query, optional; boolean, default False): Include insiders who have not filed for two years
+- `former` (query, optional; boolean, default False): Include insiders with no role in force by the knowledge graph's rule (the Section 16 box, the 8-K ends R1-R3, two years without a filing)
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv
 
 ## GET /v1/companies/{cik}/news

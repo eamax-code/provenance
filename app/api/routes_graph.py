@@ -167,7 +167,12 @@ def list_insiders(
     background: BackgroundTasks,
     cik: str = Path(max_length=13),
     as_of: date | None = Query(None, description="Use only filings made by this date"),
-    former: bool = Query(False, description="Include insiders who have not filed for two years"),
+    former: bool = Query(
+        False,
+        description="Include insiders with no role in force by the "
+        "knowledge graph's rule (the Section 16 box, the 8-K ends R1-R3, two "
+        "years without a filing)",
+    ),
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
     _key=Depends(require_reader),

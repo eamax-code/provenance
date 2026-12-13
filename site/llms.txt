@@ -54,7 +54,7 @@
 - GET /v1/developer/usage?from=&to=  totals by route plus "daily": requests and errors per UTC day ; GET/DELETE /v1/developer/api-keys
 - GET /v1/exports/facts?metric=&ciks=a,b&format={csv|json}&limit<=1000
 - GET /v1/exports/company-years?ciks=a,b&from_year=&to_year=&format={csv|json}&limit=  one row per company and fiscal year: revenue, operating_income, net_income, total_assets, operating_cash_flow (USD, from each year's annual report) and each figure's filing link; give ciks (max 50) or one fiscal year (from_year = to_year) across all companies; your own key only
-- GET /v1/stats  (public, no key; coverage and health of this deployment, cached 30s)
+- GET /v1/stats  (public, no key; coverage and health of this deployment, cached 60s)
 - GET /v1/public/plans  (public; plan limits and pilot pricing)
 - GET /v1/public/companies  (public; showcase companies with latest filing and latest annual revenue)
 - GET /v1/public/companies/{cik}  (public; profile, latest 10 filings, annual figures, freshness; showcase only)
