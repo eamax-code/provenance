@@ -6,6 +6,8 @@ import re
 import zipfile
 from datetime import date
 
+import pytest
+
 from app.services import conversation, form_d
 
 CIK = "0000320193"
@@ -90,6 +92,25 @@ def test_chat_plans_private_raises():
     assert (f["start"], f["end"]) == (date(2026, 7, 1), date(2026, 9, 30))
     assert conversation.plan("Which companies raised revenue guidance?", None) is None
     assert conversation.plan("Did Apple raise its dividend?", None) is None
+
+
+@pytest.mark.parametrize("question,today,start,end,label", [
+    # a named year is that calendar year, never "the last 90 days" (13 Dec 2026: September
+    # 2026 raises dropped out of "Who raised money in biotech in 2026?")
+    ("Who raised money in biotech in 2026?", date(2026, 12, 13), date(2026, 1, 1),
+     date(2026, 12, 13), "2026"),
+    ("Who raised money in biotech in 2025?", date(2026, 12, 13), date(2025, 1, 1),
+     date(2025, 12, 31), "2025"),
+    ("Biotech private placements during 2024", date(2026, 12, 13), date(2024, 1, 1),
+     date(2024, 12, 31), "2024"),
+    ("Who raised money in biotech since 2025?", date(2026, 12, 13), date(2025, 1, 1),
+     date(2026, 12, 13), "from 2025-01-01 to 2026-12-13"),
+    ("Who raised money in biotech?", date(2026, 12, 13), date(2026, 9, 14),
+     date(2026, 12, 13), "the last 90 days"),  # no window named: the default, unchanged
+])  # fmt: skip
+def test_a_named_year_is_that_calendar_year(question, today, start, end, label):
+    f = conversation.private_raise_filters(question, today)
+    assert (f["start"], f["end"], f["label"]) == (start, end, label)
 
 
 def test_raised_means_amount_sold_once_per_offering(tmp_path, db):

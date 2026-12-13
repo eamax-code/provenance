@@ -213,6 +213,10 @@ def _is_private_raise(text: str) -> bool:
     )
 
 
+_NAMED_YEAR = re.compile(r"\b(?P<prep>in|during|for|throughout|since)\s+(?P<year>(?:19|20)\d{2})\b",
+                         re.IGNORECASE)  # fmt: skip
+
+
 def private_raise_filters(text: str, today: date) -> dict:
     """{industry, min_amount, start, end, label} from a private-raise question."""
     out: dict = {}
@@ -236,7 +240,17 @@ def private_raise_filters(text: str, today: date) -> dict:
             out["industry"] = group
             break
     q0 = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)  # this calendar quarter
-    if re.search(r"\blast quarter\b|\bprevious quarter\b", text, re.IGNORECASE):
+    # a named year is that calendar year (to today while it runs); "since 2025" runs to today
+    # (13 Dec 2026: "in 2026" fell through to the last 90 days)
+    year = _NAMED_YEAR.search(text)
+    if year:
+        y, since = int(year.group("year")), year.group("prep").lower() == "since"
+        start, end = date(y, 1, 1), today if since else min(date(y, 12, 31), today)
+        if not since and y > today.year:
+            end = date(y, 12, 31)  # a year not begun: nothing filed yet, said as such
+        label = f"from {start.isoformat()} to {end.isoformat()}" if since else str(y)
+        out.update(start=start, end=end, label=label)
+    elif re.search(r"\blast quarter\b|\bprevious quarter\b", text, re.IGNORECASE):
         end = q0 - timedelta(days=1)
         start = date(end.year, 3 * ((end.month - 1) // 3) + 1, 1)
         out.update(start=start, end=end, label=f"from {start.isoformat()} to {end.isoformat()}")
