@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.db.models import Filing, FilingSection
+from app.services import section_fetch
 from app.services.officer_changes import document_url, html_to_text
-from app.services.sec_client import SecClient, SecClientError
+from app.services.sec_client import SecClient
 
 logger = logging.getLogger("app.prospectus")
 
@@ -195,50 +196,49 @@ def stored_sections(db: Session, accession_number: str) -> list[FilingSection]:
 
 
 def ensure_read(db: Session, f: Filing, sec: SecClient | None) -> str:
-    """Fetch and store the document's sections once. Returns read, stored, not_read or failed.
-
-    With `sec` None nothing is fetched."""
-    if stored_sections(db, f.accession_number):
+    """Fetch and store the document's sections once, and a failed fetch again when it is due
+    (section_fetch). Returns read, stored, not_read or failed. With `sec` None nothing is
+    fetched; a failure that is not the filing's (our SEC halt, SEC down, our rate) stores
+    nothing."""
+    rows, now = stored_sections(db, f.accession_number), datetime.now(UTC)
+    failed = next((r for r in rows if r.item == NONE_ITEM
+                   and r.status == section_fetch.FAILED), None)  # fmt: skip
+    if rows and not (failed is not None and section_fetch.due(failed, now)):
         return "stored"
     if sec is None:
         return "not_read"
     url = document_url(f)
-    now = datetime.now(UTC)
-    sections: dict[str, str] = {}
-    status = "fetch_failed"
-    if url:
-        try:
-            doc = sec.get_text(url).data
-            sections = split_sections(doc)
-            if sections:  # the cover page carries the deal terms (F-02)
-                sections[COVER_ITEM] = to_text(doc)[:COVER_CHARS]
-            status = "ok" if sections else "no_section"
-        except SecClientError as exc:
-            log_event(logger, logging.WARNING, "prospectus fetch failed", url=url, error=str(exc))
+    try:
+        if not url:
+            raise ValueError("no main document named for this filing")
+        doc = sec.get_text(url).data
+        sections = split_sections(doc)
+        if sections:  # the cover page carries the deal terms (F-02)
+            sections[COVER_ITEM] = to_text(doc)[:COVER_CHARS]
+    except Exception as exc:  # a fetch or parse failure; only the filing's own count
+        log_event(logger, logging.WARNING, "prospectus fetch failed", url=url, error=str(exc))
+        if not section_fetch.is_attempt(exc):
+            return "failed"
+        if failed is None:
+            failed = FilingSection(cik=f.cik, accession_number=f.accession_number,
+                                   item=NONE_ITEM, status=section_fetch.FAILED, text=None,
+                                   source_url=url or f.source_url, fetch_attempts=0,
+                                   fetched_at=now)  # fmt: skip
+            db.add(failed)
+        section_fetch.record_failure(failed, exc, now)
+        db.commit()
+        return "failed"
+    if sections and failed is not None:
+        db.delete(failed)  # the failure gives way to the sections read
     for key, text in sections.items():
-        db.add(
-            FilingSection(
-                cik=f.cik,
-                accession_number=f.accession_number,
-                item=key,
-                status="ok",
-                text=text,
-                source_url=url,
-                fetched_at=now,
-            )
-        )
+        db.add(FilingSection(cik=f.cik, accession_number=f.accession_number, item=key,
+                             status="ok", text=text, source_url=url, fetched_at=now))  # fmt: skip
     if not sections:
-        db.add(
-            FilingSection(
-                cik=f.cik,
-                accession_number=f.accession_number,
-                item=NONE_ITEM,
-                status=status,
-                text=None,
-                source_url=url or f.source_url,
-                fetched_at=now,
-            )
-        )
+        if failed is None:
+            failed = FilingSection(cik=f.cik, accession_number=f.accession_number,
+                                   item=NONE_ITEM, source_url=url, fetch_attempts=0)  # fmt: skip
+            db.add(failed)
+        failed.status, failed.text, failed.fetched_at = "no_section", None, now
     db.commit()
     return "read" if sections else "failed"
 

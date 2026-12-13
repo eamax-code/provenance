@@ -21,9 +21,10 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.db.models import Filing, FilingSection, OfficerChange
+from app.services import section_fetch
 from app.services.form8k import LEADERSHIP_ITEM
 from app.services.llm import LLMUnavailable
-from app.services.sec_client import SecClient, SecClientError
+from app.services.sec_client import SecClient
 
 logger = logging.getLogger("app.officer_changes")
 
@@ -217,27 +218,36 @@ def _date_forms(d: date) -> list[str]:
     return [d.isoformat(), f"{d:%B} {d.day}, {d.year}", f"{d:%b}. {d.day}, {d.year}"]
 
 
-def _fetch_section(db: Session, sec: SecClient, f: Filing,
-                   item: str = LEADERSHIP_ITEM) -> FilingSection:  # fmt: skip
-    """Fetch the 8-K's main document once and store one item's section (5.02 here; 5.07 for
-    the annual meeting dates of G-1d)."""
+def _fetch_section(db: Session, sec: SecClient, f: Filing, item: str = LEADERSHIP_ITEM,
+                   row: FilingSection | None = None) -> FilingSection | None:  # fmt: skip
+    """Fetch the 8-K's main document and store one item's section (5.02 here; 5.07 for the
+    annual meeting dates of G-1d), into `row` when it is a failed fetch due again. A failure
+    that is not the filing's (our SEC halt, SEC down, our rate) stores nothing and returns the
+    row unchanged (None when there was none): app/services/section_fetch.py."""
     url = document_url(f)
-    row = FilingSection(
-        cik=f.cik,
-        accession_number=f.accession_number,
-        item=item,
-        source_url=url or f.source_url,
-        status="fetch_failed",
-        fetched_at=datetime.now(UTC),
-    )
-    if url:
-        try:
-            doc = sec.get_text(url).data
-            section = item_section(html_to_text(doc), item)
-            row.status, row.text = ("ok", section) if section else ("no_section", None)
-        except SecClientError as exc:
-            log_event(logger, logging.WARNING, "8-K fetch failed", url=url, error=str(exc))
-    db.add(row)
+    now = datetime.now(UTC)
+    try:
+        if not url:
+            raise ValueError("no main document named for this filing")
+        section = item_section(html_to_text(sec.get_text(url).data), item)
+    except Exception as exc:  # a fetch or parse failure; only the filing's own count
+        log_event(logger, logging.WARNING, "8-K fetch failed", url=url, error=str(exc))
+        if not section_fetch.is_attempt(exc):
+            return row
+        if row is None:
+            row = FilingSection(cik=f.cik, accession_number=f.accession_number, item=item,
+                                source_url=url or f.source_url, status=section_fetch.FAILED,
+                                fetch_attempts=0, fetched_at=now)  # fmt: skip
+            db.add(row)
+        section_fetch.record_failure(row, exc, now)
+        db.flush()
+        return row
+    if row is None:
+        row = FilingSection(cik=f.cik, accession_number=f.accession_number, item=item,
+                            source_url=url, status="ok", fetch_attempts=0)  # fmt: skip
+        db.add(row)
+    row.status, row.text = ("ok", section) if section else ("no_section", None)
+    row.source_url, row.fetched_at = url, now
     db.flush()
     return row
 
@@ -311,10 +321,12 @@ def ensure_extracted(db: Session, filings: Iterable[Filing], *, sec: SecClient |
                 FilingSection.item == LEADERSHIP_ITEM,
             )
         )
-        if row is None:
+        if section_fetch.needs_fetch(row, datetime.now(UTC)):
             if sec is None:
                 continue
-            row = _fetch_section(db, sec, f)
+            row = _fetch_section(db, sec, f, row=row)
+            if row is None:  # not the filing's failure: nothing stored, the next run reads it
+                continue
             summary["fetched"] += 1
             db.commit()
         if row.status != "ok" or row.extractor_version == EXTRACTOR_VERSION or llm is None:

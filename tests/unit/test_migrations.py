@@ -53,3 +53,24 @@ def test_models_match_migration_metadata():
     joined = "\n".join(p.read_text() for p in text)
     for table in Base.metadata.tables:
         assert re.search(rf"create_table\(\s*['\"]{table}['\"]", joined), table
+
+
+def test_fetch_attempts_backfill_counts_one_for_a_failed_section(tmp_path):
+    # fetch retry (PM, 13 Dec 2026): a section that already failed has used one attempt
+    db_file = tmp_path / "retry.sqlite3"
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db_file}"}
+    alembic = Path(sys.executable).with_name("alembic")
+    run = lambda *a: subprocess.run([str(alembic), *a], cwd=ROOT, env=env, check=True,  # noqa: E731
+                                    capture_output=True)  # fmt: skip
+    run("upgrade", "a7c9e1b3d5f6")
+    con = sqlite3.connect(db_file)
+    for i, status in enumerate(("fetch_failed", "ok")):
+        con.execute("insert into filing_sections (id, cik, accession_number, item, status, "
+                    "source_url, fetched_at) values (?, '1', ?, '5.02', ?, 'u', "
+                    "'2026-12-01 00:00:00')", (f"{i:032x}", f"a-{i}", status))  # fmt: skip
+    con.commit()
+    con.close()
+    run("upgrade", "9e8235ff10dd")
+    got = dict(sqlite3.connect(db_file).execute(
+        "select status, fetch_attempts from filing_sections").fetchall())  # fmt: skip
+    assert got == {"fetch_failed": 1, "ok": 0}

@@ -38,8 +38,27 @@ DISK_PATH = "/"
 DISK_ALERT_PERCENT = 80
 EARLY_REPORTS_EVERY_SECONDS = 86400
 # a condition that holds by choice is said once a day, not every alert_repeat_seconds
-REPEAT_SECONDS = {"officer_extraction_off": 86400}
+REPEAT_SECONDS = {"officer_extraction_off": 86400, "sections_exhausted": 86400}
 _early: dict[str, float | int | None] = {"at": None, "count": None}
+
+
+def sections_exhausted(db: Session) -> dict[str, tuple[int, int]]:
+    """{item: (sections given up, of which in the last 24 hours)} (app/services/section_fetch)."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import case, func, select
+
+    from app.db.models import FilingSection
+    from app.services.section_fetch import EXHAUSTED
+
+    day = datetime.now(UTC) - timedelta(hours=24)
+    rows = db.execute(
+        select(FilingSection.item, func.count(),
+               func.count(case((FilingSection.fetched_at >= day, 1))))
+        .where(FilingSection.status == EXHAUSTED)
+        .group_by(FilingSection.item)
+    ).all()  # fmt: skip
+    return {item: (n, recent) for item, n, recent in rows}
 
 
 def disk_full(path: str = DISK_PATH) -> str | None:
@@ -113,6 +132,16 @@ def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None
             "Officer-change extraction is off: LLM_ENABLED is false, so new 8-K item 5.02 "
             "filings are read but no officer changes are extracted from them. Existing rows are "
             'still served. docs/operations.md, "Chat and the language model in production".'
+        )
+    gave_up = sections_exhausted(db)
+    if gave_up:
+        total = sum(n for n, _ in gave_up.values())
+        recent = sum(r for _, r in gave_up.values())
+        by_item = ", ".join(f"{item} {n}" for item, (n, _) in sorted(gave_up.items()))
+        found["sections_exhausted"] = (
+            f"{total} filing sections could not be fetched (given up after 6 attempts, or SEC "
+            f"answered 404 or 410), by item: {by_item}; {recent} in the last 24 hours. "
+            'docs/operations.md, "Filing sections: fetch retry".'
         )
     early = early_report_filings(db)
     if early > EARLY_REPORTS_KNOWN:

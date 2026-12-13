@@ -83,15 +83,18 @@ def parse_feed(text: str) -> list[CurrentFiling]:
 
 
 def _already_read(db: Session, accession: str) -> bool:
-    return (
-        db.scalar(
-            select(FilingSection.id).where(
-                FilingSection.accession_number == accession,
-                FilingSection.item == LEADERSHIP_ITEM,
-            )
+    """A 5.02 section is stored, and is not a failed fetch due again (section_fetch)."""
+    from datetime import UTC, datetime
+
+    from app.services import section_fetch
+
+    row = db.scalar(
+        select(FilingSection).where(
+            FilingSection.accession_number == accession,
+            FilingSection.item == LEADERSHIP_ITEM,
         )
-        is not None
     )
+    return not section_fetch.needs_fetch(row, datetime.now(UTC))
 
 
 def run_once(db: Session, settings: Settings, sec: SecClient, llm=None) -> dict:

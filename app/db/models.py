@@ -1205,10 +1205,15 @@ class FilingSection(Base):
     cik: Mapped[str] = mapped_column(String(10), nullable=False)
     accession_number: Mapped[str] = mapped_column(String(25), nullable=False)
     item: Mapped[str] = mapped_column(String(10), nullable=False)
-    status: Mapped[str] = mapped_column(Text, nullable=False)  # ok, no_section, fetch_failed
+    # ok, no_section, fetch_failed (retried: app/services/section_fetch.py) or fetch_exhausted
+    status: Mapped[str] = mapped_column(Text, nullable=False)
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    # failed fetches so far: the next is due after section_fetch.backoff(fetch_attempts)
+    fetch_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     # Extraction from the text, rerun when the extractor version changes.
     extractor_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     extraction_status: Mapped[str | None] = mapped_column(Text, nullable=True)  # ok, failed

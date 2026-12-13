@@ -214,6 +214,24 @@ GATE_ID=mychange scripts/gate/commit_stage.sh list.txt message.txt    # list: on
   The second found the schema guard's test leaving `alembic_version` behind (not a model, so
   `drop_all` never removed it), which failed the next run; the engine fixture now drops it.
 
+## Filing sections: fetch retry
+
+Readers that store a filing's text (officer changes from 8-K items 5.02 and 5.07, earnings
+releases from EX-99.1, prospectuses) keep one row per section in `filing_sections`. A failed
+fetch used to count as read forever. Since 13 Dec (app/services/section_fetch.py):
+
+- A `fetch_failed` row is fetched again after 1, 2, 4, 8, 16 and 32 hours (doubling, at most
+  7 days apart), in place. `fetch_attempts` counts the failures.
+- After 6 failures, or at once when SEC answers 404 or 410, the row becomes `fetch_exhausted`
+  and is never fetched again. The daily operator alert (`sections_exhausted`) counts them, by
+  item and for the last 24 hours.
+- Not the filing's failure, so not counted and nothing stored: our own SEC halt, SEC
+  unavailable for everyone (5xx after retries) and our request rate (429, 403). The next normal
+  run fetches the filing. A timeout (408 or a network error), another 4xx or a parse error is
+  counted.
+- To look again at an exhausted section (a document SEC has since restored), set its status
+  back to `fetch_failed` and `fetch_attempts` to 0; the next run reads it.
+
 ## Generated files: never copy them into the shared tree
 
 The working tree is shared: other sessions' uncommitted work and held tickets live in it. A

@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.db.models import Filing, FilingSection
+from app.services import section_fetch
 from app.services.prospectus import to_text
-from app.services.sec_client import SecClient, SecClientError
+from app.services.sec_client import SecClient
 
 logger = logging.getLogger("app.releases")
 
@@ -57,31 +58,40 @@ def stored(db: Session, accession_number: str) -> FilingSection | None:
 
 
 def ensure_read(db: Session, f: Filing, sec: SecClient | None) -> str:
-    """Fetch the release once. Returns stored, not_read, read or failed."""
-    if stored(db, f.accession_number) is not None:
+    """Fetch the release once, and a failed fetch again when it is due (section_fetch).
+    Returns stored, not_read, read or failed. A failure that is not the filing's (our SEC halt,
+    SEC down, our rate) stores nothing."""
+    row, now = stored(db, f.accession_number), datetime.now(UTC)
+    if not section_fetch.needs_fetch(row, now):
         return "stored"
     if sec is None:
         return "not_read"
-    row = FilingSection(
-        cik=f.cik,
-        accession_number=f.accession_number,
-        item=ITEM,
-        status="fetch_failed",
-        source_url=f.source_url,
-        fetched_at=datetime.now(UTC),
-    )
     try:
         url = exhibit_url(sec.get_text(f.source_url).data)
-        if url:
-            text = to_text(sec.get_text(url).data)
-            start = re.search(r"(?i)exhibit\s+99\.?0?1", text)
-            row.text = text[start.start() if start else 0 :][:MAX_CHARS]
-            row.status, row.source_url = "ok", url
-        else:
-            row.status = "no_section"
-    except SecClientError as exc:
+        text = to_text(sec.get_text(url).data) if url else None
+    except Exception as exc:  # a fetch or parse failure; only the filing's own count
         log_event(logger, logging.WARNING, "release fetch failed", url=f.source_url, error=str(exc))
-    db.add(row)
+        if not section_fetch.is_attempt(exc):
+            return "failed"
+        if row is None:
+            row = FilingSection(cik=f.cik, accession_number=f.accession_number, item=ITEM,
+                                status=section_fetch.FAILED, source_url=f.source_url,
+                                fetch_attempts=0, fetched_at=now)  # fmt: skip
+            db.add(row)
+        section_fetch.record_failure(row, exc, now)
+        db.commit()
+        return "failed"
+    if row is None:
+        row = FilingSection(cik=f.cik, accession_number=f.accession_number, item=ITEM,
+                            status="ok", source_url=f.source_url, fetch_attempts=0)  # fmt: skip
+        db.add(row)
+    row.fetched_at = now
+    if url:
+        start = re.search(r"(?i)exhibit\s+99\.?0?1", text)
+        row.text = text[start.start() if start else 0 :][:MAX_CHARS]
+        row.status, row.source_url = "ok", url
+    else:
+        row.status = "no_section"
     db.commit()
     return "read" if row.status == "ok" else "failed"
 
