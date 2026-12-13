@@ -161,8 +161,8 @@
     // who gets the launch price, from the same table: no dates until the launch date is set
     var note = $('launch-note');
     if (note && lm && win) {
-      var end = d.launch_starts ? new Date(d.launch_starts + 'T00:00:00Z') : null; if (end) end.setUTCMonth(end.getUTCMonth() + win);
-      var when = d.launch_starts ? 'for sign-ups from ' + fdate(d.launch_starts) + ' to ' + fdate(end.toISOString().slice(0, 10)) : 'for sign-ups in the first ' + win + ' months';
+      // the last sign-up day comes from the table (launch_signup_ends, the day included): no date arithmetic here (PM)
+      var when = d.launch_starts && d.launch_signup_ends ? 'for sign-ups until ' + fdate(d.launch_signup_ends) : 'for sign-ups in the first ' + win + ' months';
       note.textContent = 'Launch price ' + when + ': the first ' + lm + ' months at the launch price, then the list price. It is for monthly billing and does not combine with yearly billing.';
     }
     var bt = document.querySelectorAll('#bill [data-bill]');
