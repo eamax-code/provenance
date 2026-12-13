@@ -108,9 +108,34 @@ def test_the_halt_file_stops_every_request_whatever_the_rate_setting(settings, f
     assert fake_sec.calls == []
     halt.unlink()
     assert client.get_json(url).data  # removed: reads again
-    # two 403s within 24 hours write the halt file, the limiter off all the same
-    fake_sec.fail_statuses = [403, 403, 403, 403, 403, 403]
+    # two rate 403s within 24 hours write the halt file, the limiter off all the same (a 403
+    # counts as a rate 403 only with SEC's rate page: tests/unit/test_sec_403.py)
+    fake_sec.add(url + "?again", "<html>Request Rate Threshold Exceeded</html>", status=403)
     for _ in range(2):
         with pytest.raises(Exception):  # noqa: B017 - a 403 surfaces as an SEC error
             client.with_retries(0).get_json(url + "?again")
     assert halt.exists()
+
+
+def test_a_403_for_a_missing_object_is_not_found_and_never_counts(settings, fake_sec):
+    # 14 Dec: SEC answered an unpublished daily index with S3's AccessDenied (the real body is the
+    # fixture); counted as a rate 403 it paused every reader and the next 403 halted staging.
+    from pathlib import Path
+
+    import pytest
+
+    from app.services.sec_client import SecClient, SecNotFound
+
+    denied = (Path(__file__).parents[1] / "fixtures" / "sec_403_access_denied.xml").read_text()
+    rate = Path(settings.sec_rate_file)
+    client = SecClient(settings, http=fake_sec.client(), sleep=lambda s: None)
+    for i in range(4):
+        url = f"https://www.sec.gov/Archives/edgar/daily-index/2026/QTR4/master.2026120{i}.idx"
+        fake_sec.add(url, denied, status=403)
+        with pytest.raises(SecNotFound) as got:
+            client.get_text(url)
+        assert got.value.status_code == 403
+        with pytest.raises(SecNotFound):
+            client.download_file(url, rate.parent / f"index{i}.idx")
+    assert not rate.with_name(rate.name + ".403").exists()
+    assert not rate.with_name(rate.name + ".halt").exists()

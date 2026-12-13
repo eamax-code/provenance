@@ -218,6 +218,31 @@ MACHINE_MAX_PER_SECOND = 4.0
 FORBIDDEN_PAUSE_SECONDS = 600
 HALT_WINDOW_SECONDS = 24 * 3600
 
+# Not every 403 from SEC is about our rate (14 Dec 2026: an unpublished daily index answered 403
+# with S3's AccessDenied XML, was counted as a rate 403, paused every reader 10 minutes, and the
+# next request's 403 halted staging). SEC's rate block is its own page; a missing object in the
+# Archives is S3's error document. A 403 that is neither counts as missing, but three of them on
+# different URLs within a minute are treated as a rate block, so a change to SEC's page never lets
+# us keep hammering; and ten missing objects on different URLs within a minute are too (a normal
+# run sees a handful at most: a burst means something is wrong at SEC's edge, and stopping is the
+# safe failure).
+RATE_403_MARKERS = (b"request rate threshold exceeded", b"undeclared automated tool")
+MISSING_403_MARKERS = (b"<code>accessdenied</code>", b"<code>nosuchkey</code>")
+UNCLASSIFIED_403_LIMIT = 3
+MISSING_403_LIMIT = 10
+BURST_403_WINDOW_SECONDS = 60
+
+
+def classify_403(body: bytes) -> str:
+    """Which 403 this is: "rate" (SEC's rate-limit page), "missing" (S3's error document), or
+    "unclassified"."""
+    head = body[:8192].lower()
+    if any(m in head for m in RATE_403_MARKERS):
+        return "rate"
+    if any(m in head for m in MISSING_403_MARKERS):
+        return "missing"
+    return "unclassified"
+
 
 class MachineLimiter:
     """One request budget for every process on this machine that uses the SEC contact UA (SEC
@@ -231,6 +256,8 @@ class MachineLimiter:
         self.interval = 1.0 / min(max_per_second, MACHINE_MAX_PER_SECOND)
         self.halt_path = self.path.with_name(self.path.name + ".halt")
         self.forbidden_path = self.path.with_name(self.path.name + ".403")
+        self.unclassified_path = self.path.with_name(self.path.name + ".403u")
+        self.missing_path = self.path.with_name(self.path.name + ".403m")
 
     def check_halt(self) -> None:
         if self.halt_path.exists():
@@ -239,6 +266,51 @@ class MachineLimiter:
                 "once the cause is reviewed",
                 status_code=403,
             )
+
+    def on_403(self, url: str, body: bytes) -> bool:
+        """Record a 403 from SEC; True when it is a rate block (paused, and counted toward the
+        halt), False when it means the object is missing. Every 403 is logged with its URL and
+        the start of its body, so the next one can be traced."""
+        kind = classify_403(body)
+        if kind == "unclassified" and self._burst(self.unclassified_path, url,
+                                                  UNCLASSIFIED_403_LIMIT):  # fmt: skip
+            kind = "unclassified-burst"
+        elif kind == "missing" and self._burst(self.missing_path, url, MISSING_403_LIMIT):
+            kind = "missing-burst"
+        log_event(logger, logging.WARNING, "sec 403", url=url, kind=kind,
+                  body_head=body[:200].decode("utf-8", "replace"))  # fmt: skip
+        if kind in ("rate", "unclassified-burst", "missing-burst"):
+            self.forbidden()
+            return True
+        return False
+
+    def _burst(self, path: Path, url: str, limit: int) -> bool:
+        """Whether this 403 makes `limit` of its kind on different URLs within
+        BURST_403_WINDOW_SECONDS (kept in a file per kind under a lock: every process counts)."""
+        import fcntl
+
+        now = time.time()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a+") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                seen = []
+                for line in fh.read().splitlines():
+                    at, _, seen_url = line.partition(" ")
+                    try:
+                        if now - float(at) < BURST_403_WINDOW_SECONDS:
+                            seen.append((float(at), seen_url))
+                    except ValueError:
+                        continue
+                seen.append((now, url))
+                fh.seek(0)
+                fh.truncate()
+                fh.write("".join(f"{t!r} {u}\n" for t, u in seen))
+                fh.flush()
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+        return len({u for _, u in seen}) >= limit
 
     def forbidden(self) -> None:
         """A 403 from SEC: pause every process; a second one within 24 hours halts them all."""
@@ -492,11 +564,12 @@ class SecClient:
                     payload_hash=cached["payload_hash"],
                     retries=attempt,
                 )
-            # SEC answers 403 when the rate threshold is exceeded: every process backs off, and a
-            # second 403 within 24 hours halts them all (recorded at any rate setting)
-            if resp.status_code == 403:
-                self._state.forbidden()
-            elif resp.status_code == 429 and self._machine:
+            # A 403 for our rate: every process backs off, and a second within 24 hours halts
+            # them all (at any rate setting). A 403 for a missing object is a not-found.
+            if resp.status_code == 403 and not self._state.on_403(url, resp.content):
+                self.metrics.errors += 1
+                raise SecNotFound("Not found at SEC (403)", status_code=403, url=url)
+            if resp.status_code == 429 and self._machine:
                 self._machine.pause(30)
             if resp.status_code in RETRY_STATUSES:
                 if attempt >= self.settings.sec_max_retries:
@@ -606,9 +679,11 @@ class SecClient:
                 with self.http.stream("GET", url, headers=headers) as resp:
                     status = resp.status_code
                     self.metrics.count(url, status)
-                    if status == 403:
-                        self._state.forbidden()  # at any rate setting
-                    elif status == 429 and self._machine:
+                    if status == 403 and not self._state.on_403(url, resp.read()):
+                        self.metrics.errors += 1
+                        raise SecNotFound("Bulk file not found at SEC (403)", status_code=403,
+                                          url=url)  # fmt: skip
+                    if status == 429 and self._machine:
                         self._machine.pause(30)
                     if status == 304 and dest.exists():
                         self.metrics.cached += 1

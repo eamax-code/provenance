@@ -33,6 +33,7 @@ def test_the_backoff_doubles_from_an_hour_to_at_most_a_week():
     (SecUnavailable("network"), True),  # a network error after retries, no status
     (SecClientError("bad request", status_code=400), True),
     (SecNotFound("gone", status_code=404), True),
+    (SecNotFound("missing object", status_code=403), True),  # a 403 SecClient read as missing
     (ValueError("unparseable"), True),  # a parse error
 ])  # fmt: skip
 def test_what_counts_as_an_attempt(exc, attempt):
@@ -64,3 +65,6 @@ def test_a_failure_counts_and_gives_up_after_six_or_on_gone():
         gone = _row(attempts=0)
         sf.record_failure(gone, SecClientError("gone", status_code=code), NOW)
         assert (gone.fetch_attempts, gone.status) == (1, "fetch_exhausted"), code
+    missing = _row(attempts=0)  # S3's AccessDenied for a missing object (14 Dec)
+    sf.record_failure(missing, SecNotFound("missing", status_code=403), NOW)
+    assert (missing.fetch_attempts, missing.status) == (1, "fetch_exhausted")

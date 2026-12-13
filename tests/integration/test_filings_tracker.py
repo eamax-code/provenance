@@ -179,6 +179,31 @@ def test_daily_index_is_read_once_per_day_and_skips_weekends(db, settings, sec_c
     assert filings_tracker.read_daily_indexes(db, sec_client, now=now) == {"days": [], "new": 0}
 
 
+def test_an_unpublished_daily_index_waits_without_an_error_or_a_pause(
+    db, settings, sec_client, fake_sec
+):
+    # 14 Dec: SEC answers an index not yet published with S3's AccessDenied 403. It is "not yet":
+    # no error, no pause, no 403 counted, and the next run reads that day.
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from app.db.models import JobState
+
+    now = datetime(2026, 12, 13, 19, 44, tzinfo=UTC)  # a Sunday, as on staging
+    db.add(JobState(name=filings_tracker.DAILY_STATE, value="2026-12-08"))
+    db.commit()
+    denied = (Path(__file__).parents[1] / "fixtures" / "sec_403_access_denied.xml").read_text()
+    url = filings_tracker.DAILY_URL.format(y=2026, q=4, ymd="20261209")
+    fake_sec.add(url, denied, status=403)
+    out = filings_tracker.read_daily_indexes(db, sec_client, now=now)
+    assert out == {"days": [], "new": 0, "pending": "2026-12-09"}
+    assert db.get(JobState, filings_tracker.DAILY_STATE).value == "2026-12-08"
+    rate = Path(settings.sec_rate_file)
+    assert not rate.with_name(rate.name + ".403").exists()  # not counted toward a halt
+    fake_sec.add(url, "CIK|Company Name|Form Type|Date Filed|File Name\n")  # published now
+    assert filings_tracker.read_daily_indexes(db, sec_client, now=now)["days"][0] == "2026-12-09"
+
+
 def _company(db, cik, name):
     now = utcnow()
     db.add(Company(cik=cik, legal_name=name, source_url="https://www.sec.gov/", quality_status="ok",

@@ -42,6 +42,24 @@ REPEAT_SECONDS = {"officer_extraction_off": 86400, "sections_exhausted": 86400}
 _early: dict[str, float | int | None] = {"at": None, "count": None}
 
 
+def sec_403_state(settings: Settings) -> tuple[bool, int]:
+    """(halted, rate 403s in the last 24 hours) from SecClient's machine-wide state files."""
+    from app.services.sec_client import HALT_WINDOW_SECONDS, MachineLimiter
+
+    state = MachineLimiter(settings.sec_rate_file, 1.0)
+    count = 0
+    try:
+        now = time.time()
+        for x in state.forbidden_path.read_text().split():
+            try:
+                count += now - float(x) < HALT_WINDOW_SECONDS
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return state.halt_path.exists(), count
+
+
 def sections_exhausted(db: Session) -> dict[str, tuple[int, int]]:
     """{item: (sections given up, of which in the last 24 hours)} (app/services/section_fetch)."""
     from datetime import UTC, datetime, timedelta
@@ -126,6 +144,19 @@ def conditions(db: Session, settings: Settings, snap: DataQualitySnapshot | None
     full = disk_full()
     if full:
         found["disk_full"] = full
+    halted, rate_403s = sec_403_state(settings)
+    if halted:
+        found["sec_halted"] = (
+            "SEC reads are halted (a second rate 403 within 24 hours): every job is stopped. "
+            'Review the cause, then remove the halt file. docs/operations.md, "SEC 403s".'
+        )
+    elif rate_403s:
+        # PM, 14 Dec: alert on the first rate 403, not only on a halt
+        found["sec_rate_403"] = (
+            f"SEC answered {rate_403s} rate 403{'s' if rate_403s != 1 else ''} in the last 24 "
+            "hours (every reader paused 10 minutes; a second within 24 hours halts all SEC "
+            'reads). Check the logs for "sec 403". docs/operations.md, "SEC 403s".'
+        )
     if settings.is_production and not settings.llm_enabled:
         # PM, 11 Dec: production launches without the model (the owner's cost call)
         found["officer_extraction_off"] = (

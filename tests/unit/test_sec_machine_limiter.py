@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app.services import sec_client
 from app.services.sec_client import MachineLimiter, _immutable
+
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+# SEC's rate-limit page carries this title (its wording, not a captured copy)
+RATE_PAGE = b"<html><title>SEC.gov | Request Rate Threshold Exceeded</title></html>"
 
 
 class FakeClock:
@@ -69,6 +74,67 @@ def test_403s_more_than_24_hours_apart_only_pause(tmp_path, clock):
     MachineLimiter(path, 2).forbidden()
     assert not (tmp_path / "rate.halt").exists()
     MachineLimiter(path, 2).wait()  # paused, not halted
+
+
+def test_only_a_rate_403_pauses_or_counts(tmp_path, clock):
+    # 14 Dec: an unpublished daily index answered S3's AccessDenied, was counted as a rate 403,
+    # and halted staging. Only SEC's rate page pauses and counts toward the halt.
+    path = tmp_path / "rate"
+    missing = (FIXTURES / "sec_403_access_denied.xml").read_bytes()  # the real body
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/a.idx", missing) is False
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/b.idx", missing) is False
+    MachineLimiter(path, 2).wait()
+    assert clock.slept == [] and not (tmp_path / "rate.403").exists()
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/c", RATE_PAGE) is True
+    assert len((tmp_path / "rate.403").read_text().split()) == 1
+    MachineLimiter(path, 2).wait()
+    assert clock.slept == pytest.approx([sec_client.FORBIDDEN_PAUSE_SECONDS])
+
+
+def test_three_unclassified_403s_on_different_urls_within_a_minute_are_a_rate_block(
+    tmp_path, clock
+):
+    # PM, 14 Dec: a change to SEC's page must never let us keep hammering
+    path = tmp_path / "rate"
+    odd = b"<html>Forbidden</html>"
+    for _ in range(4):  # the same URL again and again is one missing object
+        assert MachineLimiter(path, 2).on_403("https://www.sec.gov/same", odd) is False
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/one", odd) is False
+    clock.now += 61  # outside the minute: /same and /one no longer count
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/two", odd) is False
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/three", odd) is False
+    assert not (tmp_path / "rate.403").exists()
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/four", odd) is True  # 3 in 60 s
+    assert len((tmp_path / "rate.403").read_text().split()) == 1
+
+
+def test_ten_missing_objects_on_different_urls_within_a_minute_are_a_rate_block(tmp_path, clock):
+    # PM, 14 Dec: a normal run sees a handful of missing objects; a burst means trouble at SEC's
+    # edge, and stopping is the safe failure. Counted apart from the unclassified 403s.
+    path = tmp_path / "rate"
+    missing = (FIXTURES / "sec_403_access_denied.xml").read_bytes()
+    for _ in range(12):  # one URL again and again is one missing object
+        assert MachineLimiter(path, 2).on_403("https://www.sec.gov/same.idx", missing) is False
+    for i in range(8):
+        assert MachineLimiter(path, 2).on_403(f"https://www.sec.gov/{i}.idx", missing) is False
+    odd = b"<html>Forbidden</html>"  # unclassified 403s do not add to the missing count
+    for i in range(2):
+        assert MachineLimiter(path, 2).on_403(f"https://www.sec.gov/u{i}", odd) is False
+    clock.now += 61  # outside the minute: start again
+    for i in range(9):
+        assert MachineLimiter(path, 2).on_403(f"https://www.sec.gov/n{i}.idx", missing) is False
+    assert not (tmp_path / "rate.403").exists()
+    assert MachineLimiter(path, 2).on_403("https://www.sec.gov/n9.idx", missing) is True  # 10th
+    assert len((tmp_path / "rate.403").read_text().split()) == 1
+
+
+def test_a_403_is_classified_by_its_body():
+    real = (FIXTURES / "sec_403_access_denied.xml").read_bytes()
+    assert sec_client.classify_403(real) == "missing"
+    assert sec_client.classify_403(RATE_PAGE) == "rate"
+    undeclared = b"Your Request Originates from an Undeclared Automated Tool"
+    assert sec_client.classify_403(undeclared) == "rate"
+    assert sec_client.classify_403(b"") == "unclassified"
 
 
 def test_pause_holds_every_user_of_the_file(tmp_path, clock):

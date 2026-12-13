@@ -5,18 +5,19 @@ read again. Now every reader that stores a section (officer changes 5.02/5.07, e
 EX-99.1, prospectuses) follows one rule:
 
 - A failure is retried after 1 h, 2 h, 4 h ... doubling, at most 7 days apart (`backoff`).
-- After MAX_ATTEMPTS failures, or at once when SEC answers 404 or 410, the row is
-  fetch_exhausted: never fetched again, and the daily operator alert counts it.
-- Our own SEC halt, SEC-wide unavailability (5xx after retries) and a 429 or 403 (our request
-  rate) are not the filing's failure: not an attempt, and no row is stored for them, so the next
-  normal run fetches the filing. A timeout, another 4xx or a parse error is an attempt.
+- After MAX_ATTEMPTS failures, or at once when SEC answers 404 or 410 (or a 403 that SecClient
+  reads as a missing object, raised as SecNotFound), the row is fetch_exhausted: never fetched
+  again, and the daily operator alert counts it.
+- Our own SEC halt, SEC-wide unavailability (5xx after retries) and a 429 or a rate 403 (our
+  request rate) are not the filing's failure: not an attempt, and no row is stored for them, so
+  the next normal run fetches the filing. A timeout, another 4xx or a parse error is an attempt.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from app.services.sec_client import SecClientError, SecHalted
+from app.services.sec_client import SecClientError, SecHalted, SecNotFound
 
 FAILED, EXHAUSTED = "fetch_failed", "fetch_exhausted"
 MAX_ATTEMPTS = 6
@@ -34,6 +35,8 @@ def is_attempt(exc: Exception) -> bool:
     """Whether a failure counts against the filing."""
     if isinstance(exc, SecHalted):
         return False
+    if isinstance(exc, SecNotFound):
+        return True  # a missing object (404, or a 403 SecClient read as missing)
     code = getattr(exc, "status_code", None) if isinstance(exc, SecClientError) else None
     return code not in NOT_THE_FILING
 
@@ -54,5 +57,7 @@ def record_failure(row, exc: Exception, now: datetime) -> None:
     """Count one failed attempt on the row (the caller has checked is_attempt)."""
     row.fetch_attempts = (row.fetch_attempts or 0) + 1
     row.fetched_at = now
-    gone = isinstance(exc, SecClientError) and exc.status_code in GONE
+    gone = isinstance(exc, SecNotFound) or (
+        isinstance(exc, SecClientError) and exc.status_code in GONE
+    )
     row.status = EXHAUSTED if gone or row.fetch_attempts >= MAX_ATTEMPTS else FAILED

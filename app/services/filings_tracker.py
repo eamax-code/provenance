@@ -55,7 +55,7 @@ from app.services import (
 )
 from app.services.events import publish_pending
 from app.services.ingestion import IngestionError, ingest_company
-from app.services.sec_client import SecClient, SecClientError, normalize_cik
+from app.services.sec_client import SecClient, SecClientError, SecNotFound, normalize_cik
 
 logger = logging.getLogger("app.jobs.filings_tracker")
 EASTERN = ZoneInfo("America/New_York")
@@ -315,12 +315,15 @@ def read_daily_indexes(db: Session, client: SecClient, now: datetime | None = No
         url = DAILY_URL.format(y=day.year, q=(day.month - 1) // 3 + 1, ymd=day.strftime("%Y%m%d"))
         try:
             text = client.get_text(url).data
-        except SecClientError as exc:
-            if exc.status_code in (403, 404) and (today - day).days > 4:
+        except SecNotFound:
+            if (today - day).days > 4:
                 pass  # a holiday: no index is published
             else:
-                out["error"] = f"{day}: {exc}"
-                break  # try again next run
+                out["pending"] = day.isoformat()
+                break  # not published yet (SEC answers 403 or 404): the next run reads it
+        except SecClientError as exc:
+            out["error"] = f"{day}: {exc}"
+            break  # try again next run
         else:
             out["new"] += record(db, parse_daily_index(text), "daily-index")
             out["days"].append(day.isoformat())

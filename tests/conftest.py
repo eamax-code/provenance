@@ -240,8 +240,9 @@ class FakeSEC:
         if url not in self.routes:
             return httpx.Response(404)
         status, payload = self.routes[url]
-        if status != 200:
-            return httpx.Response(status)
+        if status != 200:  # a text payload is the error's body (SEC's 403 pages)
+            body = payload.encode() if isinstance(payload, str) else b""
+            return httpx.Response(status, content=body)
         text = isinstance(payload, str)  # an EDGAR document rather than JSON
         body = payload.encode() if text else json.dumps(payload).encode()
         etag = '"' + str(hash(body)) + '"'

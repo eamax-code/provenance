@@ -168,3 +168,26 @@ def test_production_without_the_model_says_officer_changes_are_not_extracted(
     ]
     monkeypatch.setattr(settings, "llm_enabled", True)
     assert "officer_extraction_off" not in alerts.conditions(db, settings, None)
+
+
+def test_the_first_rate_403_alerts_and_a_halt_alerts(db, settings):
+    # PM, 14 Dec: the operator hears of the first rate 403, not only of a halt
+    import time
+    from pathlib import Path
+
+    rate = Path(settings.sec_rate_file)
+    rate.parent.mkdir(parents=True, exist_ok=True)
+    forbidden, halt = rate.with_name(rate.name + ".403"), rate.with_name(rate.name + ".halt")
+    try:
+        assert not {"sec_rate_403", "sec_halted"} & set(alerts.conditions(db, settings, None))
+        forbidden.write_text(f"{time.time() - 25 * 3600!r}\n")  # older than a day: quiet
+        assert "sec_rate_403" not in alerts.conditions(db, settings, None)
+        forbidden.write_text(f"{time.time() - 25 * 3600!r}\n{time.time() - 60!r}\n")
+        found = alerts.conditions(db, settings, None)
+        assert "1 rate 403 in the last 24" in found["sec_rate_403"] and "sec_halted" not in found
+        halt.write_text("403 at 2.0; earlier 403 at 1.0\n")
+        found = alerts.conditions(db, settings, None)
+        assert "halted" in found["sec_halted"] and "sec_rate_403" not in found
+    finally:
+        forbidden.unlink(missing_ok=True)
+        halt.unlink(missing_ok=True)

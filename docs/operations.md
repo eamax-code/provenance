@@ -496,10 +496,32 @@ deletes data. Write what happened, when and what was done in docs/status-<date>.
   `docker exec provenance-local-pg psql -U provenance -c "ALTER SYSTEM SET max_parallel_workers_per_gather = 0"`
   then `... -c "select pg_reload_conf()"`; undo with `ALTER SYSTEM RESET` after the recreate.
 
+### SEC 403s
+
+Not every 403 from SEC is about our rate. SEC's rate block is its own page ("Request Rate
+Threshold Exceeded", or the undeclared automated tool text); a missing object in the Archives,
+such as a daily index not yet published, answers 403 with S3's `AccessDenied` XML. On 14 Dec
+2026 such a 403 was counted as a rate 403, paused every reader 10 minutes, and the next request's
+403 halted staging. Since then `SecClient` reads the body of every 403:
+
+- SEC's rate page: a rate 403, paused and counted toward the halt as below.
+- `AccessDenied` or `NoSuchKey`: the object is missing, raised as `SecNotFound` (status 403):
+  no pause, no count. The daily-index reader waits for an unpublished day ("pending" in the
+  tracker's summary) and reads it on the next run.
+- Anything else counts as missing, but three such 403s on different URLs within 60 s count as a
+  rate block (`<rate file>.403u`), so a change to SEC's page never lets us keep hammering.
+- Ten `AccessDenied` 403s on different URLs within 60 s also count as a rate block
+  (`<rate file>.403m`, counted apart): a normal run sees a handful of missing objects at most, so
+  a burst means something is wrong at SEC's edge, and stopping is the safe failure.
+- Every 403 is logged as `sec 403` with its URL, its kind and the first 200 bytes of its body.
+- The operator alert fires on the first rate 403 of the last 24 hours (`sec_rate_403`) and on a
+  halt (`sec_halted`).
+
 ### SEC 403 or 429
 
 - **Symptom:** logs show `sec request error` with status 403 or 429; every SEC job slows down at
-  once (the machine-wide limiter pauses all processes: 600 s after a 403, 30 s after a 429).
+  once (the machine-wide limiter pauses all processes: 600 s after a rate 403, 30 s after a
+  429). `grep '"sec 403"'` gives each 403's URL and kind.
 - **Confirm:**
   ```
   grep -h '"status": 40[3]\|"status": 429' ~/Library/Logs/provenance-track-filings.log | tail -5
@@ -511,7 +533,7 @@ deletes data. Write what happened, when and what was done in docs/status-<date>.
   (about 2 a second at the Archives' latency). On 8 Dec 2026 four readers at about 5 a second
   together got a 403. Stop the least important SEC job (E-4b+ relabels, E-5 connections) if
   several run. Check that `SEC_USER_AGENT` carries a working contact.
-- **Second 403 within 24 hours:** every 403 is recorded in `~/.cache/provenance/sec-rate.403`;
+- **Second 403 within 24 hours:** every rate 403 is recorded in `~/.cache/provenance/sec-rate.403`;
   a second one within 24 hours writes `~/.cache/provenance/sec-rate.halt`, and every process
   then stops reading SEC (`SecHalted`), with no retry beyond the pause. The PM looks at the
   cause first; only then is the halt file removed by hand. A 403 that keeps coming back after
