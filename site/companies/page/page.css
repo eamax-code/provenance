@@ -139,3 +139,4 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
 /* Connections (G-3): the box keeps its size before the graph loads */
 .co-graph { position: relative; height: 380px; border-radius: 4px; background: var(--bg-2); overflow: hidden; } .co-graph[hidden] { display: none; }
 @media (max-width: 760px) { .co-graph { height: 300px; } }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

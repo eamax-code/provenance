@@ -132,8 +132,10 @@
         : !paid ? [node('p', { class: 'tier-price' }, [big(p.price_display || usd(0)), node('span', { text: 'for ever' })]), node('p', { class: 'tier-year', text: 'No card needed' })]
         // three lines on every card: the prices, the discount and its terms, the saving; a figure the table lacks
         // leaves its part out, never "undefined" (PM)
-        : launch ? [node('p', { class: 'tier-price' }, [node('s', { class: 'tier-list', text: usd(p.price_usd_per_month) }), big(usd(p.launch_price_usd_per_month)), node('span', { text: 'a month' })]),
-            p.launch_discount_pct != null || lm ? node('p', { class: 'tier-deal' }, [p.launch_discount_pct != null ? node('em', { class: 'tier-off', text: '\u2212' + p.launch_discount_pct + '%' }) : null,
+        // screen readers do not announce a strikethrough: the list and launch prices are named in hidden text
+        : launch ? [node('p', { class: 'tier-price' }, [node('span', { class: 'vh', text: 'List price ' }), node('s', { class: 'tier-list', text: usd(p.price_usd_per_month) }), node('span', { class: 'vh', text: ', launch price ' }), big(usd(p.launch_price_usd_per_month)), node('span', { text: 'a month' })]),
+            p.launch_discount_pct != null || lm ? node('p', { class: 'tier-deal' }, [p.launch_discount_pct != null ? node('em', { class: 'tier-off', 'aria-hidden': 'true', text: '\u2212' + p.launch_discount_pct + '%' }) : null,
+              p.launch_discount_pct != null ? node('span', { class: 'vh', text: p.launch_discount_pct + '% off' }) : null,
               lm ? (p.launch_discount_pct != null ? ' ' : '') + 'for your first ' + lm + ' months, then ' + usd(p.price_usd_per_month) + ' a month' : null]) : null,
             lm && p.launch_saving_usd != null ? node('p', { class: 'tier-year' }, [node('strong', { class: 'tier-save', text: 'Save ' + usd(p.launch_saving_usd) + ' over your first ' + lm + ' months' })]) : null]
         : [node('p', { class: 'tier-price' }, [big(usd(p.price_usd_per_month)), node('span', { text: 'a month' })]), node('p', { class: 'tier-year', text: '' })];
@@ -153,6 +155,9 @@
         cta
       ]);
     }));
+    // the region announced "Loading the plans…"; once drawn, the toggle's aria-pressed says the state, and a live
+    // region would read a whole row aloud on every switch
+    tiers.removeAttribute('aria-live');
     // who gets the launch price, from the same table: no dates until the launch date is set
     var note = $('launch-note');
     if (note && lm && win) {

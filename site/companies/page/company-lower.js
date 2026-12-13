@@ -113,8 +113,9 @@
     }
     list.slice(0, 10).forEach(function (p) {
       var head = el('p', {}, [el('b', { text: p.name }), p.role ? ', ' + p.role : '']);
-      if (p.current === true) head.appendChild(el('span', { class: 'tag', text: 'In office' }));
-      else if (p.current === false) (p.roles || []).filter(function (r) { return r.ended; }).forEach(function (r) { head.appendChild(el('span', { class: 'tag', text: endText(r) })); });
+      var tag = function (t) { head.appendChild(el('span', { class: 'vh', text: '. ' })); head.appendChild(el('span', { class: 'tag', text: t })); };
+      if (p.current === true) tag('In office');
+      else if (p.current === false) (p.roles || []).filter(function (r) { return r.ended; }).forEach(function (r) { tag(endText(r)); });
       var item = el('li', { class: 'person' + (p.current === false ? ' is-former' : '') }, [head]);
       var ul = el('ul');
       (p.events || []).slice().sort(function (a, b) { return a.filing_date < b.filing_date ? 1 : -1; }).forEach(function (ev) {
