@@ -264,26 +264,33 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 @media (max-width: 1000px) { .cta .copy, .cta .code { grid-column: 1 / -1; } }
 
 /* ---------- pricing: five plans side by side, then the limits table ---------- */
-.pricing-head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px var(--gap); align-items: end; margin-bottom: 40px; }
-.pricing-head h2 { grid-column: 1 / span 6; }
-.pricing-head p { grid-column: 7 / span 6; max-width: 52ch; }
+.pricing-head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px var(--gap); align-items: start; margin-bottom: 16px; }
+/* the owner (14 Dec): clicking Pricing glides to it, and the title, toggle, note and every card with its button fit one
+   screen. The section's space above is margin, not padding, so the scroll (the shell's scroll-padding clears the
+   sticky header) lands with the title just under it, and the page between sections looks as before */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+#pricing { padding-top: 16px; margin-top: calc(var(--section) - 16px); }
+.pricing-lead { grid-column: 1 / span 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.pricing-lead h2 { margin: 0; }
+.pricing-intro { grid-column: 6 / span 7; display: grid; gap: 6px; }
+.pricing-intro p { max-width: 64ch; margin: 0; font-size: var(--step-small); }
 .tiers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
-.tier { background: var(--surface); border-radius: var(--radius); padding: 24px 20px; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 12px; align-content: start; min-width: 0; }
+.tier { background: var(--surface); border-radius: var(--radius); padding: 15px 18px; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 6px; align-content: start; min-width: 0; }
 .tier.is-featured { background: var(--field); color: var(--field-ink); }
 .tier h3 { font-size: var(--step-lead); }
-.tier .tier-badge { margin-top: 8px; font-weight: 700; color: var(--field-ink); }
-.tier .tier-for { color: var(--soft); font-size: var(--step-small); min-height: 2.8em; }
+.tier .tier-badge { margin-top: 6px; font-size: var(--step-small); font-weight: 700; color: var(--field-ink); }
+.tier .tier-for { color: var(--soft); font-size: var(--step-small); min-height: 2.6em; }
 .tier.is-featured .tier-for, .tier.is-featured .tier-year, .tier.is-featured .tier-price span { color: var(--field-soft); }
 .tier-price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .tier-price b { font-size: clamp(2.25rem, 3.4vw, 3.25rem); font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; }
 .tier-price.is-long b { font-size: clamp(1.75rem, 2.2vw, 2.25rem); }
 .tier-price span, .tier-year { color: var(--soft); font-size: var(--step-small); }
 /* pricing (owner, 13 Dec): monthly and yearly figures stacked in one cell, swapped by visibility, so the toggle never moves the page */
-.bill { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: var(--radius); background: var(--surface); }
+.bill { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--radius); background: var(--surface); }
 .bill button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .bill button[aria-pressed="true"] { background: var(--field); color: var(--field-ink); }
 .bill button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-.launch-note { min-height: 3em; margin: 0 0 16px; }
+.launch-note { min-height: 3em; }
 .tier-cost { display: grid; }
 .tier-cost > div { grid-area: 1 / 1; }
 .tiers .bill-y, .tiers[data-bill="y"] .bill-m { visibility: hidden; }
@@ -294,14 +301,20 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 .tier.is-featured .tier-price s, .tier.is-featured .tier-deal { color: var(--field-soft); }
 .tier.is-featured .tier-deal .tier-off { color: var(--field-ink); }
 .tier-save { font-weight: 700; }
-.tier ul { list-style: none; padding: 0; display: grid; gap: 8px; align-content: start; font-size: var(--step-small); }
+.tier ul { list-style: none; padding: 0; display: grid; gap: 2px; align-content: start; font-size: var(--step-small); line-height: 1.35; }
 .tier li { padding-left: 1.1em; position: relative; }
 .tier li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 0.4em; height: 0.4em; border-radius: 50%; background: currentColor; opacity: 0.5; }
 .tier .button { width: 100%; }
 .tier.is-featured .button.quiet { background: var(--field-ink); color: var(--field); }
 @media (max-width: 1200px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .launch-note { min-height: 4.5em; } .tiers { grid-template-columns: minmax(0, 1fr); } .pricing-head h2, .pricing-head p { grid-column: 1 / -1; } .tier .tier-for { min-height: 0; } }
-.compare { margin-top: 48px; overflow-x: auto; }
+@media (max-width: 760px) { .launch-note { min-height: 4.5em; } .tiers { grid-template-columns: minmax(0, 1fr); } .pricing-lead, .pricing-intro { grid-column: 1 / -1; } .tier .tier-for { min-height: 0; } }
+.compare { margin-top: 24px; }
+.compare summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.compare summary::-webkit-details-marker { display: none; }
+.compare summary::before { content: "+"; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 10px; border-radius: 50%; background: var(--surface); font-weight: 700; }
+.compare[open] summary::before { content: "\2212"; }
+.compare summary:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.compare-scroll { overflow-x: auto; margin-top: 8px; }
 .compare table { width: 100%; border-collapse: collapse; font-size: var(--step-body); min-width: 760px; }
 .compare th, .compare td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--surface-2); }
 .compare thead th { font-weight: 600; color: var(--soft); }
@@ -796,19 +809,18 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 
 <section class="section wrap" id="pricing" aria-labelledby="pricing-title">
   <div class="pricing-head">
-    <h2 id="pricing-title" data-reveal>Pricing</h2>
-    <p>The SEC publishes the filings for free, and we say so. You pay for normalization, stable identifiers, change detection, signed delivery and a schema your tools can trust. Citations, quality flags and point-in-time reads come with every plan.</p>
+    <div class="pricing-lead"><h2 id="pricing-title" data-reveal>Pricing</h2><div class="bill" id="bill" role="group" aria-label="Billing period"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly</button></div></div>
+    <div class="pricing-intro"><p>The SEC publishes the filings for free, and we say so. You pay for normalization, stable identifiers, change detection, signed delivery and a schema your tools can trust. Citations, quality flags and point-in-time reads come with every plan.</p><p class="fine launch-note" id="launch-note"></p></div>
   </div>
-  <div class="bill" id="bill" role="group" aria-label="Billing period"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly</button></div>
-  <p class="fine launch-note" id="launch-note"></p>
   <div class="tiers" id="tiers" aria-live="polite"><p class="fine">Loading the plans… <a href="/developers/#limits">Plans and limits</a></p></div>
-  <div class="compare" id="compare" hidden>
-    <table>
+  <details class="compare" id="compare" hidden>
+    <summary>Compare all limits</summary>
+    <div class="compare-scroll"><table>
       <caption class="vh">Plan limits compared</caption>
       <thead id="compare-head"></thead>
       <tbody id="compare-body"></tbody>
-    </table>
-  </div>
+    </table></div>
+  </details>
   <p class="fine">Prices in US dollars, before taxes; yearly prices are per month, billed once a year. Paid plans are set up by hand until online billing launches; overage and agent credits launch with it. Quotas are per key. Nothing here is investment advice.</p>
 </section>
 

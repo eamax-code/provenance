@@ -300,7 +300,8 @@ async function view(page, theme, width) {
     }
     for (const d of ['Page', 'Runtime', 'Log', 'Network']) await send(d + '.enable', {}, sessionId);
     const mobile = width < 600;
-    await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile }, sessionId);
+    // height: a window other than 900 (844 on a phone), e.g. 1366 x 768 (the owner's one-screen pricing, 14 Dec)
+    await send('Emulation.setDeviceMetricsOverride', { width, height: page.height || (mobile ? 844 : 900), deviceScaleFactor: 1, mobile }, sessionId);
     // scheme (P2-8): the reader's system colour scheme, emulated before the page loads ("light" checks pages that follow it)
     // motion (G-2): "reduce" emulates prefers-reduced-motion before the page loads, with the scheme when both are set
     const feats = [page.scheme && { name: 'prefers-color-scheme', value: page.scheme }, page.motion && { name: 'prefers-reduced-motion', value: page.motion }].filter(Boolean);
@@ -467,6 +468,13 @@ async function view(page, theme, width) {
     for (const ex of page.expect || []) {
       let okEx = false;
       if (ex.media) await send('Emulation.setEmulatedMedia', { media: ex.media }, sessionId);
+      // press: {focus, key}: focus that element and press a real key (keyboard access, which a scripted click cannot prove)
+      if (ex.press) {
+        await send('Runtime.evaluate', { expression: `(document.querySelector(${JSON.stringify(ex.press.focus)})||{focus(){}}).focus()` }, sessionId);
+        const k = ex.press.key || 'Enter', code = k === 'Enter' ? 13 : k === ' ' ? 32 : 0;
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: code, text: k === 'Enter' ? '\r' : k }, sessionId);
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: code }, sessionId);
+      }
       for (let t = 0; t < 20 && !okEx; t++) {
         const r1 = await send('Runtime.evaluate', { expression: ex.js, returnByValue: true }, sessionId).catch(() => null);
         okEx = !!(r1 && r1.result && r1.result.value);
