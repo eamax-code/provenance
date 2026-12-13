@@ -257,7 +257,7 @@ function spanLine(e) {
   const end = [];
   if (s && s.to && s.to_basis === 'filing') end.push(lat ? endWords(s) + ': ' : 'ended: ', cite(s.citation_to));
   else if (boxEnd(s)) end.push((lat ? boxEnd(s) + ': ' : '') + '"no longer subject to Section 16" ticked on ', cite(s.citation_to));
-  else if (s && s.to && s.to_basis === 'two_years_without_filing') end.push('last filing on the role ' + day(lastFiled(s)) + '; no departure on file, so taken as ended ' + day(s.to) + ', two years on');
+  else if (s && s.to && s.to_basis === 'two_years_without_filing') end.push('last filing on the role ' + day(lastFiled(s)) + '; no filing on file ended it (8-K departures do not end a role), so taken as ended ' + day(s.to) + ', two years on');
   else if (s && s.to && s.to_basis === 'not_reported') end.push('then no report on file for the next quarter by its deadline: a gap, not an exit');
   // a role ended and a later filing shows again: the gap between the two spans, said plainly
   const next = s && s.to && h.spans.find((x) => x.from && x.from >= s.to);
