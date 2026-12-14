@@ -43,16 +43,17 @@ launch records, not in the repository.
 
 ## C. Data (the full-size proof, on this server)
 
-1. [ ] P3 dump copied, and `sha256sum -c` finds no file other than OK (runbook 5.3–5.4).
+1. [ ] P3-final dump (`p3final-2026-12-14T2300Z`) copied, and `sha256sum -c` finds no file other
+       than OK (runbook 5.3–5.4).
 2. [ ] `pg_restore --jobs 4` done. Restore time: `________` (runbook 5.5).
 3. [ ] `verify_restore.py` ok: every table equals the manifest, the schema-only tables are empty,
-       alembic is `b4d6f8a0c2e5`. Rows: `________` (runbook 5.6).
+       alembic is `ae5ac19e543a`. Rows: `________` (104,669,121 in the manifest) (runbook 5.6).
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
-5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________` (the
-       local database gave 636,202 and 26,685) (runbook 5.7).
+5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________`
+       (expected 648,422 and 27,132: P3-final carries the box already) (runbook 5.7).
 6. [ ] XML box file: `sha256sum -c` says OK; `applied` `________`, `skipped` `________`, `refused`
-       `________`, equal to the file's counts: expected applied 11,390, skipped 0, refused 0 (all
-       11,390 rows were filed by 7 Dec, before the dump). A second run: applied 0 (runbook 5.7).
+       `________`: expected applied 0, skipped 11,390, refused 0 (P3-final holds all 11,390
+       values already). A second run: the same (runbook 5.7).
 7. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
 
 ## D. Checks before DNS

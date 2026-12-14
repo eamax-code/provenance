@@ -178,11 +178,12 @@ Never copy it off the server. If it is lost, it refills from SEC.
    `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short=7 HEAD) .`.
    The tag equals `APP_IMAGE_TAG` (step 3.3 set it with the same command).
 2. Start only the database: `dc up -d db`, then wait for `dc ps` to show it healthy.
-3. **OWNER, from the computer holding the P3 dump** (`provenance-backups/p3-2026-12-10T2258Z/`,
-   6.2 GB, with `manifest.json` and `SHA256SUMS`): copy it to the server.
+3. **OWNER, from the computer holding the P3-final dump**
+   (`provenance-backups/p3final-2026-12-14T2300Z/`, 6.2 GB, with `manifest.json` and `SHA256SUMS`;
+   alembic `ae5ac19e543a`): copy it to the server.
 
    ```bash
-   rsync -a --partial provenance-backups/p3-2026-12-10T2258Z/ root@<server>:/srv/p3/
+   rsync -a --partial provenance-backups/p3final-2026-12-14T2300Z/ root@<server>:/srv/p3/
    ```
 
 4. Check it arrived whole: `cd /srv/p3 && sha256sum -c SHA256SUMS | grep -vc ': OK$'` must print
@@ -220,21 +221,23 @@ Never copy it off the server. If it is lost, it refills from SEC.
    The backfill reads the "no longer subject to Section 16" box onto the insider filings the dump
    holds (G-1d). It downloads the 20 quarterly insider data sets the dump was loaded from, one at
    a time through the SEC limiter (a few minutes), into a folder the container drops afterwards.
-   Its last line gives `box_read` and `box_ticked`: write them into the checklist. The local
-   database gave 636,202 and 26,685. New quarters carry the box already.
+   P3-final already carries the box, so this confirms it rather than adds it: its last line gives
+   `box_read` and `box_ticked`, expected 648,422 and 27,132 (what the local database the dump was
+   taken from gives); write them into the checklist. New quarters carry the box already.
 
    The second command applies the box for filings the dump holds that were read from their XML,
    not from a data set. The values were read locally from those XMLs (deploy/data, with its
    sha256), so the server makes no SEC reads for them. The `sha256sum -c` line must say `OK`.
-   The apply prints `applied`, `skipped` and `refused` counts (expected: see the checklist). A
-   second run applies nothing. It stops without writing if any value differs from one already
+   The apply prints `applied`, `skipped` and `refused` counts (expected: see the checklist; on
+   P3-final the values are already stored, so it applies 0 and skips 11,390). A second run
+   applies nothing. It stops without writing if any value differs from one already
    stored. Filings read after the dump get the box from the server's own XML reads.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.
 
-**The days between the dump and go-live.** The P3 dump was taken on 10 Dec 2026, and in it the
-EDGAR daily indexes were read through 4 Dec. From step 7 the scheduler fills the gap by itself:
+**The days between the dump and go-live.** The P3-final dump was taken on 14 Dec 2026 (23:00Z),
+and in it the EDGAR daily indexes were read through 4 Dec (the local tracker stopped on 8 Dec). From step 7 the scheduler fills the gap by itself:
 
 - the hourly filings tracker reads every daily index not yet read, one request per business day
   from 5 Dec to yesterday, so every filing of the gap is recorded. It then refreshes the

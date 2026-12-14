@@ -552,12 +552,19 @@ the halt above.
 
 - Local staging: its `scheduler` and `current8k` start only with `--profile sec-readers`
   (docs/runbook-migrations.md), and only while nothing else on the Mac reads SEC.
-- This Mac: the hourly tracker job (`com.eamax.provenance.track-filings`) is unloaded since
-  14 Dec (PM), its plist kept, so it cannot come back on its own the day the local database
-  reaches the code's schema. The local database has tracked no new filings since 8 Dec; read
-  :8771's freshness with that in mind. To run it again, when no other reader runs:
-  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.eamax.provenance.track-filings.plist`
-  (and `launchctl bootout gui/$(id -u)/com.eamax.provenance.track-filings` to stop it).
+- This Mac: the hourly tracker job (`com.eamax.provenance.track-filings`) is off, its plist
+  kept, so it cannot come back on its own the day the local database reaches the code's schema.
+  A bootout alone does not last: launchd loads the plist again at the next login (it did after a
+  restart on 14 Dec; every run then refused at the schema guard and read nothing). Keep it off
+  with both:
+  `launchctl bootout gui/$(id -u)/com.eamax.provenance.track-filings` and
+  `launchctl disable gui/$(id -u)/com.eamax.provenance.track-filings` (check: absent from
+  `launchctl list`, and `=> disabled` in `launchctl print-disabled gui/$(id -u)`).
+  Disabled 14 Dec 2026 with the owner's OK (via the PM); re-enable with launchctl enable plus
+  bootstrap (below). The local database has tracked no new filings since 8 Dec; read :8771's
+  freshness with that in mind. To run it again, when no other reader runs:
+  `launchctl enable gui/$(id -u)/com.eamax.provenance.track-filings`, then
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.eamax.provenance.track-filings.plist`.
 - Production: once the server is live it is the only SEC reader. Every local job that reads SEC
   stops then (the tracker job stays unloaded; bulk loaders run on the server, not here).
 
@@ -577,7 +584,8 @@ the halt above.
   only; the next hourly run catches up from `filings_tracker.daily_index`. To catch up by hand:
   `python scripts/track_filings.py --days 2`. Reload the job after editing its plist with
   `launchctl bootout gui/$(id -u)/com.eamax.provenance.track-filings` and `launchctl bootstrap
-  gui/$(id -u) ~/Library/LaunchAgents/com.eamax.provenance.track-filings.plist`.
+  gui/$(id -u) ~/Library/LaunchAgents/com.eamax.provenance.track-filings.plist` (on a disabled job,
+  `launchctl enable gui/$(id -u)/com.eamax.provenance.track-filings` first).
 
 ### A bad mapping found after a pass
 
