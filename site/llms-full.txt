@@ -665,7 +665,7 @@ A node's neighbourhood: companies, people, funds, securities and places, every e
 Depth 1 or 2, at most 300 nodes; point-in-time with as_of, or every edge with its spans with history=true (depth 1). No scores. Contract: docs/contracts/graph.md.
 
 Parameters:
-- `node` (query, required; string, max length 60): A node id, e.g. company:0000320193
+- `node` (query, required; string, max length 100): A node id, e.g. company:0000320193
 - `depth` (query, optional; integer, min 1, max 2, default 1)
 - `kinds` (query, optional; string, max length 100): Node kinds, comma-separated
 - `edge_kinds` (query, optional; string, max length 300): Edge kinds
@@ -693,8 +693,8 @@ How two nodes are connected: the shortest paths, each hop a cited edge
 Up to 4 hops and 5 paths; found:false means none within max_hops (never a guessed link). Contract: docs/contracts/graph.md.
 
 Parameters:
-- `from` (query, required; string, max length 60)
-- `to` (query, required; string, max length 60)
+- `from` (query, required; string, max length 100)
+- `to` (query, required; string, max length 100)
 - `max_hops` (query, optional; integer, min 1, max 4, default 4)
 - `edge_kinds` (query, optional; string, max length 300)
 - `as_of` (query, optional; string)
@@ -1019,7 +1019,7 @@ A showcase company's depth-1 neighbourhood, without a key (public)
 Depth 1, at most 100 nodes, showcase companies only; as_of works as on /v1/graph/neighborhood. Contract: docs/contracts/graph.md.
 
 Parameters:
-- `node` (query, required; string, max length 60)
+- `node` (query, required; string, max length 100)
 - `kinds` (query, optional; string, max length 100)
 - `edge_kinds` (query, optional; string, max length 300)
 - `as_of` (query, optional; string)

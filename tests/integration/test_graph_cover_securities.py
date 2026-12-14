@@ -177,3 +177,52 @@ def test_fifteen_months_without_a_periodic_report_end_the_class(client, auth, co
         last_successful_fetch_at=datetime(2026, 7, 1, tzinfo=UTC)))  # fmt: skip
     db.commit()
     assert SEC + "AAPL" in issues(nb(client, auth, f"company:{AAPL}"))
+
+
+def test_a_class_history_cites_the_cover_each_span_starts_on(client, auth, covers):
+    # ui, 14 Dec (Abbott): a class's own history cited its latest cover as the first filing of a
+    # span that starts years before; each span cites the cover it starts on
+    g = nb(client, auth, SEC + "AAPL", history="true")
+    for kind in ("issues", "listed_on"):
+        (e,) = [x for x in g["edges"] if x["kind"] == kind]
+        (sp,) = e["spans"]
+        assert (sp["from"], sp["citation_from"]["accession_number"]) == (
+            "2024-02-02",
+            "0000320193-24-000001",
+        )
+        if kind == "listed_on":  # the run's exchange as tagged and the symbol then
+            assert (sp["exchange"], sp["symbol"]) == ("NASDAQ", "AAPL")
+    # an ended class keeps its history: the 2030 notes, off two covers
+    g = nb(client, auth, SEC + "AAPL30", history="true")
+    (e,) = [x for x in g["edges"] if x["kind"] == "issues"]
+    assert [(s["from"], s["to"], s["to_basis"], s["citation_from"]["accession_number"])
+            for s in e["spans"]] == [("2024-02-02", "2024-08-02", "not_on_two_covers",
+                                      "0000320193-24-000001")]  # fmt: skip
+
+
+def test_a_renamed_venue_is_one_listing_with_its_names_over_time_and_long_ids_resolve(
+    client, auth, db
+):
+    # Abbott (ui, 14 Dec): CHX became NYSE Texas, one venue (MIC XCHI). One listed_on edge, each
+    # run naming the exchange as its cover tagged it; and a class keyed by a long title (Microsoft
+    # tags "MSFT" on every class) can be asked for by its id. Like Abbott's, the class is first
+    # tagged without a symbol, keeps its title id, then gets one, which then changes
+    msft, title = "0000789019", "Common Stock, $0.00000625 par value per share"
+    today = date.today()
+    for n, (days, exch, sym) in enumerate(((200, "CHX", None), (100, "NYSETX", "MSFT"),
+                                           (50, "NYSETX", "MSFX"))):  # fmt: skip
+        db.add(CoverSecurity(accession_number=f"0000789019-26-{n + 900:06d}", context="c-0",
+                             cik=msft, form_type="10-Q", filed_date=today - timedelta(days=days),
+                             class_member=None, title=title, symbol=sym, exchange=exch,
+                             source="sec:fsn:test"))  # fmt: skip
+    db.commit()
+    node = f"security:{msft}:cls:t-common-stock-0-00000625-par-value-per-share"
+    assert len(node) > 60
+    g = nb(client, auth, node, history="true")
+    (e,) = [x for x in g["edges"] if x["kind"] == "listed_on"]
+    assert e["id"].endswith("@XCHI")
+    mid = (today - timedelta(days=100)).isoformat()
+    assert [(s["from"], s["to"], s["exchange"], s["symbol"]) for s in e["spans"]] == [
+        ((today - timedelta(days=200)).isoformat(), mid, "CHX", None),
+        (mid, None, "NYSETX", "MSFX"),
+    ]

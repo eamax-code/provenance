@@ -2944,6 +2944,15 @@ class KnowledgeGraphSpan(_Documented):
         description="issues from 12(b) covers only: the filed date of the last cover that listed "
         "the class",
     )
+    exchange: str | None = Field(
+        None,
+        description="listed_on from 12(b) covers only: the exchange as the covers tagged it during "
+        "this run (one edge per MIC, so a renamed venue shows its names over time)",
+    )
+    symbol: str | None = Field(
+        None,
+        description="listed_on from 12(b) covers only: the class's symbol on that run's covers",
+    )
 
 
 class KnowledgeGraphNode(_Documented):

@@ -605,3 +605,25 @@ def test_the_earlier_of_a_form_25_and_the_fifteen_month_end_ends_the_class():
                filing_date=date(2025, 4, 28), description="Common Stock")  # fmt: skip
     got, _ = run(covers, [late], reports=[date(2024, 2, 1)], known_through=date(2025, 9, 1))
     assert spans(got["ABC"])[0][1:4:2] == ("2025-05-01", STALE)
+
+
+def test_every_node_id_the_graph_generates_fits_the_endpoint_cap():
+    # PM, 14 Dec: Microsoft's common stock (68 characters) was served, then refused at 60. Every
+    # id family's longest id under the pattern fits NODE_ID_MAX and parses back
+    from app.services import graph
+
+    longest = [
+        "company:" + "9" * 10, "person:" + "9" * 10, "fund:S" + "9" * 9, "fund:" + "9" * 10,
+        "security:US0378331005", "security:" + "9" * 10 + ":0001354457-26-001062",
+        "security:" + "9" * 10 + ":cls:" + "A" * 64, "place:US-ABC", "nonprofit:ca:" + "9" * 9
+        + "RR" + "9" * 4, "nonprofit:us:" + "9" * 9, "org:" + "9" * 10 + ":" + "9" * 5,
+    ]  # fmt: skip
+    for node in longest:
+        assert graph._ID.fullmatch(node) and len(node) <= graph.NODE_ID_MAX, node
+    assert graph._ID.fullmatch("security:" + "9" * 10 + ":cls:" + "A" * 65) is None
+    # what the cover class generator makes of a very long title or symbol stays inside both
+    rows = [("Common Stock " + "with a very long description " * 20, None, "NYSE"),
+            ("Warrants", "W" * 90, "NYSE")]  # fmt: skip
+    got, _ = run([cover(1, "2026-01-05", *rows, form="10-K")])
+    for cls in got.values():
+        assert graph._ID.fullmatch(cls.id) and len(cls.id) <= graph.NODE_ID_MAX, cls.id

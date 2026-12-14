@@ -875,6 +875,41 @@ def cover_spans(spans) -> list[dict]:
     return out
 
 
+def cover_class_history(ctx: G.Ctx, cik: str, node_id: str) -> dict:
+    """A 12(b) class's history from its own spans (ui, 14 Dec: Abbott's span from 2021 cited its
+    2026 cover): `issues` with every span, each citing the cover it starts on, ended or not; one
+    `listed_on` edge per edge id with every run under it (CHX and NYSETX are both XCHI)."""
+    cls = next((x for x in G.cover_classes(ctx, cik, None)[0] if x.id == node_id), None)
+    comp = ctx.companies([cik]).get(cik)
+    if cls is None or comp is None or not cls.spans:
+        return {}
+    e = dict(G.cover_issues_edge(cik, cls, cls.spans[-1]))
+    e["spans"] = cover_spans(cls.spans)
+    e["since"] = e["until"] = e["last_seen"] = None
+    runs: dict[str, list] = {}
+    for run in sorted(cls.listed, key=lambda r: r.frm):
+        runs.setdefault(G.cover_listed_edge(cls, run)["id"], []).append(run)
+    listed = []
+    for group in runs.values():
+        x = dict(G.cover_listed_edge(cls, group[-1]))
+        x["spans"] = cover_spans(group)
+        for sp, run in zip(x["spans"], group, strict=True):  # each run as its covers named it
+            sp["exchange"], sp["symbol"] = run.exchange, _symbol_then(cls, run.last_listed)
+        x["since"] = x["until"] = x["last_seen"] = None
+        listed.append((x, G.place_node("US")))
+    return {"issues": [(e, G.company_node(comp))], "listed_on": listed}
+
+
+def _symbol_then(cls, day):
+    """The class's symbol on the covers up to `day` (its last listing on a run): the latest one
+    tagged by then, null when none was."""
+    got = None
+    for sym, frm, _ in cls.symbols:
+        if day is None or frm <= day:
+            got = sym
+    return got
+
+
 def securities_history(ctx: G.Ctx, c: Company) -> list:
     """The 12(b) classes its 10-K and 10-Q covers list, every span (G-1g); then the Form 25
     classes no cover class took, from their filed date (first_loaded), as the plain response
@@ -1042,6 +1077,8 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = N
                 by["activist_stake"] = stakes_by_history(ctx, G._cik(key), node["id"])
             order.update(holds="value_usd as filed (largest in any span)",
                          fund_holds="value_usd as filed (largest in any span)")  # fmt: skip
+        elif kind == "security" and g.get("clscik"):  # a 12(b) cover class: its own spans
+            by.update(cover_class_history(ctx, G._cik(g["clscik"]), node["id"]))
         else:  # security, place, nonprofit: the plain edges carry no history of their own
             ctx.keep_ended = True  # an ended listing or security is part of the history
             try:

@@ -255,9 +255,15 @@ def category(title: str) -> str | None:
     return found[0] if found else None
 
 
+CLS_KEY_MAX = 64  # a class key in its node id (graph._ID): at most 64 letters, digits, hyphens
+
+
 def _slug(key: str) -> str:
+    """A class key as its node id shows it: the symbol key (letters and digits), or "t-" and the
+    title's first 60 (ids already served keep their length); never over CLS_KEY_MAX (the longest
+    symbol key held is 16 characters)."""
     if not key.startswith("t:"):
-        return key
+        return key[:CLS_KEY_MAX]
     return "t-" + re.sub(r"[^a-z0-9]+", "-", key[2:]).strip("-")[:60]
 
 

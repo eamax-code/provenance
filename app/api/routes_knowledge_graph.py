@@ -84,7 +84,9 @@ def _neighborhood(db, node, depth, kinds, edge_kinds, as_of, limit, history=Fals
 )
 def neighborhood(
     request: Request,
-    node: str = Query(..., max_length=60, description="A node id, e.g. company:0000320193"),
+    node: str = Query(
+        ..., max_length=graph.NODE_ID_MAX, description="A node id, e.g. company:0000320193"
+    ),
     depth: int = Query(1, ge=1, le=2),
     kinds: str | None = Query(None, max_length=100, description="Node kinds, comma-separated"),
     edge_kinds: str | None = Query(None, max_length=300, description="Edge kinds"),
@@ -111,8 +113,8 @@ def neighborhood(
 )
 def path(
     request: Request,
-    from_: str = Query(..., alias="from", max_length=60),
-    to: str = Query(..., max_length=60),
+    from_: str = Query(..., alias="from", max_length=graph.NODE_ID_MAX),
+    to: str = Query(..., max_length=graph.NODE_ID_MAX),
     max_hops: int = Query(graph.MAX_HOPS, ge=1, le=graph.MAX_HOPS),
     edge_kinds: str | None = Query(None, max_length=300),
     as_of: date | None = Query(None),
@@ -163,7 +165,7 @@ def nodes(
 def public_neighborhood(
     request: Request,
     response: Response,
-    node: str = Query(..., max_length=60),
+    node: str = Query(..., max_length=graph.NODE_ID_MAX),
     kinds: str | None = Query(None, max_length=100),
     edge_kinds: str | None = Query(None, max_length=300),
     as_of: date | None = Query(None),

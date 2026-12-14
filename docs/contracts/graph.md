@@ -228,6 +228,17 @@ data date still ends a class once the daily connections job has read it (`form25
   a run on its filed date; a cover listing the class without an exchange is an omission of every
   run (the two-cover rule). A delisting Form 25 ends the run on the exchange it names; one naming
   no exchange ends the open run when there is one, and none when there are several.
+  `listed_on` is keyed by MIC where known; the exchange name is as each cover tags it, so a
+  renamed venue shows its names over time (Abbott's Chicago listing: `CHX`, then `NYSETX`, one
+  edge `@XCHI`). In a history response each `listed_on` span carries `exchange` (as tagged on
+  that run's covers) and `symbol` (the class's symbol on them).
+- A class's own history (the security at the centre, `history=true`) shows every span of the
+  class, ended ones included, and every run of each listing, each span citing the cover it
+  starts on (ui, 14 Dec: Abbott's span from 2021 had cited its 2026 cover; a scan of the 40
+  showcase companies and their 123 classes found 181 such spans before the fix and 0 after).
+  Class ids run to 86 characters held (88 at most: a class key is at most 64 characters); the
+  graph endpoints accept node ids up to 100, and a test holds every id family's longest id
+  within that.
 - A symbol tagged on classes of different titles on one cover (Microsoft tags its common stock
   and every note "MSFT") names none of them; they are keyed by title. A title "None" or "N/A" is
   no class. A span that would end on or before the day it starts (two covers of one date) is

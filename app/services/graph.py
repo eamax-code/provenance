@@ -54,6 +54,10 @@ NOTES = [
     "edge_count is the number of a node's edges in this response, not a measure of importance.",
     "People are shown by name, SEC CIK and their roles as filed; never a place or address.",
 ]
+# the longest node id the graph serves or accepts: every family's longest id under _ID fits (the
+# longest, a 12(b) class keyed by its title: "security:" + 10 digits + ":cls:" + 64, 88
+# characters; ui, 14 Dec: Microsoft's common stock, 68, was served and then refused at 60)
+NODE_ID_MAX = 100
 _ID = re.compile(
     r"^(?:company:(?P<company>\d{1,10})|person:(?P<person>\d{1,10})|"
     r"fund:(?P<fund>\d{1,10}|S\d{9})|security:(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)|"
