@@ -227,8 +227,8 @@ function cite(c) {
 export function formName(f) { return !f ? 'Filing' : /^\d/.test(f) ? 'Form ' + f : f; }
 // an answer drawn from the plain or as_of response takes its span from the history when that holds the same edge
 const hist = (e) => e.spans ? e : G.meta && G.meta.history && (G.edges.get(e.id) || {}).spans ? G.edges.get(e.id) : null;
-function span(e) {
-  const h = hist(e), s = h && spanAt(h, asOf());
+function span(e, sp) {
+  const h = hist(e), s = sp || (h && spanAt(h, asOf()));
   if (!s) return e.since || e.until ? (e.since ? day(e.since) : 'not stated') + ' – ' + (e.until ? day(e.until) : 'in force') : e.point_in_time === false ? 'current address' : '—';
   if (s.from == null && s.to == null) return e.point_in_time === false ? 'current address' : 'from a date not stated';
   return fromText(s) + (!s.to ? ', in force' : later(s) ? ', in force · Later filings: ' + endWords(s) : (/^to /.test(endWords(s)) ? ' ' : ', ') + endWords(s));
@@ -252,9 +252,9 @@ const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.la
 const MAYTRADE = 'The class may still trade, for example over the counter.';
 const coverOff = (e) => e.kind === 'listed_on' ? 'the covers stopped naming this listing' : 'left the 12(b) cover';
 const COVER_END = new Set(['not_on_two_covers', 'fifteen_months_without_report']);
-function spanLine(e) {
-  const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, lat = later(s);
-  const out = span(e) === '—' ? [cite(e.citation)] : [lat ? fromText(s) + ', in force' : span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
+function spanLine(e, sp) {
+  const h = hist(e), s = sp || (h && spanAt(h, asOf())), u = sp ? null : e.unconfirmed, lat = later(s);
+  const out = span(e, sp) === '—' ? [cite(e.citation)] : [lat ? fromText(s) + ', in force' : span(e, sp), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
   const prev = s && s.from && h.spans.filter((x) => x.to && x.to <= s.from).pop();
   if (prev && boxEnd(prev)) out.push(' · an earlier span ' + boxEnd(prev));
   if (u) out.push(...(u.latest ? [' · not ticked on the latest ', cite(u.latest)] : [' · ' + uncText(u)]));
@@ -272,24 +272,46 @@ function spanLine(e) {
   if (end.length) out.push(lat || (next && asOf() < next.from) ? ' · Later filings: ' : ' · ', ...end);
   return out;
 }
-function listingText(e) {
-  const a = e.attrs || {}, h = hist(e), s = h && spanAt(h, asOf()), ex = (s && s.exchange) || a.exchange, sym = (s && s.symbol) || a.symbol;
+function listingText(e, sp) {
+  const a = e.attrs || {}, h = hist(e), s = sp || (h && spanAt(h, asOf())), ex = (s && s.exchange) || a.exchange, sym = (s && s.symbol) || a.symbol;
   if (!ex && !sym) return '';
   const was = h ? [...new Set(h.spans.filter((x) => x !== s && x.exchange && x.exchange !== ex && (!s || !s.from || !x.from || x.from < s.from)).map((x) => x.exchange))] : [];
   return [ex, a.mic ? (ex ? '(' + a.mic + ')' : a.mic) : null].filter(Boolean).join(' ') + (sym ? ' · ' + sym : '') + (was.length ? ' (earlier on its covers: ' + was.join(', ') + ')' : '');
 }
-function edgeRow(e, from) {
+function edgeRow(e, from, sp) {
   const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
   const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
-  const a = e.attrs || {}, extra = (e.kind === 'listed_on' ? listingText(e) : '') || (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
+  const a = e.attrs || {}, extra = (e.kind === 'listed_on' ? listingText(e, sp) : '') || (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
   return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
-    el('span', { class: 'gx-sub' }, spanLine(e))]);
+    el('span', { class: 'gx-sub' }, spanLine(e, sp))]);
 }
 // a 12(b) class renamed (Ball: BLL to BALL) keeps one node; its symbols as the covers tagged them, first to last
 function symbolsLine(n) {
   const ss = n.kind === 'security' && Array.isArray((n.attrs || {}).symbols) ? n.attrs.symbols.filter((x) => x && x.symbol) : [];
   if (ss.length < 2) return null;
-  return el('p', { class: 'gx-facts gx-symbols', text: 'Symbols on its covers: ' + ss.map((x) => x.symbol + (x.from ? ' ' + day(x.from) + (x.to && x.to !== x.from ? ' – ' + day(x.to) : '') : '')).join(', then ') });
+  // the class still issued (its issues span open): its last symbol runs on, so its last cover is no end (PM, 14 Dec)
+  const live = [...G.edges.values()].some((e) => e.kind === 'issues' && e.target === n.id && (e.spans ? e.spans.some((x) => !x.to) : !e.until));
+  const run = (x, last) => !x.from ? '' : last && live ? ' since ' + day(x.from) + (x.to && x.to !== x.from ? ' (latest cover ' + day(x.to) + ')' : '') : ' ' + day(x.from) + (x.to && x.to !== x.from ? ' – ' + day(x.to) : '');
+  return el('p', { class: 'gx-facts gx-symbols', text: 'Symbols on its covers: ' + ss.map((x, i) => x.symbol + run(x, i === ss.length - 1)).join(', then ') });
+}
+// with a history: the node's connections none of whose spans is in force on the date shown but one ended by it, each
+// with that last span (PM, 14 Dec: a class past its end showed "0 connections" and nothing of how it ended)
+function endedBefore(n) {
+  if (!(G.meta && G.meta.history)) return [];
+  const d = asOf(), out = [];
+  for (const e of G.edges.values()) {
+    if ((e.source !== n.id && e.target !== n.id) || !e.spans || inForce(e, d)) continue;
+    const o = G.nodes.get(e.source === n.id ? e.target : e.source); if (!o || !S.kinds.has(o.kind)) continue;
+    const s = e.spans.filter((x) => x.to && x.to <= d).sort((a, b) => a.to.localeCompare(b.to)).pop(); if (s) out.push([e, s]);
+  }
+  return out.sort((a, b) => b[1].to.localeCompare(a[1].to));
+}
+function endedSection(n) {
+  const ended = endedBefore(n); if (!ended.length) return null;
+  const ul = el('ul', { class: 'gx-conn', 'aria-label': 'Connections of ' + n.label + ' that ended before ' + (S.as_of ? day(S.as_of) : 'today') + ', each with its filing' });
+  // built when first opened: a company's ended roles can run to hundreds
+  const d = el('details', { class: 'gx-fsec gx-ended', on: { toggle: () => { if (d.open && !ul.childElementCount) fill(ul, ended.map(([e, s]) => edgeRow(e, n.id, s))); } } }, [el('summary', { text: 'Ended before ' + (S.as_of ? day(S.as_of) : 'today') + ' · ' + ended.length }), ul]);
+  return d;
 }
 function panel() {
   const p = $('gx-panel'), n = G.nodes.get(S.sel || S.node); if (!n) return;
@@ -323,6 +345,7 @@ function panel() {
       href ? el('a', { class: 'btn small', href, text: 'Open its page' }) : null]),
     el('p', { class: 'gx-count', text: es.length + ' connection' + (es.length === 1 ? '' : 's') + ' shown' + (S.as_of ? ' as of ' + day(S.as_of) : '') }),
     ...sections,
+    endedSection(n),
     es.length > 2 ? el('button', { type: 'button', class: 'linkish gx-all', text: 'All ' + es.length + ' connections', on: { click: () => { p.dataset.sheet = 'full'; const b = p.querySelector('.gx-handle'); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', SHEET_NAME.full); } } } }) : null]);
 }
 function select(id, focus) {
@@ -422,7 +445,8 @@ function rangeStart() {
 function timeStrip() {
   const r = $('gx-asof');
   const at = (d) => d ? Math.max(0, QS.findIndex((q) => q >= d)) : QS.length;
-  const show = () => { const i = +r.value; $('gx-asof-label').textContent = i >= QS.length ? 'today' : day(QS[i]); r.setAttribute('aria-valuetext', i >= QS.length ? 'today' : day(QS[i])); };
+  const lbl = (i) => i >= QS.length ? 'today' : day(S.as_of && at(S.as_of) === i && S.as_of < QS[i] ? S.as_of : QS[i]);
+  const show = () => { const i = +r.value; $('gx-asof-label').textContent = lbl(i); r.setAttribute('aria-valuetext', lbl(i)); };
   // the years under the slider, where each year's first quarter end sits: as many as fit with room between them (the
   // same budget as the graph's names: none drawn on another), so every 2nd, 3rd or 4th year on a narrow strip
   // "from <date>" at the left end, and the years clear of it

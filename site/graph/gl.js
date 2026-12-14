@@ -211,6 +211,11 @@ export function mount(host, o) {
   function fit() {
     // what is drawn and the families' names, with room beyond the open family's arcs for its names, to 80%
     const pts = Object.entries(target).map(([id, p]) => { const r = Math.hypot(p[0], p[2]) || 1, k = (rg[id] || {}).ring === open && id !== center ? (r + 5) / r : 1; return [p[0] * k, p[1], p[2] * k]; }).concat(aggs.map(famAt));
+    // the centre and the hubs are drawn with a size: their edges (the centre's selection ring too), not only their
+    // middles, fit, or with few neighbours the centre spills off the canvas (PM, 14 Dec: Ball's and Abbott's classes)
+    const ext = (p, r) => [[p[0] + r, p[1], p[2]], [p[0] - r, p[1], p[2]], [p[0], p[1] + r, p[2]], [p[0], p[1] - r, p[2]], [p[0], p[1], p[2] + r], [p[0], p[1], p[2] - r]];
+    const cn = nodes.find((n) => n.id === center); if (cn && target[center]) pts.push(...ext(target[center], scale(cn) * 1.4));
+    for (const a of aggs) if (target[a.id]) pts.push(...ext(target[a.id], (a.fam === open ? 1.1 : hubR(a)) * hubK(a) * 1.2));
     if (pts.length < 2) return;
     // names keep their pixel width: the graph gets what the widest name each side leaves of 80% across (40% at least)
     const W = canvas.clientWidth || 800, H = canvas.clientHeight || 500, lab = [0, 0], hl = 50 / H, save = view.r;
