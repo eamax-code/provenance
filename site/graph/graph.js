@@ -34,7 +34,8 @@ const INV = {
 /* ---- state, in the URL ---- */
 const Q = new URLSearchParams(location.search);
 const S = {
-  node: /^[a-z]+:[\w:.-]{1,60}$/.test(Q.get('node') || '') ? Q.get('node') : 'company:0000320193',
+  // a 12(b) cover class's id runs to 86 characters (Microsoft's common stock: 68); the API takes 100
+  node: /^[a-z]+:[\w:.-]{1,100}$/.test(Q.get('node') || '') ? Q.get('node') : 'company:0000320193',
   depth: Q.get('depth') === '2' ? 2 : 1,
   as_of: /^\d{4}-\d{2}-\d{2}$/.test(Q.get('as_of') || '') ? Q.get('as_of') : null,
   kinds: new Set((Q.get('kinds') || Object.keys(KINDS).join(',')).split(',').filter((k) => KINDS[k])),
@@ -214,7 +215,7 @@ function nodeHref(n) {
 }
 function idLine(n) {
   const k = n.id.split(':');
-  return { company: 'CIK ' + k[1], person: 'CIK ' + k[1], fund: /^S\d+/.test(k[1]) ? 'Series ' + k[1] : 'CIK ' + k[1], security: k.length > 2 ? 'Class named in a Form 25' : 'ISIN ' + k[1],
+  return { company: 'CIK ' + k[1], person: 'CIK ' + k[1], fund: /^S\d+/.test(k[1]) ? 'Series ' + k[1] : 'CIK ' + k[1], security: k[2] === 'cls' ? '12(b) class · CIK ' + k[1] : k.length > 2 ? 'Class named in a Form 25' : 'ISIN ' + k[1],
     place: k[1], nonprofit: (k[1] === 'us' ? 'EIN ' : 'BN ') + k[2], org: k.length > 2 ? 'Listed in an Exhibit 21' : 'CIK ' + k[1] }[n.kind] || n.id;
 }
 function cite(c) {
@@ -247,6 +248,10 @@ const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return b
 const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
 // under a connection: its span and the filing that first showed it, what else was on file that day, then (marked)
 // what later filings show: the filing, box or rule that ended it, and a reopening
+// a 12(b) class off its cover is not a security that ceased: it can trade over the counter or sit under Section 12(g)
+const MAYTRADE = 'The class may still trade, for example over the counter.';
+const coverOff = (e) => e.kind === 'listed_on' ? 'the covers stopped naming this listing' : 'left the 12(b) cover';
+const COVER_END = new Set(['not_on_two_covers', 'fifteen_months_without_report']);
 function spanLine(e) {
   const h = hist(e), s = h && spanAt(h, asOf()), u = e.unconfirmed, lat = later(s);
   const out = span(e) === '—' ? [cite(e.citation)] : [lat ? fromText(s) + ', in force' : span(e), ' · ', cite(s ? s.citation_from || e.citation : e.citation)];
@@ -258,6 +263,8 @@ function spanLine(e) {
   if (s && s.to && s.to_basis === 'filing') end.push(lat ? endWords(s) + ': ' : 'ended: ', cite(s.citation_to));
   else if (boxEnd(s)) end.push((lat ? boxEnd(s) + ': ' : '') + '"no longer subject to Section 16" ticked on ', cite(s.citation_to));
   else if (s && s.to && s.to_basis === 'two_years_without_filing') end.push('last filing on the role ' + day(lastFiled(s)) + '; no filing on file ended it (8-K departures do not end a role), so taken as ended ' + day(s.to) + ', two years on');
+  else if (s && s.to && s.to_basis === 'not_on_two_covers') end.push(coverOff(e) + ': last on the cover filed ' + day(s.last_listed) + ', and the next two covers omit it (the second: ', cite(s.citation_to), '). ' + MAYTRADE);
+  else if (s && s.to && s.to_basis === 'fifteen_months_without_report') end.push(coverOff(e) + ': the issuer filed no 10-K or 10-Q for 15 months, so taken as ended ' + day(s.to) + (s.last_listed ? '; last on the cover filed ' + day(s.last_listed) : '') + '. ' + MAYTRADE);
   else if (s && s.to && s.to_basis === 'not_reported') end.push('then no report on file for the next quarter by its deadline: a gap, not an exit');
   // a role ended and a later filing shows again: the gap between the two spans, said plainly
   const next = s && s.to && h.spans.find((x) => x.from && x.from >= s.to);
@@ -265,12 +272,24 @@ function spanLine(e) {
   if (end.length) out.push(lat || (next && asOf() < next.from) ? ' · Later filings: ' : ' · ', ...end);
   return out;
 }
+function listingText(e) {
+  const a = e.attrs || {}, h = hist(e), s = h && spanAt(h, asOf()), ex = (s && s.exchange) || a.exchange, sym = (s && s.symbol) || a.symbol;
+  if (!ex && !sym) return '';
+  const was = h ? [...new Set(h.spans.filter((x) => x !== s && x.exchange && x.exchange !== ex && (!s || !s.from || !x.from || x.from < s.from)).map((x) => x.exchange))] : [];
+  return [ex, a.mic ? (ex ? '(' + a.mic + ')' : a.mic) : null].filter(Boolean).join(' ') + (sym ? ' · ' + sym : '') + (was.length ? ' (earlier on its covers: ' + was.join(', ') + ')' : '');
+}
 function edgeRow(e, from) {
   const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
   const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
-  const a = e.attrs || {}, extra = a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
+  const a = e.attrs || {}, extra = (e.kind === 'listed_on' ? listingText(e) : '') || (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
   return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
     el('span', { class: 'gx-sub' }, spanLine(e))]);
+}
+// a 12(b) class renamed (Ball: BLL to BALL) keeps one node; its symbols as the covers tagged them, first to last
+function symbolsLine(n) {
+  const ss = n.kind === 'security' && Array.isArray((n.attrs || {}).symbols) ? n.attrs.symbols.filter((x) => x && x.symbol) : [];
+  if (ss.length < 2) return null;
+  return el('p', { class: 'gx-facts gx-symbols', text: 'Symbols on its covers: ' + ss.map((x) => x.symbol + (x.from ? ' ' + day(x.from) + (x.to && x.to !== x.from ? ' – ' + day(x.to) : '') : '')).join(', then ') });
 }
 function panel() {
   const p = $('gx-panel'), n = G.nodes.get(S.sel || S.node); if (!n) return;
@@ -292,11 +311,12 @@ function panel() {
     return d;
   });
   const href = nodeHref(n), a = n.attrs || {};
-  const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, a.country].filter(Boolean).join(' · ');
+  const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, n.kind === 'security' ? a.symbol : null, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, n.kind === 'security' && Array.isArray(a.classes) ? a.classes.join(', ') : null, a.country].filter(Boolean).join(' · ');
   fill(p, [handle(),
     el('h2', { id: 'gx-panel-h', text: n.label }),
     el('p', { class: 'gx-facts', text: facts }),
     n.kind === 'person' && a.roles ? el('p', { class: 'gx-facts', text: [].concat(a.roles).join('; ') }) : null,
+    symbolsLine(n),
     el('p', { class: 'gx-acts' }, [
       n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Centre here', on: { click: () => recentre(n.id) } }) : null,
       !G.expanded.has(n.id) && n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Expand', on: { click: () => expand(n.id) } }) : null,
@@ -350,7 +370,8 @@ function legend() {
   const line = (f, t) => el('li', {}, [el('i', { class: 'gx-ln gx-ln-' + f, 'aria-hidden': 'true' }), t]);
   fill(key, [el('summary', { text: 'Key' }),
     el('ul', {}, Object.entries(KINDS).filter(([k]) => shown.has(k)).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 12, style.getPropertyValue(d.tint).trim()), d.name]))),
-    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding (the value as filed is in the panel)') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null, data().edges.some((e) => e.unconfirmed) ? line('unc', 'a role not confirmed by its latest filing') : null].filter(Boolean)),
+    el('ul', {}, [fams.has('gov') ? line('gov', 'role (Forms 3, 4, 5)') : null, fams.has('hold') ? line('hold', 'holding (the value as filed is in the panel)') : null, fams.has('sub') ? line('sub', 'subsidiary (Exhibit 21)') : null, fams.has('sec') || fams.has('rel') || fams.has('place') ? line('thin', 'listing, address or EIN') : null, data().edges.some((e) => e.unconfirmed) ? line('unc', 'a role not confirmed by its latest filing') : null,
+      [...G.edges.values()].some((e) => (e.spans || []).some((x) => COVER_END.has(x.to_basis))) ? el('li', { class: 'gx-key-cover' }, 'A 12(b) class that left the cover: its 10-K and 10-Q covers stopped listing it, or its issuer stopped filing them. It may still trade.') : null].filter(Boolean)),
     el('p', { text: 'A ring is a family; open it to see who is in it' })]);
 }
 
@@ -424,7 +445,7 @@ function timeStrip() {
 
 /* ---- the strip with a history: what each quarter added and ended, and where nothing is loaded ---- */
 // coverage is per kind of connection: before its date nothing of that kind is loaded, which is not the same as none
-const COV = { officer_of: 'officers', director_of: 'directors', ten_pct_owner_of: '10% owners', subsidiary_of: 'subsidiaries (Exhibit 21)', holds: 'holders (13F)', fund_holds: 'fund holdings (N-PORT)', activist_stake: '13D/G stakes', issues: 'securities (Form 25)' };
+const COV = { officer_of: 'officers', director_of: 'directors', ten_pct_owner_of: '10% owners', subsidiary_of: 'subsidiaries (Exhibit 21)', holds: 'holders (13F)', fund_holds: 'fund holdings (N-PORT)', activist_stake: '13D/G stakes', issues: 'securities (12(b) covers, Form 25)' };
 const COV_ROWS = ['gov', 'hold', 'sub'], NOTE = 'Each connection as its filings showed it on that date.';
 // 13F and N-PORT are loaded from the first filing held (from_filed), the others from from
 const covFrom = (v) => v && (v.from_filed || v.from);
