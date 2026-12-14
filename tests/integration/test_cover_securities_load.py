@@ -83,3 +83,96 @@ def test_loading_again_replaces_a_filings_rows(tmp_path, db):
         CoverSecurity.accession_number == Q)))  # fmt: skip
     assert q == ["q-1", "q-2"]
     assert db.scalar(select(func.count()).select_from(CoverSecurity)) == 4
+
+
+def test_a_single_class_takes_the_exchanges_its_cover_tags_on_the_listings_axis(tmp_path):
+    # PM, 14 Dec (ui's shots): Abbott's 2021 10-K tags its one title in the default context and
+    # each exchange, with the symbol, on dei:EntityListingsExchangeAxis; read by context alone the
+    # class had no exchange and its NYSE listing started in 2022. One class: it takes them all.
+    # Two classes and one exchange named: a 12(b) class is listed, so both are on it.
+    one, two, three = "0000001800-21-000010", "0000001800-21-000011", "0000001800-21-000012"
+    nyse = ("0xn1", "EntityListingsExchange=XNYS;")  # as dim.tsv names it
+    chx = ("0xc1", "EntityListingsExchange=XCHI;")
+    extra = [
+        _txt(one, "Security12bTitle", "d-0", "Common Shares, Without Par Value"),
+        _txt(one, "SecurityExchangeName", "x-nyse", "NYSE", nyse[0], "1"),
+        _txt(one, "TradingSymbol", "x-nyse", "ABT", nyse[0], "1"),
+        _txt(one, "SecurityExchangeName", "x-chx", "CHX", chx[0], "1"),
+        _txt(two, "Security12bTitle", "c-a", "Class A Common Stock", "0xaa", "1"),
+        _txt(two, "Security12bTitle", "c-b", "Class B Common Stock", "0xbb", "1"),
+        _txt(two, "SecurityExchangeName", "x-nyse", "NYSE", nyse[0], "1"),
+        # an exchange on another axis (a class member) names no listing of the one title
+        _txt(three, "Security12bTitle", "d-0", "Common Stock"),
+        _txt(three, "SecurityExchangeName", "x-cls", "NASDAQ", "0xaa", "1"),
+    ]
+    path = make_zip(tmp_path, extra=extra)
+    with zipfile.ZipFile(path, "a") as z:  # the two filings and the listings axis
+        sub = z.read("sub.tsv").decode() + "".join(
+            "\t".join((a, "1800", "ABBOTT", "10-K", "20201231", "2020", "FY", "20210219")) + "\n"
+            for a in (one, two, three))  # fmt: skip
+        dim = z.read("dim.tsv").decode() + "".join(f"{h}\t{s}\t\n" for h, s in (nyse, chx))
+    rebuilt = tmp_path / "rebuilt_notes.zip"
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(rebuilt, "w") as z:
+        z.writestr("sub.tsv", sub)
+        z.writestr("dim.tsv", dim)
+        z.writestr("txt.tsv", src.read("txt.tsv"))
+    rows = cs.parse_zip(rebuilt)
+    got = sorted((r["title"], r["symbol"], r["exchange"]) for r in rows
+                 if r["accession_number"] == one)  # fmt: skip
+    assert got == [("Common Shares, Without Par Value", "ABT", "CHX"),
+                   ("Common Shares, Without Par Value", "ABT", "NYSE")]  # fmt: skip
+    got = sorted((r["title"], r["exchange"]) for r in rows if r["accession_number"] == two)
+    assert got == [("Class A Common Stock", "NYSE"), ("Class B Common Stock", "NYSE")]
+    got = [(r["title"], r["exchange"]) for r in rows if r["accession_number"] == three]
+    assert got == [("Common Stock", None)]
+
+
+def test_several_classes_take_the_exchanges_their_cover_ties_to_them(tmp_path):
+    # P&G's 2021 10-K (PM, 14 Dec): each class on ClassOfStock; the common stock's exchange on
+    # ClassOfStock=CommonStock plus the listings axis (its own); the notes' on the listings axis
+    # alone, NYSE every time. A 12(b) class is listed on an exchange: one exchange named for the
+    # rest is theirs. Two exchanges named for the rest say nothing of which: none moves.
+    pg, two_ex, tied = "0000080424-21-000026", "0000080424-21-000027", "0000080424-21-000028"
+    dims = [("0xcs", "ClassOfStock=CommonStock;"), ("0xn21", "ClassOfStock=A2.000due2021;"),
+            ("0xcsx", "ClassOfStock=CommonStock;EntityListingsExchange=XNYS;"),
+            ("0xx", "EntityListingsExchange=XNYS;"),
+            ("0xy", "EntityListingsExchange=XCHI;"),
+            ("0xcsy", "ClassOfStock=CommonStock;EntityListingsExchange=XCHI;")]  # fmt: skip
+    extra = [
+        _txt(pg, "Security12bTitle", "t-cs", "Common Stock, without Par Value", "0xcs", "1"),
+        _txt(pg, "TradingSymbol", "t-cs", "PG", "0xcs", "1"),
+        _txt(pg, "SecurityExchangeName", "x-cs", "NYSE", "0xcsx", "2"),
+        _txt(pg, "Security12bTitle", "t-21", "2.000% Notes due 2021", "0xn21", "1"),
+        _txt(pg, "TradingSymbol", "t-21", "PG21", "0xn21", "1"),
+        _txt(pg, "SecurityExchangeName", "x-ny", "NYSE", "0xx", "1"),
+        _txt(two_ex, "Security12bTitle", "t-cs", "Common Stock", "0xcs", "1"),
+        _txt(two_ex, "Security12bTitle", "t-21", "2.000% Notes due 2021", "0xn21", "1"),
+        _txt(two_ex, "SecurityExchangeName", "x-ny", "NYSE", "0xx", "1"),
+        _txt(two_ex, "SecurityExchangeName", "x-ch", "CHX", "0xy", "1"),
+        # the common stock's own exchange differs from the one the rest name: each keeps its own
+        _txt(tied, "Security12bTitle", "t-cs", "Common Stock", "0xcs", "1"),
+        _txt(tied, "SecurityExchangeName", "x-cs", "CHX", "0xcsy", "2"),
+        _txt(tied, "Security12bTitle", "t-21", "2.000% Notes due 2021", "0xn21", "1"),
+        _txt(tied, "SecurityExchangeName", "x-ny", "NYSE", "0xx", "1"),
+    ]
+    path = make_zip(tmp_path, extra=extra)
+    with zipfile.ZipFile(path) as src:
+        sub = src.read("sub.tsv").decode() + "".join(
+            "\t".join((a, "80424", "PROCTER", "10-Q", "20201231", "2021", "Q2", "20210120")) + "\n"
+            for a in (pg, two_ex, tied))  # fmt: skip
+        dim = src.read("dim.tsv").decode() + "".join(f"{h}\t{s}\t\n" for h, s in dims)
+        txt = src.read("txt.tsv")
+    rebuilt = tmp_path / "pg_notes.zip"
+    with zipfile.ZipFile(rebuilt, "w") as z:
+        z.writestr("sub.tsv", sub)
+        z.writestr("dim.tsv", dim)
+        z.writestr("txt.tsv", txt)
+    rows = cs.parse_zip(rebuilt)
+    got = sorted((r["title"], r["symbol"], r["exchange"]) for r in rows
+                 if r["accession_number"] == pg)  # fmt: skip
+    assert got == [("2.000% Notes due 2021", "PG21", "NYSE"),
+                   ("Common Stock, without Par Value", "PG", "NYSE")]  # fmt: skip
+    got = sorted((r["title"], r["exchange"]) for r in rows if r["accession_number"] == two_ex)
+    assert got == [("2.000% Notes due 2021", None), ("Common Stock", None)]
+    got = sorted((r["title"], r["exchange"]) for r in rows if r["accession_number"] == tied)
+    assert got == [("2.000% Notes due 2021", "NYSE"), ("Common Stock", "CHX")]

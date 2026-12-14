@@ -68,8 +68,13 @@ header and a `source_url` column.
 
 - SEC source updates, filing availability, taxonomy coverage and timestamps vary. A missing
   field means the SEC endpoint did not expose it, not that the issuer has no such information.
-- Only the `recent` block of the submissions feed is ingested (roughly the latest 1,000
-  filings per company). Older filings referenced via `filings.files` are not loaded in the MVP.
+- A company's filings come from the `recent` block of the submissions feed (roughly its latest
+  1,000 filings). For companies whose `recent` block starts after 2021, the older pages it points
+  to (`filings.files`) were also read back to 2021-01-01 (14 Dec 2026: the banks and other heavy
+  filers, about 300 companies), leaving out the issuance bulk: prospectus supplements (424B1 to
+  424B8), free-writing prospectuses (FWP) and funds' prospectus supplements (497, 497K, 497J).
+  Those forms appear only from each company's `recent` block, and filings before 2021 only where
+  `recent` reaches them. A company added later gets its `recent` block only (ticket 27).
 - Facts come from the SEC company-facts API and standard `us-gaap` tags only.
 - `accepted_at` is the SEC acceptance timestamp; no dissemination timestamp exists in the source,
   so `source_published_at` is always `null` and `publication_to_detection_seconds` is never

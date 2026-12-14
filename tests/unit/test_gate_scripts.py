@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -80,3 +81,43 @@ def test_commit_stage_commits_only_with_a_postgresql_pass_on_this_head_and_these
     shown = subprocess.run(["git", "show", "HEAD:a.txt"], cwd=repo, capture_output=True,
                            text=True).stdout  # fmt: skip
     assert shown == "two\n"
+
+
+def _gate_repo(tmp_path: Path, body: str) -> tuple[Path, Path]:
+    """A throwaway repo holding run_pg_gate.sh, one passing test and ruff's line length, and the
+    file `x.py` to land with `body`."""
+    repo = tmp_path / "gate"
+    (repo / "scripts" / "gate").mkdir(parents=True)
+    shutil.copy(GATE / "run_pg_gate.sh", repo / "scripts" / "gate" / "run_pg_gate.sh")
+    # the running interpreter's environment: the gate runs this suite from an export without .venv
+    (repo / ".venv").symlink_to(Path(sys.prefix))
+    (repo / "pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n")
+    (repo / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}  # fmt: skip
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
+        subprocess.run(["git", *cmd], cwd=repo, check=True, env=env)
+    (repo / "x.py").write_text(body)
+    return repo, tmp_path / "state"
+
+
+@pytest.mark.parametrize(
+    ("body", "stamped"),
+    [("X = 1\n", True), ("X=1\n", False), ("import os\n\nX = 1\n", False)],
+    ids=["clean", "unformatted", "lint_error"],
+)
+def test_run_pg_gate_writes_no_stamp_unless_the_gated_python_files_pass_ruff(tmp_path, body,
+                                                                             stamped):  # fmt: skip
+    # PM, 14 Dec: a landing copy with an unformatted line passed the gate and broke the commit;
+    # ruff format --check and ruff check on the gated files come first, and a failure stamps nothing
+    repo, state = _gate_repo(tmp_path, body)
+    env = {"HOME": os.environ.get("HOME", ""), "PATH": os.environ.get("PATH", ""),
+           "GATE_ID": "t", "GATE_STATE_DIR": str(state),
+           "TEST_DATABASE_URL": "postgresql://nobody@localhost/never_used_test"}  # fmt: skip
+    r = subprocess.run(["zsh", "scripts/gate/run_pg_gate.sh", "x.py", "test_ok.py"], cwd=repo,
+                       env=env, capture_output=True, text=True, timeout=300)  # fmt: skip
+    assert (state / "stamp.t").exists() is stamped, r.stdout + r.stderr
+    assert (r.returncode == 0) is stamped
+    if not stamped:  # refused by ruff's own finding, not by a missing tool
+        assert "no stamp" in r.stdout and "passed" not in r.stdout
+        assert ("x.py" in r.stdout and "reformat" in r.stdout) or "F401" in r.stdout, r.stdout

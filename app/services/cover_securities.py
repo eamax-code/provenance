@@ -137,6 +137,7 @@ def parse_zip(path: str | Path) -> list[dict]:
                 member = dims.get(f[col["dimh"]]) if f[col["dimn"]] != "0" else None
                 g = found.setdefault((f[0], f[col["context"]]), {"member": member})
                 g[TAGS[parts[1]]] = " ".join(f[col["value"]].split())
+    _listings_axis(found)
     rows = []
     for (adsh, context), g in found.items():
         filed = _ymd(subs[adsh].get("filed"))
@@ -151,6 +152,62 @@ def parse_zip(path: str | Path) -> list[dict]:
             "exchange": (g.get("exchange") or None) and g["exchange"][:40], "source": source,
         })  # fmt: skip
     return rows
+
+
+# dei:EntityListingsExchangeAxis as the data sets' dim.tsv names it: without "Axis"
+# ("EntityListingsExchange=XNYS;", as "ClassOfStock=...")
+LISTINGS_AXIS = "EntityListingsExchange="
+
+
+def _segments(member: str | None) -> set[str]:
+    return {x for x in (member or "").split(";") if x}
+
+
+def _listings_axis(found: dict) -> None:
+    """Exchanges a cover tags on dei:EntityListingsExchangeAxis in contexts without a title
+    (Abbott's and P&G's 2021-22 covers; PM, 14 Dec), given to the classes they belong to, for each
+    class without an exchange of its own:
+    - an exchange context that carries one class's own member as well (P&G's common stock:
+      ClassOfStock=CommonStock plus the axis) is that class's: one row per such exchange;
+    - with one title on the cover, every other exchange context is its (Abbott): one row each;
+    - with several, when the rest name one exchange only, it is every remaining class's (P&G's
+      notes, NYSE each time): a 12(b) class is listed on an exchange, and none other is named;
+    - when they name two exchanges or more, nothing moves: the axis does not say which is whose."""
+    by_filing: dict[str, list] = {}
+    for (adsh, context), g in found.items():
+        by_filing.setdefault(adsh, []).append((context, g))
+    for adsh, groups in by_filing.items():
+        titled = [(c, g) for c, g in groups if g.get("title") and not is_none(g["title"])]
+        axis = [(c, g) for c, g in groups if not g.get("title") and g.get("exchange")
+                and LISTINGS_AXIS in (g.get("member") or "")]  # fmt: skip
+        missing = [(c, g) for c, g in titled if not g.get("exchange")]
+        if not axis or not missing:
+            continue
+        mine: dict[str, list] = {}
+        for ac, ag in axis:  # an exchange context naming one class's own member too
+            owners = [tc for tc, tg in missing
+                      if _segments(tg.get("member")) and _segments(tg.get("member"))
+                      <= _segments(ag.get("member"))]  # fmt: skip
+            if len(owners) == 1:
+                mine.setdefault(owners[0], []).append((ac, ag))
+        taken = {ac for runs in mine.values() for ac, _ in runs}
+        rest = [(ac, ag) for ac, ag in axis if ac not in taken]
+        left = [(tc, tg) for tc, tg in missing if tc not in mine]
+        if rest and left and len(titled) == 1:
+            mine[left[0][0]] = rest
+        elif rest and left and len({ag["exchange"] for _, ag in rest}) == 1:
+            for _, tg in left:  # the one exchange named: the class keeps its own row and symbol
+                tg["exchange"] = rest[0][1]["exchange"]
+        titles = dict(titled)
+        for tc, runs in mine.items():
+            tg = titles[tc]
+            symbols = {g["symbol"] for _, g in runs if g.get("symbol")}
+            fallback = tg.get("symbol") or (symbols.pop() if len(symbols) == 1 else None)
+            del found[(adsh, tc)]
+            for ac, ag in runs:
+                found[(adsh, ac)] = {"member": tg.get("member"), "title": tg["title"],
+                                     "symbol": ag.get("symbol") or fallback,
+                                     "exchange": ag["exchange"]}  # fmt: skip
 
 
 def load(db: Session, path: str | Path) -> dict:

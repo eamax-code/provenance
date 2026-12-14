@@ -16,6 +16,10 @@
 # Environment: GATE_ID names the run (default "default"; stamp and log are GATE_STATE_DIR/stamp.ID and
 # log.ID.<time>, GATE_STATE_DIR by default ~/.cache/provenance-gate); PYTEST_ARGS narrows a run (a narrowed run
 # never writes a stamp). Exit code: pytest's.
+#
+# LINT FIRST (PM, 14 Dec 2026): the gated .py files must pass `ruff format --check` and `ruff check`
+# (the export's own ruff settings) before the suite runs; otherwise no stamp and exit 1. A landing copy
+# with an unformatted line passed the suite that day and then conflicted in commit_stage.
 R=${0:A:h:h:h}
 ID=${GATE_ID:-default}
 STATE=${GATE_STATE_DIR:-$HOME/.cache/provenance-gate}
@@ -45,6 +49,15 @@ for a in "$@"; do
   hashes+="$f=$(git -C $R hash-object -- $src)"
 done
 cd $X
+py=()
+for a in "$@"; do f=${a%%=*}; [[ $f == *.py ]] && py+=$f; done
+if (( $#py )); then
+  { $R/.venv/bin/ruff format --check -- $py && $R/.venv/bin/ruff check -- $py; } > $LOG 2>&1 || {
+    tail -40 $LOG
+    echo "ruff: the gated .py files are not clean (ruff format --check, ruff check): no stamp. log=$LOG"
+    exit 1
+  }
+fi
 t0=$(date +%s)
 env -i HOME=$HOME PATH=/usr/bin:/bin:/opt/homebrew/bin TEST_DATABASE_URL="$DB" \
   $R/.venv/bin/python -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=none \

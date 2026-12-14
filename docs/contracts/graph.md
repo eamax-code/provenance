@@ -157,6 +157,14 @@ Notes data sets, 2021 on (originals only: an amendment restates part of a report
 `scripts/load_cover_securities.py`: the covers run to the latest data set loaded (the data date),
 and later covers come with the next load, as for auditors and segments. A Form 25 filed after the
 data date still ends a class once the daily connections job has read it (`form25.load`).
+- Some covers tag a class's exchange apart from its title, on the listings axis
+  (`dei:EntityListingsExchangeAxis`). Such an exchange goes to: the class whose own member the
+  context also carries (P&G's common stock); else the one class when the cover lists one (Abbott);
+  else, when the rest name a single exchange, every class still without one (a 12(b) class is
+  listed on an exchange; P&G's notes, NYSE each). When they name two or more, none is given (Dow's
+  notes). Measured 14 Dec: 239 of 116,699 covers gain exchanges; listings that started after
+  their class although an earlier cover tagged an exchange fell from 49 to 28; a check of 20 of
+  the 239 against the covers' own text found no exchange a cover does not list.
 - `issues` here means registered under Section 12(b) as the covers list it. Its end means the
   class left the 12(b) cover, a Form 25 ended it, or the issuer stopped filing periodic reports.
   An end with `to_basis` `not_on_two_covers` or `fifteen_months_without_report` does not mean

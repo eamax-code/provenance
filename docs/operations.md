@@ -192,6 +192,10 @@ GATE_ID=mychange scripts/gate/commit_stage.sh list.txt message.txt    # list: on
   over it, on PostgreSQL (`$TEST_DATABASE_URL`, or `provenance_test` next to `DATABASE_URL` from
   `$PROVENANCE_ENV_FILE`). A pass writes a stamp: `db=postgresql`, HEAD, and each file's blob hash
   (`~/.cache/provenance-gate/stamp.ID`).
+  First, the listed `.py` files must pass `ruff format --check` and `ruff check` (the repo's
+  settings, in the export); otherwise no stamp and exit 1 before the suite runs (PM, 14 Dec: an
+  unformatted landing copy passed the suite and then conflicted in commit_stage). Check landing
+  copies (`PATH=SRC`) before the gate, not only the working tree.
 - `scripts/gate/commit_stage.sh` commits only with that stamp: PostgreSQL, the current HEAD, every
   landed file byte for byte. It stages only the listed paths and keeps other edits in the working
   copy (a 3-way merge; a conflict stops before the commit). Everyone who lands code uses it.
