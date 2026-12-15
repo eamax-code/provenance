@@ -326,6 +326,12 @@ If the database cannot be reached, each replica falls back to its own in-memory 
 limit = replicas x limit) instead of failing requests. Finished windows are deleted by the daily
 retention purge.
 
+The demo key's limits are per client address: `DEMO_RATE_LIMIT_PER_MINUTE` (built-in 60) and
+`DEMO_REQUESTS_PER_DAY` (built-in 1,500), raised from 20 and 300 on 15 Dec: a company page sends
+about 6 demo requests, so a keyless visitor got 3-4 pages a minute and about 50 a day, less behind
+an office's shared address. All demo callers together stay under 1,200 a minute, and a demo page
+returns at most 10 rows.
+
 `/v1/stats` has its own per-address limit, `STATS_RATE_LIMIT_PER_MINUTE` (built-in 120; it was
 30 until 11 Dec). Every page's shell reads it, and browsers keep the answer 60 s
 (`Cache-Control: public, max-age=60`, the same minute as the server's snapshot), so one reader asks

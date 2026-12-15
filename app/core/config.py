@@ -103,8 +103,10 @@ class Settings(BaseSettings):
     markets_daily_hour_utc: int = 10
     # Public demo key ("demo"): read-only endpoints, showcase companies, small pages, per-IP limits
     demo_key_enabled: bool = True
-    demo_rate_limit_per_minute: int = 20
-    demo_requests_per_day: int = 300
+    # per client address (PM, 15 Dec: a company page sends about 6 demo requests; 20 a minute and
+    # 300 a day gave 3-4 pages a minute and about 50 a day, less behind a shared address)
+    demo_rate_limit_per_minute: int = 60
+    demo_requests_per_day: int = 1500
     demo_requests_per_minute_all: int = 1200  # all demo callers together; 0 turns it off
     demo_max_limit: int = 10
     # Event feed (ADR 0007): rows reach readers only after settling, so no committed event is

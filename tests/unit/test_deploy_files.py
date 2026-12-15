@@ -43,6 +43,10 @@ def test_the_env_example_has_names_and_no_values():
     for name in ("PUBLIC_BASE_URL", "ADMIN_TOKEN", "SEC_USER_AGENT", "POSTGRES_PASSWORD",
                  "API_KEY_PEPPER", "WEBHOOK_SIGNING_SECRET", "SITE_DOMAIN"):  # fmt: skip
         assert f"{name}=" in pairs
+    # the demo key's limits per address (PM, 15 Dec): named, with their defaults in the comment
+    text = (DEPLOY / ".env.prod.example").read_text()
+    assert "DEMO_RATE_LIMIT_PER_MINUTE=" in pairs and "DEMO_REQUESTS_PER_DAY=" in pairs
+    assert "60 a minute and 1,500 a day" in text
 
 
 SEC_SERVICES = ("app", "scheduler", "current8k")  # every service that runs SEC-reading code

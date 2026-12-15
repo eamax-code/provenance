@@ -144,3 +144,22 @@ def test_demo_key_returns_at_most_ten_rows_even_with_the_default_page(client, in
         return
     assert r.status_code == 200 and len(r.json()["data"]) <= settings.demo_max_limit
     assert r.headers["X-RateLimit-Limit"] == str(settings.demo_rate_limit_per_minute)
+
+
+def test_the_demo_limits_per_address_are_60_a_minute_and_1500_a_day(client, ingested_aapl,
+                                                                      settings):  # fmt: skip
+    # PM, 15 Dec: a company page sends about 6 demo requests; at 20 a minute and 300 a day a
+    # visitor got 3-4 pages a minute and about 50 a day, less behind a shared address. The
+    # all-callers ceiling and the row cap stay
+    from app.core.config import Settings
+
+    fields = Settings.model_fields
+    assert fields["demo_rate_limit_per_minute"].default == 60
+    assert fields["demo_requests_per_day"].default == 1500
+    assert fields["demo_requests_per_minute_all"].default == 1200
+    assert fields["demo_max_limit"].default == 10
+    # the 61st request of a minute from one address is refused, the 60th is not
+    settings.demo_rate_limit_per_minute = fields["demo_rate_limit_per_minute"].default
+    codes = [client.get("/v1/companies/search?q=apple", headers=DEMO).status_code
+             for _ in range(61)]  # fmt: skip
+    assert codes[:60] == [200] * 60 and codes[60] == 429
