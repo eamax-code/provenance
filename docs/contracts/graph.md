@@ -145,9 +145,11 @@ force around the node, each with its `spans`.
   rule ends and box ends (`no_longer_subject`, whose box states no date). A client can say "left
   <ended_on> (filed <to>)".
 
-With the model off (production at launch, PM 14 Dec), 8-K-based ends (R1-R3) cover filings up to
-the data date; later roles end by the Section 16 box or the two-year rule. A rules-only reader of
-item 5.07 in the live 8-K job is ticket 21 (.scratch/backlog/issues/21-rules-only-5-07-reader.md).
+With the model off (production at launch, PM 14 Dec), no new item 5.02 is read, so R1, R2 and
+new R3 cases cover 5.02 filings up to the data date; later roles end by the Section 16 box or the
+two-year rule. R3 keeps closing what was known by then: for an issuer with a director known not to
+stand (a 5.02 within the last 15 months), the live 8-K job stores each new item 5.07 by rules, no
+model (ticket 21, 15 Dec), and the director role ends at the annual meeting it reports.
 
 Section 12(b) classes from 10-K and 10-Q covers (G-1g, PM 13-14 Dec;
 `app/services/cover_securities.py`). Since 2019 a 10-K or 10-Q cover tags each class registered

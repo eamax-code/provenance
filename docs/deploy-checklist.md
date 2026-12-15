@@ -45,6 +45,9 @@ launch records, not in the repository.
 
 1. [ ] P3-final dump (`p3final-2026-12-14T2300Z`) copied, and `sha256sum -c` finds no file other
        than OK (runbook 5.3–5.4).
+       P3-final taken after the last data-changing landing (hash: `________`). Any landing until
+       deploy that changes stored data means retaking P3-final, with the same verification (PM,
+       15 Dec); this folder name and the runbook's then change with it.
 2. [ ] `pg_restore --jobs 4` done. Restore time: `________` (runbook 5.5).
 3. [ ] `verify_restore.py` ok: every table equals the manifest, the schema-only tables are empty,
        alembic is `ae5ac19e543a`. Rows: `________` (104,669,121 in the manifest) (runbook 5.6).

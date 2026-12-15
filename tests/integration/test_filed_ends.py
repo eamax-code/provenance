@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import func, select
 
 from app.db.models import Filing, FilingSection, InsiderFiling, OfficerChange
 from app.services import filed_ends, graph
@@ -449,3 +450,58 @@ def test_the_departure_path_is_off_in_the_graph_by_default(client, auth, db):
     (s,) = {e["id"]: e for e in hist(client, auth, f"company:{AAPL}", limit=300)["edges"]}[
         edge]["spans"]  # fmt: skip
     assert s["to_basis"] in (None, "two_years_without_filing")
+
+
+@pytest.mark.usefixtures("connected")
+def test_current8k_reads_the_507_a_pending_not_standing_director_needs_and_r3_ends_it(
+    db, settings, sec_client, fake_sec
+):
+    # ticket 21 (PM, 15 Dec): production runs with the model off, so no new 5.02 is extracted and
+    # nothing stored a 5.07. current8k now stores, by rules, the 5.07 of an issuer with a director
+    # known not to stand (a 5.02 within the last 15 months), and R3 closes the role at the meeting
+    from app.jobs import current_8k
+    from app.services import officer_changes as oc
+    from tests.integration.test_officer_changes import FIX
+
+    _owner(db, "0000007001", "WRIGHT ROBERT J", TODAY - timedelta(days=400), director=True)
+    _change(db, "0000320193-26-000101", TODAY - timedelta(days=60), "Robert J. Wright",
+            "not_standing_for_reelection", effective="the annual meeting",
+            evidence="Robert J. Wright will not stand for re-election at the annual "
+            "meeting.")  # fmt: skip
+    # the other issuer's director left the plan 500 days ago: outside R3's 15 months, no read
+    db.add(OfficerChange(cik="0002109823", accession_number="0002109823-24-000101",
+                         filing_date=TODAY - timedelta(days=500), seq=1, person="Ann Old",
+                         change_type="not_standing_for_reelection", verified=True,
+                         source_url=ARCH, extractor_version="t"))  # fmt: skip
+    held = TODAY - timedelta(days=3)
+    vote = Filing(cik=AAPL, accession_number="0000320193-26-000301", form_type="8-K",
+                  filing_date=TODAY - timedelta(days=1), items="5.07",
+                  primary_document="d507.htm", source_url=ARCH,
+                  first_detected_at=datetime.now(UTC), quality_status="ok")  # fmt: skip
+    db.add(vote)
+    db.commit()
+    fake_sec.add(oc.document_url(vote), (
+        "<html><body><p>Item 5.07 Submission of Matters to a Vote of Security Holders.</p><p>The "
+        f"Annual Meeting of Stockholders was held on {held:%B} {held.day}, {held.year}. The "
+        "shareholders elected Jane Roe and John Poe as directors.</p><p>SIGNATURES</p>"
+        "</body></html>"))  # fmt: skip
+    feed = (FIX / "edgar_current_8k.atom").read_text(encoding="utf-8")
+    entries = {e.cik: e for e in current_8k.parse_feed(feed)}
+    # Apple's 5.07 (the 2.02 entry, repointed), and a 5.07 from an issuer with no such director
+    feed = feed.replace("(0001810560)", "(0000320193)").replace(
+        entries["0001810560"].accession_number, vote.accession_number).replace(
+        "Item 2.02", "Item 5.07").replace("Item 8.01", "Item 5.07", 1)  # fmt: skip
+    fake_sec.add(current_8k.FEED_URL, feed)
+    got = current_8k.run_once(db, settings, sec_client, None)
+    # the other issuer's 5.07: no read (its ingest would fail here, a third error); the two errors
+    # are the 5.02 entries' filers, absent from the fake SEC
+    assert (got["with_507"], got["read_507"], got["errors"]) == (2, 1, 2)
+    row = db.scalar(select(FilingSection).where(
+        FilingSection.accession_number == vote.accession_number,
+        FilingSection.item == "5.07"))  # fmt: skip
+    assert row.status == "ok" and "Annual Meeting" in row.text
+    assert db.scalar(select(func.count()).select_from(FilingSection).where(
+        FilingSection.item == "5.07", FilingSection.cik != AAPL)) == 0  # fmt: skip
+    (e,) = filed_ends.ends(db, AAPL)["0000007001"]
+    assert (e.rule, e.stated, e.accession) == ("not_standing", held, vote.accession_number)
+    assert current_8k.run_once(db, settings, sec_client, None)["read_507"] == 0  # read once

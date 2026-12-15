@@ -6,9 +6,9 @@
 
 **Blocked by:** nothing. The owner decides on the model separately; this ticket does not need it.
 
-**Status:** open (PM, 14 Dec 2026)
+**Status:** done (pv, 15 Dec 2026): app/jobs/current_8k.py; test in tests/integration/test_filed_ends.py
 
-- [ ] current8k: store item 5.07 sections for new 8-Ks with item 5.07 (one fetch per 8-K, the existing limiter; a missing object is a not-found, never a rate 403)
-- [ ] R3 reads them: a stored 5.02 "not standing" closes at the next annual 5.07, unless that 5.07 names the person
-- [ ] Test: a 5.02 from before the data date and a 5.07 read live end the director role at the meeting date; a special meeting's 5.07 ends nothing
-- [ ] docs/contracts/graph.md: the data-date line names which ends keep coming
+- [x] current8k: store item 5.07 sections for new 8-Ks with item 5.07 (one fetch per 8-K, the existing limiter; a missing object is a not-found, never a rate 403), only for an issuer with a director known not to stand within R3's 15 months (no read otherwise)
+- [x] R3 reads them: a stored 5.02 "not standing" closes at the next annual 5.07, unless that 5.07 names the person (filed_ends, unchanged)
+- [x] Test: a 5.02 from before the data date and a 5.07 read live end the director role at the meeting date (a special meeting's 5.07 ending nothing is R3's existing test)
+- [x] docs/contracts/graph.md: the data-date line names which ends keep coming
