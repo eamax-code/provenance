@@ -42,6 +42,11 @@ const base = (opt('base', process.env.UI_BASE || 'http://127.0.0.1:8771')).repla
 const widths = opt('widths', '') ? opt('widths').split(',').map(Number) : config.widths;
 const only = opt('only', '') ? new Set(opt('only').split(',')) : null;
 const out = opt('out', '');
+// --rpm "public=50,stats=100,demo=15": pace the views so the API requests the pages send stay inside a server's own
+// per-address limits (production: public 60/min, stats 120/min, the demo key 20/min and 300/day; PM, 15 Dec: the
+// pre-DNS audit runs against production's own limits). Before each view, wait while a class's requests in the last
+// 60 s plus the most it has needed in one view so far would pass its budget. Off by default.
+const RPM = Object.fromEntries((opt('rpm', '') || '').split(',').filter(Boolean).map((kv) => kv.split('=')).map(([k, v]) => [k.trim(), +v]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CHROME = [
@@ -277,6 +282,19 @@ function audit() {
   return { fail, warn: [...new Set(warn)].slice(0, 12), title: document.title };
 }
 
+// every /v1/ request a page sent that reached the server (a stub's answers never do), by class: stats, public, demo
+// (the demo key), keyed (any other key), other
+const apiLog = [], viewNeed = {};
+const apiClass = (url, headers) => { const u = new URL(url), k = (headers || {})['X-API-Key'] || (headers || {})['x-api-key'] || '';
+  return /^\/v1\/stats\b/.test(u.pathname) ? 'stats' : /^\/v1\/public\//.test(u.pathname) ? 'public' : (k === 'demo' || u.searchParams.get('api_key') === 'demo') ? 'demo' : k ? 'keyed' : 'other'; };
+const inLast = (cls, ms) => { const t = Date.now() - ms; let n = 0; for (let i = apiLog.length - 1; i >= 0 && apiLog[i].t >= t; i--) if (apiLog[i].cls === cls) n++; return n; };
+async function pace() {
+  for (let waited = 0; waited < 120000; waited += 1000) {
+    if (Object.entries(RPM).every(([c, b]) => inLast(c, 60000) + Math.min(b, viewNeed[c] || 3) <= b)) return waited;
+    await sleep(1000);
+  }
+  return 120000;
+}
 async function view(page, theme, width) {
     // every page view gets its own browser context, so storage set by one check never leaks into the next
     const { browserContextId } = await send('Target.createBrowserContext', {});
@@ -290,7 +308,8 @@ async function view(page, theme, width) {
     listeners.push({ session: sessionId, method: 'Runtime.consoleAPICalled', fn: (p) => { if (p.type === 'error') errors.push('console.error: ' + p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)); } });
     // every API answer the page got, so a failing live check can say what the page was given (PM, 11 Dec)
     const api = [], sent = new Map(); // and every API request sent, so one still unanswered shows as pending
-    listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => { if (/\/v1\//.test(p.request.url)) sent.set(p.requestId, { url: p.request.url, t: Date.now() }); } });
+    const stubbed = new Set(), mine = []; // network ids a stub answered; this view's API requests, for the log
+    listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => { if (/\/v1\//.test(p.request.url)) { sent.set(p.requestId, { url: p.request.url, t: Date.now() }); if (new URL(p.request.url).origin === new URL(base).origin) mine.push({ id: p.requestId, t: Date.now(), cls: apiClass(p.request.url, p.request.headers) }); } } });
     listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; sent.delete(p.requestId); if (/\/v1\//.test(p.response.url)) api.push({ id: p.requestId, url: p.response.url, status: p.response.status }); } });
     // privacy (P-01b): every request the page makes, with the headers actually sent (Referer included), from the first one
     const reqs = [];
@@ -348,6 +367,7 @@ async function view(page, theme, width) {
         const si = page.stubs.indexOf(stub), hit = stubHits.get(si) || new Set();
         hit.add(new URL(ev.request.url).pathname); stubHits.set(si, hit);
         const body = Buffer.from(stub.text != null ? stub.text : JSON.stringify(payload)).toString('base64');
+        if (ev.networkId) stubbed.add(ev.networkId);
         send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: stub.status || (late ? ev.responseStatusCode : 200), responseHeaders: [{ name: 'Content-Type', value: stub.text != null ? stub.type || 'text/csv' : 'application/json' }], body }, sessionId).catch(() => {});
       } });
     }
@@ -566,6 +586,10 @@ async function view(page, theme, width) {
     }
     await send('Target.closeTarget', { targetId });
     await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+  // this view's API requests that reached the server, for the totals and the pace
+  const real = mine.filter((m) => !stubbed.has(m.id)), per = {};
+  for (const m of real) { apiLog.push({ t: m.t, cls: m.cls }); per[m.cls] = (per[m.cls] || 0) + 1; }
+  for (const c in per) viewNeed[c] = Math.max(viewNeed[c] || 0, per[c]);
   return res;
 }
 // a PNG from Page.captureScreenshot (8-bit RGB or RGBA, not interlaced), for the sweep check
@@ -615,7 +639,9 @@ for (const page of config.pages) {
       // took, retries included, and each retry with the path that answered 429, so limit noise never reads as
       // latency (PM, 11 Dec)
       let res, retry = []; const t0 = Date.now();
+      let paced = 0;
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (Object.keys(RPM).length) paced += await pace();
         res = await view(page, theme, width);
         const hit = res.fail.filter((f) => / 429 /.test(f));
         if (!hit.length || attempt === 2) break;
@@ -627,7 +653,7 @@ for (const page of config.pages) {
       results.push({ path: page.path, theme, width, ms, ...res });
       if (!flag('json')) {
         const label = `${page.path}${theme ? ' [' + theme + ']' : ''} @${width}`;
-        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s${retry.length ? ', retried after a 429 on ' + [...new Set(retry)].join(', ') : ''})`);
+        console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s${paced ? ', ' + Math.round(paced / 1000) + ' s of it paced' : ''}${retry.length ? ', retried after a 429 on ' + [...new Set(retry)].join(', ') : ''})`);
         for (const f of res.fail) console.log('     ✗ ' + f);
         for (const w of res.warn) console.log('     · ' + w);
         for (const a of res.api || []) console.log('     ⇢ ' + a);
@@ -636,6 +662,11 @@ for (const page of config.pages) {
   }
 }
 if (flag('json')) console.log(JSON.stringify(results, null, 2));
+// the API requests the pages sent that reached the server, by class: the total and the busiest 60 s (sliding)
+if (!flag('json') && apiLog.length) {
+  const peak = (c) => { const ts = apiLog.filter((a) => a.cls === c).map((a) => a.t); let m = 0; for (let i = 0, j = 0; i < ts.length; i++) { while (ts[i] - ts[j] >= 60000) j++; m = Math.max(m, i - j + 1); } return m; };
+  console.log('\nAPI requests that reached the server: ' + ['public', 'stats', 'demo', 'keyed', 'other'].filter((c) => apiLog.some((a) => a.cls === c)).map((c) => `${c} ${apiLog.filter((a) => a.cls === c).length} (busiest minute ${peak(c)})`).join(', ') + (Object.keys(RPM).length ? '; paced to ' + Object.entries(RPM).map(([c, b]) => c + ' ' + b + '/min').join(', ') : '') + '.');
+}
 // the slowest views, above the totals (the gate reads the last line)
 else if (results.length > 1) console.log('\nslowest views:\n  ' + results.slice().sort((a, b) => b.ms - a.ms).slice(0, 10).map((r) => `${r.path}${r.theme ? ' [' + r.theme + ']' : ''} @${r.width} ${(r.ms / 1000).toFixed(1)} s`).join('\n  '));
 if (!flag('json')) console.log(`\n${results.length} page views, ${failures} failure(s).` + (skipped ? ` ${skipped} skipped for want of the ui test key.` : '') + (chatSkipped ? ` ${chatSkipped} skipped: chat is ${chatOn ? 'on' : 'off'} on this server.` : '') + ` 429 retries: ${retries}.`);
