@@ -306,6 +306,97 @@ needs the public address, so it comes in section 8.
    `https://<domain>`, which only works after section 8; arrival is what this step checks. If
    nothing comes, check the SES identity is "Verified" and production access is granted (step
    1.7), and read `dc logs --since 10m app | grep -i smtp`.
+5. **The full UI audit and the CLS pass, through the tunnel (OWNER's computer: Node 22 or later,
+   and Chrome).** Every page the site has, at production's own per-minute limits, before anyone
+   else can reach it. A full audit sends about 987 public, 788 stats, 1,709 demo and 2 keyed API
+   requests, all from one address through the tunnel. `check.mjs --rpm` paces them under the
+   per-minute limits (public 60, stats 120, demo 60); no pacing fits 1,709 demo requests into the
+   demo key's 1,500 a day, so that one cap is raised for the audit and put back after it (PM,
+   15 Dec). The audit takes about 40 to 60 minutes; the CLS pass, 44 pages, a few more.
+   1. On the server, raise the demo daily cap for the audit only:
+
+      ```bash
+      grep -n '^DEMO_REQUESTS_PER_DAY=' deploy/.env.prod || echo 'not set (default 1500)'
+      echo 'DEMO_REQUESTS_PER_DAY=5000   # pre-DNS UI audit only: removed in step 6.5.6' >> deploy/.env.prod
+      dc up -d app
+      dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"
+      ```
+
+      It must print `{"status":"ready"}`, as in step 5.8.
+   2. On the server, a temporary key for the one view that needs one, revoked in step 6.5.5:
+
+      ```bash
+      dc run --rm --no-deps -T app python scripts/create_api_key.py ui-audit@<your domain> --plan free \
+        --label "pre-DNS UI audit" > /root/ui.out
+      chmod 600 /root/ui.out
+      ```
+   3. On your computer: open the tunnel as in steps 8.1.1 and 8.1.2 (find the app's address, then
+      `ssh -N -L 8000:<that address>:8000 root@<server address>`, left running). Check
+      `node --version` (22 or later). Make a checkout of the commit the server runs, and put the key
+      in the file the audit reads, without printing it:
+
+      ```bash
+      git -C <your clone> fetch && git -C <your clone> worktree add /tmp/prv-audit <deployed commit>
+      mkdir -p ~/.config/provenance
+      ssh root@<server address> "sed -n 's/^API key (shown once): //p' /root/ui.out" \
+        > ~/.config/provenance/ui-test-key
+      chmod 600 ~/.config/provenance/ui-test-key
+      ```
+   4. The audit, then the CLS pass, in the checkout:
+
+      ```bash
+      cd /tmp/prv-audit
+      node scripts/ui_checks/check.mjs --base http://localhost:8000 --rpm "public=50,stats=100,demo=50" \
+        > ~/prv-ui-audit-$(date +%F).log 2>&1
+      tail -3 ~/prv-ui-audit-$(date +%F).log
+      sleep 60
+      node scripts/ui_checks/cls.mjs --base http://localhost:8000 > ~/prv-cls-$(date +%F).log 2>&1
+      tail -1 ~/prv-cls-$(date +%F).log
+      ```
+
+      The audit's last line must read `N page views, 0 failure(s). 7 skipped: chat is off on this
+      server. 429 retries: 0.`, with no "skipped for want of the ui test key"; the line above it
+      gives the API requests by class, each busiest minute inside its budget. CLS must give
+      `44 page views, 0 over 0.1`. A failure is a finding: do not go on to section 8, and send the
+      logs to the developer. A 429 retry means a budget was too close; note it.
+   5. Revoke the key and delete both copies. On your computer: `rm ~/.config/provenance/ui-test-key`,
+      stop the tunnel (Ctrl-C) and `git -C <your clone> worktree remove /tmp/prv-audit`. On the server:
+
+      ```bash
+      KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/ui.out)
+      dc run --rm --no-deps -T app python scripts/revoke_api_key.py "$KEY_ID"
+      rm /root/ui.out
+      ```
+   6. Put the demo daily cap back: delete the `DEMO_REQUESTS_PER_DAY=5000` line from
+      `deploy/.env.prod` (or set back the value step 6.5.1 showed), then:
+
+      ```bash
+      dc up -d app
+      dc exec -T app python -c "from app.core.config import get_settings; print(get_settings().demo_requests_per_day)"
+      ```
+
+      It must print `1500`: the value the running app uses. Then show the demo limiter is live after
+      the recreate with a one-minute burst from inside the app: it waits for a fresh clock minute
+      (the limiter's windows start on the minute) and sends 61 demo-key requests:
+
+      ```bash
+      dc exec -T app python - <<'EOF'
+      import time, urllib.request as u, urllib.error as e
+      time.sleep(62 - time.time() % 60)          # two seconds into a fresh minute
+      codes, t0 = [], time.time()
+      for _ in range(61):                        # /splits answers fast: the burst stays in the minute
+          r = u.Request('http://localhost:8000/v1/companies/320193/splits', headers={'X-API-Key': 'demo'})
+          try: codes.append(u.urlopen(r).status)
+          except e.HTTPError as x: codes.append(x.code)
+      print(codes.count(200), 'answered, then', codes[-1], '(%.1f s)' % (time.time() - t0))
+      EOF
+      ```
+
+      It must print `60 answered, then 429` in well under a minute (0.6 s on a gate server limited
+      to 60 a minute). A slower endpoint such as the overview can run past the minute's end and
+      pass all 61: that is a probe that took too long, not a limiter that failed. (The 1,500-a-day
+      cap itself is not probed: 1,501 requests at 60 a minute take 25 minutes; the setting read
+      above covers it.)
 
 ## 7. Uptime monitor (OWNER)
 

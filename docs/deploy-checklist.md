@@ -71,6 +71,11 @@ launch records, not in the repository.
        and 2, filings and calendar: `________` (runbook 6.3).
 6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.3).
 7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.4).
+8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo
+       daily cap raised for it: `____ page views, 0 failure(s)`, 429 retries 0; CLS `44 page
+       views, 0 over 0.1`. Its temporary key revoked and both copies deleted (runbook 6.5).
+9. [ ] The demo daily cap put back: the running app prints `1500`, and the one-minute burst
+       printed `60 answered, then 429` (runbook 6.5.6).
 
 ## E. Going live
 
