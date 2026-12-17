@@ -1508,11 +1508,14 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
         info = venue_info(ctx.db, mic)
         if info is not None:
             by["operates_in"] = [(operates_in_edge(mic, info[2]), place_node(info[2]))]
+        # admission date, newest first, then ISIN: one deterministic order; under history the
+        # listings the plain response keeps come first, so the cap cuts the same set (PM, 17 Dec)
+        prefer = getattr(ctx, "hist_prefer", None) or set()
         lis = sorted(
             _listings(ctx, ListedInstrument.mic == mic),
-            key=lambda li: (listing_start(li) or date.min, li.isin),
-            reverse=True,
-        )
+            key=lambda li: (f"security:{li.isin}" not in prefer,
+                            -(listing_start(li) or date.min).toordinal(), li.isin),
+        )  # fmt: skip
         by["listed_on"] = [(_listing_edge("listed_on", f"security:{li.isin}", node["id"], li, ""),
                             {"id": f"security:{li.isin}", "kind": "security",
                              "label": li.short_name or li.isin, "attrs": {"isin": li.isin}})

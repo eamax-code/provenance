@@ -93,3 +93,35 @@ def test_a_us_venue_is_named_as_iso_10383_names_it(client, auth):
 def test_a_venue_id_is_a_known_iso_10383_mic(client, auth, node, status):
     r = client.get("/v1/graph/neighborhood", params={"node": node}, headers=auth)
     assert r.status_code == status, r.text
+
+
+def test_a_capped_venue_keeps_the_same_listings_in_plain_and_history(client, auth, db):
+    # PM, 17 Dec: a venue with more listings than the limit: plain and history keep one set, by
+    # admission date (newest first), then ISIN; history's ended and not-yet-started listings come
+    # after the plain set, so they never push one out
+    db.add(Market(mic="XETA", operating_mic="XETR", name="Xetra (regulated market)", country="DE",
+                  region="europe", source="esma_firds", source_url=ESMA))  # fmt: skip
+    db.flush()
+    now = datetime.now(UTC)
+    rows = [
+        ("DE0000000001", date(2020, 1, 1), None),
+        ("DE0000000002", date(2021, 1, 1), None),
+        ("DE0000000003", date(2021, 1, 1), None),
+        ("DE0000000004", date(2019, 1, 1), None),
+        ("DE0000000005", date(2022, 1, 1), date(2023, 1, 1)),  # ended
+        ("DE0000000006", date(9999, 12, 30), None),
+    ]  # a placeholder date: not yet admitted
+    for isin, start, end in rows:
+        db.add(ListedInstrument(isin=isin, listing_key=isin, mic="XETA", issuer_name=isin,
+                                status="listed" if end is None else "delisted",
+                                source="esma_firds", source_url=ESMA,
+                                admission_approved_date=start, termination_date=end,
+                                source_record_hash=hashlib.sha256(isin.encode()).hexdigest(),
+                                first_detected_at=now, last_seen_at=now,
+                                processed_at=now))  # fmt: skip
+    db.commit()
+    p = nb(client, auth, "venue:XETA", limit=4)  # 3 slots: operates_in and 2 listings
+    h = nb(client, auth, "venue:XETA", limit=4, history="true")
+    kept = [e["source"] for e in p["edges"] if e["kind"] == "listed_on"]
+    assert kept == ["security:DE0000000002", "security:DE0000000003"]  # 2021 twice, by ISIN
+    assert {e["source"] for e in h["edges"] if e["kind"] == "listed_on"} == set(kept)
