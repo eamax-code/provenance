@@ -143,6 +143,8 @@ export function mount(host, o) {
     select(id) { sel = id; draw(); },
     route(r) { route = r; draw(); },
     busy(id, on) { on ? busy.add(id) : busy.delete(id); draw(); },
+    zoom(f) { const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; vb.w *= f; vb.h *= f; vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2; setVb(); }, // f < 1 comes closer
+    refit() { fitAll(); draw(); },
     pause() {}, resume() {}
   };
 }

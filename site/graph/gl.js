@@ -150,8 +150,7 @@ export function mount(host, o) {
   function paintLabels() {
     const w = canvas.clientWidth, h = canvas.clientHeight, placed = [], cr = canvas.getBoundingClientRect();
     const free = (b) => b[0] >= 0 && b[2] <= w && b[1] >= 0 && b[3] <= h && !placed.some((p) => b[0] < p[2] + 2 && b[2] + 2 > p[0] && b[1] < p[3] + 1 && b[3] + 1 > p[1]);
-    const key = host.querySelector('.gx-keyfloat');
-    if (key) { const k = key.getBoundingClientRect(); placed.push([k.left - cr.left - 4, k.top - cr.top - 4, k.right - cr.left + 4, k.bottom - cr.top + 4]); }
+    for (const ov of host.querySelectorAll('.gx-keyfloat, .gx-zoom')) { const k = ov.getBoundingClientRect(); if (k.width) placed.push([k.left - cr.left - 4, k.top - cr.top - 4, k.right - cr.left + 4, k.bottom - cr.top + 4]); } // no name under the key or the zoom buttons
     const proj = (p) => { V.set(p[0], p[1], p[2]).project(cam); return V.z < 1 ? [(V.x + 1) / 2 * w, (1 - V.y) / 2 * h] : null; };
     // dir: 'left', 'right', or a unit vector on the screen, for a name set radially (beyond its point, along the ray)
     // g: the gap from the point, past the shape drawn there
@@ -360,6 +359,7 @@ export function mount(host, o) {
     route(r) { route = r; t0 = performance.now(); kick(); },
     busy(id, on) { on ? busyIds.add(id) : busyIds.delete(id); kick(); },
     refit() { userMoved = false; fit(); kick(); },
+    zoom(f) { touch(); view.tr = Math.max(12, Math.min(400, view.tr * f)); kick(); }, // f < 1 comes closer
     pause() { live = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { live = true; kick(); }
   };

@@ -147,6 +147,8 @@ function raise(f) {
 
 /* ---- the renderer, loaded on demand ---- */
 let R = null, worker = null, pos = {};
+// + / − / Fit for both renderers: zoom without a pinch or a wheel, by touch, mouse or keyboard (PM, 18 Dec)
+$('gx-zoom').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !R) return; if (b.dataset.z === 'fit') { if (R.refit) R.refit(); } else if (R.zoom) R.zoom(b.dataset.z === 'in' ? 0.8 : 1.25); });
 function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 async function renderer() {
   if (R) return R;
