@@ -5,6 +5,7 @@ recent filings (`kept_by`). People are name, CIK and roles as filed; never a pla
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import defaultdict
@@ -64,7 +65,7 @@ _ID = re.compile(
     r"security:(?P<f25cik>\d{1,10}):(?P<f25acc>\d{10}-\d{2}-\d{6})|"
     r"security:(?P<clscik>\d{1,10}):cls:(?P<clskey>[A-Za-z0-9-]{1,64})|"
     r"place:(?P<place>[A-Z]{2}(?:-[A-Z0-9]{1,3})?)|nonprofit:(?P<np>us:\d{9}|ca:\d{9}RR\d{4})|"
-    r"org:(?P<orgcik>\d{1,10})(?::(?P<orgpos>\d{1,5}))?)$"
+    r"org:(?P<orgcik>\d{1,10})(?::(?P<orgsid>s[0-9a-f]{12}))?)$"
 )
 
 
@@ -324,19 +325,19 @@ class Ctx:
             self._subs[cik] = subsidiaries.latest(self.db, cik, self.as_of)
         return self._subs[cik]
 
-    def sub_numbers(self, cik: str, full: bool = False) -> dict[str, tuple[int, Subsidiary]]:
-        """subsidiary_numbers; today (no as_of) the latest list alone gives the numbers of the
-        names on it, without reading the older lists."""
+    def sub_ids(self, cik: str, full: bool = False) -> dict[str, tuple[str, Subsidiary]]:
+        """subsidiary_ids; today (no as_of) the latest list alone gives the ids of the names on
+        it, without reading the older lists."""
         full = full or self.as_of is not None
         key = (cik, full)
         if key not in self._subnums:
             if full:
-                self._subnums[key] = subsidiary_numbers(self.db, cik)
+                self._subnums[key] = subsidiary_ids(self.db, cik)
             else:
                 lst = self.subsidiary_list(cik)
                 nums: dict[str, tuple[int, Subsidiary]] = {}
                 for r in lst["rows"] if lst else []:
-                    nums.setdefault(sub_key(r.name), (r.position, r))
+                    nums.setdefault(sub_key(r.name), (sub_sid(sub_key(r.name)), r))
                 self._subnums[key] = nums
         return self._subnums[key]
 
@@ -415,11 +416,10 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
             raise NodeNotFound(node_id)
         return person_node(cik, name)
     if kind == "org":
-        if g.get("orgpos"):
+        if g.get("orgsid"):
             parent = _cik(g["orgcik"])
-            pos = int(g["orgpos"])
-            r = next((row for n, row in subsidiary_numbers(db, parent).values() if n == pos),
-                     None)  # fmt: skip
+            r = next((row for sid, row in subsidiary_ids(db, parent).values()
+                      if sid == g["orgsid"]), None)  # fmt: skip
             if r is None:
                 raise NodeNotFound(node_id)
             return {
@@ -821,7 +821,7 @@ def subsidiaries_of(ctx: Ctx, cik: str) -> list:
     lst = ctx.subsidiary_list(cik)
     if not lst:
         return []
-    nums = ctx.sub_numbers(cik)
+    nums = ctx.sub_ids(cik)
     firsts = {}  # name key -> its numbered row: one edge per subsidiary, matched by that row
     for r in lst["rows"]:
         firsts.setdefault(sub_key(r.name), r)
@@ -888,40 +888,38 @@ def sub_key(name: str) -> str:
     return _norm(n or name or "")
 
 
-def subsidiary_numbers(db: Session, cik: str) -> dict[str, tuple[int, Subsidiary]]:
-    """{name key: (n, row)} over every Exhibit 21 list of the parent, so org:<cik>:<n> names one
-    subsidiary on every date (plain and history agree, 10 Dec): n is the name's position in the
-    latest list; a name only in older lists is numbered after the latest list's last position,
-    most recent list first. row is the name's first row in the latest list holding it."""
-    out: dict[str, tuple[int, Subsidiary]] = {}
-    older: list[tuple[str, Subsidiary]] = []
-    latest, base, seen = None, 0, set()
+def sub_sid(key: str) -> str:
+    """The id part of a listed subsidiary, org:<parent cik>:s<12 hex>: the first 12 hex of the
+    SHA-256 of its name key (sub_key). The key is frozen: changing sub_key changes ids (PM)."""
+    return "s" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+
+
+def subsidiary_ids(db: Session, cik: str) -> dict[str, tuple[str, Subsidiary]]:
+    """{name key: (sid, row)} over every Exhibit 21 list of the parent: org:<cik>:<sid> names one
+    subsidiary on every date and after every new list (G-1e). row is the name's first row in the
+    latest list holding it. Two keys of one parent sharing a sid refuse to build."""
+    out: dict[str, tuple[str, Subsidiary]] = {}
+    by_sid: dict[str, str] = {}
     for r in db.scalars(select(Subsidiary).where(Subsidiary.cik == cik).order_by(
             Subsidiary.filing_date.desc(), Subsidiary.accession_number.desc(),
             Subsidiary.position)):  # fmt: skip
-        latest = latest or r.accession_number
         k = sub_key(r.name)
-        if k in seen:
+        if k in out:
             continue
-        seen.add(k)
-        if r.accession_number == latest:
-            out[k] = (r.position, r)
-            base = max(base, r.position + 1)
-        else:
-            older.append((k, r))
-    for i, (k, r) in enumerate(older):
-        out[k] = (base + i, r)
+        sid = sub_sid(k)
+        if by_sid.setdefault(sid, k) != k:
+            raise ValueError(f"subsidiary id collision under {cik}: {sid}")
+        out[k] = (sid, r)
     return out
 
 
-def parent_of(ctx: Ctx, parent: str, position: int, me: str) -> list:
+def parent_of(ctx: Ctx, parent: str, sid: str, me: str) -> list:
 
     lst = ctx.subsidiary_list(parent)
     comp = ctx.companies([parent]).get(parent)
     if not lst or comp is None:
         return []
-    key = next((k for k, (n, _) in ctx.sub_numbers(parent, full=True).items() if n == position),
-               None)  # fmt: skip
+    key = next((k for k, (s, _) in ctx.sub_ids(parent, full=True).items() if s == sid), None)
     if key is None or not any(sub_key(r.name) == key for r in lst["rows"]):
         return []
     cite = citation(parent, lst["accession_number"], lst["form_type"], lst["filing_date"])
@@ -1355,8 +1353,8 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
         by.update(roles_of(ctx, _cik(g["person"]), node["id"]))
         by["activist_stake"] = stakes_by(ctx, _cik(g["person"]), node["id"])
     elif kind == "org":
-        if g.get("orgpos"):
-            by["subsidiary_of"] = parent_of(ctx, _cik(g["orgcik"]), int(g["orgpos"]), node["id"])
+        if g.get("orgsid"):
+            by["subsidiary_of"] = parent_of(ctx, _cik(g["orgcik"]), g["orgsid"], node["id"])
         else:
             by.update(roles_of(ctx, _cik(g["orgcik"]), node["id"]))
             by["activist_stake"] = stakes_by(ctx, _cik(g["orgcik"]), node["id"])
@@ -1519,7 +1517,7 @@ def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | N
             room = limit - len(nodes)
             if room <= 0:
                 break
-            if nodes[nid]["kind"] == "place" or re.fullmatch(r"org:\d+:\d+", nid):
+            if nodes[nid]["kind"] == "place" or re.fullmatch(r"org:\d+:s[0-9a-f]{12}", nid):
                 continue  # a state joins companies by address alone; a listed subsidiary
                 # leads only back to its parent
             per = max(3, room // max(1, min(len(ring1), RING2_EXPANSIONS)))

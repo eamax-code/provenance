@@ -140,7 +140,8 @@ def test_subsidiaries_securities_place_and_ein(client, auth, db):
     db.commit()
     g = nb(client, auth, f"company:{AAPL}")
     sub = edges_of(g, "subsidiary_of")
-    assert [(e["source"], e["target"]) for e in sub] == [(f"org:{AAPL}:1", f"company:{AAPL}")]
+    aoi = f"org:{AAPL}:s6cc07032fdcb"  # its name's id (G-1e), not its position in the list
+    assert [(e["source"], e["target"]) for e in sub] == [(aoi, f"company:{AAPL}")]
     assert sub[0]["attrs"]["jurisdiction"] == "Ireland"
     # the notes were paid at maturity (12d2-2(a)(2)): the Form 25 is the first filing we hold
     # naming them, and they had ceased by it, so no edge on any date (no look-ahead, PM 10 Dec)
@@ -155,7 +156,7 @@ def test_subsidiaries_securities_place_and_ein(client, auth, db):
     assert ein[0]["citation"]["other"] == "IRS EO BMF, November 2026"
     back = nb(client, auth, "nonprofit:us:942404110")
     assert [e["source"] for e in back["edges"]] == [f"company:{AAPL}"]
-    sub_back = nb(client, auth, f"org:{AAPL}:1")
+    sub_back = nb(client, auth, aoi)
     assert [e["target"] for e in sub_back["edges"]] == [f"company:{AAPL}"]
 
 

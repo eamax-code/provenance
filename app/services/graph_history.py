@@ -458,7 +458,7 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
     order = sorted(lists.values(), key=lambda rs: (rs[0].filing_date, rs[0].accession_number))
     if not order:
         return [], None
-    nums = ctx.sub_numbers(cik, full=True)  # org:<cik>:<n>, as the plain response numbers them
+    nums = ctx.sub_ids(cik, full=True)  # org:<cik>:s<hex>, as the plain response names them
     matched = company_graph._companies_named(ctx.db, [r.name for _, r in nums.values()])
     keysets = [{_norm(r.name) for r in rs} for rs in order]
     out = []
@@ -1054,7 +1054,7 @@ def history_expand(ctx: G.Ctx, node: dict, cap: int, prefer: set[str] | None = N
             order.update(holds="value_usd as filed (largest in any span)",
                          fund_holds="value_usd as filed (largest in any span)",
                          activist_stake="percent as filed (largest in any span)")  # fmt: skip
-        elif kind in ("person", "org") and not g.get("orgpos"):
+        elif kind in ("person", "org") and not g.get("orgsid"):
             owner = G._cik(g.get("person") or g["orgcik"])
             by.update(_role_edges(ctx, _all_insider_rows(ctx, owner=owner), False, node["id"]))
             by["activist_stake"] = stakes_by_history(ctx, owner, node["id"])
