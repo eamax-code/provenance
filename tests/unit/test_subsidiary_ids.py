@@ -61,7 +61,10 @@ def test_two_names_of_one_parent_sharing_an_id_refuse_to_build(monkeypatch):
 
     from app.services import graph
 
-    rows = [SimpleNamespace(name="Alpha Ltd"), SimpleNamespace(name="Beta Ltd")]
+    rows = [SimpleNamespace(id=i + 1, cik="0000320193", accession_number="0000320193-25-000001",
+                            form_type="10-K", filing_date=None, exhibit="EX-21", position=i,
+                            name=n, jurisdiction="Ireland", source_url="https://www.sec.gov/x")
+            for i, n in enumerate(["Alpha Ltd", "Beta Ltd"])]  # fmt: skip
     db = SimpleNamespace(scalars=lambda _q: rows)
     assert len(graph.subsidiary_ids(db, "0000320193")) == 2
     monkeypatch.setattr(graph, "sub_sid", lambda _k: "s000000000000")

@@ -81,8 +81,9 @@ def for_company(db: Session, company: Company, children_limit: int = 100,
                                else None}  # fmt: skip
         for e in db.scalars(select(GleifException).where(GleifException.lei == lei)):
             if parents.get(e.kind) is None:
-                parents["exceptions"].append({"kind": e.kind, "reason": e.reason,
-                                              "text": REASONS.get(e.reason, e.reason)})
+                parents["exceptions"].append(
+                    {"kind": e.kind, "reason": e.reason, "text": REASONS.get(e.reason, e.reason)}
+                )
         nodes = [{**_node(k, names, ciks),
                   "relationship": "direct" if k in direct_kids else "ultimate_only"}
                  for k in all_kids]  # fmt: skip
@@ -92,11 +93,30 @@ def for_company(db: Session, company: Company, children_limit: int = 100,
                        .where(Subsidiary.cik == company.cik))  # fmt: skip
     subsidiaries = {"total": 0, "filing": None, "data": []}
     if latest is not None:
-        rows = list(db.scalars(select(Subsidiary).where(Subsidiary.cik == company.cik,
-                                                        Subsidiary.filing_date == latest)
-                               .order_by(Subsidiary.position)))  # fmt: skip
-        links = dict(db.execute(select(SubsidiaryLei.subsidiary_id, SubsidiaryLei.lei).where(
-            SubsidiaryLei.subsidiary_id.in_([r.id for r in rows]))).all()) if rows else {}
+        from app.services.subsidiary_hide import view  # rows as served (PM, 17 Dec)
+
+        stored = list(
+            db.scalars(
+                select(Subsidiary)
+                .where(Subsidiary.cik == company.cik, Subsidiary.filing_date == latest)
+                .order_by(Subsidiary.accession_number, Subsidiary.position)
+            )
+        )
+        by_list: dict[str, list] = {}
+        for r in stored:
+            by_list.setdefault(r.accession_number, []).append(r)
+        rows = [v for rs in by_list.values() for v in view(rs)]  # fmt: skip
+        links = (
+            dict(
+                db.execute(
+                    select(SubsidiaryLei.subsidiary_id, SubsidiaryLei.lei).where(
+                        SubsidiaryLei.subsidiary_id.in_([r.id for r in rows])
+                    )
+                ).all()
+            )
+            if rows
+            else {}
+        )
         first = rows[0] if rows else None
         subsidiaries = {
             "total": len(rows),
@@ -106,7 +126,8 @@ def for_company(db: Session, company: Company, children_limit: int = 100,
                        or filing_index_url(company.cik, first.accession_number)}
             if first else None,
             "data": [{"name": r.name, "jurisdiction": r.jurisdiction, "lei": links.get(r.id),
-                      "lei_match": "exact_name_and_jurisdiction" if r.id in links else None}
+                      "lei_match": "exact_name_and_jurisdiction" if r.id in links else None,
+                      "read_corrected": r.read_corrected}
                      for r in rows[:subsidiaries_limit]],
         }  # fmt: skip
     return {"cik": company.cik, "entity": entity, "parents": parents, "children": children,

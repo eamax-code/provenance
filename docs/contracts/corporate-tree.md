@@ -59,6 +59,9 @@ Rules:
     and the same jurisdiction (the exhibit's state or country mapped to ISO codes). Otherwise it
     is `null`; a doubtful link is worse than none.
   - Paged by `subsidiaries_limit` (1-1000, default 200). The ui folds trees over 50 nodes.
+  - Rows that are not subsidiaries are left out and column swaps are read back, as graph.md says;
+    `read_corrected` is `"column_order"` on a row read back, else `null`. `total` counts the rows
+    shown.
 - Every node has `lei` or a name, never a GLEIF URL.
 
 | Status | When |

@@ -1180,6 +1180,11 @@ class CorporateTreeResponseSubsidiariesData(_Documented):
     jurisdiction: str | None
     lei: str | None
     lei_match: str | None
+    read_corrected: str | None = Field(
+        None,
+        description='"column_order" when the exhibit\'s columns were read swapped and the '
+        "row is shown the right way round; else null",
+    )
 
 
 class CorporateTreeResponseSubsidiaries(_Documented):

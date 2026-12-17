@@ -852,6 +852,7 @@ export interface CorporateTreeResponseSubsidiariesData {
   jurisdiction: string | null;
   lei: string | null;
   lei_match: string | null;
+  read_corrected?: string | null;
 }
 
 export interface CoverClass {
@@ -4507,6 +4508,7 @@ export interface SubsidiaryOut {
   jurisdiction_group: string;
   new_this_year: boolean;
   company_cik?: string | null;
+  read_corrected?: string | null;
 }
 
 export interface TimelineItem {

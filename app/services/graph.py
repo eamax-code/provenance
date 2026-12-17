@@ -244,12 +244,15 @@ class Ctx:
                     Subsidiary.cik.in_(list(latest))).order_by(Subsidiary.position)):  # fmt: skip
                 if latest[r.cik][0] == r.accession_number:
                     rows[r.cik].append(r)
+        from app.services.subsidiary_hide import view
+
         for c in want:
-            rs = rows.get(c)
-            self._subs[c] = None if not rs else {
-                "accession_number": rs[0].accession_number, "filing_date": rs[0].filing_date,
-                "rows": rs, "form_type": rs[0].form_type, "exhibit": rs[0].exhibit,
-                "source_url": rs[0].source_url}  # fmt: skip
+            raw = rows.get(c)
+            rs = view(raw) if raw else None
+            self._subs[c] = None if not raw else {
+                "accession_number": raw[0].accession_number, "filing_date": raw[0].filing_date,
+                "rows": rs, "form_type": raw[0].form_type, "exhibit": raw[0].exhibit,
+                "source_url": raw[0].source_url}  # fmt: skip
         self._named.update(_companies_named(db, [r.name for rs in rows.values() for r in rs]))
         eins = {c.ein for c in self.companies(want).values() if c.ein}
         if eins:
@@ -422,12 +425,8 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
                       if sid == g["orgsid"]), None)  # fmt: skip
             if r is None:
                 raise NodeNotFound(node_id)
-            return {
-                "id": node_id,
-                "kind": "org",
-                "label": _unnumbered(r.name),
-                "attrs": {"jurisdiction": r.jurisdiction} if r.jurisdiction else {},
-            }
+            return {"id": node_id, "kind": "org", "label": _unnumbered(r.name),
+                    "attrs": _sub_attrs(r)}  # fmt: skip
         cik = _cik(g["orgcik"])
         name = (db.scalar(select(InsiderFiling.owner_name).where(InsiderFiling.owner_cik == cik)
                           .limit(1))
@@ -842,7 +841,7 @@ def subsidiaries_of(ctx: Ctx, cik: str) -> list:
                 "id": f"org:{cik}:{n}",
                 "kind": "org",
                 "label": _unnumbered(r.name),
-                "attrs": {"jurisdiction": r.jurisdiction} if r.jurisdiction else {},
+                "attrs": _sub_attrs(r),
             }
         out.append(
             (
@@ -853,6 +852,7 @@ def subsidiaries_of(ctx: Ctx, cik: str) -> list:
                     cite,
                     last_seen=lst["filing_date"],
                     jurisdiction=r.jurisdiction,
+                    read_corrected=getattr(r, "read_corrected", None),
                 ),
                 nb,
             )
@@ -895,21 +895,37 @@ def sub_sid(key: str) -> str:
 
 
 def subsidiary_ids(db: Session, cik: str) -> dict[str, tuple[str, Subsidiary]]:
-    """{name key: (sid, row)} over every Exhibit 21 list of the parent: org:<cik>:<sid> names one
-    subsidiary on every date and after every new list (G-1e). row is the name's first row in the
-    latest list holding it. Two keys of one parent sharing a sid refuse to build."""
-    out: dict[str, tuple[str, Subsidiary]] = {}
-    by_sid: dict[str, str] = {}
+    """{name key: (sid, row)} over every Exhibit 21 list of the parent, as served (hidden rows
+    left out, column swaps read back): org:<cik>:<sid> names one subsidiary on every date and after
+    every new list (G-1e). row is the name's first row in the latest list holding it. Two keys of
+    one parent sharing a sid refuse to build."""
+    from app.services.subsidiary_hide import view
+
+    lists: dict[str, list] = {}
     for r in db.scalars(select(Subsidiary).where(Subsidiary.cik == cik).order_by(
             Subsidiary.filing_date.desc(), Subsidiary.accession_number.desc(),
             Subsidiary.position)):  # fmt: skip
-        k = sub_key(r.name)
-        if k in out:
-            continue
-        sid = sub_sid(k)
-        if by_sid.setdefault(sid, k) != k:
-            raise ValueError(f"subsidiary id collision under {cik}: {sid}")
-        out[k] = (sid, r)
+        lists.setdefault(r.accession_number, []).append(r)
+    out: dict[str, tuple[str, Subsidiary]] = {}
+    by_sid: dict[str, str] = {}
+    for rows in lists.values():
+        for r in view(rows):
+            k = sub_key(r.name)
+            if k in out:
+                continue
+            sid = sub_sid(k)
+            if by_sid.setdefault(sid, k) != k:
+                raise ValueError(f"subsidiary id collision under {cik}: {sid}")
+            out[k] = (sid, r)
+    return out
+
+
+def _sub_attrs(r) -> dict:
+    """An org node's attrs for a listed subsidiary: its jurisdiction as listed, and
+    read_corrected when the row was read back from a column swap."""
+    out = {"jurisdiction": r.jurisdiction} if r.jurisdiction else {}
+    if getattr(r, "read_corrected", None):
+        out["read_corrected"] = r.read_corrected
     return out
 
 

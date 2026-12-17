@@ -128,6 +128,11 @@ class SubsidiaryOut(BaseModel):
     jurisdiction_group: str
     new_this_year: bool
     company_cik: str | None = None
+    read_corrected: str | None = Field(
+        None,
+        description='"column_order" when the exhibit\'s columns were read swapped (the place '
+        "stored as the name) and the row is shown the right way round; else null",
+    )
 
 
 class SubsidiaryList(BaseModel):

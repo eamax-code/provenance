@@ -331,6 +331,7 @@ def list_subsidiaries(
                 jurisdiction_group=subsidiaries.jurisdiction_group(r.jurisdiction),
                 new_this_year=lst["previous"] is not None and subsidiaries._norm(r.name) in added,
                 company_cik=matched[r.name].cik if r.name in matched else None,
+                read_corrected=r.read_corrected,
             )
             for r in lst["rows"]
         ],

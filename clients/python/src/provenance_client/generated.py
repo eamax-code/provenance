@@ -838,6 +838,7 @@ class CorporateTreeResponseSubsidiariesData(TypedDict, total=False):
     jurisdiction: str | None
     lei: str | None
     lei_match: str | None
+    read_corrected: str | None
 
 
 CoverClass = TypedDict("CoverClass", {"class": "str", "member": "str", "shares": "float"}, total=False)
@@ -4435,6 +4436,7 @@ class SubsidiaryOut(TypedDict, total=False):
     jurisdiction_group: str
     new_this_year: bool
     company_cik: str | None
+    read_corrected: str | None
 
 
 class TimelineItem(TypedDict, total=False):

@@ -354,15 +354,19 @@ def latest(db: Session, cik: str, as_of: date | None = None) -> dict | None:
         q = select(Subsidiary).where(Subsidiary.cik == cik, Subsidiary.accession_number == acc)
         return list(db.scalars(q.order_by(Subsidiary.position)))
 
-    cur = rows_of(lists[0][0])
-    prev = rows_of(lists[1][0]) if len(lists) > 1 else None
+    from app.services.subsidiary_hide import view  # rows as served (PM, 17 Dec)
+
+    stored = rows_of(lists[0][0])
+    cur = view(stored)
+    prev_stored = rows_of(lists[1][0]) if len(lists) > 1 else None
+    prev = view(prev_stored) if prev_stored else None
     out = {
         "accession_number": lists[0][0],
         "filing_date": lists[0][1],
         "rows": cur,
-        "form_type": cur[0].form_type,
-        "exhibit": cur[0].exhibit,
-        "source_url": cur[0].source_url,
+        "form_type": stored[0].form_type,
+        "exhibit": stored[0].exhibit,
+        "source_url": stored[0].source_url,
         "previous": None,
         "added": [],
         "removed": [],
@@ -371,7 +375,7 @@ def latest(db: Session, cik: str, as_of: date | None = None) -> dict | None:
         before = {_norm(r.name) for r in prev}
         now = {_norm(r.name) for r in cur}
         out["previous"] = {"accession_number": lists[1][0], "filing_date": lists[1][1],
-                           "count": len(prev), "source_url": prev[0].source_url}  # fmt: skip
+                           "count": len(prev), "source_url": prev_stored[0].source_url}  # fmt: skip
         out["added"] = [r.name for r in cur if _norm(r.name) not in before]
         out["removed"] = [r.name for r in prev if _norm(r.name) not in now]
     return out

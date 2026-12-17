@@ -269,6 +269,7 @@ def build(
                         "detail": {
                             "jurisdiction": r.jurisdiction,
                             "jurisdiction_group": subsidiaries.jurisdiction_group(r.jurisdiction),
+                            **({"read_corrected": r.read_corrected} if r.read_corrected else {}),
                         },
                     }
                 nodes[nid]["detail"]["new_this_year"] = (

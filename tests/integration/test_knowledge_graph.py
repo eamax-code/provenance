@@ -1163,3 +1163,48 @@ def test_a_13f_deadline_on_a_weekend_or_holiday_moves_to_the_next_business_day()
     assert thirteenf.due_date(date(2026, 3, 31)) == date(2026, 5, 15)  # a Friday: unchanged
     assert thirteenf.complete_quarter(date(2026, 2, 16), date(2026, 12, 1)) == date(2025, 9, 30)
     assert thirteenf.complete_quarter(date(2026, 2, 17), date(2026, 12, 1)) == date(2025, 12, 31)
+
+
+# ---- Exhibit 21 read-time view (PM, 17 Dec): junk rows hidden, column swaps read back ---------
+
+
+def test_every_exhibit_21_reader_hides_junk_rows_and_reads_column_swaps_back(client, auth, db):
+    from app.services.graph import sub_key, sub_sid
+
+    acc, url = "0000320193-25-000099", f"{ARCHIVES}edgar/data/320193/000032019325000099/ex21.htm"
+    for pos, name, jur in [(0, "Apple Operations International Limited", "Ireland"),
+                           (1, "British Columbia", "Apple Canada Inc."),  # a column swap
+                           (2, "LLC", "Delaware"), (3, "December 31, 2025", None)]:  # fmt: skip
+        db.add(Subsidiary(cik=AAPL, accession_number=acc, form_type="10-K",
+                          filing_date=date(2025, 11, 1), exhibit="EX-21.1", position=pos,
+                          name=name, jurisdiction=jur, source_url=url))  # fmt: skip
+    db.commit()
+    canada = f"org:{AAPL}:{sub_sid(sub_key('Apple Canada Inc.'))}"
+
+    s = client.get(f"/v1/companies/{AAPL}/subsidiaries", headers=auth).json()
+    assert [(x["name"], x["jurisdiction"], x["read_corrected"]) for x in s["data"]] == [
+        ("Apple Operations International Limited", "Ireland", None),
+        ("Apple Canada Inc.", "British Columbia", "column_order"),
+    ]
+    g = nb(client, auth, f"company:{AAPL}")
+    sub = {e["source"]: e for e in edges_of(g, "subsidiary_of")}
+    node = {n["id"]: n for n in g["nodes"]}[canada]
+    assert node["label"] == "Apple Canada Inc." and node["attrs"] == {
+        "jurisdiction": "British Columbia", "read_corrected": "column_order"}  # fmt: skip
+    assert sub[canada]["attrs"]["read_corrected"] == "column_order"
+    labels = {n["label"] for n in g["nodes"]}
+    assert not labels & {"British Columbia", "LLC", "December 31, 2025"}
+    graph.clear_cache()
+    h = nb(client, auth, f"company:{AAPL}", history="true")
+    assert canada in {e["source"] for e in edges_of(h, "subsidiary_of")}
+    assert not {n["label"] for n in h["nodes"]} & {"British Columbia", "LLC", "December 31, 2025"}
+    back = nb(client, auth, canada)
+    assert [n["label"] for n in back["nodes"] if n["id"] == canada] == ["Apple Canada Inc."]
+    tree = client.get(f"/v1/companies/{AAPL}/corporate-tree", headers=auth).json()["subsidiaries"]
+    assert [(x["name"], x["jurisdiction"], x["read_corrected"]) for x in tree["data"]] == [
+        ("Apple Operations International Limited", "Ireland", None),
+        ("Apple Canada Inc.", "British Columbia", "column_order"),
+    ]
+    assert tree["total"] == 2
+    stored = db.query(Subsidiary).filter_by(accession_number=acc, position=1).one()
+    assert (stored.name, stored.jurisdiction) == ("British Columbia", "Apple Canada Inc.")

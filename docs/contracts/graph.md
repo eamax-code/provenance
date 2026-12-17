@@ -333,6 +333,20 @@ last name (unmatched or ambiguous: no end):
   subsidiary. A qualifier in parentheses is part of the name: "Honeywell Limited (Hong Kong)",
   "BOC Limited (Australia)" and "TPG Pace Sponsor (Series W)" are each their own subsidiary
   (gate seed 20261258).
+- Exhibit 21 lists are read from each filer's exhibit as it is formatted, so a row can lack a
+  jurisdiction or be misread; each list links its exhibit. On a random sample of 30 stored lists
+  (1,854 rows, seed 20261286, 17 Dec 2026), 3.0% of rows were misread after the read-time
+  handling below, most of them in a few lists (one list's trade names are the most). At read
+  time, in this response, its history and the subsidiaries and corporate-tree responses:
+  - rows that are not subsidiaries are left out: trade names under a "Doing Business As" heading,
+    a place alone, legal-form words alone ("Inc.", "LLC"), a jurisdiction phrase as the whole name
+    ("a Texas corporation", "Incorporated in the State of Delaware") and a date alone, each only
+    when the row's jurisdiction is empty or a place;
+  - a row stored with a place as its name and a subsidiary's name as its jurisdiction (the
+    exhibit's columns read swapped) is shown the right way round, and the org node's `attrs`,
+    the `subsidiary_of` edge's `attrs` (and the subsidiaries and corporate-tree rows) carry
+    `read_corrected: "column_order"`.
+  Stored rows are unchanged; the id of a corrected subsidiary follows from its shown name.
 - `located_in` and `same_ein` carry one open span from the company's first periodic filing held
   (`from_basis` `first_loaded`; `point_in_time: false`). An international listing's span runs
   from its admission to its termination, as the plain response.

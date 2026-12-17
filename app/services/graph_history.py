@@ -452,9 +452,12 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
 
     rows = list(ctx.db.scalars(select(Subsidiary).where(Subsidiary.cik == cik)
                                .order_by(Subsidiary.filing_date, Subsidiary.position)))  # fmt: skip
+    from app.services.subsidiary_hide import view  # each list as served (PM, 17 Dec)
+
     lists: dict[str, list] = {}
     for r in rows:
         lists.setdefault(r.accession_number, []).append(r)
+    lists = {a: v for a, rs in lists.items() if (v := view(rs))}
     order = sorted(lists.values(), key=lambda rs: (rs[0].filing_date, rs[0].accession_number))
     if not order:
         return [], None
@@ -486,10 +489,11 @@ def subsidiary_history(ctx: G.Ctx, cik: str) -> tuple[list, date | None]:
                 "id": f"org:{cik}:{n_id}",
                 "kind": "org",
                 "label": G._unnumbered(last.name),
-                "attrs": {"jurisdiction": last.jurisdiction} if last.jurisdiction else {},
+                "attrs": G._sub_attrs(last),
             }
         out.append((hedge("subsidiary_of", nb["id"], f"company:{cik}", spans,
-                          jurisdiction=last.jurisdiction), nb))  # fmt: skip
+                          jurisdiction=last.jurisdiction,
+                          read_corrected=getattr(last, "read_corrected", None)), nb))  # fmt: skip
     out.sort(key=lambda p: (p[0]["spans"][-1]["from"] or "", p[0]["id"]), reverse=True)
     return out, order[0][0].filing_date
 
