@@ -106,8 +106,11 @@
       }
       var sub = S.data || [];
       kids.push(el('h4', { class: 'ct-k' }, ['Subsidiaries in exhibit 21, ' + (S.total != null ? S.total : sub.length) + ' ', S.filing && ARCHIVE.test(S.filing.source_url || '') ? el('a', { href: S.filing.source_url, target: '_blank', rel: 'noopener', text: (S.filing.form || '10-K') + ' filed ' + day(S.filing.filed_date) + ' ↗' }) : null]));
-      kids = kids.concat(sub.length ? folded(sub, function (x) { return node({ name: x.name, jurisdiction: x.jurisdiction, lei: x.lei }); }, 'subsidiaries') : [note('No exhibit 21 in the filings loaded. Foreign private issuers list subsidiaries in the 20-F, which is not read here.')]);
+      // Exhibit 21 as read (PM, 17 Dec; corporate-tree.md): a row whose columns the exhibit swapped and the reader put
+      // back says so (no figure), and the list carries the caveat, word for word
+      kids = kids.concat(sub.length ? folded(sub, function (x) { return node({ name: x.name, jurisdiction: x.jurisdiction, lei: x.lei }, x.read_corrected === 'column_order' ? [el('span', { class: 'tag ct-colfix', title: 'The exhibit had its name and place in each other\u2019s columns; shown the right way round.', text: 'columns swapped back' })] : null); }, 'subsidiaries') : [note('No exhibit 21 in the filings loaded. Foreign private issuers list subsidiaries in the 20-F, which is not read here.')]);
       if (S.total > sub.length) kids.push(note('The first ' + sub.length + ' of ' + S.total + ' are shown.' + (o.keyed ? '' : ' Connect a free key to see them all.')));
+      if (sub.length) kids.push(el('p', { class: 'muted small ct-ex21', text: 'Subsidiary lists are read from each filer\u2019s Exhibit 21 as formatted. In a random sample about 3% of rows were misread, most of them in a few lists. Each list links its exhibit.' }));
       kids.push(note((b.notes || []).join(' ') || 'Parents and GLEIF children are from GLEIF Level 2 relationship data (CC0) as the entities report them; subsidiaries are as listed in exhibit 21.'),
         /exactly one/.test((b.notes || []).join(' ')) ? null : note('A subsidiary shows an LEI only when exactly one GLEIF entity has the same legal name and jurisdiction.'));
       host.replaceChildren.apply(host, kids.filter(Boolean));

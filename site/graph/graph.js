@@ -248,7 +248,7 @@ const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return b
 const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
 // under a connection: its span and the filing that first showed it, what else was on file that day, then (marked)
 // what later filings show: the filing, box or rule that ended it, and a reopening
-// a 12(b) class off its cover is not a security that ceased: it can trade over the counter or sit under Section 12(g)
+// off the 12(b) cover is not ceased: it can trade over the counter
 const MAYTRADE = 'The class may still trade, for example over the counter.';
 const coverOff = (e) => e.kind === 'listed_on' ? 'the covers stopped naming this listing' : 'left the 12(b) cover';
 const COVER_END = new Set(['not_on_two_covers', 'fifteen_months_without_report']);
@@ -278,24 +278,28 @@ function listingText(e, sp) {
   const was = h ? [...new Set(h.spans.filter((x) => x !== s && x.exchange && x.exchange !== ex && (!s || !s.from || !x.from || x.from < s.from)).map((x) => x.exchange))] : [];
   return [ex, a.mic ? (ex ? '(' + a.mic + ')' : a.mic) : null].filter(Boolean).join(' ') + (sym ? ' · ' + sym : '') + (was.length ? ' (earlier on its covers: ' + was.join(', ') + ')' : '');
 }
+// Exhibit 21 (PM, 17 Dec): the caveat, word for word; a row read back (read_corrected) says so
+const EX21_CAVEAT = 'Subsidiary lists are read from each filer\u2019s Exhibit 21 as formatted. In a random sample about 3% of rows were misread, most of them in a few lists. Each list links its exhibit.';
+const COL_NOTE = 'columns swapped back', COL_WHY = 'The exhibit had its name and place in each other\u2019s columns; shown the right way round.';
+const colFixed = (e, other) => (e.attrs || {}).read_corrected === 'column_order' || ((other || {}).attrs || {}).read_corrected === 'column_order';
 function edgeRow(e, from, sp) {
   const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
   const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
   const a = e.attrs || {}, extra = (e.kind === 'listed_on' ? listingText(e, sp) : '') || (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
   return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
+    colFixed(e, other) ? el('span', { class: 'tag gx-colfix', title: COL_WHY, text: COL_NOTE }) : null,
     el('span', { class: 'gx-sub' }, spanLine(e, sp))]);
 }
-// a 12(b) class renamed (Ball: BLL to BALL) keeps one node; its symbols as the covers tagged them, first to last
+// a renamed 12(b) class (BLL to BALL): its symbols as the covers tagged them
 function symbolsLine(n) {
   const ss = n.kind === 'security' && Array.isArray((n.attrs || {}).symbols) ? n.attrs.symbols.filter((x) => x && x.symbol) : [];
   if (ss.length < 2) return null;
-  // the class still issued (its issues span open): its last symbol runs on, so its last cover is no end (PM, 14 Dec)
+  // still issued: its last symbol runs on (PM, 14 Dec)
   const live = [...G.edges.values()].some((e) => e.kind === 'issues' && e.target === n.id && (e.spans ? e.spans.some((x) => !x.to) : !e.until));
   const run = (x, last) => !x.from ? '' : last && live ? ' since ' + day(x.from) + (x.to && x.to !== x.from ? ' (latest cover ' + day(x.to) + ')' : '') : ' ' + day(x.from) + (x.to && x.to !== x.from ? ' – ' + day(x.to) : '');
   return el('p', { class: 'gx-facts gx-symbols', text: 'Symbols on its covers: ' + ss.map((x, i) => x.symbol + run(x, i === ss.length - 1)).join(', then ') });
 }
-// with a history: the node's connections none of whose spans is in force on the date shown but one ended by it, each
-// with that last span (PM, 14 Dec: a class past its end showed "0 connections" and nothing of how it ended)
+// connections that ended by the date shown, each with its last span (PM, 14 Dec)
 function endedBefore(n) {
   if (!(G.meta && G.meta.history)) return [];
   const d = asOf(), out = [];
@@ -325,7 +329,8 @@ function panel() {
   const sections = Object.keys(RINGS).filter((f) => groups[f]).map((f) => {
     const list = groups[f].sort((a, b) => (n.id === S.node ? (rank[other(a)] ?? 1e9) - (rank[other(b)] ?? 1e9) : 0) || a.kind.localeCompare(b.kind) || String(b.last_seen || '').localeCompare(String(a.last_seen || '')));
     const d = el('details', { class: 'gx-fsec', 'data-fam': f, open: f === S.open || few ? '' : null }, [el('summary', { text: (() => { const m = new Set(list.map(other)).size; return RINGS[f].name + ' · ' + m + (m !== list.length ? ' (' + list.length + ' connections)' : ''); })() }),
-      el('ul', { class: 'gx-conn', 'aria-label': RINGS[f].name + ' of ' + n.label + ', each with its filing' }, list.map((e) => edgeRow(e, n.id)))]);
+      el('ul', { class: 'gx-conn', 'aria-label': RINGS[f].name + ' of ' + n.label + ', each with its filing' }, list.map((e) => edgeRow(e, n.id))),
+      f === 'sub' ? el('p', { class: 'gx-ex21 muted small', text: EX21_CAVEAT }) : null]);
     // only the reader's own toggle moves the open family: a section built open fires 'toggle' too, and two of those
     // would hand the open family back and forth for ever
     const built = d.open;
