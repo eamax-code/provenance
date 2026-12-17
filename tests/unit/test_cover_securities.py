@@ -617,6 +617,7 @@ def test_every_node_id_the_graph_generates_fits_the_endpoint_cap():
         "security:US0378331005", "security:" + "9" * 10 + ":0001354457-26-001062",
         "security:" + "9" * 10 + ":cls:" + "A" * 64, "place:US-ABC", "nonprofit:ca:" + "9" * 9
         + "RR" + "9" * 4, "nonprofit:us:" + "9" * 9, "org:" + "9" * 10 + ":s" + "f" * 12,
+        "venue:XETA",
     ]  # fmt: skip
     for node in longest:
         assert graph._ID.fullmatch(node) and len(node) <= graph.NODE_ID_MAX, node

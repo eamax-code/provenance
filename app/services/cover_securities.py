@@ -23,9 +23,10 @@ The spans (`class_history`), read only from what was filed by the date asked (no
   filing list known to that day: every open class and listing ends then, to_basis
   "fifteen_months_without_report", no citation (`_stale`).
 - `last_listed` is the filed date of the last cover that listed the class.
-- `listed_on` (the class to place:US, with the exchange as tagged, its MIC and the symbol): one
-  span per exchange. A cover showing another exchange ends the old one there and starts the new
-  one; a cover listing the class without an exchange is an omission (the two-cover rule).
+- `listed_on` (the class to venue:<MIC>, G-1f, with the exchange as tagged, its MIC and the
+  symbol): one span per exchange. A cover showing another exchange ends the old one there and
+  starts the new one; a cover listing the class without an exchange is an omission (the
+  two-cover rule).
 - A class keeps one identity: its symbol with separators stripped (CP/40 and CP40 are one
   class), else its title; a cover that tags only the title takes the symbol an earlier cover gave
   that title, and a title-only class that a later cover gives a symbol carries on under it.

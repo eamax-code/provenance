@@ -49,6 +49,7 @@ Ids are typed, `kind:key`:
 | `place` | `place:US-CA`, `place:CA-ON`, `place:GB` | the state, province or country |
 | `nonprofit` | `nonprofit:us:530196605`, `nonprofit:ca:118961838RR0001` | the legal name |
 | `org` | `org:0001336528` (an organization with an SEC CIK that is not a company here, such as a 13D/G filer) or `org:0000320193:s6cc07032fdcb` (a subsidiary in that parent's Exhibit 21 lists, when it matches no company: `s` and the first 12 hex digits of the SHA-256 of its name key, so one subsidiary has one id on every date and after every new list. The name key is the name in lower case, letters and digits only, without trailing notes such as an ownership share, a status or a footnote mark; a country, state or series in parentheses stays part of it. The key is fixed: a change to it changes ids) | the name as filed or listed |
+| `venue` | `venue:XNYS`, `venue:XETA` (an ISO 10383 MIC, as the source gives it: a FIRDS segment MIC such as `XETA` is its own node) | the venue's name: as ISO 10383 names it for the nine US MICs the 12(b) covers name, else the venue registry's; attrs `mic`, `operating_mic` (when different), `country` |
 
 ```json
 {"id": "company:0000320193", "kind": "company", "label": "Apple Inc.",
@@ -83,8 +84,9 @@ Ids are typed, `kind:key`:
 | `subsidiary_of` | company or org → company | Exhibit 21 | it is listed in the parent's latest Exhibit 21 filed by `as_of`; attrs `jurisdiction` as listed |
 | `activist_stake` | person, company or fund → company | Schedules 13D and 13G | per filer, its latest 13D/G for the issuer filed by `as_of` reports a stake at or above 5% (as `beneficial_owners.holders` groups them); the holder is as that schedule names it (its CIK and type), so a holder named as an adviser and later as an individual changes node; attrs `form`, `percent` as filed |
 | `issues` | company → security | 10-K and 10-Q covers (their Section 12(b) classes, 2021 on), Form 25 (a removed class no cover lists), international listings (by LEI) | cover classes (G-1g, below): registered under Section 12(b) as the company's covers filed by `as_of` list it; `since` the first cover listing it, `until` a Form 25's effective date when one filed by `as_of` ends the class, or the day 15 months after the issuer's last periodic report when none followed by `as_of`, `last_seen` the last cover listing it; cited to that cover; attr `symbol`. Listings: admitted on or before `as_of` and not terminated by it. Form 25 classes no cover lists (rule 12d2-2): the Form 25 is the first filing we hold that names its class, so the class is shown from its filed date (`since`), never before it. Under (b) exchange removal, (c) issuer withdrawal, an issuer-filed Form 25 or no provision, the security still exists: in force from the filed date, `until` null. Under (a)(1)–(4) (the class called for redemption, redeemed or paid at maturity, substituted in a merger or conversion, or its rights extinguished) the class had ceased by the filing that first names it: no edge on any date (the Form 25 stays on the filings and securities pages) |
-| `listed_on` | security → place (the venue's country) | 10-K and 10-Q covers (a cover class's exchange), international listings | cover classes: one edge per exchange the covers name (its id ends `@` and the MIC, else the exchange as tagged), in force from the first cover naming that exchange; attrs `exchange` (as tagged), `mic` (a fixed map of the 12(b) exchanges, null when unknown), `symbol`. Listings: admitted on or before `as_of` and not terminated by it; attrs `mic`, `symbol`. A delisting takes effect 10 days after the Form 25 is filed (12d2-2(d)(1)) |
+| `listed_on` | security → venue | 10-K and 10-Q covers (a cover class's exchange), international listings | cover classes: one edge per exchange the covers name, to `venue:<MIC>` (every exchange the covers tag is mapped; one the map did not know would point to `place:US`, its id ending `@` and the exchange as tagged), in force from the first cover naming that exchange; attrs `exchange` (as tagged), `mic`, `symbol`. Listings: to `venue:<MIC>` of the listing, admitted on or before `as_of` and not terminated by it; attrs `mic`, `symbol`. A delisting takes effect 10 days after the Form 25 is filed (12d2-2(d)(1)). A venue's own neighbourhood lists the international listings on it, newest admission first; a US venue lists none (its classes are read per company from the covers) |
 | `located_in` | company → place | the business address on the company's filings | current address only, not point-in-time: `point_in_time: false` on the edge; shown once the company has a periodic filing (10-K, 10-Q, 20-F, 40-F, 8-K and amendments) filed by `as_of` |
+| `operates_in` | venue → place (a country) | the ISO 10383 list (the MIC's country code; the venue registry's for FIRDS and TSX venues) | the country of the venue's competent authority as ISO 10383 gives it, not an address; no dates; a country's neighbourhood lists the venues that operate in it |
 | `same_ein` | company ↔ nonprofit | the EIN on the company's filings and the IRS file | no dates; shown once the company has a periodic filing filed by `as_of`, as `located_in` |
 
 - Every edge carries `since`, `until` and `last_seen` where known (null otherwise), `attrs`,
@@ -240,7 +242,7 @@ data date still ends a class once the daily connections job has read it (`form25
   no exchange ends the open run when there is one, and none when there are several.
   `listed_on` is keyed by MIC where known; the exchange name is as each cover tags it, so a
   renamed venue shows its names over time (Abbott's Chicago listing: `CHX`, then `NYSETX`, one
-  edge `@XCHI`). In a history response each `listed_on` span carries `exchange` (as tagged on
+  edge to `venue:XCHI`). In a history response each `listed_on` span carries `exchange` (as tagged on
   that run's covers) and `symbol` (the class's symbol on them).
 - A class's own history (the security at the centre, `history=true`) shows every span of the
   class, ended ones included, and every run of each listing, each span citing the cover it
@@ -446,9 +448,9 @@ last name (unmatched or ambiguous: no end):
   (plain, `as_of`, the history's spans) uses one rule: an edge is in force on date d when its
   start is on or before d (or unknown) and it has not ended by d (`until` after d, or none);
   an edge that has ended is not returned. No response reads a filing made after its date.
-- `listed_on` points to the country (`place:FR`, `place:US`); the venue is in the edge
-  attributes: `mic` for listings. (Venues as nodes of their
-  own are ticket G-1f.)
+- `listed_on` points to the venue (`venue:XPAR`, `venue:XNYS`); its country is one hop on,
+  by `operates_in` (`place:FR`, `place:US`), and in the venue's `attrs.country`. Until
+  17 Dec 2026 (G-1f) `listed_on` pointed to the country.
 - No sums, rankings or scores across nodes. Figures only as their source endpoint serves them, on
   the edge.
 - Gate: 30 random edges hand-checked against their filing, at most 1 wrong; 10 random path

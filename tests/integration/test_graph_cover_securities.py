@@ -107,8 +107,11 @@ def test_a_security_node_lists_its_exchange_with_the_mic(client, auth, covers):
     ]
     listed = [e for e in g["edges"] if e["kind"] == "listed_on"]
     assert [(e["target"], e["attrs"]["exchange"], e["attrs"]["mic"]) for e in listed] == [
-        ("place:US", "NASDAQ", "XNAS")
-    ]
+        ("venue:XNAS", "NASDAQ", "XNAS")
+    ]  # G-1f: the venue, not the country
+    venue = next(n for n in g["nodes"] if n["id"] == "venue:XNAS")
+    assert (venue["label"], venue["attrs"]) == ("NASDAQ - ALL MARKETS",
+                                                {"mic": "XNAS", "country": "US"})  # fmt: skip
     assert listed[0]["until"] == "2025-06-12"  # the Nasdaq Form 25 is filed: effective +10 days
     assert [e["source"] for e in g["edges"] if e["kind"] == "issues"] == [f"company:{AAPL}"]
     early = nb(client, auth, SEC + "AAPL", as_of="2024-03-01")  # never a later cover's symbols
@@ -220,7 +223,7 @@ def test_a_renamed_venue_is_one_listing_with_its_names_over_time_and_long_ids_re
     assert len(node) > 60
     g = nb(client, auth, node, history="true")
     (e,) = [x for x in g["edges"] if x["kind"] == "listed_on"]
-    assert e["id"].endswith("@XCHI")
+    assert e["id"].endswith(">venue:XCHI") and e["target"] == "venue:XCHI"
     mid = (today - timedelta(days=100)).isoformat()
     assert [(s["from"], s["to"], s["exchange"], s["symbol"]) for s in e["spans"]] == [
         ((today - timedelta(days=200)).isoformat(), mid, "CHX", None),

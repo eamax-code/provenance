@@ -995,7 +995,7 @@ def test_plain_and_history_agree_on_every_boundary_of_every_span(client, auth, d
 
 
 SMALL = {"officer_of", "director_of", "ten_pct_owner_of", "activist_stake", "issues",
-         "listed_on", "located_in", "same_ein"}  # fmt: skip
+         "listed_on", "located_in", "operates_in", "same_ein"}  # fmt: skip
 
 
 def _ids_by_kind(edges):

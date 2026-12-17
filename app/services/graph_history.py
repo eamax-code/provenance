@@ -900,7 +900,7 @@ def cover_class_history(ctx: G.Ctx, cik: str, node_id: str) -> dict:
         for sp, run in zip(x["spans"], group, strict=True):  # each run as its covers named it
             sp["exchange"], sp["symbol"] = run.exchange, _symbol_then(cls, run.last_listed)
         x["since"] = x["until"] = x["last_seen"] = None
-        listed.append((x, G.place_node("US")))
+        listed.append((x, G.listing_target(ctx.db, G.cs.mic_of(group[-1].exchange))[1]))
     return {"issues": [(e, G.company_node(comp))], "listed_on": listed}
 
 
@@ -980,7 +980,8 @@ def timeless(ctx: G.Ctx, pairs: list) -> list:
 # kept whole under the cap, ahead of the large kinds (PM, 11 Dec): few per centre, and each one
 # a role, stake, security, listing, place or EIN link the as_of response shows at its date
 SMALL_KINDS = frozenset({"officer_of", "director_of", "ten_pct_owner_of", "activist_stake",
-                         "issues", "listed_on", "located_in", "same_ein"})  # fmt: skip
+                         "issues", "listed_on", "located_in", "operates_in",
+                         "same_ein"})  # fmt: skip
 
 
 def _recent(pair) -> tuple:

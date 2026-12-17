@@ -38,9 +38,9 @@ PUBLIC_LIMIT = 100
 MAX_HOPS = 4
 MAX_PATHS = 5
 INSIDER_YEARS = 2  # a role ends two years after its last filing (insiders.CURRENT_YEARS)
-NODE_KINDS = ("company", "person", "fund", "security", "place", "nonprofit", "org")
+NODE_KINDS = ("company", "person", "fund", "security", "place", "nonprofit", "org", "venue")
 EDGE_KINDS = ("officer_of", "director_of", "ten_pct_owner_of", "holds", "fund_holds",
-              "subsidiary_of", "activist_stake", "issues", "listed_on", "located_in",
+              "subsidiary_of", "activist_stake", "issues", "listed_on", "located_in", "operates_in",
               "same_ein")  # fmt: skip
 ROLE_EDGES = (("is_officer", "officer_of"), ("is_director", "director_of"),
               ("is_ten_percent_owner", "ten_pct_owner_of"))  # fmt: skip
@@ -64,7 +64,7 @@ _ID = re.compile(
     r"fund:(?P<fund>\d{1,10}|S\d{9})|security:(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)|"
     r"security:(?P<f25cik>\d{1,10}):(?P<f25acc>\d{10}-\d{2}-\d{6})|"
     r"security:(?P<clscik>\d{1,10}):cls:(?P<clskey>[A-Za-z0-9-]{1,64})|"
-    r"place:(?P<place>[A-Z]{2}(?:-[A-Z0-9]{1,3})?)|nonprofit:(?P<np>us:\d{9}|ca:\d{9}RR\d{4})|"
+    r"place:(?P<place>[A-Z]{2}(?:-[A-Z0-9]{1,3})?)|venue:(?P<venue>[A-Z0-9]{4})|nonprofit:(?P<np>us:\d{9}|ca:\d{9}RR\d{4})|"
     r"org:(?P<orgcik>\d{1,10})(?::(?P<orgsid>s[0-9a-f]{12}))?)$"
 )
 
@@ -402,6 +402,70 @@ def place_node(code: str) -> dict:
     return {"id": f"place:{code}", "kind": "place", "label": code, "attrs": {}}
 
 
+# G-1f (PM, 17 Dec 2026): venues as nodes, venue:<MIC>. The nine US MICs the 12(b) covers name
+# (cover_securities.EXCHANGE_MIC), as the ISO 10383 list names them (iso20022.org, list published
+# 14 Dec 2026): MIC -> (name, operating MIC). Every other venue is a `markets` row (the FIRDS and
+# TSX registry, app/services/markets/venues.py).
+US_VENUES = {
+    "XNYS": ("NEW YORK STOCK EXCHANGE, INC.", "XNYS"),
+    "XNAS": ("NASDAQ - ALL MARKETS", "XNAS"),
+    "XASE": ("NYSE AMERICAN LLC", "XNYS"),
+    "ARCX": ("NYSE ARCA", "XNYS"),
+    "XCIS": ("NYSE NATIONAL, INC.", "XNYS"),
+    "XCHI": ("NYSE TEXAS, INC.", "XNYS"),
+    "BATS": ("CBOE BZX U.S. EQUITIES EXCHANGE", "XCBO"),
+    "XCBO": ("CBOE GLOBAL MARKETS INC.", "XCBO"),
+    "XBOS": ("NASDAQ TEXAS", "XNAS"),
+}
+ISO_10383 = "ISO 10383 market identifier codes (the MIC's country)"
+
+
+def venue_info(db: Session, mic: str | None) -> tuple[str, str | None, str] | None:
+    """(name, operating MIC, country) of a venue, or None when the MIC is not one we know."""
+    if not mic:
+        return None
+    if mic in US_VENUES:
+        name, op = US_VENUES[mic]
+        return name, op, "US"
+    m = db.scalar(select(Market).where(Market.mic == mic))
+    return (m.name, m.operating_mic, m.country) if m is not None else None
+
+
+def venue_node(mic: str, info: tuple[str, str | None, str]) -> dict:
+    name, op, country = info
+    attrs = {"mic": mic, **({"operating_mic": op} if op and op != mic else {}), "country": country}
+    return {"id": f"venue:{mic}", "kind": "venue", "label": name, "attrs": attrs}
+
+
+def operates_in_edge(mic: str, country: str) -> dict:
+    """A venue operates in its country, as ISO 10383 gives it (not an address)."""
+    cite = {"form": None, "filed_date": None, "accession_number": None, "url": None,
+            "other": ISO_10383}  # fmt: skip
+    return edge("operates_in", f"venue:{mic}", f"place:{country}", cite)
+
+
+def venues_in(db: Session, country: str) -> list:
+    """The venues operating in a country: the markets registry's, and the US MICs for US."""
+    mics = [m.mic for m in db.scalars(select(Market).where(Market.country == country)
+                                      .order_by(Market.mic))]  # fmt: skip
+    if country == "US":
+        mics = sorted(set(mics) | set(US_VENUES))
+    out = []
+    for mic in mics:
+        info = venue_info(db, mic)
+        if info is not None:
+            out.append((operates_in_edge(mic, country), venue_node(mic, info)))
+    return out
+
+
+def listing_target(db: Session, mic: str | None) -> tuple[str, dict]:
+    """(target id, node) of a listed_on edge: the venue when its MIC is known, else the US."""
+    info = venue_info(db, mic)
+    if info is None:
+        return "place:US", place_node("US")
+    return f"venue:{mic}", venue_node(mic, info)
+
+
 def resolve(ctx: Ctx, node_id: str) -> dict:
     """The node an id names, or NodeNotFound."""
     kind, g = parse(node_id)
@@ -485,6 +549,11 @@ def resolve(ctx: Ctx, node_id: str) -> dict:
         if code.startswith("US-") and code[3:] not in US_STATES:
             raise NodeNotFound(node_id)
         return place_node(code)
+    if kind == "venue":
+        info = venue_info(db, g["venue"])
+        if info is None:
+            raise NodeNotFound(node_id)
+        return venue_node(g["venue"], info)
     if kind == "nonprofit":
         np = db.get(Nonprofit, g["np"])
         if np is None:
@@ -579,13 +648,15 @@ def cover_issues_edge(cik: str, cls, sp) -> dict:
 
 
 def cover_listed_edge(cls, sp) -> dict:
-    """listed_on place:US, one edge per exchange the covers name (its id carries the MIC, else
-    the exchange as tagged), with the exchange as tagged, its MIC and the symbol."""
+    """listed_on venue:<MIC>, one edge per exchange the covers name (G-1f), with the exchange as
+    tagged, its MIC and the symbol. An exchange the fixed map does not know (none is stored, 17
+    Dec 2026) points to place:US, its id carrying the exchange as tagged."""
     mic = cs.mic_of(sp.exchange)
-    e = edge("listed_on", cls.id, "place:US", sp.last_cite, since=sp.frm, until=sp.to,
-             last_seen=sp.last_listed, exchange=sp.exchange, mic=mic,
+    e = edge("listed_on", cls.id, f"venue:{mic}" if mic else "place:US", sp.last_cite,
+             since=sp.frm, until=sp.to, last_seen=sp.last_listed, exchange=sp.exchange, mic=mic,
              symbol=cls.symbol)  # fmt: skip
-    e["id"] += "@" + (mic or sp.exchange)
+    if not mic:
+        e["id"] += "@" + sp.exchange
     return e
 
 
@@ -1394,16 +1465,17 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
                 sp = next((s for s in cls.spans if cs.in_force(s, ctx.today)), None)
                 if sp is not None:
                     by["issues"] = [(cover_issues_edge(cik, cls, sp), company_node(comp))]
-                by["listed_on"] = [(cover_listed_edge(cls, s), place_node("US"))
+                by["listed_on"] = [(cover_listed_edge(cls, s),
+                                    listing_target(ctx.db, cs.mic_of(s.exchange))[1])
                                    for s in cls.listed if cs.in_force(s, ctx.today)]  # fmt: skip
         elif g.get("isin"):
             lis = _listings(ctx, ListedInstrument.isin == g["isin"])
             out = []
             for li in lis:
-                mkt = ctx.db.scalar(select(Market).where(Market.mic == li.mic))
-                if mkt is not None:
-                    out.append((_listing_edge("listed_on", node["id"], f"place:{mkt.country}",
-                                              li, ""), place_node(mkt.country)))  # fmt: skip
+                info = venue_info(ctx.db, li.mic)
+                if info is not None:
+                    out.append((_listing_edge("listed_on", node["id"], f"venue:{li.mic}", li, ""),
+                                venue_node(li.mic, info)))  # fmt: skip
             by["listed_on"] = out
             if lis and lis[0].issuer_lei:
                 comp = ctx.db.scalar(select(Company).where(Company.lei == lis[0].issuer_lei))
@@ -1429,6 +1501,24 @@ def expand_uncached(ctx: Ctx, node: dict, cap: int, lite: bool = False
         by["located_in"] = got
         extra_total["located_in"] = total
         order["located_in"] = "company name"
+        if "-" not in g["place"]:  # a country: the venues that operate in it (G-1f)
+            by["operates_in"] = venues_in(ctx.db, g["place"])
+    elif kind == "venue":
+        mic = g["venue"]
+        info = venue_info(ctx.db, mic)
+        if info is not None:
+            by["operates_in"] = [(operates_in_edge(mic, info[2]), place_node(info[2]))]
+        lis = sorted(
+            _listings(ctx, ListedInstrument.mic == mic),
+            key=lambda li: (listing_start(li) or date.min, li.isin),
+            reverse=True,
+        )
+        by["listed_on"] = [(_listing_edge("listed_on", f"security:{li.isin}", node["id"], li, ""),
+                            {"id": f"security:{li.isin}", "kind": "security",
+                             "label": li.short_name or li.isin, "attrs": {"isin": li.isin}})
+                           for li in lis[:cap]]  # fmt: skip
+        extra_total["listed_on"] = len(lis)
+        order["listed_on"] = "admission date, newest first"
     elif kind == "nonprofit":
         np = ctx.db.get(Nonprofit, g["np"])
         if np is not None:
@@ -1516,7 +1606,7 @@ def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | N
         # people, companies and organisations first (how the centre ties to others), then
         # securities and funds; within each, by edge count, then label
         rank = {"person": 0, "company": 0, "org": 0, "nonprofit": 1, "security": 1, "fund": 2,
-                "place": 3}  # fmt: skip
+                "place": 3, "venue": 3}  # fmt: skip
         ring1.sort(key=lambda i: (rank[nodes[i]["kind"]], -counts.get(i, 0),
                                   nodes[i]["label"].lower()))  # fmt: skip
         ctx.prefetch(
@@ -1533,7 +1623,9 @@ def neighborhood(db: Session, node_id: str, depth: int = 1, kinds: list[str] | N
             room = limit - len(nodes)
             if room <= 0:
                 break
-            if nodes[nid]["kind"] == "place" or re.fullmatch(r"org:\d+:s[0-9a-f]{12}", nid):
+            if nodes[nid]["kind"] in ("place", "venue") or re.fullmatch(
+                r"org:\d+:s[0-9a-f]{12}", nid
+            ):
                 continue  # a state joins companies by address alone; a listed subsidiary
                 # leads only back to its parent
             per = max(3, room // max(1, min(len(ring1), RING2_EXPANSIONS)))
@@ -1669,7 +1761,7 @@ def path(db: Session, src: str, dst: str, max_hops: int = MAX_HOPS,
         nonlocal spent
         if nid not in adj:
             node = nodes[nid]
-            if node["kind"] == "place":
+            if node["kind"] in ("place", "venue"):  # join by address or listing alone
                 adj[nid] = []
             else:
                 spent += 1
