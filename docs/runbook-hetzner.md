@@ -178,9 +178,11 @@ Never copy it off the server. If it is lost, it refills from SEC.
    `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short=7 HEAD) .`.
    The tag equals `APP_IMAGE_TAG` (step 3.3 set it with the same command).
 2. Start only the database: `dc up -d db`, then wait for `dc ps` to show it healthy.
-3. **OWNER, from the computer holding the P3-final dump**
-   (`provenance-backups/p3final-2026-12-14T2300Z/`, 6.2 GB, with `manifest.json` and `SHA256SUMS`;
-   alembic `ae5ac19e543a`): copy it to the server.
+3. **OWNER, from the computer holding the P3-final dump**: P3-final is taken from the deployed
+   commit's DB state immediately before deploy (PM, 18 Dec; checklist C.1), about 8 minutes (453 s
+   for the 14 Dec rehearsal, 104.7 M rows), plus its verification. Its folder replaces the
+   rehearsal's (`provenance-backups/p3final-2026-12-14T2300Z/`, 6.2 GB, with `manifest.json` and
+   `SHA256SUMS`; alembic `ae5ac19e543a`) in the commands below. Copy it to the server.
 
    ```bash
    rsync -a --partial provenance-backups/p3final-2026-12-14T2300Z/ root@<server>:/srv/p3/

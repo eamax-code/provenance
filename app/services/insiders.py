@@ -443,14 +443,26 @@ def store(db: Session, parsed: Parsed, source: str) -> tuple[int, int]:
     return len(owners), len(rows)
 
 
+# K-02c F1 (PM, 18 Dec): an officer title of "See Remarks": the title is in the filing's remarks
+SEE_REMARKS = re.compile(r"\(?\s*(?:please\s+)?see\s+remarks?\b[^)]*\)?\.?", re.I)
+
+
+def keeps_text(owner_name: str | None, officer_title: str | None) -> bool:
+    """A Form 3/4/5 whose texts are stored (insider_filing_text): one with an entity reporting
+    owner (F-03d/F-03e), or one whose officer title is "See Remarks" (K-02c F1)."""
+    return is_entity(owner_name or "") or bool(officer_title and SEE_REMARKS.search(officer_title))
+
+
 def store_texts(db: Session, parsed: Parsed, source: str) -> int:
     """F-03e: the signatures, remarks and footnotes of the parsed filings that have an entity
-    reporting owner (cluster buying links a fund to whoever controls it from these)."""
+    reporting owner (cluster buying links a fund to whoever controls it from these), or an officer
+    title of "See Remarks" (K-02c F1: the title is in the remarks)."""
     import json
 
     from app.db.models import InsiderFilingText
 
-    entity = {o["accession_number"] for o in parsed.owners if is_entity(o.get("owner_name") or "")}
+    entity = {o["accession_number"] for o in parsed.owners
+              if keeps_text(o.get("owner_name"), o.get("officer_title"))}  # fmt: skip
     keep = [a for a in parsed.texts if a in entity]
     for a in keep:
         t = parsed.texts[a]

@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """F-03d: store the signatures, remarks and footnotes of Forms 3/4/5 with an entity reporting
-owner, from the SEC insider data sets in SEC_BULK_DIR/insiders (no SEC requests).
+owner, or an officer title of "See Remarks" (K-02c F1), from the SEC insider data sets in
+SEC_BULK_DIR/insiders (no SEC requests).
 
   python scripts/load_insider_filing_text.py --dry-run --out sample.jsonl   # count, store nothing
-  python scripts/load_insider_filing_text.py                                # store (replaces)
+  python scripts/load_insider_filing_text.py --replace-all                  # store (replaces all)
 """
 
 from __future__ import annotations
@@ -23,11 +24,13 @@ from app.services.insider_screener import unquote
 
 
 def read(path: Path) -> list[dict]:
-    """The rows for one data set: filings with at least one entity reporting owner."""
+    """The rows for one data set: filings with at least one entity reporting owner, or an owner
+    whose officer title is "See Remarks"."""
     quarter = path.name.split("_")[0]
     with zipfile.ZipFile(path) as zf:
         entity = {r["ACCESSION_NUMBER"] for r in insiders._tsv(zf, "REPORTINGOWNER.TSV")
-                  if insiders.is_entity(r.get("RPTOWNERNAME") or "")}  # fmt: skip
+                  if insiders.keeps_text(unquote(r.get("RPTOWNERNAME")),
+                                         unquote(r.get("RPTOWNER_TITLE")))}  # fmt: skip
         sig: dict[str, list[str]] = {}
         for r in insiders._tsv(zf, "OWNER_SIGNATURE.TSV"):
             if r["ACCESSION_NUMBER"] in entity and r.get("OWNERSIGNATURENAME"):
@@ -45,11 +48,27 @@ def read(path: Path) -> list[dict]:
              "source": f"dataset:{quarter}"} for a in sorted(entity)]  # fmt: skip
 
 
-def main() -> int:
+def refusal(args: argparse.Namespace) -> str | None:
+    """Why a store run must not start: it deletes every stored text first (the F-03e rows read
+    from filings and the K-02c "See Remarks" rows included), so it needs --replace-all (PM, 18 Dec);
+    a dry run stores nothing."""
+    if args.dry_run or args.replace_all:
+        return None
+    return ("refusing: a store run deletes every row of insider_filing_text before loading the "
+            "data sets; pass --replace-all to do that, or --dry-run to count")  # fmt: skip
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out", default=None, help="with --dry-run: write the rows here (JSONL)")
-    args = ap.parse_args()
+    ap.add_argument("--replace-all", action="store_true",
+                    help="delete every stored text, then load the data sets")  # fmt: skip
+    args = ap.parse_args(argv)
+    why = refusal(args)
+    if why:
+        print(why, file=sys.stderr)
+        return 2
     settings, Session = bootstrap()
     db = Session()
     rows: dict[str, dict] = {}
