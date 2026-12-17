@@ -332,8 +332,17 @@ needs the public address, so it comes in section 8.
       ```
    3. On your computer: open the tunnel as in steps 8.1.1 and 8.1.2 (find the app's address, then
       `ssh -N -L 8000:<that address>:8000 root@<server address>`, left running). Check
-      `node --version` (22 or later). Make a checkout of the commit the server runs, and put the key
-      in the file the audit reads, without printing it:
+      `node --version`: it must be 22 or later (if not, install the current LTS from nodejs.org, or
+      `brew install node`). The audit uses Google Chrome from /Applications; if Chrome is elsewhere,
+      put `CHROME_PATH="<path to the Google Chrome binary>"` before each `node` command in step
+      6.5.4 (for example
+      `CHROME_PATH="$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`).
+      Make a checkout of the commit the server runs. To find it, on the server:
+      `grep '^APP_IMAGE_TAG=' deploy/.env.prod` (the image tag is the commit, step 3.3), or
+      `git -C /opt/provenance rev-parse --short=7 HEAD`. If you have no clone of the repository,
+      clone it with your own GitHub access (it is a private repository):
+      `git clone git@github.com:eamax-code/provenance.git <your clone>`. The commit the server runs
+      must be pushed. Then put the key in the file the audit reads, without printing it:
 
       ```bash
       git -C <your clone> fetch && git -C <your clone> worktree add /tmp/prv-audit <deployed commit>
@@ -353,6 +362,10 @@ needs the public address, so it comes in section 8.
       node scripts/ui_checks/cls.mjs --base http://localhost:8000 > ~/prv-cls-$(date +%F).log 2>&1
       tail -1 ~/prv-cls-$(date +%F).log
       ```
+
+      The audit prints nothing on screen while it runs (40 to 60 minutes); to watch it, run
+      `tail -f ~/prv-ui-audit-$(date +%F).log` in a second window. A line per page view appears as
+      it goes.
 
       The audit's last line must read `N page views, 0 failure(s). 7 skipped: chat is off on this
       server. 429 retries: 0.`, with no "skipped for want of the ui test key"; the line above it
