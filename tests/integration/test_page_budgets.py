@@ -203,8 +203,10 @@ BUDGETS = {
     # fallback 2.9 KB, worker 2.0 KB
     # at launch; three.js view 10.8 KB with the strip's unconfirmed line (11 Dec), SVG fallback 5.8
     # KB with the strip's
-    # unconfirmed line (11 Dec)
-    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 11_300),
+    # unconfirmed line (11 Dec). gl.js loads only on /graph/ with WebGL, after the page; 11.7 KB at
+    # the pinch-on-a-name fix (pointers read on the canvas host, PM 18 Dec); raised to 12 KB (PM,
+    # 18 Dec)
+    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 12_000),
     "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 6_100),
     "graph, layout worker": (["graph/layout.worker.js"], 2_300),
     # G-3 (11 Dec): 2.6 KB
