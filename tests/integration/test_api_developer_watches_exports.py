@@ -19,9 +19,7 @@ def test_admin_key_creation_and_revocation_flow(client, settings):
     assert r.status_code == 201, r.text
     body = r.json()
     raw = body["api_key"]
-    assert (
-        raw.startswith("prv_test_") and body["plan"] == "builder" and body["key_prefix"] == raw[:17]
-    )
+    assert raw.startswith("prv_test_") and body["plan"] == "builder" and "key_prefix" not in body
     auth = {"X-API-Key": raw}
     r = client.get("/v1/developer/api-keys", headers=auth)
     assert (

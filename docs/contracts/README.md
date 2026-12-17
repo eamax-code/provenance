@@ -28,6 +28,7 @@ renamed before it is built, and ui is told when it is.
 | [market-calendar.md](market-calendar.md) | `GET /v1/calendar/market`, `/v1/calendar/market.ics` | AV-9, P2-3 |
 | [search-v2.md](search-v2.md) | `GET /v1/companies/search?view=compact&scope=` | AV-10 |
 | [ipo-pipeline-paging.md](ipo-pipeline-paging.md) | `GET /v1/public/ipos/pipeline` pages, filters, `featured` | P1-13 |
+| [keys.md](keys.md) | `/v1/account` keys, `/v1/developer/api-keys`, `/v1/developer/profile`: no key material | PM 18 Dec |
 | [listing-changes.md](listing-changes.md) | `change` on `/v1/markets/events` and `/v1/public/listings/events` | P1-12 |
 | [screen-columns.md](screen-columns.md) | `GET /v1/facts/screen?columns=` | P1-17 |
 | [nonprofits.md](nonprofits.md) | `/v1/nonprofits*`, `/v1/charities*` (behind `NONPROFITS_ENABLED`) | NP-4 |

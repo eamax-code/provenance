@@ -18,7 +18,6 @@ class ApiKeyCreate(BaseModel):
 class ApiKeyOut(ORMModel):
     id: UUID
     owner_email: str
-    key_prefix: str
     plan: str
     label: str | None
     is_active: bool
@@ -31,7 +30,7 @@ UI_THEMES = ("dark", "light", "ledger", "terminal")
 
 
 class ProfileOut(BaseModel):
-    key_prefix: str
+    key_id: UUID = Field(description="The key's public id (never any part of the secret).")
     label: str | None
     plan: str
     ui_theme: str = Field(description="The reader's theme in chat and the Explorer.")

@@ -96,7 +96,7 @@ def revoke_api_key(
 
 def _profile(key: ApiKey) -> ProfileOut:
     return ProfileOut(
-        key_prefix=key.key_prefix, label=key.label, plan=key.plan, ui_theme=key.ui_theme or "dark"
+        key_id=key.id, label=key.label, plan=key.plan, ui_theme=key.ui_theme or "dark"
     )
 
 

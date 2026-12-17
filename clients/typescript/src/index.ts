@@ -121,7 +121,6 @@ export interface ApiKeyCreate {
 export interface ApiKeyCreated {
   id: string;
   owner_email: string;
-  key_prefix: string;
   plan: string;
   label: string | null;
   is_active: boolean;
@@ -138,7 +137,6 @@ export interface ApiKeyList {
 export interface ApiKeyOut {
   id: string;
   owner_email: string;
-  key_prefix: string;
   plan: string;
   label: string | null;
   is_active: boolean;
@@ -3492,7 +3490,7 @@ export interface PrivateRaisesResponseMeta {
 }
 
 export interface ProfileOut {
-  key_prefix: string;
+  key_id: string;
   label: string | null;
   plan: string;
   ui_theme: string;

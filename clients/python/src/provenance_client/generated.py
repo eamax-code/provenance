@@ -133,7 +133,6 @@ class ApiKeyCreate(TypedDict, total=False):
 class ApiKeyCreated(TypedDict, total=False):
     id: str
     owner_email: str
-    key_prefix: str
     plan: str
     label: str | None
     is_active: bool
@@ -150,7 +149,6 @@ class ApiKeyList(TypedDict, total=False):
 class ApiKeyOut(TypedDict, total=False):
     id: str
     owner_email: str
-    key_prefix: str
     plan: str
     label: str | None
     is_active: bool
@@ -3426,7 +3424,7 @@ class PrivateRaisesResponseMeta(TypedDict, total=False):
 
 
 class ProfileOut(TypedDict, total=False):
-    key_prefix: str
+    key_id: str
     label: str | None
     plan: str
     ui_theme: str

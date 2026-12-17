@@ -24,7 +24,6 @@ class VerifyRequest(BaseModel):
 
 class AccountKey(ORMModel):
     id: UUID
-    key_prefix: str
     label: str | None
     plan: str
     is_active: bool
