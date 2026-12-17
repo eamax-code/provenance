@@ -15,6 +15,7 @@ h1, h2, h3, p { margin: 0; }
 .btn.primary:hover { background: var(--accent-hover); }
 /* tables */
 .tw { overflow-x: auto; }
+
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
@@ -138,7 +139,7 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
   .print-only { display: block; margin: 0 0 8pt; color: var(--soft); }
   .co-head, .co, .co-sec { display: block; } /* grid rows overlap tables split across pages */
   .co > * + * { margin-top: 28px; } .co-sec > * + * { margin-top: 12px; }
-  .tw { overflow: visible; }
+  .tw { overflow: visible; -webkit-mask: none !important; mask: none !important; } /* no scroll cue on paper */
   .co-sec table.fin { table-layout: fixed; font-size: 9pt; } .co-sec table.fin th, .co-sec table.fin td { padding: 5px 6px; }
   .co-sec table.fin .fin-name { position: static; box-shadow: none; min-width: 0; width: 24%; }
   .kpis:not(.kpis-empty) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

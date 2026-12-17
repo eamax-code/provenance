@@ -257,6 +257,41 @@
     ro.observe(document.querySelector('main') || document.body); ev.forEach(function (e) { addEventListener(e, end, true); }); setTimeout(end, 12000);
   })();
 
+  // a table wider than the screen scrolls sideways inside its box (.tw); while columns lie past the box's right
+  // edge the box carries tw-r and a mask fades that edge across each wide table's rows only, so the cut reads as
+  // "scrolls on", not as clipped text, and prose in the same box (the dividends notes) is never faded (PM, 17 Dec)
+  (function scrollCue() {
+    var page = $('page'), pend = 0;
+    if (!page) return;
+    var FADE = 'linear-gradient(to right, #000 calc(100% - 48px), transparent)', SOLID = 'linear-gradient(#000, #000)';
+    function mask(t, v) { ['maskImage', 'maskSize', 'maskPosition', 'maskRepeat'].forEach(function (k, i) { t.style[k] = t.style['webkit' + k.charAt(0).toUpperCase() + k.slice(1)] = v ? v[i] : ''; }); }
+    function cue(t) {
+      var more = t.scrollWidth - t.clientWidth - t.scrollLeft > 1, top = t.getBoundingClientRect().top, H = t.clientHeight, y = 0, L = [];
+      t.classList.toggle('tw-r', more);
+      if (!more) return mask(t, null);
+      t.querySelectorAll('table').forEach(function (x) {
+        var r = x.getBoundingClientRect(), a = Math.max(r.top - top, y), b = Math.min(r.bottom - top, H);
+        if (x.offsetWidth <= t.clientWidth + 1 || b <= a) return;
+        if (a > y) L.push([SOLID, y, a]);
+        L.push([FADE, a, b]); y = b;
+      });
+      if (y < H) L.push([SOLID, y, H]);
+      mask(t, [L.map(function (l) { return l[0]; }).join(', '), L.map(function (l) { return '100% ' + (l[2] - l[1]) + 'px'; }).join(', '),
+        L.map(function (l) { return '0 ' + l[1] + 'px'; }).join(', '), L.map(function () { return 'no-repeat'; }).join(', ')]);
+    }
+    var ro = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { cue(e.target); }); }) : null;
+    function scan() {
+      pend = 0;
+      page.querySelectorAll('.tw').forEach(function (t) {
+        if (!t.prvCue) { t.prvCue = 1; t.addEventListener('scroll', function () { cue(t); }, { passive: true }); if (ro) ro.observe(t); }
+        cue(t);
+      });
+    }
+    new MutationObserver(function () { if (!pend) pend = requestAnimationFrame(scan); }).observe(page, { childList: true, subtree: true });
+    addEventListener('resize', function () { if (!pend) pend = requestAnimationFrame(scan); });
+    scan();
+  })();
+
   var first = new URLSearchParams(location.search).get('as_of');
   loadAt(/^\d{4}-\d{2}-\d{2}$/.test(first || '') ? first : null).then(function () { if (data) { P.openFromHash(data); head(); note(); } });
 })();
