@@ -933,7 +933,7 @@
     $('cx-connected').hidden = !state.connected; $('cx-key-form').hidden = state.connected;
     if (state.connected) {
       // no character of the key is shown, not even its prefix (security, PM 18 Dec)
-      $('cx-connected-name').textContent = state.profile && state.profile.label || 'Key connected';
+      $('cx-connected-name').textContent = state.profile && (state.profile.label || (state.profile.key_id ? String(state.profile.key_id).slice(0, 8) : '')) || 'Key connected';
       $('cx-connected-sub').textContent = state.profile ? state.profile.plan + ' plan' : '';
     }
     $('cx-key-error').hidden = true; $('cx-key-input').value = '';

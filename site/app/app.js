@@ -91,12 +91,13 @@
   function setKey(key) {
     state.key = key; storage(false, key);
     $('gate').hidden = true; $('signout').hidden = false;
-    // no character of the key is ever shown, not even its prefix: the key's label if it has one, else "Key connected"
-    // (security, PM 18 Dec; the profile carries no key id to show instead)
+    // no character of the key is ever shown, not even its prefix: the key's label, else the first 8 characters of its
+    // public id (the profile's key_id, docs/contracts/keys.md), else "Key connected" (security, PM 18 Dec)
     $('key-pill').classList.add('on'); $('key-label').textContent = 'Key connected'; $('key-input').value = '';
     window.Shell.syncTheme(key).then(function (p) {
-      if (p && p.label) $('key-label').textContent = p.label;
-      if (p) $('profile-who').textContent = (p.label || 'Key connected') + ' · ' + p.plan + ' plan';
+      var name = p && (p.label || (p.key_id ? String(p.key_id).slice(0, 8) : '')) || 'Key connected';
+      $('key-label').textContent = name;
+      if (p) $('profile-who').textContent = name + ' · ' + p.plan + ' plan';
     });
     showView(state.view);
   }
