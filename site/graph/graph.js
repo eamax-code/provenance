@@ -177,7 +177,10 @@ async function load(replace) {
   if (my !== seq) return;
   if (!r.ok) {
     const e = (r.b && r.b.error) || {};
-    status(r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 && !key() ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund or nonprofit, two steps out and paths.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.');
+    // keyless, the API answers 404 for any node that is not a showcase company ("Only the showcase companies are
+    // public"): that node exists, so say what a free key opens, never that nothing has that id (17 Dec)
+    const keyless = !key() && (r.status === 403 || (r.status === 404 && /showcase/i.test(e.message || '')));
+    status(keyless ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund, security, venue or nonprofit, two steps out and paths.' : r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.');
     return;
   }
   G.meta = r.b; G.route = null; merge(r.b, replace); G.cov = r.b.history ? r.b.coverage || {} : null; if (replace) G.at.clear(); setRange(rangeStart());
@@ -346,7 +349,7 @@ function panel() {
     n.kind === 'person' && a.roles ? el('p', { class: 'gx-facts', text: [].concat(a.roles).join('; ') }) : null,
     symbolsLine(n),
     el('p', { class: 'gx-acts' }, [
-      n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Centre here', on: { click: () => recentre(n.id) } }) : null,
+      n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Centre here', title: !key() && n.kind !== 'company' ? 'Needs a free key: without one the graph centres on the showcase companies only.' : null, on: { click: () => recentre(n.id) } }) : null,
       !G.expanded.has(n.id) && n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Expand', on: { click: () => expand(n.id) } }) : null,
       href ? el('a', { class: 'btn small', href, text: 'Open its page' }) : null]),
     el('p', { class: 'gx-count', text: es.length + ' connection' + (es.length === 1 ? '' : 's') + ' shown' + (S.as_of ? ' as of ' + day(S.as_of) : '') }),
