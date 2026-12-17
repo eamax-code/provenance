@@ -24,17 +24,17 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const REL = {
   officer_of: 'officer of', director_of: 'director of', ten_pct_owner_of: '10% owner of', holds: 'holds (13F)',
   fund_holds: 'holds (N-PORT)', subsidiary_of: 'subsidiary of', activist_stake: 'stake in (13D/G)', issues: 'issues',
-  listed_on: 'listed in', located_in: 'located in', same_ein: 'same EIN as'
+  listed_on: 'listed on', located_in: 'located in', same_ein: 'same EIN as', operates_in: 'operates in'
 };
 // the same relation read from the target's side, for the panel of the node a connection points at
 const INV = {
   officer_of: 'officer', director_of: 'director', ten_pct_owner_of: '10% owner', holds: 'held by (13F)', fund_holds: 'held by (N-PORT)',
-  subsidiary_of: 'subsidiary', activist_stake: 'stake held by (13D/G)', issues: 'issued by', listed_on: 'lists', located_in: 'location of', same_ein: 'same EIN as'
+  subsidiary_of: 'subsidiary', activist_stake: 'stake held by (13D/G)', issues: 'issued by', listed_on: 'lists', located_in: 'location of', same_ein: 'same EIN as', operates_in: 'venue'
 };
 /* ---- state, in the URL ---- */
 const Q = new URLSearchParams(location.search);
 const S = {
-  // a 12(b) cover class's id runs to 86 characters (Microsoft's common stock: 68); the API takes 100
+  // a 12(b) class id runs to 86 characters
   node: /^[a-z]+:[\w:.-]{1,100}$/.test(Q.get('node') || '') ? Q.get('node') : 'company:0000320193',
   depth: Q.get('depth') === '2' ? 2 : 1,
   as_of: /^\d{4}-\d{2}-\d{2}$/.test(Q.get('as_of') || '') ? Q.get('as_of') : null,
@@ -216,10 +216,12 @@ function nodeHref(n) {
 function idLine(n) {
   const k = n.id.split(':');
   return { company: 'CIK ' + k[1], person: 'CIK ' + k[1], fund: /^S\d+/.test(k[1]) ? 'Series ' + k[1] : 'CIK ' + k[1], security: k[2] === 'cls' ? '12(b) class · CIK ' + k[1] : k.length > 2 ? 'Class named in a Form 25' : 'ISIN ' + k[1],
-    place: k[1], nonprofit: (k[1] === 'us' ? 'EIN ' : 'BN ') + k[2], org: k.length > 2 ? 'Listed in an Exhibit 21' : 'CIK ' + k[1] }[n.kind] || n.id;
+    venue: 'MIC ' + k[1], place: k[1], nonprofit: (k[1] === 'us' ? 'EIN ' : 'BN ') + k[2], org: k.length > 2 ? 'Listed in an Exhibit 21' : 'CIK ' + k[1] }[n.kind] || n.id;
 }
 function cite(c) {
   if (!c) return '—';
+  // no filing (MIC register, FIRDS): text, no link
+  if (!c.form && !c.filed_date && c.other) return /firds\.esma\.europa\.eu/.test(c.other) ? 'ESMA FIRDS register' : c.other;
   const t = formName(c.form) + ', filed ' + day(c.filed_date);
   return ARCHIVE.test(c.url || '') ? el('a', { href: c.url, target: '_blank', rel: 'noopener', text: t + ' ↗' }) : t;
 }
@@ -248,7 +250,6 @@ const boxCite = (e) => { const h = hist(e), s = h && spanAt(h, asOf()); return b
 const uncText = (u) => u.last ? 'unconfirmed: nothing on file since ' + day(u.last) : 'not ticked on the latest ' + formName(u.latest.form) + ', filed ' + day(u.latest.filed_date);
 // under a connection: its span and the filing that first showed it, what else was on file that day, then (marked)
 // what later filings show: the filing, box or rule that ended it, and a reopening
-// off the 12(b) cover is not ceased: it can trade over the counter
 const MAYTRADE = 'The class may still trade, for example over the counter.';
 const coverOff = (e) => e.kind === 'listed_on' ? 'the covers stopped naming this listing' : 'left the 12(b) cover';
 const COVER_END = new Set(['not_on_two_covers', 'fifteen_months_without_report']);
@@ -285,7 +286,7 @@ const colFixed = (e, other) => (e.attrs || {}).read_corrected === 'column_order'
 function edgeRow(e, from, sp) {
   const out = e.source === from, other = G.nodes.get(out ? e.target : e.source) || { label: out ? e.target : e.source };
   const rel = out ? REL[e.kind] || e.kind : INV[e.kind] || e.kind;
-  const a = e.attrs || {}, extra = (e.kind === 'listed_on' ? listingText(e, sp) : '') || (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
+  const a = e.attrs || {}, extra = e.kind === 'listed_on' ? (out ? listingText(e, sp) : '') :  (e.kind === 'issues' && a.symbol ? a.symbol : '') || a.title || (a.percent != null ? a.percent + '%' : '') || (a.value_usd != null ? '$' + Math.round(a.value_usd).toLocaleString('en-US') + ' as filed' + (a.quarter ? ', ' + a.quarter : '') : '') || a.jurisdiction || a.mic || '';
   return el('li', { 'data-edge': e.id }, [el('span', { class: 'gx-rel', text: rel + (extra && extra.toLowerCase() !== rel.toLowerCase() ? ' · ' + extra : '') }), el('button', { type: 'button', class: 'linkish', text: other.label, on: { click: () => select(other.id, true) } }),
     colFixed(e, other) ? el('span', { class: 'tag gx-colfix', title: COL_WHY, text: COL_NOTE }) : null,
     el('span', { class: 'gx-sub' }, spanLine(e, sp))]);
@@ -338,7 +339,7 @@ function panel() {
     return d;
   });
   const href = nodeHref(n), a = n.attrs || {};
-  const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, n.kind === 'security' ? a.symbol : null, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, n.kind === 'security' && Array.isArray(a.classes) ? a.classes.join(', ') : null, a.country].filter(Boolean).join(' · ');
+  const facts = [KINDS[n.kind] ? KINDS[n.kind].name : n.kind, idLine(n), a.ticker, n.kind === 'security' ? a.symbol : null, a.sic_code ? 'SIC ' + a.sic_code : null, a.isin, a.class, n.kind === 'security' && Array.isArray(a.classes) ? a.classes.join(', ') : null, n.kind === 'venue' && a.operating_mic ? 'operating MIC ' + a.operating_mic : null, a.country].filter(Boolean).join(' · ');
   fill(p, [handle(),
     el('h2', { id: 'gx-panel-h', text: n.label }),
     el('p', { class: 'gx-facts', text: facts }),

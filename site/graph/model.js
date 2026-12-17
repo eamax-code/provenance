@@ -7,6 +7,7 @@ export const KINDS = {
   person: { name: 'Person', shape: 'sphere', tint: '--cat-1' },
   fund: { name: 'Fund', shape: 'octahedron', tint: '--cat-2' },
   security: { name: 'Security', shape: 'coin', tint: '--cat-8' },
+  venue: { name: 'Venue', shape: 'tri', tint: '--cat-3' }, // a trading venue by its MIC (G-1f, 17 Dec)
   place: { name: 'Place', shape: 'pin', tint: '--slate' },
   nonprofit: { name: 'Nonprofit', shape: 'ring', tint: '--cat-4' },
   org: { name: 'Other organisation', shape: 'hexagon', tint: '--stone' }
@@ -14,7 +15,7 @@ export const KINDS = {
 // each relation's family: the rings around the centre, and each family's line style (never colour alone)
 export const FAMILY = {
   officer_of: 'gov', director_of: 'gov', ten_pct_owner_of: 'gov', holds: 'hold', fund_holds: 'hold', activist_stake: 'hold',
-  subsidiary_of: 'sub', issues: 'sec', listed_on: 'sec', same_ein: 'rel', located_in: 'place'
+  subsidiary_of: 'sub', issues: 'sec', listed_on: 'sec', same_ein: 'rel', located_in: 'place', operates_in: 'place'
 };
 // the families, in the order of their sectors around the centre and of the panel's sections
 export const RINGS = {
@@ -50,7 +51,7 @@ export function shapeSvg(shape, size, fill) {
 export const SHAPE_D = {
   cube: 'M-7-7H7V7H-7Z', sphere: 'M0-8A8 8 0 1 1 0 8A8 8 0 1 1 0-8Z', octahedron: 'M0-9L9 0L0 9L-9 0Z',
   coin: 'M-9 0A9 4.5 0 1 1 9 0A9 4.5 0 1 1-9 0Z', pin: 'M0 9L-7-5A7 7 0 1 1 7-5Z', ring: 'M0-6.5A6.5 6.5 0 1 1 0 6.5A6.5 6.5 0 1 1 0-6.5Z',
-  hexagon: 'M-8 0L-4-7H4L8 0L4 7H-4Z'
+  hexagon: 'M-8 0L-4-7H4L8 0L4 7H-4Z', tri: 'M0-9L8.5 6.5H-8.5Z'
 };
 
 // each family's members in their order: holders by the value as filed on their tie to the centre, people by role

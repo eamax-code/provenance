@@ -19,7 +19,8 @@ const GEOM = {
   coin: () => new THREE.CylinderGeometry(1, 1, 0.3, 28),
   pin: () => new THREE.ConeGeometry(0.8, 1.8, 16).rotateX(Math.PI),
   ring: () => new THREE.TorusGeometry(0.8, 0.24, 10, 30),
-  hexagon: () => new THREE.CylinderGeometry(0.95, 0.95, 0.7, 6)
+  hexagon: () => new THREE.CylinderGeometry(0.95, 0.95, 0.7, 6),
+  tri: () => new THREE.ConeGeometry(1.05, 1.6, 3)
 };
 const SEG = 10; // segments per arc
 
