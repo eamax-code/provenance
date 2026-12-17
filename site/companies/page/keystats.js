@@ -31,13 +31,15 @@
     if (/\/share/.test(u)) return neg + sym + a.toFixed(2);
     return neg + sym + (a >= 1e12 ? (a / 1e12).toFixed(2) + 'T' : a >= 1e9 ? (a / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : Math.round(a).toLocaleString('en-US'));
   }
-  function row(r, cur) {
-    var v = fmt(r, cur), when = r.stale ? 'last reported ' + r.period_label : dates(r.period_label);
+  // the period shows under a value only when it differs from the heading's ("FY2026, as filed"): a stale figure,
+  // a trailing twelve months, a cover date (launch pass, PM 17 Dec); every value keeps its link to the filing
+  function row(r, cur, head) {
+    var v = fmt(r, cur), when = r.stale ? 'last reported ' + r.period_label : r.period_label && r.period_label === head ? '' : dates(r.period_label);
     var title = (r.derived ? 'Derived' + (r.formula ? ': ' + r.formula : '') + '. ' : '') + (r.form ? r.form + ' filed ' + day(r.filed_date) : '');
     var fig = r.source_url && ARCHIVE.test(r.source_url) ? el('a', { class: 'ks-v', href: r.source_url, target: '_blank', rel: 'noopener', title: title, text: v }) : el('span', { class: 'ks-v', title: title, text: v });
     return el('div', { class: 'ks-r' + (r.stale ? ' ks-stale' : ''), 'data-f': r.field }, [
       el('dt', {}, [r.label.charAt(0).toUpperCase() + r.label.slice(1), r.derived ? el('span', { class: 'ks-d', title: r.formula || 'Derived', text: ' d' }) : null]),
-      el('dd', {}, [fig, r.yoy_pct != null ? el('span', { class: 'ks-y', text: (r.yoy_pct > 0 ? '+' : r.yoy_pct < 0 ? '−' : '') + Math.abs(r.yoy_pct).toFixed(1) + '%' }) : null, el('span', { class: 'ks-p', text: when })])
+      el('dd', {}, [fig, r.yoy_pct != null ? el('span', { class: 'ks-y', text: (r.yoy_pct > 0 ? '+' : r.yoy_pct < 0 ? '−' : '') + Math.abs(r.yoy_pct).toFixed(1) + '%' }) : null, when ? el('span', { class: 'ks-p', text: when }) : null])
     ]);
   }
   function mount(host, cik, o) {
@@ -49,7 +51,7 @@
       rows.forEach(function (x) { by[x.field] = x; });
       var cur = b.reporting_currency || 'USD', lfy = b.latest_fiscal_year || {};
       var groups = GROUPS.map(function (g) {
-        var rs = g[1].filter(function (f) { return by[f] && by[f].value != null; }).map(function (f) { return row(by[f], cur); });
+        var rs = g[1].filter(function (f) { return by[f] && by[f].value != null; }).map(function (f) { return row(by[f], cur, lfy.label); });
         return rs.length ? el('div', { class: 'ks-g' }, [el('h3', { text: g[0] }), el('dl', {}, rs)]) : null;
       });
       host.hidden = false;

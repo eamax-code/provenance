@@ -437,7 +437,10 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 .close-band { background: var(--field); color: var(--field-ink); border-radius: var(--radius); padding: clamp(32px, 6vw, 88px); display: grid; gap: 20px; justify-items: start; }
 .close-band h2 { color: var(--field-ink); }
 .close-band p { max-width: 52ch; color: var(--field-soft); }
-.close { padding-bottom: clamp(64px, 8vw, 120px); }
+/* the gap above the footer is one section gap at every width: the closing section adds no padding of its own and the
+   footer's margin is the section token (launch pass, PM 17 Dec; it was 216 px at 1440 from padding plus margin) */
+.close { padding-bottom: 0; }
+.site-foot { margin-top: var(--section); }
 </style>
 </head>
 <body>
@@ -831,7 +834,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       <figure class="drift" data-reveal style="--i:1"><div class="pic"><picture><source type="image/avif" srcset="/img/ask-the-librarian-600.avif 600w, /img/ask-the-librarian-900.avif 900w" sizes="(max-width: 900px) 100vw, 31vw"><source type="image/webp" srcset="/img/ask-the-librarian-600.webp 600w, /img/ask-the-librarian-900.webp 900w" sizes="(max-width: 900px) 100vw, 31vw"><img src="/img/ask-the-librarian.jpg" width="1200" height="900" alt="A blue guide card in a library card catalogue drawer: if you do not find here what you want, ask the librarian at the information desk." loading="lazy" decoding="async"></picture></div><figcaption>A guide card in the Indiana State Library catalogue.</figcaption></figure>
     </div>
     <div class="tiles">
-      <details name="faq" open><summary>Is this market data?<span class="plus" aria-hidden="true"></span></summary><p>No. There are no prices, quotes or trading signals anywhere in the product. It covers SEC filings and the financial figures companies report in them.</p></details>
+      <details name="faq" open><summary>Is this market data?<span class="plus" aria-hidden="true"></span></summary><p>No. There are no prices, quotes or trading signals anywhere in the product. It covers SEC filings, the financial figures companies report in them, and UK and EU listings.</p></details>
       <details name="faq"><summary>Where do the figures come from?<span class="plus" aria-hidden="true"></span></summary><p>From the XBRL financial data inside each company's 10-K and 10-Q filings. Every value keeps the filing's accession number and its XBRL tag, and links to the filing's page on sec.gov.</p></details>
       <details name="faq"><summary>How fresh is fresh?<span class="plus" aria-hidden="true"></span></summary><p>Watched companies are checked every five minutes by default. The freshness endpoint reports the last successful fetch and when the latest filing was processed, and it only gives a latency figure when the SEC provides an exact acceptance time to compare against.</p></details>
       <details name="faq"><summary>Which companies and metrics are covered?<span class="plus" aria-hidden="true"></span></summary><p>Every US company that files with the SEC: its filings, financial statements from us-gaap and IFRS (<span data-metric-count>every mapped</span> metric, plus ratios), 8-K events, insiders, 5% holders and IPO terms. The counts, the quality of each metric and the forms read are on <a href="/coverage/">Coverage</a>.</p></details>

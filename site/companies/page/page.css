@@ -39,6 +39,15 @@ cite { font-style: normal; font-size: 12px; vertical-align: super; }
 /* P2-9: one band per row */
 .co-sec table.fin .fin-name { background: var(--bg); box-shadow: 1px 0 0 var(--line); }
 /* P2-9: dividends columns under the statement's */
+/* launch pass (PM, 17 Dec): the dividends table sets its figures like the Financials table above it (proportional
+   figures, the same cell padding and row-label size), its notes stand clear of the table, and a row label that links
+   to its explanation is a 24 px target (WCAG 2.5.8) without changing the row height */
+.co-sec .dv-table { font-variant-numeric: normal; }
+.co-sec .dv-table th, .co-sec .dv-table td { padding: 9px 12px; }
+.co-sec .dv-table tbody th { font-size: inherit; color: var(--ink); }
+.co-sec .dv-table thead th { font-size: .8125rem; }
+.co-sec .dv > .tw + * { margin-top: 12px; }
+.co-sec .dv-table th[scope=row] a { display: inline-block; padding-block: 5px; margin-block: -5px; }
 @media (min-width: 761px) { .co-sec table.fin, .co-sec .dv-table { table-layout: fixed; width: 100%; } .co-sec table.fin tr > :first-child, .co-sec .dv-table tr > :first-child { width: 34%; } } /* a 24 px hit area for the citation markers (P2-12) */
 cite a { text-decoration: none; }
 /* figures link quietly; on hover marked, never in the marker's colour */
