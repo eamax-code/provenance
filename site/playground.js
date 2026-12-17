@@ -118,6 +118,7 @@
   $('pg-key').addEventListener('change', function () { loadPeriods(); });
   function keyNote() {
     var k = $('pg-key').value.trim();
+    $('pg-key').type = !k || k === 'demo' ? 'text' : 'password'; // a reader's own key is masked; the demo key is shown
     $('pg-key-note').textContent = k === 'demo' ? '' : (k ? 'Your key stays in this browser.' : 'No key: only public endpoints will work.');
     $('pg-use-demo').hidden = k === 'demo';
   }
@@ -238,10 +239,12 @@
   }
   function renderCode() {
     if (!current) return;
-    var u = buildUrl(), full = location.origin + u.path, key = $('pg-key').value.trim(), hdr = current.nokey || !key ? '' : key, code;
+    // a reader's own key never goes into the code shown (it is copied, shared and screenshotted): the public demo key
+    // as itself, any other as the environment variable it should live in (security, PM 18 Dec)
+    var u = buildUrl(), full = location.origin + u.path, key = $('pg-key').value.trim(), own = key && key !== 'demo', hdr = current.nokey || !key ? '' : own ? '$PROVENANCE_API_KEY' : key, code;
     if (lang === 'curl') code = 'curl -sS ' + (hdr ? '-H "X-API-Key: ' + hdr + '" ' : '') + '"' + full + '"';
-    else if (lang === 'python') code = 'import requests\n\nresp = requests.get(\n    "' + full + '",\n' + (hdr ? '    headers={"X-API-Key": "' + hdr + '"},\n' : '') + '    timeout=30,\n)\nresp.raise_for_status()\nprint(resp.json())';
-    else code = 'const resp = await fetch("' + full + '"' + (hdr ? ', {\n  headers: { "X-API-Key": "' + hdr + '" },\n}' : '') + ');\nconst data = await resp.json();\nconsole.log(data);';
+    else if (lang === 'python') code = (hdr && own ? 'import os\n' : '') + 'import requests\n\nresp = requests.get(\n    "' + full + '",\n' + (hdr ? '    headers={"X-API-Key": ' + (own ? 'os.environ["PROVENANCE_API_KEY"]' : '"' + hdr + '"') + '},\n' : '') + '    timeout=30,\n)\nresp.raise_for_status()\nprint(resp.json())';
+    else code = 'const resp = await fetch("' + full + '"' + (hdr ? ', {\n  headers: { "X-API-Key": ' + (own ? 'process.env.PROVENANCE_API_KEY' : '"' + hdr + '"') + ' },\n}' : '') + ');\nconst data = await resp.json();\nconsole.log(data);';
     $('pg-code').textContent = code;
     $('pg-send').disabled = u.missing.length > 0;
     if (u.missing.length) $('pg-hint').textContent = 'Required: ' + u.missing.join(', ');

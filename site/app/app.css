@@ -722,3 +722,5 @@ table.pr-table { min-width: 900px; }
 .tag-sus { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); margin-left: 6px; }
 .pr-excl { margin: 4px 0 8px; font-size: .88rem; color: var(--warn); } .pr-excl .linkish { font-size: inherit; }
 .pr-f input.pr-wide { max-width: none; width: 15.5em; }
+/* a tab row that scrolls sideways fades its right edge while more lies past it (app.js scrollCue; PM, 18 Dec) */
+.sx-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }

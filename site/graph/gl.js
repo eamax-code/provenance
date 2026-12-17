@@ -170,8 +170,10 @@ export function mount(host, o) {
     const px = (p, r) => { const c = proj(p), e = proj([p[0] + r, p[1], p[2]]); return c && e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 6; };
     const disc = (p, r) => { const c = proj(p), q = px(p, r); if (c) placed.push([c[0] - q, c[1] - q, c[0] + q, c[1] + q]); };
     for (const a of aggs) disc(at(a.id), (a.fam === open ? 1.1 : hubR(a)) * hubK(a));
-    for (const n of nodes) if (n.id !== center) disc(at(n.id), scale(n) * 0.95); // and the members: a name sits on no node
-    if (center && nodes.some((n) => n.id === center)) disc(at(center), 1.6);
+    // a selected node's halo reaches 1.5 of its scale (scale 1.35 × the ring's outer 1.1): a name clears the halo too
+    const reach = (n) => scale(n) * (n.id === sel ? 1.5 : 0.95);
+    for (const n of nodes) if (n.id !== center) disc(at(n.id), reach(n)); // and the members: a name sits on no node
+    const cn = center && nodes.find((n) => n.id === center); if (cn) disc(at(center), Math.max(1.6, reach(cn)));
     const want = new Map(), cpt = proj([0, 0, 0]) || [w / 2, h / 2];
     const out = (pt, k) => { const dx = pt[0] - cpt[0], dy = pt[1] - cpt[1], m = Math.hypot(dx, dy) || 1; return [k * dx / m, k * dy / m]; };
     const node = (id, must) => {
@@ -181,7 +183,7 @@ export function mount(host, o) {
       const full = id === sel || (hover && hover.id === id) || busyIds.has(id), text = short(n.label, full) + (busyIds.has(id) ? ' · loading…' : '');
       span.className = 'gx-label' + (id === sel ? ' is-sel' : '') + (id === center ? ' is-centre' : ''); if (span.textContent !== text) span.textContent = text; span.style.opacity = route && !route.nodes.includes(id) ? 0.4 : 1;
       // the open family's names on the outer side of its arcs, along the ray from the centre
-      if (put(span, pt[0], pt[1], measure(span), must, id !== center && (rg[id] || {}).ring === open ? out(pt, 1) : pt[0] < w / 2 ? 'left' : 'right', px(at(id), scale(n) * 0.95) + 4)) want.set(id, span);
+      if (put(span, pt[0], pt[1], measure(span), must, id !== center && (rg[id] || {}).ring === open ? out(pt, 1) : pt[0] < w / 2 ? 'left' : 'right', px(at(id), reach(n)) + 4)) want.set(id, span);
     };
     // the families: a button each ("Holders · 53") just outside its hub; the open one's on its header, at the head of
     // its arc, saying how many are drawn

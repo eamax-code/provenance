@@ -82,7 +82,7 @@
   function loadKeys() {
     var box = $('con-keys'); box.innerHTML = '';
     api('/v1/developer/api-keys').then(function (res) {
-      var tbl = el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { text: 'Prefix' }), el('th', { text: 'Label' }), el('th', { text: 'Plan' }), el('th', { text: 'Created' }), el('th', { text: 'Last used' }), el('th', { text: 'Status' }), el('th', { text: '' })])])]);
+      var tbl = el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { text: 'Key id' }), el('th', { text: 'Label' }), el('th', { text: 'Plan' }), el('th', { text: 'Created' }), el('th', { text: 'Last used' }), el('th', { text: 'Status' }), el('th', { text: '' })])])]);
       var tb = el('tbody');
       res.body.data.forEach(function (k) {
         var action = el('td');
@@ -90,11 +90,11 @@
           var btn = el('button', { class: 'btn small danger', type: 'button', text: 'Revoke' });
           btn.addEventListener('click', function () {
             if (btn.getAttribute('data-armed') !== '1') { btn.setAttribute('data-armed', '1'); btn.textContent = 'Confirm revoke'; setTimeout(function () { btn.removeAttribute('data-armed'); btn.textContent = 'Revoke'; }, 4000); return; }
-            api('/v1/developer/api-keys/' + k.id, { method: 'DELETE' }).then(function () { toast('Key ' + k.key_prefix + '… revoked.', 'ok'); loadKeys(); });
+            api('/v1/developer/api-keys/' + k.id, { method: 'DELETE' }).then(function () { toast('Key ' + (k.label ? k.label + ' (' + String(k.id).slice(0, 8) + ')' : String(k.id).slice(0, 8)) + ' revoked.', 'ok'); loadKeys(); });
           });
           action.appendChild(btn);
         }
-        tb.appendChild(el('tr', {}, [el('td', { class: 'mono', text: k.key_prefix + '…' }), el('td', { text: k.label || '—' }), el('td', { text: k.plan }), el('td', { class: 'mono', text: fmtTs(k.created_at) }), el('td', { class: 'mono', text: fmtTs(k.last_used_at) }), el('td', {}, [el('span', { class: 'badge ' + (k.is_active ? 'ok' : 'failed'), text: k.is_active ? 'active' : 'revoked ' + fmtTs(k.revoked_at) })]), action]));
+        tb.appendChild(el('tr', {}, [el('td', { class: 'mono', text: String(k.id).slice(0, 8) }), el('td', { text: k.label || '—' }), el('td', { text: k.plan }), el('td', { class: 'mono', text: fmtTs(k.created_at) }), el('td', { class: 'mono', text: fmtTs(k.last_used_at) }), el('td', {}, [el('span', { class: 'badge ' + (k.is_active ? 'ok' : 'failed'), text: k.is_active ? 'active' : 'revoked ' + fmtTs(k.revoked_at) })]), action]));
       });
       tbl.appendChild(tb); box.appendChild(el('div', { class: 'table-wrap' }, [tbl]));
       box.appendChild(el('p', { class: 'muted small', text: 'Keys are listed for every key sharing your owner email. New keys are issued by an operator; revoking the key you are using signs you out.' }));

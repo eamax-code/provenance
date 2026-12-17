@@ -91,9 +91,12 @@
   function setKey(key) {
     state.key = key; storage(false, key);
     $('gate').hidden = true; $('signout').hidden = false;
-    $('key-pill').classList.add('on'); $('key-label').textContent = key.slice(0, 17) + '…';
+    // no character of the key is ever shown, not even its prefix: the key's label if it has one, else "Key connected"
+    // (security, PM 18 Dec; the profile carries no key id to show instead)
+    $('key-pill').classList.add('on'); $('key-label').textContent = 'Key connected'; $('key-input').value = '';
     window.Shell.syncTheme(key).then(function (p) {
-      if (p) $('profile-who').textContent = (p.label || p.key_prefix) + ' · ' + p.plan + ' plan';
+      if (p && p.label) $('key-label').textContent = p.label;
+      if (p) $('profile-who').textContent = (p.label || 'Key connected') + ' · ' + p.plan + ' plan';
     });
     showView(state.view);
   }
@@ -338,6 +341,21 @@
       var notes = $('fresh-notes'); notes.innerHTML = ''; d.notes.forEach(function (n) { notes.appendChild(el('li', { text: n })); });
     });
   }
+
+  /* ---- a row of tabs wider than the screen scrolls sideways; while more lies past its right edge the row carries
+     sx-r, which fades that edge, so a cut name reads as "scrolls on" (the views, the tab row, the Ownership sections;
+     PM, 18 Dec, as the company page's tables) ---- */
+  (function scrollCue() {
+    var SEL = 'nav.views, #ws-tabs, nav.own-nav', pend = 0;
+    function cue(t) { t.classList.toggle('sx-r', t.scrollWidth - t.clientWidth - t.scrollLeft > 1); }
+    function scan() {
+      pend = 0;
+      document.querySelectorAll(SEL).forEach(function (t) { if (!t.prvCue) { t.prvCue = 1; t.addEventListener('scroll', function () { cue(t); }, { passive: true }); } cue(t); });
+    }
+    var later = function () { if (!pend) pend = requestAnimationFrame(scan); };
+    new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', later); scan();
+  })();
 
   /* ---- boot ---- */
   var saved = storage(true);

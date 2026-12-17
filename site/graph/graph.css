@@ -125,6 +125,8 @@
   /* a compact bar, so the graph shows above the sheet: the field names go to screen readers, the placeholders say them */
   .gx { gap: 8px; } .gx-bar { gap: 8px; } .gx-h { font-size: 1.05rem; margin: 0; flex-basis: 100%; }
   .gx-find { flex-basis: 100%; max-width: none; } .gx-find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* the Kinds menu hangs from the controls' right edge, so it opens inside the screen (PM, 18 Dec) */
+  .gx-ctl { position: relative; } .gx-kinds { position: static; } .gx-kinds fieldset { left: auto; right: 0; max-width: calc(100vw - 32px); }
   .gx-ctl { gap: 6px 14px; } .gx-depth legend { float: left; margin-right: 6px; }
 }
 /* links and buttons: this page loads only the shell's stylesheet, so its own few are set here */

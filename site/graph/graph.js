@@ -180,7 +180,12 @@ async function load(replace) {
     // keyless, the API answers 404 for any node that is not a showcase company ("Only the showcase companies are
     // public"): that node exists, so say what a free key opens, never that nothing has that id (17 Dec)
     const keyless = !key() && (r.status === 403 || (r.status === 404 && /showcase/i.test(e.message || '')));
-    status(keyless ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund, security, venue or nonprofit, two steps out and paths.' : r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.');
+    const msg = keyless ? 'Without a key the graph covers the showcase companies, one step out. A free key opens any company, person, fund, security, venue or nonprofit, two steps out and paths.' : r.status === 404 ? 'Nothing with that id is in the data.' : r.status === 403 ? (e.message || 'This key cannot open that graph.') : r.status === 422 ? (e.message || 'That is not a node id.') : r.status === 429 ? 'Too many requests this minute. Try again in a moment.' : 'The graph could not load. Check the connection and try again.';
+    status(msg);
+    // nothing drawn yet (a first load): the panel says so too, instead of "Loading…", and keyless it offers two ways
+    // on, a showcase graph and a free key (launch pass, PM 18 Dec)
+    if (!G.nodes.size) fill($('gx-panel'), [el('h2', { id: 'gx-panel-h', text: keyless ? 'This needs a free key' : 'Nothing to show' }), el('p', { class: 'gx-facts', text: msg }),
+      keyless ? el('p', { class: 'gx-acts' }, [el('a', { class: 'btn small', href: '/graph/?node=company:0000320193', text: 'Open Apple’s graph' }), el('a', { class: 'btn small', href: '/account/', text: 'Get a free key' })]) : null]);
     return;
   }
   G.meta = r.b; G.route = null; merge(r.b, replace); G.cov = r.b.history ? r.b.coverage || {} : null; if (replace) G.at.clear(); setRange(rangeStart());
@@ -353,6 +358,8 @@ function panel() {
       !G.expanded.has(n.id) && n.id !== S.node ? el('button', { type: 'button', class: 'btn small', text: 'Expand', on: { click: () => expand(n.id) } }) : null,
       href ? el('a', { class: 'btn small', href, text: 'Open its page' }) : null]),
     el('p', { class: 'gx-count', text: es.length + ' connection' + (es.length === 1 ? '' : 's') + ' shown' + (S.as_of ? ' as of ' + day(S.as_of) : '') }),
+    // a US venue lists no classes by contract (graph.md, listed_on): say where they are (PM, 18 Dec)
+    n.kind === 'venue' && a.country === 'US' ? el('p', { class: 'gx-facts gx-usven', text: 'US listings are read per company from its 10-K and 10-Q covers; open a company to see its classes.' }) : null,
     ...sections,
     endedSection(n),
     es.length > 2 ? el('button', { type: 'button', class: 'linkish gx-all', text: 'All ' + es.length + ' connections', on: { click: () => { p.dataset.sheet = 'full'; const b = p.querySelector('.gx-handle'); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', SHEET_NAME.full); } } } }) : null]);

@@ -932,8 +932,9 @@
   function showProfile() {
     $('cx-connected').hidden = !state.connected; $('cx-key-form').hidden = state.connected;
     if (state.connected) {
-      $('cx-connected-name').textContent = state.profile ? (state.profile.label || state.profile.key_prefix) : 'Connected';
-      $('cx-connected-sub').textContent = state.key.slice(0, 14) + '…' + (state.profile ? ' · ' + state.profile.plan + ' plan' : '');
+      // no character of the key is shown, not even its prefix (security, PM 18 Dec)
+      $('cx-connected-name').textContent = state.profile && state.profile.label || 'Key connected';
+      $('cx-connected-sub').textContent = state.profile ? state.profile.plan + ' plan' : '';
     }
     $('cx-key-error').hidden = true; $('cx-key-input').value = '';
     if (!$('cx-key-modal').open) $('cx-key-modal').showModal();

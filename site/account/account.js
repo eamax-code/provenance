@@ -50,7 +50,7 @@
     }
     a.keys.forEach(function (k) {
       var tr = document.createElement('tr');
-      var cells = [k.key_prefix + '…', k.label || '—', PLAN[k.plan] || k.plan, day(k.created_at), k.last_used_at ? day(k.last_used_at) : 'never', k.is_active ? fmt(k.requests_this_month) : 'revoked ' + day(k.revoked_at)];
+      var cells = [keyId(k), k.label || '—', PLAN[k.plan] || k.plan, day(k.created_at), k.last_used_at ? day(k.last_used_at) : 'never', k.is_active ? fmt(k.requests_this_month) : 'revoked ' + day(k.revoked_at)];
       cells.forEach(function (text, i) {
         var td = document.createElement('td'); td.textContent = text;
         if (i === 0) td.className = 'mono';
@@ -61,7 +61,7 @@
       if (k.is_active) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'btn small danger'; b.textContent = 'Revoke';
-        b.setAttribute('aria-label', 'Revoke key ' + k.key_prefix + (k.label ? ' (' + k.label + ')' : ''));
+        b.setAttribute('aria-label', 'Revoke key ' + keyName(k));
         b.addEventListener('click', function () { revoke(k, b); });
         act.appendChild(b);
       }
@@ -132,12 +132,15 @@
       }).catch(function () { say('key-try-msg', 'Could not reach the API. Try the curl command instead.', 'err'); });
   });
 
+  // a key is named by its label and its id, never by any of its characters, not even its prefix (security, PM 18 Dec)
+  function keyId(k) { return String(k.id).slice(0, 8); }
+  function keyName(k) { return k.label ? k.label + ' (' + keyId(k) + ')' : keyId(k); }
   function revoke(k, btn) {
-    if (!confirm('Revoke ' + k.key_prefix + '…? Anything using it stops working at once.')) return;
+    if (!confirm('Revoke key ' + keyName(k) + '? Anything using it stops working at once.')) return;
     btn.disabled = true;
     api('DELETE', '/v1/account/keys/' + k.id).then(function (res) {
       if (!res.ok) { say('key-msg', errText(res), 'err'); btn.disabled = false; return; }
-      say('key-msg', 'Key ' + k.key_prefix + '… revoked.', 'ok');
+      say('key-msg', 'Key ' + keyName(k) + ' revoked.', 'ok');
       return load();
     });
   }
