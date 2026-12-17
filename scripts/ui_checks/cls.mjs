@@ -17,6 +17,12 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), site = join(here, '..', '..', 'site');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i === -1 ? d : args[i + 1]; };
+// an option this script does not know is refused, never ignored (PM, 17 Dec)
+for (let i = 0; i < args.length; i++) {
+  const n = args[i].replace(/^--/, '');
+  if (args[i].startsWith('--') && ['base', 'only', 'widths'].includes(n) && i + 1 < args.length && !args[i + 1].startsWith('--')) { i++; continue; }
+  console.error(`cls.mjs: unknown option or missing value: ${args[i]} (known: --base, --only, --widths, each with a value)`); process.exit(2);
+}
 const base = opt('base', process.env.UI_BASE || 'http://127.0.0.1:8771').replace(/\/$/, '');
 const widths = opt('widths', '1440,390').split(',').map(Number);
 const only = opt('only', '') ? new Set(opt('only').split(',')) : null;

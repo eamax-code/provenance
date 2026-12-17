@@ -37,6 +37,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i === -1 ? def : args[i + 1]; };
 const flag = (name) => args.includes('--' + name);
+// an option this script does not know is refused, never ignored (PM, 17 Dec: an older checkout without --rpm, or a
+// typo such as --rmp, ran a production audit unpaced without a word)
+{ const VALUED = ['base', 'only', 'widths', 'out', 'rpm'], FLAGS = ['json'];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i], n = a.replace(/^--/, '');
+    if (VALUED.includes(n) && a.startsWith('--')) { if (i + 1 >= args.length || args[i + 1].startsWith('--')) { console.error(`check.mjs: ${a} needs a value`); process.exit(2); } i++; continue; }
+    if (FLAGS.includes(n) && a.startsWith('--')) continue;
+    console.error(`check.mjs: unknown option ${a} (known: ${VALUED.map((v) => '--' + v).concat(FLAGS.map((f) => '--' + f)).join(', ')})`); process.exit(2);
+  } }
 const config = JSON.parse(readFileSync(join(here, 'pages.json'), 'utf8'));
 const base = (opt('base', process.env.UI_BASE || 'http://127.0.0.1:8771')).replace(/\/$/, '');
 const widths = opt('widths', '') ? opt('widths').split(',').map(Number) : config.widths;
@@ -47,6 +56,7 @@ const out = opt('out', '');
 // pre-DNS audit runs against production's own limits). Before each view, wait while a class's requests in the last
 // 60 s plus the most it has needed in one view so far would pass its budget. Off by default.
 const RPM = Object.fromEntries((opt('rpm', '') || '').split(',').filter(Boolean).map((kv) => kv.split('=')).map(([k, v]) => [k.trim(), +v]));
+for (const [k, v] of Object.entries(RPM)) if (!['public', 'stats', 'demo', 'keyed', 'other'].includes(k) || !(v > 0)) { console.error(`check.mjs: --rpm ${k}=${v}: classes are public, stats, demo, keyed and other, each a number above 0`); process.exit(2); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CHROME = [
