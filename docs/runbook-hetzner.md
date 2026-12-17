@@ -308,11 +308,13 @@ needs the public address, so it comes in section 8.
    1.7), and read `dc logs --since 10m app | grep -i smtp`.
 5. **The full UI audit and the CLS pass, through the tunnel (OWNER's computer: Node 22 or later,
    and Chrome).** Every page the site has, at production's own per-minute limits, before anyone
-   else can reach it. A full audit sends about 987 public, 788 stats, 1,709 demo and 2 keyed API
+   else can reach it. A full audit sends about 989 public, 793 stats, 1,255 demo and 6 keyed API
    requests, all from one address through the tunnel. `check.mjs --rpm` paces them under the
-   per-minute limits (public 60, stats 120, demo 60); no pacing fits 1,709 demo requests into the
-   demo key's 1,500 a day, so that one cap is raised for the audit and put back after it (PM,
-   15 Dec). The audit takes about 40 to 60 minutes; the CLS pass, 44 pages, a few more.
+   per-minute limits (public 60, stats 120, demo 60). 1,255 demo requests fit the demo key's
+   1,500 a day only once: a second run the same day, after a failed one, would not, so that one
+   cap is raised for the audit window and put back after it (PM, 15 and 17 Dec). The audit takes
+   about 40 to 60 minutes (43 in the staging rehearsal of 17 Dec); the CLS pass, 44 pages, about
+   5 more.
    1. On the server, raise the demo daily cap for the audit only:
 
       ```bash
@@ -355,17 +357,18 @@ needs the public address, so it comes in section 8.
 
       ```bash
       cd /tmp/prv-audit
+      LOG=~/prv-ui-audit-$(date +%F).log; CLS=~/prv-cls-$(date +%F).log; echo "$LOG"
       node scripts/ui_checks/check.mjs --base http://localhost:8000 --rpm "public=50,stats=100,demo=50" \
-        > ~/prv-ui-audit-$(date +%F).log 2>&1
-      tail -3 ~/prv-ui-audit-$(date +%F).log
+        > "$LOG" 2>&1
+      tail -3 "$LOG"
       sleep 60
-      node scripts/ui_checks/cls.mjs --base http://localhost:8000 > ~/prv-cls-$(date +%F).log 2>&1
-      tail -1 ~/prv-cls-$(date +%F).log
+      node scripts/ui_checks/cls.mjs --base http://localhost:8000 > "$CLS" 2>&1
+      tail -1 "$CLS"
       ```
 
-      The audit prints nothing on screen while it runs (40 to 60 minutes); to watch it, run
-      `tail -f ~/prv-ui-audit-$(date +%F).log` in a second window. A line per page view appears as
-      it goes.
+      The names are set once, so a run that crosses midnight keeps one file. The audit prints
+      nothing on screen while it runs (40 to 60 minutes); to watch it, run `tail -f` on the file the
+      first line printed, in a second window. A line per page view appears as it goes.
 
       The audit's last line must read `N page views, 0 failure(s). 7 skipped: chat is off on this
       server. 429 retries: 0.`, with no "skipped for want of the ui test key"; the line above it
