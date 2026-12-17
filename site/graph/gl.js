@@ -309,27 +309,43 @@ export function mount(host, o) {
     return {};
   }
 
-  /* controls: drag to turn, wheel or pinch to zoom, click to select or to open a family */
-  const ptrs = new Map(); let downAt = null, pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; });
-  canvas.addEventListener('pointermove', (e) => {
+  /* controls: drag to turn, wheel or pinch to zoom, click to select or to open a family. Pointers are read on the
+     host, so a finger that lands on a family's name (a button over the canvas) still counts toward a drag or a pinch
+     (a pinch begun on one was lost: PM, 18 Dec); a mouse on a name stays a plain click. A name's pointer is never
+     captured and never picks; once it has moved or joined a pinch, the click it would end in is swallowed. */
+  const ptrs = new Map(); let downAt = null, pinch = 0, swallow = false, swallowAt = 0, nameDown = null;
+  const onName = (e) => e.target !== canvas && e.pointerType !== 'mouse' && e.target.closest && e.target.closest('.gx-labels button');
+  host.addEventListener('pointerdown', (e) => {
+    const name = onName(e); if (e.target !== canvas && !name) return;
+    if (!ptrs.size) { swallow = false; nameDown = null; } // a new gesture
+    if (!name) { try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* a pointer the browser no longer tracks */ } } else nameDown = [e.clientX, e.clientY];
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    downAt = name || ptrs.size > 1 ? null : [e.clientX, e.clientY]; // a second finger makes it a pinch, never a tap
+    if (ptrs.size > 1 && nameDown) swallow = true;
+  });
+  host.addEventListener('pointermove', (e) => {
     if (ptrs.has(e.pointerId)) {
       const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (nameDown && Math.hypot(e.clientX - nameDown[0], e.clientY - nameDown[1]) >= 5) swallow = true;
       if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) view.tr = Math.max(12, Math.min(400, view.tr * pinch / d)); pinch = d; }
       else { view.tt -= dx * 0.006; view.tp = Math.max(0.05, Math.min(1.1, view.tp - dy * 0.006)); }
       touch(); kick(); return;
     }
+    if (e.target !== canvas) return;
     const h = pick(e), n = h.node || null;
     if ((n && n.id) !== (hover && hover.id)) { hover = n; kick(); }
     canvas.style.cursor = n || h.family ? 'pointer' : 'grab';
     const r = canvas.getBoundingClientRect(); o.onHoverEdge(n ? null : h.edge || null, e.clientX - r.left, e.clientY - r.top);
   });
   const up = (e) => {
-    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0; if (!ptrs.size) { nameDown = null; swallowAt = performance.now(); }
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { const h = pick(e); if (h.node) o.onPick(h.node.id); else if (h.family) o.onFamily(h.family); }
     downAt = null;
   };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = 0; downAt = null; });
+  host.addEventListener('pointerup', up); host.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = 0; downAt = null; if (!ptrs.size) nameDown = null; });
+  // only the click that ends that gesture (within half a second); a keyboard Enter or Space on a name is never swallowed
+  host.addEventListener('click', (e) => { if (swallow && performance.now() - swallowAt < 500 && e.target.closest && e.target.closest('.gx-labels button')) { e.preventDefault(); e.stopPropagation(); } swallow = false; }, true);
   canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; kick(); } o.onHoverEdge(null); });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); touch(); view.tr = Math.max(12, Math.min(400, view.tr * (1 + Math.sign(e.deltaY) * 0.1))); kick(); }, { passive: false });
   canvas.addEventListener('keydown', (e) => {
