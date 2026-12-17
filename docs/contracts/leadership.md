@@ -38,7 +38,10 @@ of the 40 showcase companies, difference 0).
 
 `current_leadership.ceo`, `.cfo`, `.chair`: from roles in force only. The CEO and CFO are the
 officers whose Form 3/4/5 officer title names the role; the chair is an officer or director whose
-officer title or other text ("Chairman of the Board") names it. When more than one person in force
+officer title or other text ("Chairman of the Board") names it. A title naming the role for a
+business unit or another entity does not ("CEO CIB", "CFO, Consumer Banking", "Chairman of Fund";
+K-02c, 18 Dec): the words after the role must be another title, the board, or the issuer's own name
+or ticker ("Chairman & CEO", "President and CEO of NCLH"). When more than one person in force
 has the title, the one whose filing showing it is the most recent wins. `basis` is always
 "Form 3/4/5"; `since` is the first filing showing the title, `filing_date` and `source_url` the
 latest. An 8-K appointment is news (`people[].events`) until the appointee's Form 3 is filed.

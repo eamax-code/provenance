@@ -147,3 +147,17 @@ def test_the_company_page_insiders_list_and_graph_agree_on_roles_in_force(client
     assert {i["owner_cik"] for i in listed} == {o for o, _ in page}
     assert {"0000009501", "0000009502"}.isdisjoint({i["owner_cik"] for i in listed})
     assert "0000009503" in {i["owner_cik"] for i in listed}
+
+
+def test_a_segment_ceo_filing_after_the_company_ceo_is_not_the_ceo(db):
+    # K-02c step 1 (PM, 17 Dec), JPMorgan's shape: the company CEO "Chairman & CEO"; a segment head
+    # "Co-President; CEO CIB" files later (both after the fixture's officers). The CEO is the
+    # company's, and the chair stays the same person
+    _filing(db, "0000009501", "DIMON JAMES", TODAY - timedelta(days=2), title="Chairman & CEO",
+            director=True)  # fmt: skip
+    _filing(db, "0000009502", "PETNO DOUGLAS B", TODAY,
+            title="Co-President; CEO CIB", n=2)  # fmt: skip
+    db.commit()
+    out, _ = _people(db)
+    assert out["current_leadership"]["ceo"]["name"] == "James Dimon"
+    assert out["current_leadership"]["chair"]["name"] == "James Dimon"

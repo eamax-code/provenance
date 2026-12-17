@@ -31,6 +31,73 @@ ROLES = {
         re.I,
     ),
 }
+# K-02c step 1 (PM, 17 Dec): a title naming the role for a business unit or another entity ("CEO
+# CIB", "CFO, Consumer Banking", "Chairman of Fund") does not name the company's holder; the words
+# after the role decide. Built from the distinct Form 3/4/5 titles (18 Dec, census B left out).
+_TITLE_WORDS = {
+    "president", "pres", "ceo", "cfo", "coo", "cao", "cto", "cio", "clo", "cco", "pfo", "pao",
+    "chief", "officer", "chairman", "chair", "chairwoman", "chairperson", "vice", "vp", "svp",
+    "evp", "sevp", "treasurer", "treas", "secretary", "secty", "sec", "corporate", "director",
+    "dir", "founder", "co", "member", "principal", "controller", "general", "counsel", "gc",
+    "interim", "acting", "executive", "exec", "senior", "sr", "managing", "partner", "trustee",
+}  # fmt: skip
+_GENERIC = {"the", "company", "corporation", "corp", "inc", "incorporated", "holdings", "holding",
+            "group", "co", "ltd", "plc", "llc", "lp", "sa", "nv", "ag"}  # fmt: skip
+_BOARD = re.compile(r"(?:the\s+)?(?:board|bod\b|bd\b|boar\b)", re.I)
+_SEP = re.compile(r"(?:[,&/;:+-]|and\b)\s*", re.I)
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w]
+
+
+def _own(qualifier: str, own: set[str]) -> bool:
+    """The qualifier names the issuer itself ("CEO NBT Bancorp", "CEO of NCLH"): every word of its
+    first part is the issuer's name, ticker or a corporate word."""
+    first = _SEP.split(qualifier, maxsplit=1)[0]
+    ws = [w for w in _words(first) if w != "the"]
+    return bool(ws) and all(w in own or w in _GENERIC for w in ws)
+
+
+def _qualified(tail: str, own: set[str]) -> bool:
+    tail = re.sub(r"^\((?:ceo|cfo|pfo)\)", "", tail.strip(" .*"), flags=re.I).strip(" .*")
+    if not tail:
+        return False
+    of = re.match(r"(?:of|for)\s+(.*)", tail, re.I)
+    if of:
+        return not (_BOARD.match(of.group(1)) or _own(of.group(1), own))
+    sep = _SEP.match(tail)
+    rest = tail[sep.end() :] if sep else tail
+    if not rest:
+        return False
+    first = _words(rest)[:1]
+    return not ((first and first[0] in _TITLE_WORDS) or _BOARD.match(rest) or _own(rest, own))
+
+
+def names_role(role: str, title: str, own: set[str]) -> bool:
+    """The title names the company's holder of the role: some mention of it is not qualified by a
+    unit or another entity. `own` is the issuer's name words and tickers (lower case)."""
+    for m in ROLES[role].finditer(title):
+        tail = title[m.end() :]
+        if role != "chair" and m.group(0).lower().startswith(("chief", "principal")):
+            # "Officer", or a truncated "Off.", "Ofcr", "Office"
+            tail = re.sub(r"^\s*o[a-z]*\.?(?=$|[\s,&/;(*])", "", tail, flags=re.I)
+        if not _qualified(tail, own):
+            return True
+    return False
+
+
+def own_words(db: Session, cik: str) -> set[str]:
+    """The issuer's name words and ticker, for names_role."""
+    from app.db.models import Company
+
+    co = db.scalar(select(Company).where(Company.cik == cik))
+    if co is None:
+        return set()
+    names = " ".join(n for n in (co.legal_name, co.registrant_name) if n)
+    return set(_words(names)) | set(_words(co.ticker or ""))
+
+
 _SUFFIX = {"jr", "sr", "ii", "iii", "iv", "md", "phd", "esq", "cpa"}
 _DATE = re.compile(r"([A-Z][a-z]+ \d{1,2}, \d{4})")
 PEOPLE_MAX = 12
@@ -292,11 +359,11 @@ def mark_current(db: Session, cik: str, owners: list[dict], as_of: date | None =
         o["current"] = bool(entry and any(r["in_force"] for r in entry["roles"]))
 
 
-def _pick(cik: str, rif: dict, display: dict, pattern, chair: bool) -> dict | None:
+def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict | None:
     """The person in force whose filing showing the title is the most recent (PM, 11 Dec: an old
     CEO whose departure end is off and a new CEO's Form 3, the new one wins). A single value:
     co-holders are a known limitation of the shape."""
-    best = None
+    best, chair = None, role == "chair"
     for owner, entry in rif.items():
         live = {r["flag"] for r in entry["roles"] if r["in_force"]}
         flags = ("is_officer", "is_director") if chair else ("is_officer",)
@@ -305,7 +372,8 @@ def _pick(cik: str, rif: dict, display: dict, pattern, chair: bool) -> dict | No
         fields = _CHAIR_FIELDS if chair else ("officer_title",)
         hits = [(r, t) for r in entry["rows"] if any(getattr(r, f, False) for f in flags)
                 for t in [next((getattr(r, f) for f in fields
-                                if getattr(r, f, None) and pattern.search(getattr(r, f))), None)]
+                                if getattr(r, f, None) and names_role(role, getattr(r, f), own)),
+                               None)]
                 if t]  # fmt: skip
         if not hits:
             continue
@@ -369,6 +437,6 @@ def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = Non
             } for e in reversed(events)],
         })  # fmt: skip
     people.sort(key=lambda p: p["events"][0]["filing_date"] or "", reverse=True)
-    current = {role: _pick(cik, rif, display, pattern, role == "chair")
-               for role, pattern in ROLES.items()}  # fmt: skip
+    own = own_words(db, cik)
+    current = {role: _pick(cik, rif, display, role, own) for role in ROLES}
     return {"current_leadership": current, "people": people[:PEOPLE_MAX]}
