@@ -1,0 +1,78 @@
+"""scripts/p3final_dump.py (PM, 18 Dec): P3-final, the trimmed dump production starts from,
+taken from a checkout. Its trim (the tables dumped schema-only: production starts them empty) and
+its refusals are checked without a database: the dry run plans, and runs nothing."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from app.db.models import Base
+
+sys.path.insert(0, "scripts")
+p3 = importlib.import_module("p3final_dump")
+
+# the 18 tables the 14 Dec rehearsal dumped schema-only (its manifest's schema_only_tables)
+REHEARSAL = {
+    "account_sessions", "accounts", "api_keys", "api_usage", "audit_events", "chat_messages",
+    "chat_sessions", "company_watches", "data_quality_snapshots", "ingestion_runs", "key_requests",
+    "listing_watches", "notification_deliveries", "rate_limit_counters", "sign_in_tokens",
+    "type_watches", "watchlist_companies", "watchlists",
+}  # fmt: skip
+
+
+def test_the_trim_is_the_18_schema_only_tables_and_each_is_a_table():
+    assert set(p3.SCHEMA_ONLY) == REHEARSAL and len(p3.SCHEMA_ONLY) == 18
+    assert set(p3.SCHEMA_ONLY) <= set(Base.metadata.tables)
+
+
+def test_every_table_holding_users_data_is_trimmed():
+    # a table that points at a key or an account holds a user's data: production starts it empty
+    linked = {name for name, table in Base.metadata.tables.items()
+              for column in table.columns for fk in column.foreign_keys
+              if fk.column.table.name in ("api_keys", "accounts")}  # fmt: skip
+    assert linked | {"api_keys", "accounts"} <= set(p3.SCHEMA_ONLY)
+
+
+def test_it_refuses_an_existing_folder_and_a_disk_under_the_floor(tmp_path):
+    out = tmp_path / "p3final-x"
+    assert p3.refusal(str(out), free=25 * 1024**3) is None
+    assert "under 20 GB" in p3.refusal(str(out), free=19 * 1024**3)
+    out.mkdir()
+    assert "exists" in p3.refusal(str(out), free=25 * 1024**3)
+
+
+def test_a_dry_run_plans_and_runs_nothing(tmp_path, monkeypatch, capsys):
+    def no_process(*a, **k):
+        raise AssertionError("a dry run must not start a process")
+
+    monkeypatch.setattr(p3.subprocess, "Popen", no_process)
+    monkeypatch.setattr(p3.subprocess, "run", no_process)
+    monkeypatch.setattr(p3.shutil, "disk_usage", lambda path: SimpleNamespace(free=30 * 1024**3))
+    out = tmp_path / "p3final-y"
+    assert p3.main(["--dry-run", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "schema-only" in printed and "api_keys" in printed
+    assert not out.exists()
+
+
+def test_a_run_below_the_floor_stops_before_any_work(tmp_path, monkeypatch, capsys):
+    def no_process(*a, **k):
+        raise AssertionError("a refused run must not start a process")
+
+    monkeypatch.setattr(p3.subprocess, "Popen", no_process)
+    monkeypatch.setattr(p3.subprocess, "run", no_process)
+    monkeypatch.setattr(p3.shutil, "disk_usage", lambda path: SimpleNamespace(free=5 * 1024**3))
+    out = tmp_path / "p3final-z"
+    assert p3.main([str(out)]) == 2
+    assert "under 20 GB" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("hhmm,inside", [("03:44", False), ("03:45", True), ("04:14", True),
+                                         ("04:15", False)])  # fmt: skip
+def test_the_nightly_window_is_kept_clear(hhmm, inside):
+    assert p3.in_nightly_window(hhmm) is inside

@@ -36,3 +36,32 @@ person's later forms no longer mark them an officer). A new draw, one round.
 
 **Also open:** load_insider_filing_text.py deletes every row before loading; a quarter's filings that
 arrive only through the data set (never read live) get no texts unless that script runs.
+
+## Attempt 2 (F1' + F3 + F4, no F2; 18 Dec): held: census A 0/5 PASS, census B 2/30 FAIL (limit 1)
+Parked: provenance-review/2026-12-10/k02c/a2/freeze/ (SHA256SUMS):
+    4bf836dd09106a9e26e2cc3a171bb02d0c90866fd7fc4089362f3ce1d6633ee5  a2_tracked.diff
+    10ba1f363c2d74739eab53ad8033b7ece6900d988d0917ccbbfdfec6f59f3c5e  leadership.py
+    3c024221485e517d2383d92ca626ca57f2a2130853a8cf5667e5c7996e3915b6  test_leadership_a2.py
+plus a2/park_extra.diff (contract text and unit tests). Records: a2/gate_rules.md, census_N.md,
+census_a_result.md, census_result.md.
+- Filling was right 33 of 35 read (A 5/5: Caterpillar chair, ACI chair, Berkshire CEO Abel via F4,
+  Berkshire CFO, Baidu chair; B 28/30). F4 never emptied a slot (0 of 386).
+- W1, Freedom Holding: "Chairman of the Board of Freedom Finance Global PLC" (a subsidiary) passes
+  step 1's unit rule, which takes "of the board" as company-level whatever follows. A fix to
+  names_role, independent of F1': after "of the board", "of <an entity not the issuer>" is a unit.
+- W2, Antero: Rady's 2025 remarks title "Chairman of the Board, CEO & President"; he is Chairman
+  Emeritus, Hardesty the chair (no chair title on Hardesty's forms). Only the departure path or a
+  successor's title can end it (ticket 29).
+- Display noise: "Exhibit List:", "*Ms", a remarks sentence as the title.
+
+## Attempt 3 (final pre-launch; W1 + F1' for CEO/CFO + F3 + F4; 18 Dec): census A 0/4 PASS, census B 2/30 FAIL
+K-02c stops at step 1 (fe79ead) and its exception until after launch (PM). Parked: k02c/a3/freeze/
+(SHA256SUMS) and a3/park_extra.diff. Records: a3/gate_rules.md, census_N.md, census_a_result.md,
+census_result.md.
+- Census A, all right: Caterpillar chair Creed (F3), ACI chair Sanchez (F3), Berkshire CEO Abel (F4),
+  Berkshire CFO Chang (remarks).
+- Census B wrong, both departed CFOs whose old "See Remarks" titles F1' made readable: Pacific Oak
+  (Ragsdale, contract ended 11 Aug 2026) and New Mountain Private Credit Fund (Corbett, resigned 19 Mar
+  2026; interim CFO Holson). VistaOne unconfirmed.
+- After launch: the remarks reading needs the departure path (ticket 29) or a recency bound before it
+  can fill a slot; W1 (a subsidiary's board) is independent and could land alone with its own census.

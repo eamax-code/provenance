@@ -212,14 +212,16 @@ Never copy it off the server. If it is lost, it refills from SEC.
    immediately before deploy (PM, 18 Dec; checklist C.1). The 14 Dec dump
    (`p3final-2026-12-14T2300Z`) was a rehearsal; its numbers below are examples only.
    1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
-      owner's go. The local database's alembic must be the deployed commit's head
-      (`alembic heads` in a checkout of that commit). Take it clear of the local nightly dump (the
-      script stops itself at 03:45 local time, and when free disk falls under 20 GB), with
-      `DATABASE_URL` in the environment (never printed):
+      owner's go, from a checkout of the deployed commit. The local database's alembic must be
+      that commit's head (`alembic heads`). Take it clear of the local nightly dump (the script
+      refuses to start under 20 GB free, and stops itself at 03:45 local time or when free disk
+      falls under 20 GB), with `DATABASE_URL` in the environment (never printed) and
+      `P3_PG_CONTAINER` if the local Postgres container is not `provenance-local-pg`:
 
       ```bash
-      P3=provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
-      python3 provenance-review/2026-12-10/prod/p3final_dump.py "$P3" > "$P3.log"
+      P3=../provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
+      python3 scripts/p3final_dump.py --dry-run "$P3"   # the plan: free disk, the trim
+      python3 scripts/p3final_dump.py "$P3" > "$P3.log"
       ```
 
       About 8 minutes (453 s in the rehearsal). One repeatable-read snapshot: the row counts and
