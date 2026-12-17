@@ -388,6 +388,23 @@ async function view(page, theme, width) {
     await send('Runtime.evaluate', { expression: 'window.__uiSettledAt = performance.now()' }, sessionId).catch(() => {});
     // waitFor: content drawn late (a chart behind a lazy script) is audited once it is there, up to 8 s more
     if (page.waitFor) for (let t = 0; t < 32; t++) { const w = await send('Runtime.evaluate', { expression: page.waitFor, returnByValue: true }, sessionId).catch(() => null); if (w && w.result && w.result.value) break; await sleep(250); }
+    // reveal: a section that loads as the reader nears it (PM, 15 Dec) is scrolled into view, as a reader would, before
+    // it is audited: wait until it no longer holds its place (co-wait, ov-wait) and the page is quiet again, up to 8 s
+    if (page.reveal) {
+      await send('Runtime.evaluate', { expression: `(()=>{const e=document.querySelector(${JSON.stringify(page.reveal)});if(e)e.scrollIntoView({block:'start'})})()` }, sessionId).catch(() => {});
+      for (let t = 0, quiet = 0; t < 8000; t += 100) {
+        const w = await send('Runtime.evaluate', { returnByValue: true, expression: `(()=>{const e=document.querySelector(${JSON.stringify(page.reveal)});return !!e&&!e.classList.contains('co-wait')&&!e.classList.contains('ov-wait')})()` }, sessionId).catch(() => null);
+        quiet = w && w.result && w.result.value && !(await busy()) ? quiet + 100 : 0; if (quiet >= 300) break; await sleep(100);
+      }
+      // the section loaded at its own height, not its placeholder's: bring it into view again, as a reader's scroll would
+      // end, so what is audited is where a reader would be (the first scroll was to the placeholder), then settle
+      await send('Runtime.evaluate', { expression: `(()=>{const e=document.querySelector(${JSON.stringify(page.reveal)});if(e)e.scrollIntoView({block:'start'})})()` }, sessionId).catch(() => {});
+      for (let t = 0, quiet = 0; t < 2000; t += 100) { quiet = (await busy()) ? 0 : quiet + 100; if (quiet >= 200) break; await sleep(100); }
+      // loudly, never a silent pass on an empty section (PM, 17 Dec): loaded, shown and with a height
+      const ok = await send('Runtime.evaluate', { returnByValue: true, expression: `(()=>{const e=document.querySelector(${JSON.stringify(page.reveal)});if(!e)return 'no element';if(e.classList.contains('co-wait')||e.classList.contains('ov-wait'))return 'still waiting after 8 s';if(e.hidden||e.getBoundingClientRect().height<8)return 'empty or hidden';return ''})()` }, sessionId).catch(() => null);
+      const why = ok && ok.result ? ok.result.value : 'could not be read';
+      if (why) res0.push(`reveal: ${page.reveal} did not load (${why})`);
+    }
     const r = await send('Runtime.evaluate', { expression: `(${audit})()`, returnByValue: true }, sessionId);
     const res = r.result?.value || { fail: ['audit crashed: ' + (r.exceptionDetails?.exception?.description || '?')], warn: [] };
     res.fail.unshift(...res0);

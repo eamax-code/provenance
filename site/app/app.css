@@ -288,6 +288,7 @@ tr:last-child td { border-bottom: 0; } td.wrap { white-space: normal; }
 
 /* overview: the key picture on one screen */
 .ov-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-areas: "figs ev" "figs own" "val val" "chart seg" "peers peers"; }
+.ov-val.ov-wait { min-height: 320px; } /* the valuation holds its place until it loads (PM, 15 Dec) */
 .ov-figs { grid-area: figs; } .ov-val { grid-area: val; } .ov-ev { grid-area: ev; } .ov-own { grid-area: own; } .ov-chart { grid-area: chart; } .ov-seg { grid-area: seg; }
 .ov-grid > section { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; min-width: 0; display: grid; gap: 8px; align-content: start; }
 .ov-grid h3 { font-family: var(--font-body); font-size: .88rem; font-weight: 600; color: var(--muted); }

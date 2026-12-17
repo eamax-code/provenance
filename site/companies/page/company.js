@@ -33,7 +33,7 @@
   /* ---- the statements, events, filings and API panel (company-mid.js) load once the first screen is drawn ---- */
   var midP = null;
   function mid() { return midP || (midP = lazy('/companies/page/company-mid.js').catch(function (e) { midP = null; throw e; })); }
-  function middle(d) { mid().then(function () { if (data === d) { window.CompanyMid(d); anchor(); conn(d); } }).catch(function () {}); } // Connections waits for the sections above it, so "near the screen" means near
+  function middle(d) { mid().then(function () { if (data === d) { window.CompanyMid(d); anchor(); history(d); conn(d); funds(d); news(d); } }).catch(function () { history(d); funds(d); news(d); }); } // Connections waits for the sections above it, so "near the screen" means near
 
   /* ---- the lower sections load when they come near the screen (or after a short wait) ---- */
   var LOWER = ['segments', 'people', 'ownership', 'peers', 'identity'], lowerData = null, lowerLoading = false;
@@ -148,11 +148,27 @@
   // lazy sections (11b, UI-C)
   var lazy = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }, mods = {};
   function mod(src, run) { (mods[src] = mods[src] || (window.prvCsv ? Promise.resolve() : lazy('/csv.js')).then(function () { return lazy(src); })).then(run).then(function () { anchor(); }).catch(function () {}); }
+  // the sections below the fold load as the reader nears them (PM, 15 Dec: a first load sent 6 to 8 demo-key requests,
+  // so a keyless visitor met the 60-a-minute limit after a few pages). Until then a section holds its place (co-wait),
+  // so the page below does not jump. A deep link to it, the valuation's #price=, a print or brief view, or ?layout=
+  // load it at once; Print loads every waiting section first.
+  var waiting = [];
+  var eager = function (h) { var m = /^#([a-z][\w-]*)/.exec(location.hash), t = m && document.getElementById(m[1]); return /^#(print|brief)$/.test(location.hash) || /[?&]layout=/.test(location.search) || (h.id === 'value' && /^#price=/.test(location.hash)) || !!(t && (t === h || h.contains(t))); };
+  function near(h, go, margin) {
+    if (!h) return;
+    var once = function () { if (once.p) return once.p; var i = waiting.indexOf(once); if (i > -1) waiting.splice(i, 1); return (once.p = Promise.resolve().then(go).then(function () { h.classList.remove('co-wait'); }, function () { h.classList.remove('co-wait'); })); };
+    if (!window.IntersectionObserver || eager(h)) return once();
+    h.hidden = false; h.classList.add('co-wait'); waiting.push(once);
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); once(); } }, { rootMargin: (margin || 600) + 'px 0px' });
+    io.observe(h);
+  }
+  function loadWaiting() { return Promise.all(waiting.slice().map(function (f) { return f(); })); }
+  window.addEventListener('beforeprint', loadWaiting);
   function keystats(d) { if ($('keystats')) mod('/companies/page/keystats.js', function () { return window.prvKeyStats.mount($('keystats'), P.cik, { asOf: d.as_of }); }); }
-  function history(d) { mod('/companies/page/history.js', function () { return Promise.all(['earnings', 'shares'].map(function (k) { return $(k) && window.prvHistory[k]($(k), P.cik, { asOf: d.as_of }); })); }); }
+  function history(d) { ['earnings', 'shares'].forEach(function (k) { near($(k), function () { return new Promise(function (ok) { mod('/companies/page/history.js', function () { return Promise.resolve(data === d && $(k) && window.prvHistory[k]($(k), P.cik, { asOf: d.as_of })).then(ok, ok); }); }); }); }); }
   /* ---- financial statements ---- */
   // P-01b: value it at the reader's price, a shared module; the price stays in the browser (a shared link carries #price=)
-  function value(d) { var h = $('value'); lzs('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(P.cik, { asOf: d.as_of }).then(function (r) { if (data === d) V.mount(h, r, { cik: P.cik, level: 'h2', asOf: d.as_of, hash: location.hash, name: d.company.display_name }); }); }).catch(function () {}); }
+  function value(d) { var h = $('value'); near(h, function () { return lzs('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(P.cik, { asOf: d.as_of }).then(function (r) { if (data === d) { V.mount(h, r, { cik: P.cik, level: 'h2', asOf: d.as_of, hash: location.hash, name: d.company.display_name }); anchor(); } }); }).catch(function () {}); }); }
 
   // Q-05 fund holders, lazy near the screen
   // Connections (G-3): the graph's depth-1 families, its SVG view only, loaded when the section nears the screen
@@ -205,7 +221,7 @@
 
   function render(d) {
     P.cur = (d.company && d.company.reporting_currency) || 'USD';
-    header(d); story(d); keystats(d); value(d); history(d); middle(d); renderLower(d); funds(d); news(d);
+    header(d); story(d); keystats(d); value(d); middle(d); renderLower(d);
     $('asof').value = d.as_of || '';
     var picks = $('asof-picks'); picks.textContent = '';
     var ends = d.years.map(function (y) { return y; }).filter(function (y) { return y.period_end; });
@@ -224,11 +240,11 @@
 
   // P2-1: print is the report; the brief (lazy) exports what the page holds
   function brief() { if (data) (mods.brief = mods.brief || lazy('/companies/page/brief.js')).then(function () { window.prvBrief(data); }); }
-  $('print-btn').onclick = function () { mid().then(print, print); }; $('brief-btn').onclick = brief;
+  $('print-btn').onclick = function () { Promise.all([mid(), loadWaiting()]).then(print, print); }; $('brief-btn').onclick = brief;
   function head() { $('print-head').textContent = 'As filed, from SEC EDGAR. Printed ' + P.date(new Date().toLocaleDateString('en-CA')) + ' from ' + location.origin + '/companies/' + P.cik + (data && data.as_of ? ', as of ' + P.date(data.as_of) : '') + '.';
     [].forEach.call(document.querySelectorAll('td a[title], a.ks-v[title]'), pf); }
   addEventListener('beforeprint', head);
-  var NOTE = { '#print': ['Print this page for the report.', 'Print', function () { mid().then(print, print); }], '#brief': ['One HTML file: the key figures and latest events, each linked to its filing.', 'Download brief', brief] };
+  var NOTE = { '#print': ['Print this page for the report.', 'Print', function () { Promise.all([mid(), loadWaiting()]).then(print, print); }], '#brief': ['One HTML file: the key figures and latest events, each linked to its filing.', 'Download brief', brief] };
   function note() { var n = NOTE[location.hash], h = $('co-note'), b; h.hidden = !n; if (n) { b = el('button', { type: 'button', class: 'btn primary', text: n[1] }); b.onclick = n[2]; h.replaceChildren(n[0], b); } }
   addEventListener('hashchange', note);
 

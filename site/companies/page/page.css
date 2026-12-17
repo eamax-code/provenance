@@ -96,6 +96,7 @@ dialog.fv[open] { animation: fv-in .18s ease-out; }
   .fv-tab { white-space: nowrap; }
 }
 .co-sec { scroll-margin-top: 84px; } /* a deep link's section clears the sticky header */
+.co-sec.co-wait { min-height: 360px; } /* a lazy section holds its place until it loads (PM, 15 Dec) */
 #main { min-height: 100vh; } /* the footer starts below the fold, so drawing the page never moves it (CLS 0) */
 .co-inactive { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); } /* D-01: quiet, never an alarm */
 .co-inactive a { color: inherit; }

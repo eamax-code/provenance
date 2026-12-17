@@ -331,7 +331,12 @@
     ]);
     // P-01b: value it at the reader's price, from filed figures; nothing typed is sent
     var val = el('section', { class: 'ov-val val', hidden: 'hidden' }), vCik = S.cik;
-    lz('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(vCik, { asOf: S.as_of }).then(function (r) { if (S.cik === vCik && val.isConnected) V.mount(val, r, { cik: vCik, level: 'h3', asOf: S.as_of, hash: priceHash, name: (d.company || {}).display_name || orgName((d.company || {}).legal_name || '') }); }); }).catch(function () {});
+    // loaded as the reader nears it (PM, 15 Dec: the Explorer's first load sent 7 demo-key requests); a #price= link,
+    // or no IntersectionObserver, loads it at once. It holds its place meanwhile. It sits just below the first screen, and the What's new band above it fills after the
+    // observer starts, so it loads on entering the screen, not before: any margin let it load on arrival
+    var vGo = function () { val.classList.remove('ov-wait'); lz('/app/valuation.js', 'prvValuation').then(function (V) { return V.load(vCik, { asOf: S.as_of }).then(function (r) { if (S.cik === vCik && val.isConnected) V.mount(val, r, { cik: vCik, level: 'h3', asOf: S.as_of, hash: priceHash, name: (d.company || {}).display_name || orgName((d.company || {}).legal_name || '') }); }); }).catch(function () {}); };
+    if (!window.IntersectionObserver || /^#price=/.test(priceHash || '')) vGo();
+    else { val.hidden = false; val.classList.add('ov-wait'); var vIo = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { vIo.disconnect(); vGo(); } }, { rootMargin: '0px' }); setTimeout(function () { if (val.isConnected) vIo.observe(val); }, 0); }
   // P2-16 (docs/contracts/form25.md): what a Form 25 removed, the filing's own words and the classes it names. Only
   // common stock (or depositary shares) speaks to the shares; any other class says the filing does not name them
   var CLASS = { common: 'common stock', preferred: 'preferred stock', depositary: 'depositary shares', debt: 'debt', warrants: 'warrants', rights: 'rights', units: 'units', fund: 'fund shares' };

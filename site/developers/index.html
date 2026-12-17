@@ -181,7 +181,7 @@ data.forEach((f) =&gt; console.log(f.period_end, f.value, f.source_url));</code>
           </li>
           <li>
             <h3>Swap in your own key</h3>
-            <p>The demo key covers the showcase companies, ten rows a page and 20 requests a minute. For every company, exports and alerts, <a href="/account/">create a free account</a> and make a key in a minute. It is shown to you once; keep it in an environment variable, not in code:</p>
+            <p>The demo key covers the showcase companies, ten rows a page, 60 requests a minute and 1,500 a day. For every company, exports and alerts, <a href="/account/">create a free account</a> and make a key in a minute. It is shown to you once; keep it in an environment variable, not in code:</p>
             <div class="code"><pre><code>export PROVENANCE_API_KEY="your key"
 curl -s "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;period=annual&amp;limit=3" \
   -H "X-API-Key: $PROVENANCE_API_KEY"</code></pre></div>
@@ -1086,7 +1086,7 @@ Toolsets   {{BASE}}/mcp?toolsets=core,ownership   or   X-MCP-Toolsets: core,owne
         <p>Responses carry <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>. Lists are paginated with <code>limit</code> and <code>offset</code>; <code>meta.has_more</code> says whether there is another page. Exports return at most the plan's row limit and say so in <code>X-Export-Truncated</code>. <code>GET /v1/developer/usage</code> shows your requests by route and by day.</p>
         <div class="table-wrap"><table class="doc-table" id="plans-table">
           <thead><tr><th scope="col">Plan</th><th scope="col">Requests a minute</th><th scope="col">Requests a month</th><th scope="col">Watches</th></tr></thead>
-          <tbody><tr><td>demo</td><td>20</td><td>300 a day</td><td>none</td></tr></tbody>
+          <tbody><tr><td>demo</td><td>60</td><td>1,500 a day</td><td>none</td></tr></tbody>
         </table></div>
         <p class="page-note" id="plans-note">Plans are read live from <code>/v1/public/plans</code>.</p>
       </section>
