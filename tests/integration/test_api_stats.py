@@ -1,6 +1,13 @@
 from app.services import stats as stats_service
 
 
+def _pin_clock(monkeypatch, limiter, at: float = 1_800_000_030.0) -> None:
+    """Every request lands in one fixed window: a minute boundary between two requests would
+    otherwise reset the count and let one more through (once in a few hundred runs)."""
+    check = limiter.check
+    monkeypatch.setattr(limiter, "check", lambda key, limit, now=None: check(key, limit, now=at))
+
+
 def test_stats_is_public_and_shaped(client, ingested_aapl):
     stats_service.reset_cache()
     r = client.get("/v1/stats")
@@ -53,6 +60,7 @@ def test_stats_rate_limited_per_ip(client, monkeypatch):
     stats_service.reset_cache()
     routes_stats.ip_limiter.reset()
     monkeypatch.setattr(routes_stats, "STATS_RATE_LIMIT_PER_MINUTE", 2)
+    _pin_clock(monkeypatch, routes_stats.ip_limiter)
     assert client.get("/v1/stats").status_code == 200
     assert client.get("/v1/stats").status_code == 200
     r = client.get("/v1/stats")

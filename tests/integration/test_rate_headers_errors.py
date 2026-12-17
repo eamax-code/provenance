@@ -7,6 +7,13 @@ from __future__ import annotations
 DEMO = {"X-API-Key": "demo"}
 
 
+def _pin_clock(monkeypatch, limiter, at: float = 1_800_000_030.0) -> None:
+    """Every request lands in one fixed window: a minute boundary between two requests would
+    otherwise reset the count and let one more through (once in a few hundred runs)."""
+    check = limiter.check
+    monkeypatch.setattr(limiter, "check", lambda key, limit, now=None: check(key, limit, now=at))
+
+
 def test_keyed_and_demo_responses_carry_rate_limit_headers(client, auth, ingested_aapl, settings):
     settings.public_showcase_ciks = "320193"
     a = client.get("/v1/companies/320193", headers=auth)
@@ -38,6 +45,7 @@ def test_errors_carry_doc_url_param_and_retry_after(client, auth, settings, monk
 
     routes_stats.ip_limiter.reset()
     monkeypatch.setattr(routes_stats, "STATS_RATE_LIMIT_PER_MINUTE", 1)
+    _pin_clock(monkeypatch, routes_stats.ip_limiter)
     client.get("/v1/stats")
     r = client.get("/v1/stats")
     err = r.json()["error"]

@@ -4,6 +4,13 @@ from app.services import public as public_service
 from tests.integration.test_section_search import stored_s1  # noqa: F401
 
 
+def _pin_clock(monkeypatch, limiter, at: float = 1_800_000_030.0) -> None:
+    """Every request lands in one fixed window: a minute boundary between two requests would
+    otherwise reset the count and let one more through (once in a few hundred runs)."""
+    check = limiter.check
+    monkeypatch.setattr(limiter, "check", lambda key, limit, now=None: check(key, limit, now=at))
+
+
 def _reset():
     from app.api import routes_public
 
@@ -175,6 +182,7 @@ def test_public_cache_and_rate_limit(client, ingested_aapl, monkeypatch):
     first = client.get("/v1/public/companies").json()["generated_at"]
     assert client.get("/v1/public/companies").json()["generated_at"] == first
     monkeypatch.setattr(routes_public, "PUBLIC_RATE_LIMIT_PER_MINUTE", 3)
+    _pin_clock(monkeypatch, routes_public.ip_limiter)
     routes_public.ip_limiter.reset()
     for _ in range(3):
         assert client.get("/v1/public/plans").status_code == 200
