@@ -19,6 +19,14 @@ Conventions:
 - Secrets are made on the server and stay there. Never paste one into chat, an issue, a commit or
   a screenshot. Write each value straight into a root-only file, as the commands below do.
 - Write values in `deploy/.env.prod` without quotes. A name left empty takes the app's default.
+- **The SSH tunnel.** Until DNS points at the server (section 8), nothing outside it reaches the
+  app. To open a page from your own computer:
+  1. on the server, find the app's address on the compose network:
+     `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' provenance-app-1`;
+  2. on your computer, `ssh -N -L 8000:<that address>:8000 root@<server address>`, left running;
+  3. open `http://localhost:8000/...` in a browser on your computer;
+  4. stop it with Ctrl-C when done.
+  Steps 6.5, 6.6 and 8.1 use it.
 
 ## 1. Accounts and machines (OWNER)
 
@@ -30,8 +38,12 @@ Conventions:
 3. On your own computer, make an SSH key for the server if you don't have one
    (`ssh-keygen -t ed25519`). Add its public half when ordering the server.
 4. In Hetzner Cloud, create a firewall for the server:
-   - inbound TCP 22, from your own address only;
+   - inbound TCP 22, from your own address only. That is your computer's public address: search
+     "what is my IP" in a browser on it (it changes on another network, so update the rule then);
    - inbound TCP 80, TCP 443 and UDP 443, from anywhere.
+
+   If a firewall or SSH change ever locks you out, the Hetzner Cloud console is the way back in:
+   the server's page, "Console", opens a root shell in the browser.
 5. In the Storage Box's settings, turn on **SSH support**. Note its user name (`u123456`) and
    host (`u123456.your-storagebox.de`).
 6. Buy the domain. Don't point DNS at the server yet: that comes in section 8, after the checks.
@@ -54,19 +66,31 @@ Conventions:
 
 1. Log in: `ssh root@<server address>`.
 2. Update and turn on security updates:
-   `apt update && apt -y upgrade && apt -y install unattended-upgrades rsync gnupg python3`.
-3. Turn off password logins: in `/etc/ssh/sshd_config` set `PasswordAuthentication no`, then
-   `systemctl restart ssh`. Before you close this session, check from a second terminal that your
-   key still logs in.
+   `apt update && apt -y upgrade && apt -y install unattended-upgrades rsync gnupg python3 git`.
+3. Turn off password logins: in `/etc/ssh/sshd_config` set `PasswordAuthentication no`. On Ubuntu
+   24.04 a file in `/etc/ssh/sshd_config.d/` (such as `50-cloud-init.conf`) overrides the main
+   file: set it to `no` there too, or delete that line. Then `systemctl restart ssh`, and check
+   what sshd actually uses: `sshd -T | grep -i '^passwordauthentication'` must print
+   `passwordauthentication no`. Before you close this session, check from a second terminal that
+   your key still logs in.
 4. Install Docker Engine and the compose plugin from Docker's own apt repository (Docker's
    "Install Docker Engine on Ubuntu" page). Check it with `docker compose version`.
-5. Get the code. **OWNER:** add a read-only deploy key for `eamax-code/provenance` on GitHub, from
-   a key made on the server (`ssh-keygen -t ed25519 -f /root/.ssh/github_deploy`). Then:
+5. Get the code, with a read-only deploy key made on the server:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -f /root/.ssh/github_deploy
+   cat /root/.ssh/github_deploy.pub
+   ```
+
+   **OWNER:** on GitHub, open `eamax-code/provenance`, Settings, Deploy keys, "Add deploy key".
+   Paste the one line `cat` printed (the public half; the private half never leaves the server),
+   and leave "Allow write access" off. Then:
 
    ```bash
    GIT_SSH_COMMAND="ssh -i /root/.ssh/github_deploy" \
      git clone git@github.com:eamax-code/provenance.git /opt/provenance
    cd /opt/provenance && git checkout <commit to deploy>
+   git config core.sshCommand "ssh -i /root/.ssh/github_deploy"   # later fetches use the key too
    ```
 
 ## 3. Secrets
@@ -82,7 +106,7 @@ Conventions:
    sed -i "s|^POSTGRES_PASSWORD=$|POSTGRES_PASSWORD=$(gen)|" deploy/.env.prod
    ```
 
-   Leave `ADMIN_TOKEN` empty if you want the admin route off.
+   To keep the admin route off, skip the `ADMIN_TOKEN` line: an empty `ADMIN_TOKEN` turns it off.
 3. Fill in the rest with an editor (`nano deploy/.env.prod`). Each name's comment in the file
    says what it is:
    - `APP_IMAGE_TAG`: set it from the checkout, so the tag and the image always agree:
@@ -94,7 +118,7 @@ Conventions:
      contact, and the app refuses a placeholder.
    - `LOG_LEVEL=INFO` and `LOG_JSON=true`.
    - `ALERT_WEBHOOK_URL`: a Slack or Discord incoming webhook. App alerts, backup failures and
-     missing nightly backups all post there. Point the uptime monitor (section 7) at the same
+     missing nightly backups all post there. Point the uptime monitor (step 6.2) at the same
      channel.
    - `CHAT_ENABLED` and the `LLM_*` names: **leave all of them empty.** Chat and the language
      model are off at launch. The app refuses to start with a model address or key set while
@@ -109,16 +133,19 @@ Conventions:
      refuses `google_rss` in production.
 4. Sign-in email (SES): `EMAIL_PROVIDER=smtp`, `EMAIL_FROM` (an address on your verified
    domain), `SMTP_HOST` (`email-smtp.<region>.amazonaws.com`), `SMTP_PORT=587`,
-   `SMTP_USE_TLS=true`, and the SES SMTP user name and password from step 1.7.
+   `SMTP_USE_TLS=true`, `SMTP_USERNAME` and `SMTP_PASSWORD` (the SES SMTP user name and password
+   from step 1.7).
 5. Check the file without printing values: `grep -c '=$' deploy/.env.prod` counts the names still
    empty. `dc config -q` must print nothing.
 
 ## 4. Backups
 
-The nightly job (`deploy/backup_prod.py`, systemd timer at 02:30 UTC) dumps the database,
-encrypts it with a passphrase, sends it to the Storage Box, and keeps 7 daily and 4 weekly
-copies there. An hourly check alerts when no backup has succeeded for 26 hours. A failed night
-alerts at once.
+The nightly job (`deploy/backup_prod.py`, systemd timer at 02:30 UTC) dumps the database in
+pg_dump's custom format (`-Fc`, not SQL: it restores with `pg_restore`), encrypts it with a
+passphrase, sends it to the Storage Box, and keeps 7 daily and 4 weekly copies there. An hourly
+check alerts when no backup has succeeded for 26 hours. A failed night alerts at once. A
+database that looks empty or partial (no alembic version, or under 1,000,000 filings) is never
+dumped, sent or recorded as ok: the run fails and alerts, so it cannot replace the good copies.
 
 1. The passphrase. Make it on the server, root-only:
 
@@ -134,7 +161,10 @@ alerts at once.
 2. **OWNER: keep a second copy of the passphrase offline, in your password manager.** Without it
    every offsite backup is unreadable. If the server is lost, the copy on it is lost too. Show it
    once to copy it (`cat /root/.config/provenance/backup-passphrase`), then clear the terminal.
-3. The Storage Box key and folder:
+3. The Storage Box key and folder. `u123456` stands for your Storage Box's user name (step 1.5),
+   here and below. `ssh-copy-id` logs in once with the Storage Box's password: **OWNER:** set it
+   in the Hetzner console (the Storage Box's page, "Reset password"), and type it when asked.
+   Nothing stores it; from then on the key logs in.
 
    ```bash
    ssh-keygen -t ed25519 -N '' -f /root/.ssh/storagebox
@@ -149,21 +179,21 @@ alerts at once.
    - `STORAGE_BOX_SSH_KEY=/root/.ssh/storagebox`.
 
    Leave `BACKUP_DIR` and `BACKUP_STATE` empty for the defaults: `/var/backups/provenance`
-   holds one plain local dump, and `/var/lib/provenance/backup-state.json` records the last
-   good run.
-4. Install the timers and the log rotation:
+   holds one unencrypted local dump (custom format, `-Fc`), and
+   `/var/lib/provenance/backup-state.json` records the last good run.
+4. Install the timer units and the log rotation, but **don't enable the timers yet**: the
+   database is still empty. They are enabled in step 5.9, after the data is loaded and checked.
 
    ```bash
    cp deploy/systemd/provenance-backup*.service deploy/systemd/provenance-backup*.timer /etc/systemd/system/
    systemctl daemon-reload
-   systemctl enable --now provenance-backup.timer provenance-backup-check.timer
    cp deploy/logrotate/provenance /etc/logrotate.d/provenance
-   systemctl list-timers 'provenance-*'
    ```
 
-   Both timers must be listed. The backup log is `/var/log/provenance-backup.log`, rotated
-   weekly with 8 kept. Container logs are capped by compose (5 files of 50 MB each).
-5. After the data is loaded (section 5), run one backup by hand and read the log's last line:
+   The backup log is `/var/log/provenance-backup.log`, rotated weekly with 8 kept. Container logs
+   are capped by compose (5 files of 50 MB each).
+5. After step 5.9 (the data loaded and checked, the timers on), run one backup by hand and read
+   the log's last line:
    `systemctl start provenance-backup.service; tail -3 /var/log/provenance-backup.log`. It must
    say `backup ok`.
 
@@ -178,15 +208,39 @@ Never copy it off the server. If it is lost, it refills from SEC.
    `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short=7 HEAD) .`.
    The tag equals `APP_IMAGE_TAG` (step 3.3 set it with the same command).
 2. Start only the database: `dc up -d db`, then wait for `dc ps` to show it healthy.
-3. **OWNER, from the computer holding the P3-final dump**: P3-final is taken from the deployed
-   commit's DB state immediately before deploy (PM, 18 Dec; checklist C.1), about 8 minutes (453 s
-   for the 14 Dec rehearsal, 104.7 M rows), plus its verification. Its folder replaces the
-   rehearsal's (`provenance-backups/p3final-2026-12-14T2300Z/`, 6.2 GB, with `manifest.json` and
-   `SHA256SUMS`; alembic `ae5ac19e543a`) in the commands below. Copy it to the server.
+3. **P3-final**, the data this server starts from, is taken from the deployed commit's DB state
+   immediately before deploy (PM, 18 Dec; checklist C.1). The 14 Dec dump
+   (`p3final-2026-12-14T2300Z`) was a rehearsal; its numbers below are examples only.
+   1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
+      owner's go. The local database's alembic must be the deployed commit's head
+      (`alembic heads` in a checkout of that commit). Take it clear of the local nightly dump (the
+      script stops itself at 03:45 local time, and when free disk falls under 20 GB), with
+      `DATABASE_URL` in the environment (never printed):
 
-   ```bash
-   rsync -a --partial provenance-backups/p3final-2026-12-14T2300Z/ root@<server>:/srv/p3/
-   ```
+      ```bash
+      P3=provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
+      python3 provenance-review/2026-12-10/prod/p3final_dump.py "$P3" > "$P3.log"
+      ```
+
+      About 8 minutes (453 s in the rehearsal). One repeatable-read snapshot: the row counts and
+      the dump (`pg_dump -Fd -j 4`) describe the same instant; user and operational tables are
+      schema-only. It writes `manifest.json` (every table's row count, the schema-only tables,
+      alembic, the server version, every file's SHA-256 and size) and `SHA256SUMS`.
+   2. **Verify it** before anything else:
+      - `cd "$P3" && shasum -a 256 -c SHA256SUMS | grep -vc ': OK$'` prints `0` (`sha256sum`
+        on Linux);
+      - `manifest.json`: `alembic` is the deployed commit's head; the sum of `row_counts` is the
+        row total (rehearsal: 104,669,121);
+      - `pg_restore --list` with the production-pinned image (step 5.5's image) counts one
+        `TABLE DATA` per data table and none for a schema-only one (rehearsal: 97 tables, 79
+        with data);
+      - write the folder name, commit, alembic and row total into checklist C.1, and the box
+        counts measured on the same database into C.5 and C.6.
+   3. **OWNER, from the computer holding it:** copy it to the server.
+
+      ```bash
+      rsync -a --partial <P3-final folder>/ root@<server>:/srv/p3/
+      ```
 
 4. Check it arrived whole: `cd /srv/p3 && sha256sum -c SHA256SUMS | grep -vc ': OK$'` must print
    `0`. Then `cd /opt/provenance`.
@@ -206,8 +260,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
 6. Compare with the manifest. Every table with data must hold its exact row count, the
    schema-only tables must be empty, and alembic must match:
    `python3 deploy/verify_restore.py /srv/p3/manifest.json --record /root/p3-verify.json`.
-   The last line must start with `ok`. Then free its 6.2 GB, which the restore drill needs (the
-   owner's computer keeps the original): `rm -rf /srv/p3 && df -h /`.
+   The last line must start with `ok`. Then free its space (6.2 GB in the rehearsal), which the
+   restore drill needs (the owner's computer keeps the original): `rm -rf /srv/p3 && df -h /`.
 7. Migrations, then the Section 16 box backfill, then the rest of the stack, but not Caddy yet:
 
    ```bash
@@ -224,25 +278,36 @@ Never copy it off the server. If it is lost, it refills from SEC.
    holds (G-1d). It downloads the 20 quarterly insider data sets the dump was loaded from, one at
    a time through the SEC limiter (a few minutes), into a folder the container drops afterwards.
    P3-final already carries the box, so this confirms it rather than adds it: its last line gives
-   `box_read` and `box_ticked`, expected 648,422 and 27,132 (what the local database the dump was
-   taken from gives); write them into the checklist. New quarters carry the box already.
+   `box_read` and `box_ticked`, expected: the values measured on the database P3-final was taken
+   from (checklist C.5; rehearsal 648,422 and 27,132). New quarters carry the box already.
 
    The second command applies the box for filings the dump holds that were read from their XML,
    not from a data set. The values were read locally from those XMLs (deploy/data, with its
    sha256), so the server makes no SEC reads for them. The `sha256sum -c` line must say `OK`.
-   The apply prints `applied`, `skipped` and `refused` counts (expected: see the checklist; on
-   P3-final the values are already stored, so it applies 0 and skips 11,390). A second run
+   The apply prints `applied`, `skipped` and `refused` counts (expected: see checklist C.6; P3-final
+   already holds the values, so it applies 0 and skips them all: 11,390 in the rehearsal). A second run
    applies nothing. It stops without writing if any value differs from one already
    stored. Filings read after the dump get the box from the server's own XML reads.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.
+9. Now, with the data in and checked, enable the backup timers (installed in step 4.4), then run
+   step 4.5:
 
-**The days between the dump and go-live.** The P3-final dump was taken on 14 Dec 2026 (23:00Z),
-and in it the EDGAR daily indexes were read through 4 Dec (the local tracker stopped on 8 Dec). From step 7 the scheduler fills the gap by itself:
+   ```bash
+   systemctl enable --now provenance-backup.timer provenance-backup-check.timer
+   systemctl list-timers 'provenance-*'
+   ```
+
+   Both timers must be listed.
+
+**The days between the dump and go-live.** P3-final is taken on `<P3-final date>`, and in it the
+EDGAR daily indexes are read through `<the last daily index the local tracker read>` (rehearsal:
+taken 14 Dec 2026 23:00Z, indexes through 4 Dec). From step 7 the scheduler fills the gap by
+itself:
 
 - the hourly filings tracker reads every daily index not yet read, one request per business day
-  from 5 Dec to yesterday, so every filing of the gap is recorded. It then refreshes the
+  from the day after the dump's last index to yesterday, so every filing of the gap is recorded. It then refreshes the
   companies those filings name, oldest first, up to 1,500 a run: their filings, their XBRL facts
   after a periodic report, and their Forms 3, 4 and 5 after an insider filing. A gap of two or
   three weeks names a few thousand companies, which takes a few hourly runs;
@@ -273,16 +338,22 @@ needs the public address, so it comes in section 8.
 
    It must end with `ok`. Write the restore time from the record into the checklist. The drill
    cleans up after itself.
-2. **A test alert, sent and received.**
+2. **Uptime monitor (OWNER), created paused.** Its checks go live in step 8.6, once the domain
+   points here:
+   1. Pick an external uptime monitor (any with a free tier that can post to Slack or Discord).
+   2. Add two checks every minute, **paused**: `https://<domain>/healthz` (must be 200) and
+      `https://<domain>/readyz` (must be 200 with `"ready"`).
+   3. Send alerts to the same channel as `ALERT_WEBHOOK_URL`.
+3. **A test alert, sent and received.**
 
    ```bash
    set -a; eval "$(grep -E '^ALERT_WEBHOOK_URL=' deploy/.env.prod)"; set +a
    python3 -c "import sys; sys.path.insert(0, 'deploy'); import backup_prod as b; b.alert('test alert from the runbook')"
    ```
 
-   Check that it reached the channel. Then send the uptime monitor's own test notification
-   (section 7).
-3. **Load test on the real data, at 2 workers.** Use a temporary key, and revoke it right after:
+   Check that it reached the channel. Then send the uptime monitor's own test notification (step
+   6.2), and check that it arrives too.
+4. **Load test on the real data, at 2 workers.** Use a temporary key, and revoke it right after:
 
    ```bash
    dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan enterprise \
@@ -302,13 +373,13 @@ needs the public address, so it comes in section 8.
    public and keyed, and fund holders: p95 under 300 ms). The companies are the showcase plus 40 drawn at random from those with
    filings; the output names them and the seed (`--seed N` repeats a run). A slow endpoint on a
    drawn company is a finding, not bad luck: note the company and the seed.
-4. **A sign-in email arrives (OWNER).** Open the same SSH tunnel as in step 8.1, then go to
+5. **A sign-in email arrives (OWNER).** Open the SSH tunnel (Conventions), then go to
    `http://localhost:8000/account/` and ask for a sign-in link to your own address. The email
    must arrive within a few minutes, from `EMAIL_FROM`, and not in spam. Its link points to
    `https://<domain>`, which only works after section 8; arrival is what this step checks. If
    nothing comes, check the SES identity is "Verified" and production access is granted (step
    1.7), and read `dc logs --since 10m app | grep -i smtp`.
-5. **The full UI audit and the CLS pass, through the tunnel (OWNER's computer: Node 22 or later,
+6. **The full UI audit and the CLS pass, through the tunnel (OWNER's computer: Node 22 or later,
    and Chrome).** Every page the site has, at production's own per-minute limits, before anyone
    else can reach it. A full audit sends about 989 public, 793 stats, 1,255 demo and 6 keyed API
    requests, all from one address through the tunnel. `check.mjs --rpm` paces them under the
@@ -320,26 +391,26 @@ needs the public address, so it comes in section 8.
    1. On the server, raise the demo daily cap for the audit only:
 
       ```bash
-      grep -n '^DEMO_REQUESTS_PER_DAY=' deploy/.env.prod || echo 'not set (default 1500)'
-      echo 'DEMO_REQUESTS_PER_DAY=5000   # pre-DNS UI audit only: removed in step 6.5.6' >> deploy/.env.prod
+      grep -n '^DEMO_REQUESTS_PER_DAY=' deploy/.env.prod   # note the value (empty: the default, 1500)
+      # pre-DNS UI audit only: put back in step 6.6.6
+      sed -i 's|^DEMO_REQUESTS_PER_DAY=.*|DEMO_REQUESTS_PER_DAY=5000|' deploy/.env.prod
       dc up -d app
       dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"
       ```
 
       It must print `{"status":"ready"}`, as in step 5.8.
-   2. On the server, a temporary key for the one view that needs one, revoked in step 6.5.5:
+   2. On the server, a temporary key for the one view that needs one, revoked in step 6.6.5:
 
       ```bash
       dc run --rm --no-deps -T app python scripts/create_api_key.py ui-audit@<your domain> --plan free \
         --label "pre-DNS UI audit" > /root/ui.out
       chmod 600 /root/ui.out
       ```
-   3. On your computer: open the tunnel as in steps 8.1.1 and 8.1.2 (find the app's address, then
-      `ssh -N -L 8000:<that address>:8000 root@<server address>`, left running). Check
+   3. On your computer: open the SSH tunnel (Conventions), left running. Check
       `node --version`: it must be 22 or later (if not, install the current LTS from nodejs.org, or
       `brew install node`). The audit uses Google Chrome from /Applications; if Chrome is elsewhere,
       put `CHROME_PATH="<path to the Google Chrome binary>"` before each `node` command in step
-      6.5.4 (for example
+      6.6.4 (for example
       `CHROME_PATH="$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`).
       Make a checkout of the commit the server runs. To find it, on the server:
       `grep '^APP_IMAGE_TAG=' deploy/.env.prod` (the image tag is the commit, step 3.3), or
@@ -385,10 +456,10 @@ needs the public address, so it comes in section 8.
       dc run --rm --no-deps -T app python scripts/revoke_api_key.py "$KEY_ID"
       rm /root/ui.out
       ```
-   6. Put the demo daily cap back: delete the `DEMO_REQUESTS_PER_DAY=5000` line from
-      `deploy/.env.prod` (or set back the value step 6.5.1 showed), then:
+   6. Put the demo daily cap back to the value step 6.6.1 showed (empty, the default, here):
 
       ```bash
+      sed -i 's|^DEMO_REQUESTS_PER_DAY=.*|DEMO_REQUESTS_PER_DAY=|' deploy/.env.prod
       dc up -d app
       dc exec -T app python -c "from app.core.config import get_settings; print(get_settings().demo_requests_per_day)"
       ```
@@ -418,25 +489,19 @@ needs the public address, so it comes in section 8.
 
 ## 7. Uptime monitor (OWNER)
 
-1. Pick an external uptime monitor (any with a free tier that can post to Slack or Discord).
-2. Add two checks every minute: `https://<domain>/healthz` (must be 200) and
-   `https://<domain>/readyz` (must be 200 with `"ready"`).
-3. Send alerts to the same channel as `ALERT_WEBHOOK_URL`.
-4. Send its test notification, and check that it arrives.
+Set up in step 6.2 (its checks created paused, its test notification in step 6.3), and turned on
+in step 8.6.
 
 ## 8. Go live
 
-1. **OWNER:** read the legal pages this server serves, before DNS, through an SSH tunnel to the
-   app (nothing else can reach it yet):
-   1. On the server, find the app's address on the compose network:
-      `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' provenance-app-1`.
-   2. On your own computer: `ssh -N -L 8000:<that address>:8000 root@<server address>`, and leave
-      it running.
-   3. In a browser on your computer, open `http://localhost:8000/legal/terms/`,
+1. **OWNER:** read the legal pages this server serves, before DNS, through the SSH tunnel
+   (Conventions; nothing else can reach the app yet):
+   1. Open the tunnel, and leave it running.
+   2. In a browser on your computer, open `http://localhost:8000/legal/terms/`,
       `/legal/privacy/`, `/legal/acceptable-use/` and `/legal/data-sources/`. Check that they
       carry the operator's company name and registered address, and the fixes from the legal
       review (checklist A).
-   4. Stop the tunnel with Ctrl-C.
+   3. Stop the tunnel with Ctrl-C.
 2. **OWNER:** give the go to deploy.
 3. **OWNER:** point the domain's A record (and AAAA, if the server has IPv6) at the server.
    Wait until `dig +short <domain>` returns the server's address.
@@ -468,7 +533,7 @@ needs the public address, so it comes in section 8.
    The last command must print `0`, and `/root/probe.txt` must end with `13/13 passed` (the JSON
    record is written above that line). It uses up the server's own admin attempts for an hour,
    which is harmless.
-6. Turn on the uptime monitor (section 7).
+6. Turn on the uptime monitor's two checks (created paused in step 6.2).
 7. Check the first polls. After an hour,
    `dc logs --since 1h scheduler | grep -c '"level": "ERROR"'` should print `0`. Read the newest
    filing date:
@@ -477,6 +542,9 @@ needs the public address, so it comes in section 8.
    other times it should be the last business day. A date further back means the tracker has not
    caught up yet (see "The days between the dump and go-live"). Check it again after the next
    hourly run, and look at the scheduler's log if it hasn't moved.
+8. **The next morning:** the first nightly ran at 02:30 UTC.
+   `tail -3 /var/log/provenance-backup.log` must say `backup ok` for today's dump, and no backup
+   alert came. `systemctl list-timers 'provenance-*'` shows the next runs.
 
 ## Updating to a new commit
 
@@ -523,7 +591,10 @@ When the alert fires:
 
 - **A backup alert.** Read the end of `/var/log/provenance-backup.log`. "database not reachable"
   means the `db` container is down (`dc ps`). An ssh error means the Storage Box key or its SSH
-  support setting has changed. Once fixed, run step 4.5 again.
+  support setting has changed. "the database looks empty or partial" means the database has no
+  alembic version or under 1,000,000 filings: nothing was dumped or sent, and the Storage Box
+  copies are untouched. Find out why before anything else (a restore not yet done, the wrong
+  database), and never turn the check off to get a backup through. Once fixed, run step 4.5 again.
 - **SEC halt.** After a 403 from SEC, the SEC readers stop machine-wide: a `sec-rate.halt` file
   in the `secstate` volume. Leave it in place until the cause is known (usually too many requests
   or a missing contact in `SEC_USER_AGENT`). The API keeps serving stored data meanwhile.
@@ -545,13 +616,14 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
    ```
 
 2. Pick the copy.
-   - **If the server's disk survived,** the newest nightly is in `/var/backups/provenance`,
-     unencrypted: `ls -l /var/backups/provenance/`. Set `DIR=/var/backups/provenance` and
-     `DUMP=<that file's name>`, then go to step 4.
-   - **Otherwise,** use the newest copy on the Storage Box (step 3). On a new server, first redo
-     sections 2 to 4. Write the passphrase from your password manager into
+   - **On a new server** (or when the disk did not survive): first redo sections 2 to 4, without
+     enabling the timers and without step 4.5 (the database is empty: the timers come on in step
+     7 below). Write the passphrase from your password manager into
      `/root/.config/provenance/backup-passphrase`, using step 4.1's `install -m 600` line and an
-     editor instead of the generator.
+     editor instead of the generator. Then use the newest copy on the Storage Box (step 3).
+   - **If the server's disk survived,** the newest nightly is in `/var/backups/provenance`,
+     unencrypted (custom format, `-Fc`): `ls -l /var/backups/provenance/`. Set
+     `DIR=/var/backups/provenance` and `DUMP=<that file's name>`, then go to step 4.
 3. Fetch and decrypt the newest Storage Box copy:
 
    ```bash
@@ -595,6 +667,7 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
 
 7. Migrate and start the stack: `dc run --rm migrate && dc up -d app scheduler current8k`. Then
    check `/readyz` as in step 5.8. The tracker catches up on filings since the dump by itself
-   ("The days between the dump and go-live").
+   ("The days between the dump and go-live"). On a new server, now enable the backup timers (step
+   5.9) and run step 4.5.
 8. Once the site and the status page look right, remove the spare copies:
    `dc exec -T db dropdb -U "$POSTGRES_USER" damaged_<date>` and `rm -rf /root/restore`.

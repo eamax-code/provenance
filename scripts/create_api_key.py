@@ -16,6 +16,12 @@ from app.core.config import PLAN_NAMES
 from app.services.api_keys import create_key_record
 
 
+def summary(key) -> str:
+    """The operator's line about a new key: its id and plan, never any part of the secret (PM,
+    18 Dec, after 819a5f0; the raw key is printed once, on its own line)."""
+    return f"key_id={key.id} plan={key.plan}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("owner_email")
@@ -33,7 +39,7 @@ def main() -> int:
             db, settings, args.owner_email, args.plan, args.label, actor="script"
         )
         db.commit()
-        print(f"key_id={key.id} prefix={key.key_prefix} plan={key.plan}")
+        print(summary(key))
         print(f"API key (shown once): {raw}")
         return 0
     finally:

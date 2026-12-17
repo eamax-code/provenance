@@ -55,6 +55,8 @@ def box(tmp_path, monkeypatch):
     (secret / "passphrase").write_text("correct horse battery staple\n")
     (secret / "passphrase").chmod(0o600)
     monkeypatch.setenv("BACKUP_PASSPHRASE_FILE", str(secret / "passphrase"))
+    # a whole database (P3-final's filings count); the empty-database test overrides it
+    monkeypatch.setattr(bp, "db_state", lambda: ("ae5ac19e543a", 9_016_088))
     return target
 
 
@@ -287,3 +289,39 @@ def test_an_empty_name_in_the_env_file_means_the_default(monkeypatch):
     monkeypatch.setenv("BACKUP_PASSPHRASE_FILE", "")
     with pytest.raises(bp.Failed, match="BACKUP_PASSPHRASE_FILE is not set"):
         bp.env("BACKUP_PASSPHRASE_FILE")
+
+
+# -- an empty or partial database is never backed up (PM, 18 Dec: defence in depth for the runbook's
+# order, timers only after the data is restored) -------------------------------------------------
+
+
+@pytest.mark.parametrize("alembic,filings,why", [
+    (None, 9_016_088, "alembic"),  # no alembic_version: not our schema, or a fresh database
+    ("ae5ac19e543a", 0, "filings"),  # the schema, no data: the timers ran before the restore
+    ("ae5ac19e543a", 999_999, "filings"),  # partial
+    ("ae5ac19e543a", 1_000_000, None),  # at the floor (P3-final: 9,016,088)
+])  # fmt: skip
+def test_the_database_must_look_whole_before_a_backup(alembic, filings, why):
+    problem = bp.judge(alembic, filings, floor=1_000_000)
+    assert (problem is None) if why is None else (why in problem)
+
+
+def test_an_empty_database_is_not_uploaded_or_recorded_and_alerts(box, hook, monkeypatch, tmp_path,
+                                                                capsys):  # fmt: skip
+    dumped = []
+    monkeypatch.setattr(bp, "db_state", lambda: ("ae5ac19e543a", 0))
+    monkeypatch.setattr(
+        bp, "dump", lambda folder, day: dumped.append(day) or fake_dump(folder, day)
+    )
+    monkeypatch.setattr("sys.argv", ["backup_prod.py"])
+    assert bp.main() == 1
+    out = capsys.readouterr().out
+    assert "backup FAILED: the database looks empty or partial" in out
+    assert hook and "looks empty or partial" in hook[0]["text"]
+    assert dumped == [] and names(box) == []  # not dumped, nothing uploaded
+    assert not (tmp_path / "state" / "backup-state.json").exists()  # no "backup ok" recorded
+
+
+def test_a_whole_database_is_backed_up(box, monkeypatch):
+    monkeypatch.setattr(bp, "db_state", lambda: ("ae5ac19e543a", 9_016_088))
+    assert bp.backup(date(2027, 1, 4), dump_fn=fake_dump).startswith("backup ok")

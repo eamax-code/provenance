@@ -114,6 +114,33 @@ def dump(folder: Path, day: date) -> Path:
     return out
 
 
+# -- the database must look whole (PM, 18 Dec): a dump of an empty or partial database would
+# replace the good copies on the Storage Box within a week, and record "backup ok" ------------
+MIN_FILINGS = 1_000_000  # P3-final's manifest: 9,016,088 filings
+
+
+def db_state() -> tuple[str | None, int]:
+    """(alembic version or None, filings rows) of the production database."""
+    user, db = env("POSTGRES_USER"), env("POSTGRES_DB")
+    q = ("select (select version_num from alembic_version limit 1), "
+         "(select count(*) from filings)")  # fmt: skip
+    r = subprocess.run([*compose(), "exec", "-T", "db", "psql", "-U", user, "-d", db, "-AtF|",
+                        "-c", q], capture_output=True, text=True)  # fmt: skip
+    if r.returncode != 0:  # no alembic_version or no filings table: not a whole database
+        return None, 0
+    version, _, count = r.stdout.strip().partition("|")
+    return (version or None), int(count or 0)
+
+
+def judge(alembic: str | None, filings: int, floor: int = MIN_FILINGS) -> str | None:
+    """Why the database must not be backed up, or None."""
+    if not alembic:
+        return "the database looks empty or partial: no alembic version"
+    if filings < floor:
+        return f"the database looks empty or partial: {filings:,} filings (under {floor:,})"
+    return None
+
+
 # -- encryption: nothing leaves the server in the clear (PM, 11 Dec) -----------------------------
 
 
@@ -238,6 +265,9 @@ def backup(day: date | None = None, dump_fn=None) -> str:
     folder = Path(env("BACKUP_DIR", "/var/backups/provenance"))
     folder.mkdir(parents=True, exist_ok=True)
     passphrase_file()  # before the dump: a run that cannot encrypt sends nothing
+    problem = judge(*db_state(), floor=int(env("BACKUP_MIN_FILINGS", str(MIN_FILINGS))))
+    if problem:  # never dump, upload or record an empty or partial database
+        raise Failed(problem)
     t0 = time.time()
     path = dump_fn(folder, day)
     sealed = encrypt(path)

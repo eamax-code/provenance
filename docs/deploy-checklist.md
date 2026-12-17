@@ -9,8 +9,8 @@ launch records, not in the repository.
 
 1. [ ] Hetzner account with a payment method. CPX32 and Storage Box BX11 ordered in the same
        location: `________` (recommended FSN1; runbook 1.1–1.2).
-2. [ ] SSH key added. Firewall allows 22 from the owner's address only, plus 80/443 (runbook
-       1.3–1.4).
+2. [ ] SSH key added. Firewall allows TCP 22 from the owner's address only, plus TCP 80, TCP 443 and
+       UDP 443 from anywhere (runbook 1.3–1.4).
 3. [ ] Storage Box SSH support on (runbook 1.5).
 4. [ ] Domain bought. A record **not** yet pointed (runbook 1.6).
 5. [ ] SES: domain identity "Verified" (DKIM CNAMEs, SPF and DMARC TXT records in DNS) (runbook
@@ -18,9 +18,13 @@ launch records, not in the repository.
 6. [ ] SES: production access granted, so the account is out of the sandbox (runbook 1.7).
 7. [ ] Read-only GitHub deploy key added (runbook 2.5).
 8. [ ] **Backup passphrase stored offline, confirmed by the owner** (runbook 4.2).
-9. [ ] Uptime monitor set up on /healthz and /readyz, alerting the same channel (runbook 7).
+9. [ ] Uptime monitor set up on /healthz and /readyz, its checks paused, alerting the same channel
+       (runbook 6.2; turned on in 8.6).
 10. [ ] **Blocker for 8.1:** the legal pages carry the operator's company name and registered
-        address, and the legal review's L-1 fixes have landed in the deployed commit. The operator company is still to be decided.
+        address, and the legal review's L-1 fixes have landed in the deployed commit. The operator
+        company is still to be decided. Naming it in the legal pages is a code change: a new
+        commit, built and deployed ("Updating to a new commit") before go-live, so B.2's commit is
+        that one.
 11. [ ] Legal pages read on this server through the tunnel (runbook 8.1).
 12. [ ] Go to deploy given (runbook 8.2).
 
@@ -36,10 +40,17 @@ launch records, not in the repository.
 5. [ ] `NEWS_ENABLED` and `NEWS_PROVIDER` are empty: news is off at launch (it feeds only chat;
        turning it on needs the data-sources page to name GDELT again) (runbook 3.3).
 6. [ ] `SEC_USER_AGENT` names a mailbox someone reads (runbook 3.3).
-7. [ ] Storage Box host key accepted, folder made. Both timers listed by
-       `systemctl list-timers 'provenance-*'`, and the logrotate file installed (runbook 4.3–4.4).
+7. [ ] Storage Box host key accepted, folder made. The timer units and the logrotate file
+       installed, the timers **not** yet enabled (runbook 4.3–4.4; enabled in C.8).
 8. [ ] The `seccache` volume is in no dump, backup or copy off the server (runbook 4, "The SEC
        cache is never exported").
+9. [ ] Docker Engine and the compose plugin from Docker's apt repository: `docker compose version`
+       works (runbook 2.4).
+10. [ ] `ALERT_WEBHOOK_URL` set to the Slack or Discord channel the uptime monitor also uses (runbook
+        3.3).
+11. [ ] Sign-in email: `EMAIL_PROVIDER=smtp`, `EMAIL_FROM` on the verified domain, `SMTP_HOST`,
+        `SMTP_PORT=587`, `SMTP_USE_TLS=true`, `SMTP_USERNAME` and `SMTP_PASSWORD` from SES (runbook
+        3.4).
 
 ## C. Data (the full-size proof, on this server)
 
@@ -50,32 +61,37 @@ launch records, not in the repository.
        not hold the stored data landed since (e.g. K-02c's 22,156 remarks rows, 18 Dec).
 2. [ ] `pg_restore --jobs 4` done. Restore time: `________` (runbook 5.5).
 3. [ ] `verify_restore.py` ok: every table equals the manifest, the schema-only tables are empty,
-       alembic is `ae5ac19e543a`. Rows: `________` (104,669,121 in the manifest) (runbook 5.6).
+       alembic and the row total as in C.1. Rows: `________` (runbook 5.6).
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
-5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________`
-       (expected 648,422 and 27,132: P3-final carries the box already) (runbook 5.7).
+5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________`;
+       expected: the values measured on the database P3-final was taken from, written here at C.1
+       `________` / `________` (P3-final carries the box already; rehearsal 648,422 and 27,132)
+       (runbook 5.3, 5.7).
 6. [ ] XML box file: `sha256sum -c` says OK; `applied` `________`, `skipped` `________`, `refused`
-       `________`: expected applied 0, skipped 11,390, refused 0 (P3-final holds all 11,390
-       values already). A second run: the same (runbook 5.7).
+       `________`: expected applied 0, skipped every value P3-final holds `________` (rehearsal
+       11,390), refused 0. A second run: the same (runbook 5.7).
 7. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
+8. [ ] Only now: both backup timers enabled and listed by `systemctl list-timers 'provenance-*'`
+       (runbook 5.9).
 
 ## D. Checks before DNS
 
-1. [ ] First backup by hand: the log says `backup ok`. Size: `________` (runbook 4.5).
+1. [ ] First backup by hand, after C.8: the log says `backup ok`. Size: `________` (runbook 4.5).
 2. [ ] Free disk before the drill: `________` (at least about 70 GB; runbook 6.1).
 3. [ ] Full-size restore drill from the Storage Box (`--api-image`, `--env-file
        deploy/.env.prod`): ok. Restore time: `________` (runbook 6.1).
 4. [ ] Test alert sent and received in the channel. The uptime monitor's test was received too
-       (runbook 6.2, 7.4).
-5. [ ] Load test on the real data at 2 workers: no 5xx. p95 for search, company, graph depth 1
-       and 2, filings and calendar: `________` (runbook 6.3).
-6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.3).
-7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.4).
+       (runbook 6.2, 6.3).
+5. [ ] Load test on the real data at 2 workers: no 5xx. p95 of the overview (public and keyed) and
+       fund holders **under 300 ms**: `________`; the other endpoints noted: `________`. The seed
+       and the drawn companies noted (`--seed` repeats the run): `________` (runbook 6.4).
+6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.4).
+7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.5).
 8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo
        daily cap raised for it: `____ page views, 0 failure(s)`, 429 retries 0; CLS `44 page
-       views, 0 over 0.1`. Its temporary key revoked and both copies deleted (runbook 6.5).
+       views, 0 over 0.1`. Its temporary key revoked and both copies deleted (runbook 6.6).
 9. [ ] The demo daily cap put back: the running app prints `1500`, and the one-minute burst
-       printed `60 answered, then 429` (runbook 6.5.6).
+       printed `60 answered, then 429` (runbook 6.6.6).
 
 ## E. Going live
 
@@ -84,10 +100,13 @@ launch records, not in the repository.
        8.4).
 3. [ ] SEC-01 probe through the public address: `13/13 passed`, no FAIL; its key revoked
        (runbook 8.5).
-4. [ ] Uptime monitor on (runbook 8.6).
+4. [ ] Uptime monitor's checks turned on (runbook 8.6).
 5. [ ] No ERROR lines in the scheduler's first hour of log (runbook 8.7).
 6. [ ] Newest filing date in `/v1/stats`: `________`. It must be today on a US business day after
        about 06:00 New York time, otherwise the last business day. An older date means the tracker
        is still catching up on the days since the dump: check it again after the next hourly run
        (runbook 8.7).
-7. [ ] The first nightly at 02:30 UTC said `backup ok` (the next morning).
+7. [ ] The first nightly at 02:30 UTC said `backup ok`, and no backup alert came (the next
+       morning; runbook 8.8).
+8. [ ] Every route answers HEAD as it answers GET: the loop prints `200` for /healthz, /readyz,
+       /v1/stats, /v1/public/plans, /companies/320193 and / (runbook 8.4).
