@@ -18,15 +18,18 @@ launch records, not in the repository.
 6. [ ] SES: production access granted, so the account is out of the sandbox (runbook 1.7).
 7. [ ] Read-only GitHub deploy key added (runbook 2.5).
 8. [ ] **Backup passphrase stored offline, confirmed by the owner** (runbook 4.2).
-9. [ ] Uptime monitor set up on /healthz and /readyz, its checks paused, alerting the same channel
-       (runbook 6.2; turned on in 8.6).
-10. [ ] **Blocker for 8.1:** the legal pages carry the operator's company name and registered
+9. [ ] **`API_KEY_PEPPER` and `WEBHOOK_SIGNING_SECRET` stored offline, confirmed by the owner**, and
+       the canary key with them once made (runbook 4.2, 5.10). A restore writes them back; it never
+       makes new ones (runbook "Restore after data loss", step 0).
+10. [ ] Uptime monitor set up on /healthz and /readyz, its checks paused, alerting the same
+        channel (runbook 6.2; turned on in 8.6).
+11. [ ] **Blocker for 8.1:** the legal pages carry the operator's company name and registered
         address, and the legal review's L-1 fixes have landed in the deployed commit. The operator
         company is still to be decided. Naming it in the legal pages is a code change: a new
         commit, built and deployed ("Updating to a new commit") before go-live, so B.2's commit is
         that one.
-11. [ ] Legal pages read on this server through the tunnel (runbook 8.1).
-12. [ ] Go to deploy given (runbook 8.2).
+12. [ ] Legal pages read on this server through the tunnel (runbook 8.1).
+13. [ ] Go to deploy given (runbook 8.2).
 
 ## B. Server and configuration
 
@@ -73,18 +76,23 @@ launch records, not in the repository.
 7. [ ] App, scheduler and current8k up; `/readyz` ready (runbook 5.7–5.8).
 8. [ ] Only now: both backup timers enabled and listed by `systemctl list-timers 'provenance-*'`
        (runbook 5.9).
+9. [ ] The canary key made, in `/root/.config/provenance/canary-key` (mode 600), never revoked,
+       before the first backup (runbook 5.10).
 
 ## D. Checks before DNS
 
-1. [ ] First backup by hand, after C.8: the log says `backup ok`. Size: `________` (runbook 4.5).
+1. [ ] First backup by hand, after C.9: the log says `backup ok`. Size: `________` (runbook 4.5).
 2. [ ] Free disk before the drill: `________` (at least about 70 GB; runbook 6.1).
 3. [ ] Full-size restore drill from the Storage Box (`--api-image`, `--env-file
-       deploy/.env.prod`): ok. Restore time: `________` (runbook 6.1).
+       deploy/.env.prod`, `--canary-key-file`): ok, and its `keys` entry says the canary key
+       authenticated. Restore time: `________` (runbook 6.1).
 4. [ ] Test alert sent and received in the channel. The uptime monitor's test was received too
        (runbook 6.2, 6.3).
-5. [ ] Load test on the real data at 2 workers: no 5xx. p95 of the overview (public and keyed) and
-       fund holders **under 300 ms**: `________`; the other endpoints noted: `________`. The seed
-       and the drawn companies noted (`--seed` repeats the run): `________` (runbook 6.4).
+5. [ ] Load test on the real data at 2 workers: no 5xx. Bar: p95 under 300 ms for the overview
+       (public and keyed) and fund holders: `________`. If one is over by less than 10%, re-run the
+       mix once; if it's still over, or over by 10% or more, it's a finding and DNS waits (PM, 18
+       Dec). The other endpoints noted: `________`. The seed and the drawn companies noted
+       (`--seed` repeats the run): `________` (runbook 6.4).
 6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.4).
 7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.5).
 8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo

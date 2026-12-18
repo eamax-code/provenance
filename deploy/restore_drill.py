@@ -18,6 +18,11 @@ Steps:
 4. Row counts of companies and filings, and the alembic version.
 5. The API on that database (uvicorn on 127.0.0.1:8799): /healthz 200, /readyz "ready", and
    /v1/public/companies/<cik> 200 with a legal name.
+5a. The keys still work (PM, 18 Dec): key hashes are sha256(API_KEY_PEPPER:key), so a database
+   restored with another pepper locks every customer out. When the restored database holds active
+   keys, the canary key (--canary-key-file: made once by the operator, root-only and offline;
+   runbook 5.10) must authenticate through the restored API, or the drill fails. The key is sent as
+   a header only, never printed or recorded.
 6. The record: the dump, its size, the time of each step, the counts and the answers. Never the
    password.
 
@@ -82,6 +87,32 @@ def get(url: str, timeout: float = 10) -> tuple[int, dict]:
         return e.code, {}
     except OSError:
         return 0, {}
+
+
+def canary_verdict(active_keys: int, status: int | None) -> tuple[bool, str]:
+    """(ok, note) for the keys check: status is the canary's answer, None without a canary."""
+    if active_keys == 0:
+        return True, "no active keys in the restored database: nothing to verify"
+    if status is None:
+        return False, (f"{active_keys} active keys and no canary key given: the pepper cannot be "
+                       "checked (--canary-key-file)")  # fmt: skip
+    if status == 200:
+        return True, "the canary key authenticated: the env's pepper verifies the restored keys"
+    if status in (401, 403):
+        return False, (f"the canary key was refused ({status}): API_KEY_PEPPER in the env does not "
+                       "verify the restored keys, every customer key would fail")  # fmt: skip
+    return False, f"the canary check got {status or 'no answer'} from the restored API"
+
+
+def get_with_key(url: str, key: str, timeout: float = 10) -> int:
+    req = urllib.request.Request(url, headers={"X-API-Key": key})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError:
+        return 0
 
 
 def drill(args) -> dict:
@@ -160,8 +191,19 @@ def drill(args) -> dict:
         status, body = get(f"{base}/v1/public/companies/{args.cik}")
         out["company"] = [status, body.get("legal_name") or (body.get("company") or {}).get(
             "legal_name")]  # fmt: skip
+        keys_q = "select count(*) from api_keys where is_active"
+        active = int(sh(["docker", "exec", NAME, "psql", "-U", "provenance", "-d", "provenance",
+                         "-Atc", keys_q]).stdout.strip())  # fmt: skip
+        status = None
+        if args.canary_key_file:
+            key = Path(args.canary_key_file).read_text().strip()
+            status = get_with_key(f"{base}/v1/companies/search?q=apple&limit=1", key)
+            del key
+        keys_ok, note = canary_verdict(active, status)
+        out["keys"] = {"active": active, "canary_status": status, "ok": keys_ok, "note": note}
         out["ok"] = (out["healthz"] == 200 and out["readyz"] == [200, "ready"]
-                     and out["company"][0] == 200 and bool(out["company"][1]))  # fmt: skip
+                     and out["company"][0] == 200 and bool(out["company"][1])
+                     and keys_ok)  # fmt: skip
         return out
     finally:
         if api is not None:
@@ -191,6 +233,8 @@ def main() -> int:
     ap.add_argument("--cik", default="0000320193")
     ap.add_argument("--db-port", type=int, default=5439)
     ap.add_argument("--record", help="write the drill's record (JSON) here")
+    ap.add_argument("--canary-key-file",
+                    help="the canary key's file (root-only; runbook 5.10)")  # fmt: skip
     args = ap.parse_args()
     try:
         out = drill(args)

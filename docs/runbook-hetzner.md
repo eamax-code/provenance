@@ -107,6 +107,12 @@ Conventions:
    ```
 
    To keep the admin route off, skip the `ADMIN_TOKEN` line: an empty `ADMIN_TOKEN` turns it off.
+
+   **Only on a first install.** `API_KEY_PEPPER` and `WEBHOOK_SIGNING_SECRET` are made once and
+   never again: every API key is stored as a hash of the pepper and the key, and every webhook is
+   signed with the secret, so new values would lock out every customer's key and break every
+   signature. Step 4.2 keeps them offline; a restore on a new server writes them back ("Restore
+   after data loss", step 0) instead of running these two lines.
 3. Fill in the rest with an editor (`nano deploy/.env.prod`). Each name's comment in the file
    says what it is:
    - `APP_IMAGE_TAG`: set it from the checkout, so the tag and the image always agree:
@@ -158,9 +164,21 @@ dumped, sent or recorded as ok: the run fails and alerts, so it cannot replace t
 
    Set `BACKUP_PASSPHRASE_FILE=/root/.config/provenance/backup-passphrase` in
    `deploy/.env.prod`. The backup refuses a passphrase file that others can read.
-2. **OWNER: keep a second copy of the passphrase offline, in your password manager.** Without it
-   every offsite backup is unreadable. If the server is lost, the copy on it is lost too. Show it
-   once to copy it (`cat /root/.config/provenance/backup-passphrase`), then clear the terminal.
+2. **OWNER: keep these offline, in your password manager** (or the whole `deploy/.env.prod` as a
+   secure note): the backup passphrase, `API_KEY_PEPPER` and `WEBHOOK_SIGNING_SECRET`. Without
+   the passphrase every offsite backup is unreadable; without the pepper every customer's API key
+   stops working after a restore, and without the secret every webhook signature changes. If the
+   server is lost, the copies on it are lost too. The pepper is kept apart from the database on
+   purpose: it protects the key hashes if a database copy leaks, so it is never in a backup. Show
+   each once to copy it, then clear the terminal:
+
+   ```bash
+   cat /root/.config/provenance/backup-passphrase
+   grep -E '^(API_KEY_PEPPER|WEBHOOK_SIGNING_SECRET)=' deploy/.env.prod
+   clear
+   ```
+
+   (The canary key of step 5.10 joins them once it exists.)
 3. The Storage Box key and folder. `u123456` stands for your Storage Box's user name (step 1.5),
    here and below. `ssh-copy-id` logs in once with the Storage Box's password: **OWNER:** set it
    in the Hetzner console (the Storage Box's page, "Reset password"), and type it when asked.
@@ -192,8 +210,8 @@ dumped, sent or recorded as ok: the run fails and alerts, so it cannot replace t
 
    The backup log is `/var/log/provenance-backup.log`, rotated weekly with 8 kept. Container logs
    are capped by compose (5 files of 50 MB each).
-5. After step 5.9 (the data loaded and checked, the timers on), run one backup by hand and read
-   the log's last line:
+5. After step 5.10 (the data loaded and checked, the timers on, the canary key made), run one
+   backup by hand and read the log's last line:
    `systemctl start provenance-backup.service; tail -3 /var/log/provenance-backup.log`. It must
    say `backup ok`.
 
@@ -212,8 +230,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
    immediately before deploy (PM, 18 Dec; checklist C.1). The 14 Dec dump
    (`p3final-2026-12-14T2300Z`) was a rehearsal; its numbers below are examples only.
    1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
-      owner's go, from a checkout of the deployed commit. The local database's alembic must be
-      that commit's head (`alembic heads`). Take it clear of the local nightly dump (the script
+      owner's go, from a checkout of the deployed commit. The code's `alembic heads` and the local
+      database's `alembic current` must print the same revision. Take it clear of the local nightly dump (the script
       refuses to start under 20 GB free, and stops itself at 03:45 local time or when free disk
       falls under 20 GB), with `DATABASE_URL` in the environment (never printed) and
       `P3_PG_CONTAINER` if the local Postgres container is not `provenance-local-pg`:
@@ -293,8 +311,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
 8. Check the API from inside the server:
    `dc exec app python -c "import urllib.request as u; print(u.urlopen('http://localhost:8000/readyz').read())"`.
    It must print `{"status":"ready"}`.
-9. Now, with the data in and checked, enable the backup timers (installed in step 4.4), then run
-   step 4.5:
+9. Now, with the data in and checked, enable the backup timers (installed in step 4.4); step 4.5
+   follows step 5.10:
 
    ```bash
    systemctl enable --now provenance-backup.timer provenance-backup-check.timer
@@ -302,6 +320,20 @@ Never copy it off the server. If it is lost, it refills from SEC.
    ```
 
    Both timers must be listed.
+10. The canary key (PM, 18 Dec): one key made only to prove, after any restore, that the pepper
+    still verifies the stored keys. Make it before step 4.5, so every backup holds it:
+
+    ```bash
+    dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan free \
+      --label "restore canary: never revoke" > /root/canary.out
+    install -m 600 /dev/null /root/.config/provenance/canary-key
+    sed -n 's/^API key (shown once): //p' /root/canary.out > /root/.config/provenance/canary-key
+    rm /root/canary.out
+    ```
+
+    **OWNER:** add it to the password manager with the pepper (step 4.2):
+    `cat /root/.config/provenance/canary-key`, then `clear`. Never revoke it. The restore drill
+    (step 6.1) and "Restore after data loss" check that it still authenticates.
 
 **The days between the dump and go-live.** P3-final is taken on `<P3-final date>`, and in it the
 EDGAR daily indexes are read through `<the last daily index the local tracker read>` (rehearsal:
@@ -335,10 +367,12 @@ needs the public address, so it comes in section 8.
    ```bash
    set -a; eval "$(grep -E '^(STORAGE_BOX_[A-Z_]+|BACKUP_PASSPHRASE_FILE)=' deploy/.env.prod)"; set +a
    python3 deploy/restore_drill.py --api-image provenance:$(git rev-parse --short=7 HEAD) \
-     --env-file deploy/.env.prod --record /root/drill-$(date +%F).json
+     --env-file deploy/.env.prod --canary-key-file /root/.config/provenance/canary-key \
+     --record /root/drill-$(date +%F).json
    ```
 
-   It must end with `ok`. Write the restore time from the record into the checklist. The drill
+   It must end with `ok`. Its `keys` entry must say the canary key authenticated: the pepper in
+   `deploy/.env.prod` verifies the keys in the restored copy. Write the restore time from the record into the checklist. The drill
    cleans up after itself.
 2. **Uptime monitor (OWNER), created paused.** Its checks go live in step 8.6, once the domain
    points here:
@@ -370,10 +404,11 @@ needs the public address, so it comes in section 8.
    rm /root/load.out
    ```
 
-   In `/root/p6-load.json` no endpoint may have a 5xx under `errors`. Compare the p95 values with
-   docs/operations.md, "P6 load test", "O-1 overview latency" and "O-2 fund holders" (the overview,
-   public and keyed, and fund holders: p95 under 300 ms). The companies are the showcase plus 40 drawn at random from those with
-   filings; the output names them and the seed (`--seed N` repeats a run). A slow endpoint on a
+   In `/root/p6-load.json` no endpoint may have a 5xx under `errors`. **Bar: p95 under 300 ms for
+   the overview (public and keyed) and fund holders. If one is over by less than 10%, re-run the
+   mix once; if it's still over, or over by 10% or more, it's a finding and DNS waits** (PM, 18 Dec).
+   Compare the rest with docs/operations.md, "P6 load test", "O-1 overview latency" and "O-2 fund
+   holders". The companies are the showcase plus 40 drawn at random from those with filings; the output names them and the seed (`--seed N` repeats a run). A slow endpoint on a
    drawn company is a finding, not bad luck: note the company and the seed.
 5. **A sign-in email arrives (OWNER).** Open the SSH tunnel (Conventions), then go to
    `http://localhost:8000/account/` and ask for a sign-in link to your own address. The email
@@ -607,6 +642,25 @@ When the alert fires:
 Every command is here, in order. Everything except accounts, keys, watches and usage can be
 rebuilt from public sources, but those cannot, so restore before rebuilding anything.
 
+0. **On a new server** (or when the disk did not survive), first:
+   1. Redo sections 2 and 3, **except step 3.2's `API_KEY_PEPPER` and `WEBHOOK_SIGNING_SECRET`
+      lines**: write those two back from your password manager instead (step 4.2), typed into this
+      server's shell, never into chat or a file. `read -rs` shows nothing as you paste:
+
+      ```bash
+      read -rsp 'API_KEY_PEPPER: ' V && sed -i "s|^API_KEY_PEPPER=.*|API_KEY_PEPPER=$V|" deploy/.env.prod; unset V; echo
+      read -rsp 'WEBHOOK_SIGNING_SECRET: ' V && sed -i "s|^WEBHOOK_SIGNING_SECRET=.*|WEBHOOK_SIGNING_SECRET=$V|" deploy/.env.prod; unset V; echo
+      grep -c '^API_KEY_PEPPER=.\+' deploy/.env.prod; grep -c '^WEBHOOK_SIGNING_SECRET=.\+' deploy/.env.prod
+      ```
+
+      Both counts must print `1`. `ADMIN_TOKEN` and `POSTGRES_PASSWORD` may be made new (step 3.2's
+      lines), and the SES credentials entered again (step 3.4).
+   2. Redo section 4 without enabling the timers and without step 4.5 (the database is empty: the
+      timers come on in step 7). Write the passphrase from your password manager into
+      `/root/.config/provenance/backup-passphrase` with step 4.1's `install -m 600` line and an
+      editor instead of the generator, and the canary key into
+      `/root/.config/provenance/canary-key` the same way (step 5.10's file).
+   Then use the newest copy on the Storage Box (step 3 below).
 1. Load the settings into the shell, and stop everything that writes:
 
    ```bash
@@ -618,11 +672,7 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
    ```
 
 2. Pick the copy.
-   - **On a new server** (or when the disk did not survive): first redo sections 2 to 4, without
-     enabling the timers and without step 4.5 (the database is empty: the timers come on in step
-     7 below). Write the passphrase from your password manager into
-     `/root/.config/provenance/backup-passphrase`, using step 4.1's `install -m 600` line and an
-     editor instead of the generator. Then use the newest copy on the Storage Box (step 3).
+   - **On a new server**, step 0 is done: use the newest copy on the Storage Box (step 3).
    - **If the server's disk survived,** the newest nightly is in `/var/backups/provenance`,
      unencrypted (custom format, `-Fc`): `ls -l /var/backups/provenance/`. Set
      `DIR=/var/backups/provenance` and `DUMP=<that file's name>`, then go to step 4.
@@ -668,8 +718,18 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
    ```
 
 7. Migrate and start the stack: `dc run --rm migrate && dc up -d app scheduler current8k`. Then
-   check `/readyz` as in step 5.8. The tracker catches up on filings since the dump by itself
-   ("The days between the dump and go-live"). On a new server, now enable the backup timers (step
-   5.9) and run step 4.5.
+   check `/readyz` as in step 5.8, and that the keys still work: the canary key must
+   authenticate (a refusal means the pepper is not the one the keys were made with: stop, and
+   write back the right `API_KEY_PEPPER` from step 4.2):
+
+   ```bash
+   A=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' provenance-app-1)
+   printf 'X-API-Key: %s\n' "$(cat /root/.config/provenance/canary-key)" \
+     | curl -s -o /dev/null -w '%{http_code}\n' -H @- "http://$A:8000/v1/companies/search?q=apple"
+   ```
+
+   It must print `200`. The tracker catches up on filings since the dump by itself ("The days
+   between the dump and go-live"). On a new server, now enable the backup timers (step 5.9) and
+   run step 4.5.
 8. Once the site and the status page look right, remove the spare copies:
    `dc exec -T db dropdb -U "$POSTGRES_USER" damaged_<date>` and `rm -rf /root/restore`.

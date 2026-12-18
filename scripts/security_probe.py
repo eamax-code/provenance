@@ -24,6 +24,9 @@ from urllib.parse import urlsplit
 import httpx
 
 FORGED_HOST = "attacker.invalid"
+# the server's built-in /v1/stats limit per address a minute (app/api/routes_stats.py; a test ties
+# them): H-1 sends 10 more than this (P6b, 18 Dec: a default of 30 reported a false FAIL)
+DEFAULT_STATS_LIMIT = 120
 
 
 def check(results: list, name: str, ok: bool, seen) -> None:
@@ -36,7 +39,7 @@ def main() -> int:
     ap.add_argument("--base", default="http://127.0.0.1:8791")
     ap.add_argument("--key-file", default="")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--stats-limit", type=int, default=30)
+    ap.add_argument("--stats-limit", type=int, default=DEFAULT_STATS_LIMIT)
     args = ap.parse_args()
     if args.key_file:
         with open(args.key_file, encoding="utf-8") as fh:
