@@ -74,10 +74,23 @@ def _qualified(tail: str, own: set[str]) -> bool:
     return not ((first and first[0] in _TITLE_WORDS) or _BOARD.match(rest) or _own(rest, own))
 
 
+# Launch fix T (census C0, 22 Dec): a mention right after "to (the)" or "of (the)", alone or in a
+# run of role words ("Advisor to CEO", "Office of the CEO", "COS to the Chairman & CEO"), names the
+# person the filer serves, not the filer's own role.
+_SERVES = re.compile(
+    r"\b(?:to|of|off|ofc)\s+(?:the\s+)?"
+    r"(?:(?:chairman|chairwoman|chair|ceo|cfo|chief\s+executive\s+officer)\s*(?:&|and|,)\s*)*$",
+    re.I,
+)
+
+
 def names_role(role: str, title: str, own: set[str]) -> bool:
     """The title names the company's holder of the role: some mention of it is not qualified by a
-    unit or another entity. `own` is the issuer's name words and tickers (lower case)."""
+    unit or another entity, nor names the person the filer serves. `own` is the issuer's name words
+    and tickers (lower case)."""
     for m in ROLES[role].finditer(title):
+        if _SERVES.search(title[: m.start()]):
+            continue
         tail = title[m.end() :]
         if role != "chair" and m.group(0).lower().startswith(("chief", "principal")):
             # "Officer", or a truncated "Off.", "Ofcr", "Office"
@@ -439,4 +452,39 @@ def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = Non
     people.sort(key=lambda p: p["events"][0]["filing_date"] or "", reverse=True)
     own = own_words(db, cik)
     current = {role: _pick(cik, rif, display, role, own) for role in ROLES}
-    return {"current_leadership": current, "people": people[:PEOPLE_MAX]}
+    return {"current_leadership": current, "withheld": withhold(cik, rif, current),
+            "people": people[:PEOPLE_MAX]}  # fmt: skip
+
+
+def withhold(cik: str, rif: dict, current: dict) -> dict:
+    """Launch fix D (census C0, 22 Dec): a slot an 8-K item 5.02 filed after the person's last
+    titled Form 3/4/5 reports a change in (leadership_withheld) is emptied, and the reason, the
+    8-K's date and link go in `withheld`; so is a CEO or CFO whose latest Form 3/4/5, filed after
+    the last one naming the role, no longer marks them an officer (Berkshire: Buffett's
+    director-only Form 4 after Abel became CEO). Nothing says who holds the role now."""
+    from app.services.leadership_withheld import withheld
+
+    out = {}
+    for role, slot in current.items():
+        if not slot:
+            continue
+        url = slot["source_url"]
+        owner = next((o for o, e in rif.items() for r in e["rows"]
+                      if filing_index_url(cik, r.accession_number) == url), None)  # fmt: skip
+        held = withheld(cik, role, owner, slot["filing_date"]) if owner else None
+        if not held and owner and role != "chair":
+            held = title_dropped(cik, rif[owner]["rows"], slot["filing_date"])
+        if held:
+            current[role] = None
+            out[role] = held
+    return out
+
+
+def title_dropped(cik: str, rows: list, last_titled: str) -> dict | None:
+    """officer_title_dropped: the person's latest Form 3/4/5 here, filed after their last titled
+    one, does not mark them an officer (never for the chair, who may file as a director)."""
+    latest = rows[-1] if rows else None
+    if latest is None or latest.is_officer or latest.filing_date.isoformat() <= last_titled:
+        return None
+    return {"reason": "officer_title_dropped", "filing_date": latest.filing_date.isoformat(),
+            "source_url": filing_index_url(cik, latest.accession_number)}  # fmt: skip

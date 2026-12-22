@@ -3038,6 +3038,7 @@ export interface OverviewResponseLeadership {
   item_502_filings: number | null;
   changes: Array<OverviewResponseLeadershipChange>;
   current_leadership: OverviewResponseLeadershipCurrentLeadership;
+  withheld?: Record<string, OverviewResponseLeadershipWithheld>;
   people: Array<OverviewResponseLeadershipPeople>;
 }
 
@@ -3127,6 +3128,13 @@ export interface OverviewResponseLeadershipRoleEnded {
   ended_on: string | null;
   to_basis: string | null;
   citation: KnowledgeGraphCitation | null;
+}
+
+/** A CEO, CFO or chair slot left empty (launch fix, 22 Dec): an 8-K item 5.02 filed after the person's last Form 3/4/5 naming the role reports a change in it, or (CEO and CFO) the person's latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now. */
+export interface OverviewResponseLeadershipWithheld {
+  reason: string;
+  filing_date: string;
+  source_url: string;
 }
 
 export interface OverviewResponseOwnership {

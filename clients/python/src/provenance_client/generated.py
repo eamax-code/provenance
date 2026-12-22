@@ -2972,6 +2972,7 @@ class OverviewResponseLeadership(TypedDict, total=False):
     item_502_filings: int | None
     changes: list[OverviewResponseLeadershipChange]
     current_leadership: OverviewResponseLeadershipCurrentLeadership
+    withheld: dict[str, OverviewResponseLeadershipWithheld]
     people: list[OverviewResponseLeadershipPeople]
 
 
@@ -3061,6 +3062,13 @@ class OverviewResponseLeadershipRoleEnded(TypedDict, total=False):
     ended_on: str | None
     to_basis: str | None
     citation: KnowledgeGraphCitation | None
+
+
+class OverviewResponseLeadershipWithheld(TypedDict, total=False):
+    """A CEO, CFO or chair slot left empty (launch fix, 22 Dec): an 8-K item 5.02 filed after the person's last Form 3/4/5 naming the role reports a change in it, or (CEO and CFO) the person's latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now."""
+    reason: str
+    filing_date: str
+    source_url: str
 
 
 class OverviewResponseOwnership(TypedDict, total=False):

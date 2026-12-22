@@ -471,11 +471,24 @@ class OverviewResponseLeadershipPeople(_Documented):
     events: list[OverviewResponseLeadershipPeopleEvent]
 
 
+class OverviewResponseLeadershipWithheld(_Documented):
+    """A CEO, CFO or chair slot left empty (launch fix, 22 Dec): an 8-K item 5.02 filed after the
+    person's last Form 3/4/5 naming the role reports a change in it, or (CEO and CFO) the person's
+    latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now."""
+
+    reason: str = Field(description="departure_filed, appointment_filed or officer_title_dropped")
+    filing_date: str = Field(description="the 8-K's filing date, or the latest Form 4's")
+    source_url: str = Field(description="that filing on sec.gov/Archives")
+
+
 class OverviewResponseLeadership(_Documented):
     since: str | None
     item_502_filings: int | None
     changes: list[OverviewResponseLeadershipChange]
     current_leadership: OverviewResponseLeadershipCurrentLeadership
+    withheld: dict[str, OverviewResponseLeadershipWithheld] = Field(
+        default_factory=dict, description="ceo, cfo or chair -> why that slot is empty"
+    )
     people: list[OverviewResponseLeadershipPeople]
 
 

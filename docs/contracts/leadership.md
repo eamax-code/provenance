@@ -47,6 +47,26 @@ has the title, the one whose filing showing it is the most recent wins. `basis` 
 latest. An 8-K appointment is news (`people[].events`) until the appointee's Form 3 is filed.
 Known limitation: one value per role, so co-CEOs show as one (ticket).
 
+A title naming the person the filer serves does not name the role either ("Exec. Advisor to CEO",
+"Office of the CEO", "Chief of Staff to the Chairman & CEO"; launch fix, 22 Dec).
+
+`withheld` (additive, launch fix, 22 Dec): `{"ceo" | "cfo" | "chair": {"reason", "filing_date",
+"source_url"}}`, `{}` when nothing is withheld. A slot is null with an entry here when an 8-K item
+5.02 filed after the person's last Form 3/4/5 naming the role reports a change in that role: the
+person leaving it (`departure_filed`) or another person appointed to it (`appointment_filed`),
+read from the 8-K's own sentences, never from a model; a change whose stated effective date is
+still ahead does not count. `filing_date` and `source_url` are that 8-K's (sec.gov/Archives).
+A CEO or CFO slot is also withheld (`officer_title_dropped`) when the person's latest Form 3/4/5
+at the company, filed after their last one naming the role, no longer marks them an officer (never
+the chair, who may file as a director); `filing_date` and `source_url` are then that Form's.
+Nothing says who holds the role now: the page reads "Not confirmed: an 8-K filed <date> reports a
+change in this role", or "Not confirmed: the latest Form 4, filed <date>, no longer names an
+officer role". The 8-K decisions are generated into app/data/leadership_withheld.csv
+(scripts/build_leadership_withheld.py) and lapse by themselves when the person files a newer
+Form 3/4/5 naming the role. **Data date:** the CSV shipped at launch reads the 8-Ks filed to the
+date it was built (the C1 census read data to 7 Dec 2026); a later departure is withheld only after
+the CSV is rebuilt on newer data (TODO F-038: a nightly rebuild).
+
 `/v1/companies/{cik}/insiders`: `current` (and the default list, without `former`) is any role in
 force by the same rule, not "a filing within two years". The role flags stay as filed on the
 latest filing; `other_companies` keeps its own reading.
