@@ -7,6 +7,7 @@ import json
 from app.services.ingestion import parse_metadata
 
 AMAZON_FIELDS = {
+    "entityType": "operating",  # F-015: contact fields are kept only for a known organisation
     "ownerOrg": "07 Trade & Services",
     "ein": "911646860",
     "lei": None,
@@ -109,6 +110,9 @@ def test_overview_statements_ratios_cover_and_point_in_time(client, db, ingested
     assert pit["statements"]["fiscal_years"][-1] == "FY2023"
     assert all(f["filing_date"] <= "2024-06-30" for f in pit["filings"])
     assert pit["key_figures"][0]["period_end"] <= "2024-06-30"
+    # F-009 (QA, 22 Dec): the company block's last periodic report as known on the date too
+    assert body["company"]["last_periodic_report"]["filed_date"] > "2024-06-30"
+    assert pit["company"]["last_periodic_report"]["filed_date"] <= "2024-06-30"
     early = client.get("/v1/public/companies/320193/overview?as_of=1990-01-01")
     assert early.status_code == 422 and "pick a later date" in early.json()["error"]["message"]
     future = client.get("/v1/public/companies/320193/overview?as_of=2999-01-01")

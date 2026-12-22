@@ -77,9 +77,9 @@ def test_an_operating_company_keeps_its_address_and_phone(client, auth, db, inge
     apple = db.query(Company).filter(Company.cik == "0000320193").one()
     cupertino = {**ADDRESS, "street1": "ONE APPLE PARK WAY", "city": "CUPERTINO",
                  "stateOrCountry": "CA"}  # fmt: skip
-    apple.business_address = parse_metadata({"addresses": {"business": cupertino}})[
-        "business_address"
-    ]  # as ingestion stores it
+    apple.business_address = parse_metadata(
+        {"entityType": "operating", "addresses": {"business": cupertino}}
+    )["business_address"]  # as ingestion stores it (F-015: only for a known organisation)
     apple.phone = "(408) 996-1010"
     db.commit()
     company = client.get("/v1/companies/320193/overview", headers=auth).json()["company"]
@@ -87,40 +87,96 @@ def test_an_operating_company_keeps_its_address_and_phone(client, auth, db, inge
     assert company["phone"] == "(408) 996-1010"
     profile = client.get("/v1/companies/320193", headers=auth).json()
     assert profile["business_address"]["city"] == "CUPERTINO"
+    asked = {"view": "compact", "fields": "business_address,phone"}
+    compact = client.get("/v1/companies/320193/overview", headers=auth, params=asked).json()
+    assert compact["business_address"]["city"] == "CUPERTINO"
+    assert compact["phone"] == "(408) 996-1010"
 
 
-# (b), PM 11 Dec: a filer whose legal name carries a legal-form word is a firm and keeps its
-# contact fields. Whole words only, so a person is never kept by part of a name; "Trust" stays
-# withheld (many trusts are personal).
-FIRMS = ["Magnetar Financial LLC", "Apollo Principal Holdings A, L.P.", "GOLDMAN SACHS & CO. LLC",
-         "FIL Ltd", "Bulldog Investors, LLP", "22NW Fund, LP", "B. RILEY SECURITIES, INC.",
-         "Acme Corp", "Acme Corporation", "Acme Limited", "Acme L.L.C.", "Acme plc",
-         "Acme GmbH", "Acme AG", "Acme S.A.", "Acme N.V.", "Acme B.V.", "Acme Capital",
-         "Acme Partners", "Acme Management"]  # fmt: skip
-PEOPLE = ["SEIDMAN LAWRENCE B", "Furman Carly Lisanne", "INCORVAIA JOHN", "Agnes Maria Rossi",
-          "Capitano Paolo", "Fundaro Luca", "Holdingsworth Ann", "Smith Family Trust",
-          "PARTNERSON MARK", "Ltdova Irina", "Sacorp Dan", "Corpuz Elena"]  # fmt: skip
+# F-015 (QA, 22 Dec): default deny. A name proves nothing: a filer with only ownership forms keeps
+# no contact field whatever its name says; a filing only an entity makes (a 13F holdings report, a
+# Form D, a periodic report) is what keeps them.
+NAMES = ["Magnetar Financial LLC", "Apollo Principal Holdings A, L.P.", "GOLDMAN SACHS & CO. LLC",
+         "Smith Family Trust", "SEIDMAN LAWRENCE B", "Acme Capital Partners"]  # fmt: skip
 
 
-def test_a_firm_named_with_a_legal_form_keeps_its_contact_fields():
-    for name in FIRMS:
-        meta = parse_metadata({**PERSON, "name": name})
-        assert meta["phone"] == "217-555-0100", name
-        assert json.loads(meta["mailing_address"])["city"] == "SPRINGFIELD", name
+def test_ownership_forms_alone_keep_no_contact_field_whatever_the_name():
+    for name in NAMES:
+        for forms in (["4", "3"], ["SC 13G", "SC 13G/A"], ["SC 13D", "144"]):
+            meta = parse_metadata({**PERSON, "name": name, "filings": {"recent": {"form": forms}},
+                                   "insiderTransactionForOwnerExists": 0})  # fmt: skip
+            assert {f: meta[f] for f in PERSONAL_FIELDS} == dict.fromkeys(PERSONAL_FIELDS), name
 
 
-def test_a_person_or_a_trust_is_withheld_whatever_letters_the_name_holds():
-    for name in PEOPLE:
-        meta = parse_metadata({**PERSON, "name": name})
-        assert {f: meta[f] for f in PERSONAL_FIELDS} == dict.fromkeys(PERSONAL_FIELDS), name
+def test_a_filing_only_an_entity_makes_keeps_the_contact_fields():
+    for forms in (["13F-HR", "SC 13G"], ["D", "SC 13D"], ["N-CEN"], ["8-K"], ["S-6", "24F-2NT"],
+                  ["497J"]):  # fmt: skip
+        meta = parse_metadata({**PERSON, "name": "Magnetar Financial LLC",
+                               "filings": {"recent": {"form": forms}}})  # fmt: skip
+        assert meta["phone"] == "217-555-0100", forms
 
 
-def test_the_served_rule_reads_the_legal_name_the_same_way(db, ingested_aapl):
+SCHEDULE_CIK = "0009990002"
+
+
+def _schedule_filer(db):
+    """A person who files only Schedule 13G (no Form 3/4/5): the case the old rule missed."""
+    from app.db.models import Filing
+
+    db.add(Company(cik=SCHEDULE_CIK, legal_name="ROE RICHARD", entity_type="other", sic_code=None,
+                   insider_filings_as_owner=False, phone="217-555-0199",
+                   business_address=json.dumps(ADDRESS), mailing_address=json.dumps(ADDRESS),
+                   quality_status="ok", source_url="https://www.sec.gov/",
+                   first_detected_at=utcnow(), last_processed_at=utcnow()))  # fmt: skip
+    db.add(Filing(accession_number="0009990002-26-000001", cik=SCHEDULE_CIK, form_type="SC 13G",
+                  filing_date=date(2026, 2, 10), source_url="https://www.sec.gov/Archives/x",
+                  first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
+    db.commit()
+
+
+def test_a_schedule_13g_only_filer_has_no_contact_field_on_any_surface(
+    client, auth, db, ingested_aapl
+):
+    from tests.integration.test_mcp import call
+
+    _schedule_filer(db)
+    for url in (f"/v1/companies/{SCHEDULE_CIK}", f"/v1/companies/{SCHEDULE_CIK}/overview",
+                f"/v1/companies/{SCHEDULE_CIK}/profile"):  # fmt: skip
+        r = client.get(url, headers=auth)
+        assert r.status_code == 200, (url, r.text)
+        assert "SPRINGFIELD" not in r.text and "555-0199" not in r.text, url
+    found = client.get("/v1/companies/search", params={"q": "ROE RICHARD"}, headers=auth)
+    assert found.status_code == 200, found.text
+    assert "SPRINGFIELD" not in found.text and "555-0199" not in found.text
+    for tool, args in (("company_profile", {"cik": SCHEDULE_CIK}),
+                       ("search_companies", {"query": "ROE RICHARD"}),
+                       ("company_overview", {"cik": SCHEDULE_CIK}),
+                       ("company_overview", {"cik": SCHEDULE_CIK,
+                                             "fields": "revenue,shares"})):  # fmt: skip
+        text = json.dumps(call(client, tool, args, headers=auth))
+        assert "SPRINGFIELD" not in text and "555-0199" not in text, (tool, args)
+    # an agent asking for the contact fields by name gets them as null, not an error
+    res = call(client, "company_overview",
+               {"cik": SCHEDULE_CIK, "fields": "mailing_address,phone"}, headers=auth)  # fmt: skip
+    assert not res.get("isError"), res
+    got = json.loads(res["content"][0]["text"])
+    assert got["mailing_address"] is None and got["phone"] is None
+    facts = client.get("/v1/exports/facts", params={"ciks": SCHEDULE_CIK}, headers=auth)
+    assert "SPRINGFIELD" not in facts.text and "555-0199" not in facts.text
+
+
+def test_the_served_rule_needs_a_positive_sign_of_an_organisation(db, ingested_aapl):
+    from app.db.models import Filing
     from app.services.personal import individual_company
 
     _person(db)
     person = db.query(Company).filter(Company.cik == PERSON_CIK).one()
     assert individual_company(db, person)
-    person.legal_name = "Doe Capital Partners, L.P."
+    person.legal_name = "Doe Capital Partners, L.P."  # a firm's name alone keeps nothing
+    db.commit()
+    assert individual_company(db, person)
+    db.add(Filing(accession_number="0009990001-26-000009", cik=PERSON_CIK, form_type="13F-HR",
+                  filing_date=date(2026, 5, 15), source_url="https://www.sec.gov/Archives/y",
+                  first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
     db.commit()
     assert not individual_company(db, person)

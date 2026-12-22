@@ -68,7 +68,7 @@ from app.api.dependencies import strict_query
 from app.api.identifier_middleware import CompanyIdentifierMiddleware
 from app.core import rate_limits
 from app.core.config import Settings, get_settings
-from app.core.errors import install_error_handlers
+from app.core.errors import error_response, install_error_handlers
 from app.core.head_as_get import HeadAsGetMiddleware
 from app.core.logging import configure_logging, log_event, request_id_var
 from app.core.security_headers import SecurityHeadersMiddleware
@@ -380,10 +380,33 @@ def _rate_limit_headers(request: Request, response: Response) -> None:
         response.headers["X-Quota-Remaining"] = str(quota[1])
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def control_character_param(request: Request) -> str | None:
+    """F-008 (QA, 22 Dec): the name of the first query parameter (or "path") holding a control
+    character (tab, newline and carriage return allowed), or None."""
+    if _CONTROL.search(request.url.path):
+        return "path"
+    for key, value in request.query_params.multi_items():
+        if _CONTROL.search(key) or _CONTROL.search(value):
+            return key if not _CONTROL.search(key) else "query"
+    return None
+
+
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         rid = "req_" + secrets.token_hex(8)
         request.state.request_id = rid
+        bad = control_character_param(request)
+        if bad is not None:  # F-008: a NUL reached PostgreSQL and answered 500
+            return error_response(
+                request,
+                422,
+                "invalid_parameter",
+                f"{bad}: control characters are not allowed.",
+                {"param": bad},
+            )
         token = request_id_var.set(rid)
         started = time.monotonic()
         cacheable = request.app.state.settings.demo_key_enabled and showcase_cache.is_demo_read(
@@ -732,6 +755,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         method["security"] = [{"AdminToken": []}]
                     else:
                         method["security"] = [{"ApiKeyAuth": []}]
+                        # F-007 (QA, 22 Dec): every keyed operation documents its 401
+                        method.setdefault("responses", {}).setdefault("401", {
+                            "description": "Unauthorized",
+                            "content": {"application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}},
+                        })  # fmt: skip
         app.openapi_schema = schema
         return schema
 

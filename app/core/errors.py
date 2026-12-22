@@ -50,6 +50,12 @@ def _envelope(request: Request, status: int, code: str, message: str, headers=No
     return JSONResponse(status_code=status, content={"error": error}, headers=out_headers)
 
 
+def error_response(request: Request, status: int, code: str, message: str,
+                   details: dict | None = None):  # fmt: skip
+    """The error envelope, for middleware that answers before any route runs."""
+    return _envelope(request, status, code, message, details=details)
+
+
 _STATUS_CODES = {
     400: "bad_request",
     401: "unauthorized",

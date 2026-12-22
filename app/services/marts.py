@@ -88,7 +88,7 @@ def _latest_filing_currency(db: Session, ciks: list[str]) -> dict[str, str]:
             func.length(f.unit) == 3, ~f.unit.contains("/"))  # fmt: skip
     out: dict[str, str] = {}
     for i in range(0, len(ciks), 500):
-        chunk = ciks[i:i + 500]
+        chunk = ciks[i : i + 500]
         latest = {c: db.scalar(select(f.accession_number).where(f.cik == c, *base)
                                .order_by(f.filed_date.desc(), f.accession_number.desc())
                                .limit(1)) for c in chunk}  # fmt: skip
@@ -364,6 +364,35 @@ FINANCIAL_BATCH = 10000
 WIDE_METRICS = ("revenue", "operating_income", "net_income", "total_assets", "operating_cash_flow")
 
 
+def _own_end(period_end: date, own_ends: tuple) -> bool:
+    """The date is within a week of one of the company's own fiscal year ends (the period each
+    annual report covers, Company.fiscal_year_ends)."""
+    return any(abs((period_end - e).days) <= 7 for e in own_ends)
+
+
+def place(wide: dict, key: tuple, period_end: date, metric: str, value, source: str | None,
+          own_ends: tuple = ()) -> None:  # fmt: skip
+    """One annual figure into its company-year row (mart_company_period).
+
+    Ends within a week are one year's (S-07b: Delta Tucker's 2011 income at December 30, its
+    balance sheet at December 31): both are kept, dated by the later. Two ends further apart in
+    one fiscal year: the one at the company's own fiscal year end wins (F-006, QA 22 Dec: Tyson's
+    restated quarter-end balance at 2018-12-29, from a 10-K/A, replaced fiscal 2018 ended
+    2018-09-29 and dropped its revenue; Ferguson's transition period to 2025-12-31 replaced fiscal
+    2025 ended 2025-07-31). When both or neither are own year ends (a change of year end the
+    company reports), the later one, as before."""
+    row = wide.setdefault(key, {"period_end": period_end, "values": {}, "sources": {}})
+    gap = (period_end - row["period_end"]).days
+    if abs(gap) > 7:
+        mine, theirs = _own_end(period_end, own_ends), _own_end(row["period_end"], own_ends)
+        if mine == theirs and gap < 0 or theirs and not mine:
+            return  # the row's period stands
+        row.update(period_end=period_end, values={}, sources={})
+    row["period_end"] = max(row["period_end"], period_end)
+    row["values"][metric] = value
+    row["sources"][metric] = source
+
+
 def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) -> tuple[int, int]:
     """Rebuild mart_financials and mart_company_period for these companies, or all of them.
     Returns (financial rows, company-year rows)."""
@@ -403,8 +432,12 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
     fye = {
         cik: (end, off, periods.parse_year_ends(ends))
         for cik, end, off, ends in db.execute(
-            select(Company.cik, Company.fiscal_year_end, Company.fiscal_year_offset,
-                   Company.fiscal_year_ends).where(  # fmt: skip
+            select(
+                Company.cik,
+                Company.fiscal_year_end,
+                Company.fiscal_year_offset,
+                Company.fiscal_year_ends,
+            ).where(  # fmt: skip
                 Company.cik.in_(ciks) if ciks else True
             )
         )
@@ -446,18 +479,8 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
         )  # fmt: skip
         if (r.period_class == "annual" and r.unit == currency.get(r.cik)
                 and r.metric in WIDE_METRICS):  # fmt: skip
-            row = wide.setdefault(
-                (r.cik, fiscal_year), {"period_end": r.period_end, "values": {}, "sources": {}}
-            )
-            # Two periods in one fiscal year (a change of year end): keep the later one. Ends
-            # within a week are one year's (S-07b: Delta Tucker's 2011 income at December 30,
-            # its balance sheet at December 31): both are kept, dated by the later
-            if (r.period_end - row["period_end"]).days > 7:
-                row.update(period_end=r.period_end, values={}, sources={})
-            if abs((r.period_end - row["period_end"]).days) <= 7:
-                row["period_end"] = max(row["period_end"], r.period_end)
-                row["values"][r.metric] = r.value
-                row["sources"][r.metric] = r.source_url
+            place(wide, (r.cik, fiscal_year), r.period_end, r.metric, r.value, r.source_url,
+                  (year_end or (None, None, ()))[2])  # fmt: skip
         if len(batch) >= FINANCIAL_BATCH:
             written += _flush(db, MartFinancial, batch)
             if log:

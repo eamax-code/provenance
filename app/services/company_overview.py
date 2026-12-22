@@ -90,7 +90,7 @@ def _no_listed_shares(company: Company) -> dict | None:
             "note": "No listed common stock, so no Form 13F holders."}  # fmt: skip
 
 
-def _identity(db: Session, company: Company) -> dict:
+def _identity(db: Session, company: Company, as_of: date | None = None) -> dict:
     from app.services.personal import PERSONAL_FIELDS, individual_company
 
     out = CompanyOut.model_validate(company).model_dump(mode="json")
@@ -109,6 +109,16 @@ def _identity(db: Session, company: Company) -> dict:
     out["last_periodic_report"] = ({"form": mart.last_periodic_form,
                                     "filed_date": mart.last_periodic_date.isoformat()}
                                    if mart and mart.last_periodic_date else None)  # fmt: skip
+    if as_of is not None and mart is not None:  # F-009 (QA, 22 Dec): as known on as_of
+        from app.services.marts import PERIODIC_FORMS, periodic_status
+
+        last = db.execute(select(Filing.form_type, Filing.filing_date).where(
+            Filing.cik == company.cik, Filing.form_type.in_(PERIODIC_FORMS),
+            Filing.filing_date <= as_of,
+        ).order_by(Filing.filing_date.desc()).limit(1)).first()  # fmt: skip
+        out["last_periodic_report"] = ({"form": last[0], "filed_date": last[1].isoformat()}
+                                       if last else None)  # fmt: skip
+        out["periodic_active"] = periodic_status(db, {company.cik}, as_of).get(company.cik)
     from app.services.ticker_history import legal_name_as_filed
 
     out["legal_name_as_filed"] = legal_name_as_filed(company)  # K-06
@@ -169,6 +179,16 @@ def _history(mart: MartCompany | None) -> dict | None:
     }  # fmt: skip
 
 
+def year_on_year(end, value, prev_end, prev_value) -> float | None:
+    """F-002 (QA, 22 Dec): the latest year's change, in percent, only against the fiscal year just
+    before it (ends 330 to 400 days apart: 52/53-week years included). A gap in the years, or a
+    short transition period, gives None (Rio Tinto 2025 was compared with 2023)."""
+    end, prev_end = (date.fromisoformat(d) if isinstance(d, str) else d for d in (end, prev_end))
+    if not prev_value or not 330 <= (end - prev_end).days <= 400:
+        return None
+    return round(float((value - prev_value) / abs(prev_value)) * 100, 1)
+
+
 def _key_figures(mart: MartCompany | None, fye: str | None) -> list[dict]:
     latest = json.loads(mart.latest_annual) if mart and mart.latest_annual else {}
     history = json.loads(mart.revenue_history) if mart and mart.revenue_history else []
@@ -189,10 +209,11 @@ def _key_figures(mart: MartCompany | None, fye: str | None) -> list[dict]:
             "filed_date": v["filed_date"],
             "source_url": v.get("url"),
         }
-        if metric == "revenue" and len(history) > 1 and history[1]["value"]:
-            item["change_pct"] = round(
-                (history[0]["value"] - history[1]["value"]) / abs(history[1]["value"]) * 100, 1
-            )
+        if metric == "revenue" and len(history) > 1:
+            pct = year_on_year(history[0]["period_end"], history[0]["value"],
+                               history[1]["period_end"], history[1]["value"])  # fmt: skip
+            if pct is not None:
+                item["change_pct"] = pct
         out.append(item)
     return out
 
@@ -522,10 +543,11 @@ def _figures_as_of(db: Session, company: Company, as_of: date) -> tuple[list[dic
                 "period_end": f.period_end, "fiscal_label": lab, "form_type": f.form_type,
                 "filed_date": f.filed_date, "source_url": f.source_url}  # fmt: skip
         prev = sorted(per.values(), key=lambda x: x.period_end)
-        if metric == "revenue" and len(prev) > 1 and prev[-2].value:
-            item["change_pct"] = round(
-                float((prev[-1].value - prev[-2].value) / abs(prev[-2].value)) * 100, 1
-            )
+        if metric == "revenue" and len(prev) > 1:
+            pct = year_on_year(prev[-1].period_end, prev[-1].value, prev[-2].period_end,
+                               prev[-2].value)  # fmt: skip
+            if pct is not None:
+                item["change_pct"] = pct
         key_figures.append(item)
     years = []
     for lab in labels:
@@ -618,7 +640,7 @@ def build(
         if kf["metric"] in trailing:
             kf["ttm"] = trailing[kf["metric"]]
     return {
-        "company": _identity(db, company),
+        "company": _identity(db, company, as_of),
         "as_of": as_of.isoformat() if as_of else None,
         "as_of_scope": {"point_in_time": list(POINT_IN_TIME), "current": list(CURRENT)},
         "summary": {"text": profile.summary, "citations": profile.citations} if profile else None,

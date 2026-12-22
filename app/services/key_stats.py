@@ -62,11 +62,15 @@ def _filing(f) -> dict:
 
 def build(db: Session, company: Company, as_of: date | None = None,
           fields: list[str] | None = None) -> dict:  # fmt: skip
+    from app.services.personal import PERSONAL_FIELDS
+
+    contact = [f for f in fields or [] if f in PERSONAL_FIELDS]
+    fields = [f for f in fields or [] if f not in PERSONAL_FIELDS] if fields else fields
     if fields:
         unknown = [f for f in fields if f not in FIELDS]
         if unknown:
             raise UnknownField(unknown)
-    wanted = list(fields) if fields else list(FIELDS)
+    wanted = list(fields) if fields else ([] if contact else list(FIELDS))
     cells, units, ends = statements.annual_cells(db, company, as_of)
     flows = [lab for m, per in cells.items() if CONCEPT_MAP[m]["statement"] != "balance"
              for lab in per] or list(ends)  # fmt: skip
@@ -163,7 +167,20 @@ def build(db: Session, company: Company, as_of: date | None = None,
         "latest_fiscal_year": {"label": latest,
                                "period_end": ends[latest].isoformat() if latest else None},
         **{r["field"]: r["value"] for r in ordered},
+        **contact_fields(db, company, contact),
         "rows": ordered,
         "not_provided": NOT_PROVIDED, "not_provided_reason": NOT_PROVIDED_REASON,
         "notes": list(NOTES),
     }  # fmt: skip
+
+
+def contact_fields(db: Session, company: Company, names: list[str]) -> dict:
+    """F-015 (QA, 22 Dec): contact fields asked for by name (an agent's fields=) answer as REST
+    does: the value for a known organisation, null for anyone else; never an error."""
+    if not names:
+        return {}
+    from app.schemas.companies import CompanyOut
+    from app.services.personal import withhold
+
+    out = withhold(CompanyOut.model_validate(company), db, company).model_dump(mode="json")
+    return {n: out.get(n) for n in names}

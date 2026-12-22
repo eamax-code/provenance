@@ -7,9 +7,11 @@ ingested before that.
   python scripts/withhold_individual_contacts.py --write      # null the fields of those rows
   python scripts/withhold_individual_contacts.py --record OUT # the dry run's list to a file
 
-The list holds CIKs and names only, never an address. The rule is personal.individual_company:
-entity type "other", no SIC, no periodic report of its own, files Forms 3/4/5 as an owner. The
-rollback is the nightly dump taken before the write (the restore command is in the commit)."""
+The list holds CIKs and names only, never an address. The rule is personal.individual_company
+(F-015, 22 Dec: default deny): contact fields stay only for a filer positively known to be an
+organisation (entity type operating or investment, an SIC code, or a filing only an entity
+makes). The rollback is the nightly dump taken before the write (the restore command is in the
+commit)."""
 
 from __future__ import annotations
 
@@ -18,15 +20,15 @@ import json
 import sys
 
 from _bootstrap import bootstrap
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.db.models import Company
-from app.services.personal import PERSONAL_FIELDS, individual_company
+from app.services.personal import ORG_TYPES, PERSONAL_FIELDS, individual_company
 
 
 def rows(db) -> list[Company]:
     candidates = db.scalars(select(Company).where(
-        Company.entity_type.ilike("other"),
+        or_(Company.entity_type.is_(None), func.lower(Company.entity_type).not_in(ORG_TYPES)),
         or_(Company.sic_code.is_(None), Company.sic_code == "")).order_by(Company.cik))  # fmt: skip
     return [c for c in candidates if individual_company(db, c)]
 

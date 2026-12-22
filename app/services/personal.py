@@ -1,32 +1,22 @@
 """Individual filers: a person's address, phone and other contact fields are never stored or
-served (PM, 11 Dec).
+served (PM, 11 Dec; F-015, QA 22 Dec: default deny).
 
-EDGAR gives people a CIK too. A reporting owner on Forms 3, 4 and 5 has a submissions record
-with a mailing (and sometimes business) address and a phone number, and ingesting that CIK
-stored them on its Company row. The overview then served them. The rule errs toward removal: a
-trust or family entity that looks like a person loses its address, which is an acceptable loss.
-
-A filer counts as an individual when all of these hold:
-- the SEC's entity type is "other";
-- it has no SIC code;
-- it files no periodic report of its own (10-K, 10-Q, 20-F, 40-F, N-CSR, N-PORT);
-- it files Forms 3, 4 or 5 as a reporting owner;
-- its legal name as filed carries no legal-form word (LLC, L.P., Inc., Ltd, Corp, GmbH, ...;
-  FIRM_WORDS), matched as a whole word. A firm such as Goldman Sachs & Co. LLC files as "other"
-  with no SIC too. "Trust" is not a firm word: many trusts are personal (PM, 11 Dec, option b).
-  The check is weighted toward the error that matters: a person kept would leak an address, a
-  firm withheld only loses one.
+EDGAR gives people a CIK too: a reporting owner on Forms 3, 4 and 5, or a filer of Schedule 13D or
+13G, has a submissions record with a mailing (and sometimes business) address and a phone number.
+The rule keeps contact fields only for a filer positively known to be an organisation: the SEC's
+entity type ("operating", "investment"), an SIC code, or a filing only an entity makes (ORG_FORMS).
+Everything else is withheld, whatever its name: a trust, family entity or firm that files only
+ownership forms loses its address, which is an acceptable loss; a person kept would leak one.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Company, Filing, InsiderFiling
+from app.db.models import Company, Filing
 
 # every contact field of the SEC record (it carries no email or fax)
 PERSONAL_FIELDS = ("business_address", "mailing_address", "phone", "website", "investor_website")
@@ -34,57 +24,46 @@ PERIODIC_FORMS = (
     "10-K", "10-K/A", "10-KT", "10-KT/A", "10-Q", "10-Q/A", "20-F", "20-F/A", "40-F", "40-F/A",
     "N-CSR", "N-CSR/A", "N-CSRS", "N-CSRS/A", "NPORT-P", "NPORT-P/A", "N-PORT-P",
 )  # fmt: skip
-OWNER_FORMS = ("3", "3/A", "4", "4/A", "5", "5/A")
-FIRM_WORDS = (
-    "llc", "l.l.c.", "l.l.c", "lp", "l.p.", "l.p", "llp", "l.l.p.", "inc", "inc.", "incorporated",
-    "ltd", "ltd.", "limited", "corp", "corp.", "corporation", "plc", "gmbh", "ag", "s.a.", "n.v.",
-    "b.v.", "fund", "holdings", "securities", "financial", "management", "partners", "capital",
+# F-015 (QA, 22 Dec): default deny. Contact fields are kept only for a filer positively known to be
+# an organisation: the SEC's entity type says so ("operating", "investment"), it has a SIC code, or
+# it files forms only an entity files (periodic and current reports, registrations, proxy
+# statements, 13F holdings reports, Form D, fund forms). A filer that files only ownership forms
+# (3, 4, 5, 13D, 13G, 144) is a person unless one of those holds: a name proves nothing (a family
+# trust or a personal LLC files as "other" with no SIC, like a person).
+ORG_TYPES = ("operating", "investment")
+ORG_FORMS = PERIODIC_FORMS + (
+    "8-K", "8-K/A", "6-K", "6-K/A", "10-12B", "10-12G", "S-1", "S-1/A", "S-3", "S-3/A", "S-4",
+    "S-4/A", "S-8", "S-11", "F-1", "F-1/A", "F-3", "F-4", "F-10", "DEF 14A", "DEFA14A", "DEFM14A",
+    "PRE 14A", "13F-HR", "13F-HR/A", "13F-NT", "D", "D/A", "N-CEN", "N-2", "N-1A", "485BPOS",
+    "497", "424B1", "424B2", "424B3", "424B4", "424B5", "N-CSR", "NPORT-EX", "40-F", "20-F",
+    # unit investment trusts and other registered funds (QA, 22 Dec: 327 of the first 556 cleared)
+    "S-6", "S-6/A", "N-8B-2", "N-8A", "N-8F", "24F-2NT", "497J", "497K", "N-6", "N-3", "N-4",
+    "N-5", "N-14", "N-1A/A", "N-2/A", "485APOS", "N-CSRS", "N-MFP", "N-MFP2", "N-MFP3",
 )  # fmt: skip
-# whole words: not preceded or followed by a letter or digit ("Incorvaia", "Capitano" are people)
-_FIRM = re.compile(
-    r"(?<![a-z0-9])(?:"
-    + "|".join(re.escape(w) for w in sorted(FIRM_WORDS, key=len, reverse=True))
-    + r")(?![a-z0-9])",
-    re.I,
-)
 
 
-def firm_name(name: Any) -> bool:
-    return bool(_FIRM.search(str(name or "")))
-
-
-def _other_without_sic(entity_type: Any, sic: Any) -> bool:
-    return str(entity_type or "").strip().lower() == "other" and not str(sic or "").strip()
+def _org_type(entity_type: Any, sic: Any) -> bool:
+    return str(entity_type or "").strip().lower() in ORG_TYPES or bool(str(sic or "").strip())
 
 
 def individual_payload(payload: dict) -> bool:
-    """From a submissions record, before anything is stored."""
-    if not _other_without_sic(payload.get("entityType"), payload.get("sic")):
-        return False
-    if firm_name(payload.get("name")):
+    """From a submissions record, before anything is stored: True unless positively an
+    organisation (F-015: default deny)."""
+    if _org_type(payload.get("entityType"), payload.get("sic")):
         return False
     recent = ((payload.get("filings") or {}).get("recent") or {}).get("form") or []
-    forms = {str(f).strip().upper() for f in recent}
-    if forms & set(PERIODIC_FORMS):
-        return False
-    owner = str(payload.get("insiderTransactionForOwnerExists") or "").strip() in ("1", "True")
-    return owner or bool(forms & set(OWNER_FORMS))
+    return not ({str(f).strip().upper() for f in recent} & set(ORG_FORMS))
 
 
 def individual_company(db: Session | None, company: Company) -> bool:
-    """From the stored row: the same rule, read from our tables."""
-    if not _other_without_sic(company.entity_type, company.sic_code):
+    """From the stored row, the same rule: True (contact fields withheld) unless the filer is
+    positively an organisation by its entity type, SIC code or a filing only an entity makes."""
+    if _org_type(company.entity_type, company.sic_code):
         return False
-    if firm_name(company.legal_name):
-        return False
-    if db is None:  # no session to look in: treat the candidate as a person
+    if db is None:  # no session to look in: withhold
         return True
-    periodic = db.scalar(select(exists().where(
-        Filing.cik == company.cik, Filing.form_type.in_(PERIODIC_FORMS))))  # fmt: skip
-    if periodic:
-        return False
-    owner = db.scalar(select(exists().where(InsiderFiling.owner_cik == company.cik)))
-    return bool(company.insider_filings_as_owner) or bool(owner)
+    return not db.scalar(select(exists().where(
+        Filing.cik == company.cik, Filing.form_type.in_(ORG_FORMS))))  # fmt: skip
 
 
 def withhold(out: Any, db: Session | None, company: Company) -> Any:
