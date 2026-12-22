@@ -285,6 +285,18 @@ function audit() {
     fail.push(`page scrolls sideways (${document.documentElement.scrollWidth}px > ${innerWidth}px): ${wide.join(', ')}`);
   }
 
+  // chat is v2 (owner, 23 Dec): while /v1/stats says chat is off (no html.chat-on), no link, button or tab leads into
+  // it: not on screen, and not in the header's menus or the footer either, which a click or the phone menu opens
+  if (!document.documentElement.classList.contains('chat-on') && !/^\/chat\//.test(location.pathname)) {
+    const ways = [...document.querySelectorAll('a, button, [role="tab"], [role="button"]')].filter((e) => {
+      const into = /^\/chat(\/|\?|$)/.test(e.getAttribute('href') || '') || /Financial Chat|Ask about/.test(e.textContent || '');
+      if (!into) return false;
+      const off = getComputedStyle(e).display === 'none' || (e.parentElement && e.parentElement.tagName === 'LI' && getComputedStyle(e.parentElement).display === 'none');
+      return !off && (vis(e) || !!e.closest('.site-nav, .site-foot, footer'));
+    });
+    if (ways.length) fail.push(`chat is off, yet ${ways.length} way(s) into it: ${ways.slice(0, 3).map((e) => desc(e) + ' "' + (e.textContent || '').trim().slice(0, 30) + '"').join('; ')}`);
+  }
+
   const html = document.documentElement.outerHTML;
   for (const bad of ['data.sec.gov', 'efts.sec.gov', 'api.gleif.org', 'registers.esma.europa.eu', 'fca-firds', 'first_detected_at', 'source_updated_at']) {
     if (html.includes(bad)) fail.push(`forbidden source reference in page: ${bad}`);
@@ -330,7 +342,8 @@ async function view(page, theme, width) {
     for (const d of ['Page', 'Runtime', 'Log', 'Network']) await send(d + '.enable', {}, sessionId);
     const mobile = width < 600;
     // height: a window other than 900 (844 on a phone), e.g. 1366 x 768 (the owner's one-screen pricing, 14 Dec)
-    await send('Emulation.setDeviceMetricsOverride', { width, height: page.height || (mobile ? 844 : 900), deviceScaleFactor: 1, mobile }, sessionId);
+    // or the window pages.json's "heights" gives that width (1280 is the owner's 1280 x 720 laptop, 22 Dec)
+    await send('Emulation.setDeviceMetricsOverride', { width, height: page.height || (config.heights || {})[width] || (mobile ? 844 : 900), deviceScaleFactor: 1, mobile }, sessionId);
     // scheme (P2-8): the reader's system colour scheme, emulated before the page loads ("light" checks pages that follow it)
     // motion (G-2): "reduce" emulates prefers-reduced-motion before the page loads, with the scheme when both are set
     const feats = [page.scheme && { name: 'prefers-color-scheme', value: page.scheme }, page.motion && { name: 'prefers-reduced-motion', value: page.motion }].filter(Boolean);

@@ -126,6 +126,16 @@ main:focus { outline: none; }
 .site-menu a[aria-current="page"] b { color: var(--accent-text); }
 .site-menu b { font-weight: 600; font-size: 16px; }
 .site-menu span { font-size: var(--step-small); color: var(--soft); }
+/* Data: three headed columns in one panel under the bar, in reading order, column by column (owner, 22 Dec: one long
+   list of 13 ran past a laptop screen's foot, where the sticky header kept it out of reach) */
+.site-col, .site-col > ul { display: grid; gap: 2px; align-content: start; list-style: none; margin: 0; padding: 0; }
+.site-col-h { margin: 0; padding: 8px 12px 4px; font: 600 var(--step-small)/1.2 var(--face); color: var(--soft); }
+@media (min-width: 981px) {
+  .site-menu.cols { position: fixed; top: calc(var(--bar-h) + 6px); left: 50%; translate: -50% 0; width: min(960px, calc(100vw - 2 * var(--m))); }
+  .site-group.open .site-menu.cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; align-items: start; }
+  /* any panel, now or later, stays reachable on a short screen: it scrolls inside itself, never the page under it */
+  .site-menu { max-height: calc(100dvh - var(--bar-h) - 22px); overflow-y: auto; overscroll-behavior: contain; }
+}
 .site-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font: 600 var(--step-small)/1 var(--face); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) ease; }
 .site-button:hover { background: var(--accent-hover); color: var(--accent-ink); text-decoration: none; }
 .site-button:active { transform: scale(0.97); }
@@ -141,6 +151,7 @@ main:focus { outline: none; }
   .site-menu a:hover { background: none; text-decoration: underline; }
   .site-menu b { font-size: var(--step-body); }
   .site-menu span { display: none; }
+  .site-col-h { padding: 10px 0 2px; }
   .site-link { padding: 0; min-height: 0; font-size: var(--step-body); }
   .site-link:hover { background: none; }
   .site-nav .site-cta { display: inline-flex; align-self: flex-start; min-height: 48px; padding: 0 22px; font-size: var(--step-body); }

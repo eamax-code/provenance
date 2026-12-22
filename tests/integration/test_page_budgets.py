@@ -38,7 +38,8 @@ BUDGETS = {
         28_000,
     ),
     # the company seal (shell/seal.js, brand B-3, 24 Nov) is counted with each page that loads it
-    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 9_000),
+    # 9.0 KB with the leadership withheld line (23 Dec, PM-approved, pv signed off)
+    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 9_400),
     # the figure view (issue #10) left the first load on 24 Nov: page.js loads it on first open
     "company page, figure view (loaded on open)": (["companies/page/figure-view.js"], 5_500),
     # budget item 1 (8 Dec): the statements, events, filings and API panel, loaded once the first
@@ -182,8 +183,9 @@ BUDGETS = {
     # the company stub page (P1-9), loaded only when the public overview says not found or not
     # public: 2.2 KB
     "company stub page (loaded when not public)": (["companies/page/stub.js"], 2_600),
-    # + chat hidden unless /v1/stats says features.chat (11 Dec): 10.6 KB
-    "shell": (["shell/shell.css", "shell/shell.js"], 10_700),
+    # + chat hidden unless /v1/stats says features.chat (11 Dec): 10.6 KB; 10.9 KB with the Data
+    # menu's three columns and every dropdown's scroll backstop (23 Dec, PM-approved, pv signed off)
+    "shell": (["shell/shell.css", "shell/shell.js"], 11_200),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),
     # the Download CSV helper (P1-14, 6 Dec), loaded by search, ipos, managers and activists: 1.1 KB

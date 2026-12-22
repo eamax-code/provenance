@@ -26,7 +26,9 @@
     if (i.source_url && ARCHIVE.test(i.source_url)) kv('Filing', el('a', { href: i.source_url, target: '_blank', rel: 'noopener', text: (i.form_type || 'Filing') + (i.filed_date ? ' filed ' + day(i.filed_date) : '') + ' ↗' }));
     kv('Accession', i.accession_number);
     kv('Tag', i.source_tag);
-    kv('Mapping', i.mapping_version);
+    // the rules this figure was read with, which can be older than the current version in the header (pv, 22 Dec:
+    // "Mapping 1.5.0" read as contradicting "mapping 1.6.1"); the same words as the home page's card
+    if (i.mapping_version) kv('Mapped with', 'version ' + i.mapping_version + ' (this figure)');
     // a mark's row links its entry on /docs/flags/ ("What this means"); the quality note itself is said here too
     var why = function (id) { return el('a', { class: 'prov-why', href: '/docs/flags/#' + id, text: 'What this means' }); };
     var bad = i.quality_status && i.quality_status !== 'ok';

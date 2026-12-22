@@ -37,8 +37,17 @@
 
   /* officers and directors: current first, then those who left (from the overview's leadership block) */
   function officers(d, name) {
-    var L = d.leadership || {}, ppl = (L.people || []).slice(), cur = L.current_leadership || {};
-    var lead = ['ceo', 'cfo', 'chair'].filter(function (k) { return cur[k] && cur[k].name; }).map(function (k) {
+    var L = d.leadership || {}, ppl = (L.people || []).slice(), cur = L.current_leadership || {}, held = L.withheld || {};
+    var src = function (text, url) { return ARCHIVE.test(url || '') ? el('a', { href: url, target: '_blank', rel: 'noopener', text: text }) : el('span', { text: text }); };
+    // a slot the rules cannot stand behind (pv, 23 Dec): the filing that put it in doubt, linked; never a guess at who holds it now
+    var notConfirmed = function (w) {
+      if (w.reason === 'departure_filed' || w.reason === 'appointment_filed') return ['Not confirmed: an ', src('8-K filed ' + day(w.filing_date), w.source_url), ' reports a change in this role'];
+      if (w.reason === 'officer_title_dropped') return ['Not confirmed: the latest ', src('Form 4, filed ' + day(w.filing_date), w.source_url), ', no longer names an officer role'];
+      return null;
+    };
+    var ROLE3 = { ceo: 'CEO', cfo: 'CFO', chair: 'Chair' };
+    var lead = ['ceo', 'cfo', 'chair'].filter(function (k) { return (cur[k] && cur[k].name) || (!cur[k] && held[k] && notConfirmed(held[k])); }).map(function (k) {
+      if (!(cur[k] && cur[k].name)) return el('li', { class: 'pp-held' }, [el('span', { class: 'pp-role', text: ROLE3[k] }), el('span', { class: 'small' }, notConfirmed(held[k]))]);
       var c = cur[k];
       return el('li', {}, [el('span', { class: 'pp-role', text: { ceo: 'CEO', cfo: 'CFO', chair: 'Chair' }[k] }), el('b', { text: name(c.name) }),
         el('span', { class: 'muted small', text: (c.since ? ' since ' + day(c.since) : c.reporting_since ? ' reporting since ' + day(c.reporting_since) : '') + (c.basis ? ' · ' + c.basis : '') }), ARCHIVE.test(c.source_url || '') ? el('a', { href: c.source_url, target: '_blank', rel: 'noopener', text: 'source ↗' }) : null]);

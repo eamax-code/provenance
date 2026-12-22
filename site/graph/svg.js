@@ -85,7 +85,7 @@ export function mount(host, o) {
     const k = host.querySelector('.gx-keyfloat'), m = svg.getScreenCTM(), boxes = [];
     if (k && m) { const inv = m.inverse(), q = k.getBoundingClientRect(), a = new DOMPoint(q.left, q.top).matrixTransform(inv), b = new DOMPoint(q.right, q.bottom).matrixTransform(inv); boxes.push([a.x, a.y, b.x, b.y]); }
     const ov = (r, L) => L.some((o2) => r[0] < o2[2] && r[2] > o2[0] && r[1] < o2[3] && r[3] > o2[1]), hit = (r) => ov(r, boxes), u = 16 * vb.w / (svg.clientWidth || 800);
-    const nb = open ? nodes.filter((n) => (rg[n.id] || {}).ring === open).map((n) => { const [x, y] = xy(n.id), q = scale(n) * 10 + u; return [x - q, y - q, x + q, y + q]; }) : [];
+    const nb = open ? nodes.filter((n) => (rg[n.id] || {}).ring === open).map((n) => { const [x, y] = xy(n.id), q = scale(n) * 30 + u; return [x - q, y - q, x + q, y + q]; }) : []; // a family name keeps a member's own width + 16 px clear of it (QA F-013, 22 Dec)
     for (const t of gT.children) {
       let b = t.getBBox(), r = [b.x, b.y, b.x + b.width, b.y + b.height];
       for (const [ax, ay, an] of t.dataset.alts ? JSON.parse(t.dataset.alts) : []) { if (!hit(r) && !ov(r, nb)) break; t.setAttribute('x', ax); t.setAttribute('y', ay); t.setAttribute('text-anchor', an); b = t.getBBox(); r = [b.x, b.y, b.x + b.width, b.y + b.height]; }

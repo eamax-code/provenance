@@ -547,20 +547,32 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       <div class="site-group">
         <button class="site-group-btn" type="button" aria-expanded="false" aria-controls="site-nav-data">Data</button>
         <p class="site-group-name" aria-hidden="true">Data</p>
-        <ul class="site-menu" id="site-nav-data">
-          <li><a href="/companies/"><b>Companies</b><span>Find a company and open its figures</span></a></li>
-          <li><a href="/graph/"><b>Knowledge graph</b><span>Who governs, owns and holds what, every link cited</span></a></li>
-          <li><a href="/search/"><b>Search filings</b><span>Words inside 10-K, prospectus and 8-K sections</span></a></li>
-          <li><a href="/app/#screener"><b>Screener</b><span>Rank companies by any reported figure</span></a></li>
-          <li><a href="/insiders/"><b>Insider trades</b><span>Open-market buys and sales on Form 4</span></a></li>
-          <li><a href="/managers/"><b>Fund managers</b><span>13F portfolios and what changed each quarter</span></a></li>
-          <li><a href="/activists/"><b>Activist stakes</b><span>Schedule 13D stakes, with the purpose as filed</span></a></li>
-          <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms</span></a></li>
-          <li><a href="/calendar/"><b>Calendar</b><span>Earnings, deadlines, IPOs and splits by date</span></a></li>
-          <li><a href="/nonprofits/"><b>Nonprofits</b><span>US exempt organizations and Canadian charities</span></a></li>
-          <li><a href="/coverage/"><b>Coverage</b><span>What the data covers, counted</span></a></li>
-          <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh</span></a></li>
-          <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
+        <ul class="site-menu cols" id="site-nav-data">
+          <li class="site-col"><p class="site-col-h" id="dm-co">Companies</p>
+            <ul aria-labelledby="dm-co">
+              <li><a href="/companies/"><b>Companies</b><span>Find a company and open its figures</span></a></li>
+              <li><a href="/app/#screener"><b>Screener</b><span>Rank companies by any reported figure</span></a></li>
+              <li><a href="/graph/"><b>Knowledge graph</b><span>Who governs, owns and holds what, every link cited</span></a></li>
+              <li><a href="/listings/"><b>Listings</b><span>New and removed listings in the UK and the EU</span></a></li>
+              <li><a href="/nonprofits/"><b>Nonprofits</b><span>US exempt organizations and Canadian charities</span></a></li>
+            </ul>
+          </li>
+          <li class="site-col"><p class="site-col-h" id="dm-fe">Filings and events</p>
+            <ul aria-labelledby="dm-fe">
+              <li><a href="/search/"><b>Search filings</b><span>Words inside 10-K, prospectus and 8-K sections</span></a></li>
+              <li><a href="/insiders/"><b>Insider trades</b><span>Open-market buys and sales on Form 4</span></a></li>
+              <li><a href="/managers/"><b>Fund managers</b><span>13F portfolios and what changed each quarter</span></a></li>
+              <li><a href="/activists/"><b>Activist stakes</b><span>Schedule 13D stakes, with the purpose as filed</span></a></li>
+              <li><a href="/ipos/"><b>Going public</b><span>IPOs by stage, with deal terms</span></a></li>
+              <li><a href="/calendar/"><b>Calendar</b><span>Earnings, deadlines, IPOs and splits by date</span></a></li>
+            </ul>
+          </li>
+          <li class="site-col"><p class="site-col-h" id="dm-ab">About the data</p>
+            <ul aria-labelledby="dm-ab">
+              <li><a href="/coverage/"><b>Coverage</b><span>What the data covers, counted</span></a></li>
+              <li><a href="/status/"><b>Status</b><span>What is loaded and how fresh</span></a></li>
+            </ul>
+          </li>
         </ul>
       </div>
       <div class="site-group">
@@ -1245,7 +1257,8 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 (function () {
   var d = document.documentElement, moved = false, aim = null, settle = 0;
   var stop = function () { moved = true; };
-  ['wheel', 'touchstart', 'keydown'].forEach(function (t) { addEventListener(t, stop, { passive: true, capture: true }); });
+  // the reader's own scroll: a wheel, a touch, a key, a press (a drag of the scroll bar starts with one; QA, 23 Dec)
+  ['wheel', 'touchstart', 'keydown', 'pointerdown', 'mousedown'].forEach(function (t) { addEventListener(t, stop, { passive: true, capture: true }); });
   var target = function (h) { try { return h && h.length > 1 ? document.getElementById(decodeURIComponent(h.slice(1))) : null; } catch (e) { return null; } };
   var place = function () {
     var el = aim; aim = null; if (!el || moved) return;
@@ -1260,6 +1273,16 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
     moved = false; aim = el;
   });
   var ended = function () { if (aim && !settle) place(); };
+  // while an arrival settles, a scroll that moves the section away from the header is the reader's (a browser keeps
+  // the place it chose when content grows above it, or leaves the page where it is), so the backstop stands down
+  var lastY = -1;
+  addEventListener('scroll', function () {
+    if (settle && aim && lastY >= 0 && Math.abs(scrollY - lastY) > 1) {
+      var pad = parseFloat(getComputedStyle(d).scrollPaddingTop) || 0;
+      if (Math.abs(aim.getBoundingClientRect().top - pad) > 8) moved = true;
+    }
+    lastY = scrollY;
+  }, { passive: true });
   if ('onscrollend' in window) addEventListener('scrollend', ended);
   else { var t = 0; addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(ended, 150); }, { passive: true }); }
   // arrival with a hash: once the fonts are in and the page has stopped changing size for half a second (at most
@@ -1269,7 +1292,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   addEventListener('load', function () {
     setTimeout(glide, 0);
     if (!first) return;
-    aim = first; settle = 1;
+    aim = first; settle = 1; lastY = scrollY;
     var quiet = 0, done = function () { if (!settle) return; settle = 0; ro.disconnect(); clearTimeout(quiet); place(); };
     var ro = new ResizeObserver(function () { clearTimeout(quiet); quiet = setTimeout(done, 500); });
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () { ro.observe(document.getElementById('main') || document.body); });

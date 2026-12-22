@@ -94,13 +94,20 @@
     var L = d.leadership || { changes: [] }, box = $('people-list'), now = $('people-now');
     box.textContent = ''; now.textContent = '';
     $('people-count').textContent = L.item_502_filings ? L.item_502_filings + (L.item_502_filings === 1 ? ' filing' : ' filings') + ' with item 5.02 since ' + P.date(L.since) : '';
-    var cur = L.current_leadership || {};
+    var cur = L.current_leadership || {}, held = L.withheld || {}; // held: a slot the rules cannot stand behind (pv, 23 Dec)
+    // why a role is not named: the filing that put it in doubt, linked; never a guess at who holds it now
+    var notConfirmed = function (w) {
+      if (w.reason === 'departure_filed' || w.reason === 'appointment_filed') return ['Not confirmed: an ', srcLink('8-K filed ' + P.date(w.filing_date), w.source_url, 'Opens the filing'), ' reports a change in this role'];
+      if (w.reason === 'officer_title_dropped') return ['Not confirmed: the latest ', srcLink('Form 4, filed ' + P.date(w.filing_date), w.source_url, 'Opens the filing'), ', no longer names an officer role'];
+      return null;
+    };
     [['ceo', 'Chief executive'], ['cfo', 'Chief financial officer'], ['chair', 'Chair']].forEach(function (r) {
       var p = cur[r[0]];
       now.appendChild(el('div', { class: 'now-role' }, [
         el('dt', { text: r[1] }),
         el('dd', {}, p ? [el('b', { text: p.name }), el('span', { class: 'muted', text: (p.title ? ' · ' + p.title : '') }), el('br'),
           el('span', { class: 'muted small' }, [(p.since ? 'since ' + P.date(p.since) + ', ' : '') + 'from ', srcLink('Form ' + (p.basis === 'Form 3/4/5' ? '3, 4 or 5' : '4'), p.source_url, 'The latest, filed ' + P.date(p.filing_date))])]
+          : held[r[0]] && notConfirmed(held[r[0]]) ? [el('span', { class: 'now-held' }, notConfirmed(held[r[0]]))]
           : [el('span', { class: 'muted', text: 'Not named in recent filings' })])
       ]));
     });

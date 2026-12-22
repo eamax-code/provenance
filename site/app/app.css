@@ -442,8 +442,10 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 
 /* stretched cards keep content at the top; only a note or an action sits at the foot */
 .ov-grid > section { display: flex; flex-direction: column; } .ov-grid > section > .ov-foot { margin-top: auto; }
-/* ownership: 13F on the left, insiders and 5% holders on the right, all on the first screen */
-@media (min-width: 1200px) {
+/* ownership: 13F on the left, insiders and 5% holders on the right, all on the first screen, once both tables have the
+   width their columns need with live data (QA F-012, 22 Dec: at 1280 and 1440 the 13F date and the insider value were
+   cut inside their cards, with no sign the table scrolled); narrower, the sections stack at the pane's full width */
+@media (min-width: 1600px) {
   #pane-ownership:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
   #pane-ownership #ownership { grid-row: span 2; }
   #pane-ownership .ins-table .opt2 { display: none; } #pane-ownership .ins-table th, #pane-ownership .ins-table td { padding-left: 5px; padding-right: 5px; }

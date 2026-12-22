@@ -105,7 +105,7 @@ td.down { color: var(--bad); }
 #screener { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 #screener[hidden] { display: none !important; }
 td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
-@media (min-width: 1200px) {#pane-ownership:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
+@media (min-width: 1600px) {#pane-ownership:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
 #pane-ownership #ownership { grid-row: span 2; }
 
 }
