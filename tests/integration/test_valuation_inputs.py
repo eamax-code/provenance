@@ -83,12 +83,20 @@ def value_co(db):
     db.commit()
 
 
+def _not_echoed(refused, value: str) -> bool:
+    """The refused value is not repeated back: checked on the error's message and param, not the
+    whole body, whose random request id can contain the digits (PM, 22 Dec: req_1241c3... failed
+    the gate once)."""
+    err = refused.json()["error"]
+    return value not in err["message"] and err.get("param") == "price"
+
+
 def test_inputs_are_filed_figures_with_concepts_periods_and_filings(client, auth, value_co):
     # a price is never taken: refused like any parameter the endpoint does not have (AV-2),
     # and the value is not repeated back
     refused = client.get(f"/v1/companies/{CIK}/valuation-inputs?price=123", headers=auth)
     assert refused.status_code == 422 and refused.json()["error"]["code"] == "unknown_parameter"
-    assert "123" not in refused.text
+    assert _not_echoed(refused, "123")
     r = client.get(f"/v1/companies/{CIK}/valuation-inputs", headers=auth)
     body = r.json()
     assert r.status_code == 200 and "price" not in json.dumps(body).replace("price ", "")
@@ -367,3 +375,14 @@ def test_the_latest_13f_quarter_is_the_latest_with_holdings_by_the_date(db):
     assert V.latest_13f_quarter(db, date(2026, 6, 29)) == date(2026, 3, 31)  # by the date
     assert V.latest_13f_quarter(db, date(2026, 6, 30)) == date(2026, 6, 30)  # on the day
     assert V.latest_13f_quarter(db, date(2026, 3, 30)) is None
+
+
+def test_the_echo_check_does_not_read_the_request_id(client, auth, value_co, monkeypatch):
+    # the request id forced to contain the value: a whole-body check fails, the field check holds
+    from app import main
+
+    monkeypatch.setattr(main.secrets, "token_hex", lambda n: "1231231231231231")
+    refused = client.get(f"/v1/companies/{CIK}/valuation-inputs?price=123", headers=auth)
+    assert refused.json()["error"]["request_id"] == "req_1231231231231231"
+    assert "123" in refused.text  # the old assertion would have failed here
+    assert _not_echoed(refused, "123")
