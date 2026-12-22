@@ -660,7 +660,11 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
       `/root/.config/provenance/backup-passphrase` with step 4.1's `install -m 600` line and an
       editor instead of the generator, and the canary key into
       `/root/.config/provenance/canary-key` the same way (step 5.10's file).
-   Then use the newest copy on the Storage Box (step 3 below).
+   3. Build the image for the deployed commit (step 5.1), with `APP_IMAGE_TAG` set from the
+      checkout first (step 3.3), so the two agree.
+   4. Start only the database, and wait until `dc ps` shows it healthy (step 5.2):
+      `dc up -d db`. It starts empty; the restore below fills it.
+   Then use the newest copy on the Storage Box (step 3 below), and come back for step 9 at the end.
 1. Load the settings into the shell, and stop everything that writes:
 
    ```bash
@@ -696,8 +700,9 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
 4. Check that the dump is readable:
    `docker run --rm -v "$DIR":/d:ro $PG pg_restore --list "/d/$DUMP" | grep -c 'TABLE DATA'`
    must print a number near 80.
-5. Put the damaged database aside, and create an empty one. Check `df -h /` first: keeping the
-   damaged copy needs room for two databases (about 110 GB in all).
+5. **On a new server, skip this step:** the database is new and empty (the container created it).
+   Otherwise, put the damaged database aside, and create an empty one. Check `df -h /` first:
+   keeping the damaged copy needs room for two databases (about 110 GB in all).
 
    ```bash
    # with room: keep it, renamed, until the restore checks out
@@ -732,4 +737,14 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
    between the dump and go-live"). On a new server, now enable the backup timers (step 5.9) and
    run step 4.5.
 8. Once the site and the status page look right, remove the spare copies:
-   `dc exec -T db dropdb -U "$POSTGRES_USER" damaged_<date>` and `rm -rf /root/restore`.
+   `dc exec -T db dropdb -U "$POSTGRES_USER" damaged_<date>` and `rm -rf /root/restore` (on a new
+   server there is no damaged copy: only `rm -rf /root/restore`).
+9. **On a new server, go live again.** It has a new IP address:
+   1. **OWNER:** in the Hetzner Cloud firewall, allow SSH (TCP 22) from your own address to the new
+      server, and TCP 80, TCP 443 and UDP 443 from anywhere (step 1.4).
+   2. **OWNER:** point the domain's A record (and AAAA, if the server has IPv6) at the new server,
+      and wait until `dig +short <domain>` returns its address (step 8.3).
+   3. Start Caddy and check every kind of route answers HEAD as GET: `dc up -d caddy`, then the
+      `curl -sI` check and the HEAD loop of step 8.4.
+   4. Check the uptime monitor's two checks turn green again (step 6.2's monitor): `/healthz` and
+      `/readyz` at the domain.
