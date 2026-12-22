@@ -202,8 +202,9 @@ BUDGETS = {
     # site/trace/trace.js: the home hero's filing sheet (owner and PM, 22 Dec), loaded by dynamic
     # import() only after the home page has loaded and gone idle, and only with tr-on; it shares the
     # vendored three.js (site/vendor/three/0.187.0) with /graph/, which no budget counts. 8.4 KB at
-    # its first landing.
-    "home hero filing sheet (lazy)": (["trace/trace.js"], 9_000),
+    # its first landing; 9.7 KB after the 22 Dec owner fixes: layout-anchored shots, row leaders,
+    # the pairing readout (PM-approved, pv signed off).
+    "home hero filing sheet (lazy)": (["trace/trace.js"], 10_500),
     # its renderers and layout worker, each loaded on /graph/ only: three.js view 6.9 KB, SVG
     # fallback 2.9 KB, worker 2.0 KB
     # at launch; three.js view 10.8 KB with the strip's unconfirmed line (11 Dec), SVG fallback 5.8

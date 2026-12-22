@@ -20,7 +20,7 @@ const CONTENT = {
 };
 const THREE_URL = '/vendor/three/0.187.0/three.module.js';
 const ARCHIVE = /^https:\/\/www\.sec\.gov\/Archives\//;
-const BEATS = 5;
+const BEATS = 4, TAIL = 0.14; // four stops, then the last one holds for the track's last 14% before the page moves on
 const PAPER = '#efeae0', INK = '#1b1e22', DESK = 0x141719; // the desk is the page's own ground (--bg)
 
 // the statement, as the API serves it: the latest annual column, filed lines only, Revenue first
@@ -58,12 +58,19 @@ function draw(st, faces) {
   g.font = '600 34px ' + faces.face; g.fillText(CONTENT.sheetTitle + ' · ' + st.fy, pad, 212);
   g.fillStyle = '#4f555c'; g.font = '400 25px ' + faces.mono; g.fillText(CONTENT.sheetUnit, pad, 258);
   g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(pad, 290); g.lineTo(W - pad, 290); g.stroke();
+  // each label is tied to its own figure by a dotted leader, and every other row is banded, so a label never reads
+  // across to the next row's figure (PM, 22 Dec)
   const line = (gc, l, y, x0) => {
     gc.fillStyle = INK; gc.font = '500 30px ' + faces.face; gc.fillText(l.label, x0, y);
+    const a = x0 + gc.measureText(l.label).width + 14;
     gc.font = '500 30px ' + faces.mono; gc.textAlign = 'right'; gc.fillText(l.text, x0 + W - 2 * pad, y); gc.textAlign = 'left';
+    const b = x0 + W - 2 * pad - gc.measureText(l.text).width - 14;
+    gc.fillStyle = 'rgba(27,30,34,0.42)';
+    for (let x = a; x < b; x += 13) { gc.beginPath(); gc.arc(x, y - 8, 2, 0, 7); gc.fill(); }
   };
   st.lines.forEach((l, i) => {
     const y = top + i * rowH;
+    if (i % 2 === 0 && i) { g.fillStyle = 'rgba(27,30,34,0.045)'; g.fillRect(pad - 12, y, W - 2 * pad + 24, rowH); }
     if (i) line(g, l, y + 46, pad); // the Revenue line (i = 0) is on the strip, not the sheet
     g.strokeStyle = '#cdc5b6'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(pad, y + rowH); g.lineTo(W - pad, y + rowH); g.stroke();
   });
@@ -77,38 +84,52 @@ function draw(st, faces) {
   const s = strip.getContext('2d');
   s.fillStyle = '#f6f2e9'; s.fillRect(0, 0, strip.width, strip.height);
   line(s, st.lines[0], 46, 12);
-  return { sheet, strip, slot: { x: (pad - 12) / W, y: (top + 2) / H, w: (W - 2 * pad + 24) / W, h: (rowH - 4) / H } };
+  // rows: where each sheet line's label starts and its figure ends, in the sheet's own 0..1, for the pairing check
+  const rows = st.lines.map((l, i) => ({ y: (top + i * rowH + 38) / H, a: pad / W, b: (W - pad) / W })).slice(1);
+  return { sheet, strip, rows, slot: { x: (pad - 12) / W, y: (top + 2) / H, w: (W - 2 * pad + 24) / W, h: (rowH - 4) / H } };
 }
 
-// keyframes, one per beat. The sheet's place on the stage (x, y in -1..1 of the stage, s its height as a share
-// of the stage's), its tilt (rx: back toward the desk), how far each part of the move has gone, the headline's
-// step back (hl), the lamp (1 full) and the caption (1 shown).
-const K = (o) => Object.assign({ curl: 0, lift: 0, thread: 0, fly: 0, card: 0, rows: 0, code: 0, hl: 0, lamp: 1, cap: 1 }, o);
+// keyframes, one per beat, set from the page's own layout (L, in the stage's pixels) so the sheet keeps its place
+// beside the copy and the card at any width. The sheet's centre (cx, cy) and width (w) in pixels, its tilt (rx: back
+// toward the desk; never turned in its own plane, so its rows stay level and each label stays on its figure's line),
+// how far each part of the move has gone, the headline's step back (hl), the lamp (1 full) and the caption (1 shown).
+const K = (o) => Object.assign({ ry: 0, rz: 0, curl: 0, lift: 0, thread: 0, fly: 0, card: 0, rows: 0, code: 0, hl: 0, lamp: 1, cap: 1 }, o);
 const SHOTS = {
-  // desktop: the stage is the whole hero. The sheet starts in the record's column, comes in to own the stage while
-  // the strip lifts, then slides back under the lamp to the lower left as the card opens beside it.
-  wide: [
-    K({ x: 0.50, y: -0.30, s: 0.66, rx: -0.50, ry: -0.20, rz: 0.05 }),
-    K({ x: 0.30, y: -0.34, s: 0.86, rx: -0.34, ry: -0.12, rz: 0.03, curl: 0.55, lift: 0.3, thread: 0.3, hl: 1 }),
-    K({ x: 0.28, y: -0.34, s: 0.86, rx: -0.34, ry: -0.12, rz: 0.03, curl: 1, lift: 1, thread: 1, hl: 1 }),
-    K({ x: -0.36, y: -0.80, s: 0.50, rx: -0.95, ry: 0.08, rz: -0.04, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, cap: 0 }),
-    K({ x: -0.36, y: -0.80, s: 0.50, rx: -0.95, ry: 0.08, rz: -0.04, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, cap: 0 }),
-  ],
-  // phone: one thing at a time. The sheet fills the screen under the pick; once the strip has landed it folds
+  // desktop: the sheet lies in the record's column under the caption, its Revenue line curls up and lifts, then it
+  // slides into the space between the copy and the column, its right edge under the card, as the card opens where
+  // the strip lands: a short thread from the slot to the figure
+  wide(L) {
+    const w0 = L.colW * 0.9, top0 = L.cardTop + L.capH + 10, h0 = w0 * 11 / 8.5;
+    const room = L.colL - L.copyR - 20, w2 = Math.max(120, Math.min(L.colW * 0.7, room + L.colW * 0.16));
+    const at0 = { cx: L.colL + L.colW / 2, cy: top0 + h0 * 0.42, w: w0, rx: -0.42 };
+    return [
+      K(at0),
+      K({ ...at0, curl: 1, lift: 1, thread: 1, hl: 1 }), // the sheet holds still under the caption while its line lifts
+      K({ cx: L.colL + L.colW * 0.16 - w2 / 2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, cap: 0, hl: 0.25 }),
+      K({ cx: L.colL + L.colW * 0.16 - w2 / 2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, cap: 0 }),
+    ];
+  },
+  // phone: one thing at a time. The sheet fills the width under the caption; once the strip has landed it folds
   // away, down and out with the light, and the card has the screen.
-  phone: [
-    K({ x: 0.0, y: -0.24, s: 0.62, rx: -0.40, ry: 0, rz: 0.03 }),
-    K({ x: 0.0, y: -0.18, s: 0.80, rx: -0.30, ry: 0, rz: 0.02, curl: 0.55, lift: 0.3, thread: 0.3 }),
-    K({ x: 0.0, y: -0.18, s: 0.80, rx: -0.30, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1 }),
-    K({ x: 0.0, y: -1.9, s: 0.62, rx: -1.45, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, lamp: 0.25, cap: 0 }),
-    K({ x: 0.0, y: -1.9, s: 0.62, rx: -1.45, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, lamp: 0.25, cap: 0 }),
-  ],
+  phone(L) {
+    const w0 = L.colW * 0.9, top0 = L.cardTop + L.capH + 8, h0 = w0 * 11 / 8.5;
+    const at0 = { cx: L.colL + L.colW / 2, cy: top0 + h0 * 0.42, w: w0, rx: -0.36 };
+    const away = { cx: L.colL + L.colW / 2, cy: L.H + h0 * 0.7, w: w0, rx: -1.45, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, lamp: 0.25, cap: 0 };
+    return [
+      K(at0),
+      K({ ...at0, curl: 1, lift: 1, thread: 1 }),
+      K(away),
+      K({ ...away, code: 1 }),
+    ];
+  },
 };
 const ease = (t) => t * t * (3 - 2 * t);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
-// where the journey is at progress p: each beat holds still for the first and last fifth of its stretch
+// where the journey is at progress p: each beat holds still for the first and last fifth of its stretch, and the
+// last beat holds through the tail, so the card and the call stay a moment before the page moves on
 function at(shots, p) {
-  const b = Math.min(BEATS - 1.0001, p * (BEATS - 1)), i = Math.floor(b), f = ease(clamp01((b - i - 0.2) / 0.6));
+  const j = clamp01(p / (1 - TAIL));
+  const b = Math.min(BEATS - 1.0001, j * (BEATS - 1)), i = Math.floor(b), f = ease(clamp01((b - i - 0.2) / 0.6));
   const A = shots[i], B = shots[i + 1], o = {};
   for (const k in A) o[k] = A[k] + (B[k] - A[k]) * f;
   return o;
@@ -148,7 +169,7 @@ export async function mount(o) {
   const paperMat = (t) => track(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
   const tex = (c) => { const t = track(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
   const SH = 1, SW = SH * 8.5 / 11; // the sheet in its own units: 1 tall
-  let sheet = null, strip = null, slot = null, stripBase = null, st = null;
+  let sheet = null, strip = null, slot = null, stripBase = null, st = null, rows = [];
 
   // the thread: a bright core in a soft sleeve of the same light, along a lifted arc; drawn out from the slot
   const coreMat = track(new THREE.MeshBasicMaterial({ color: 0xffe2a6, toneMapped: false }));
@@ -174,7 +195,7 @@ export async function mount(o) {
     }
     sg.computeVertexNormals();
     sheet = new THREE.Mesh(sg, paperMat(tex(d.sheet))); sheet.castShadow = true; // only the desk takes shadows: the lifted strip's would lie on the sheet as a dark stroke
-    slot = d.slot;
+    slot = d.slot; rows = d.rows;
     const geo = new THREE.PlaneGeometry(SW * slot.w, SH * slot.h, 48, 1); stripBase = geo.attributes.position.array.slice();
     strip = new THREE.Mesh(geo, paperMat(tex(d.strip))); strip.castShadow = true;
     strip.userData.home = new THREE.Vector3(-SW / 2 + SW * (slot.x + slot.w / 2), SH / 2 - SH * (slot.y + slot.h / 2), 0.016); // just above the bowed sheet
@@ -184,19 +205,35 @@ export async function mount(o) {
     cap.replaceChildren(CONTENT.caption(st.name, st.fy));
     const a = document.createElement('a'); a.href = st.revenue.source_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = CONTENT.open;
     cap.append(a);
-    if (W > 1) render(progress);
+    dirty = true; if (W > 1) render(progress);
   }
 
-  // where the canvas lives: behind the whole hero on desktop, behind the record's stage on a phone
-  let phone = null, host = null, W = 1, H = 1, frustH = 1;
-  const wrap = () => (phone ? live : hero), pin = () => (phone ? stage : layer);
+  // where the canvas lives: behind the whole hero on desktop (the layer, inside the sticky grid), behind the
+  // record's stage on a phone; and what sticks: the grid on desktop, the stage on a phone
+  let phone = null, host = null, W = 1, H = 1, frustH = 1, dirty = true, drawn = -1;
+  const grid = layer.parentElement, copy = hero.querySelector('.hero-copy');
+  const wrap = () => (phone ? live : hero), pin = () => (phone ? stage : grid);
+  // the page's layout in the stage's pixels: the record's column, the card's top, the caption's height, and on
+  // desktop the right edge of the copy's text (its lines, not its boxes), which the sheet never crosses
+  function layout() {
+    const s = host.getBoundingClientRect(), c = stage.getBoundingClientRect(), up = phone ? parseFloat(hero.style.getPropertyValue('--tr-up')) || 0 : 0;
+    const L = { W, H, colL: c.left - s.left, colW: c.width, cardTop: card.getBoundingClientRect().top - s.top + up, capH: cap.offsetHeight, copyR: 0 };
+    if (!phone && copy) {
+      const shift = new DOMMatrix(getComputedStyle(copy).transform).m41 || 0, rg = document.createRange();
+      const tw = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.data.trim()) continue; rg.selectNodeContents(n); for (const r of rg.getClientRects()) L.copyR = Math.max(L.copyR, r.right - shift - s.left); }
+      for (const b of copy.querySelectorAll('.button')) L.copyR = Math.max(L.copyR, b.getBoundingClientRect().right - shift - s.left);
+    }
+    return L;
+  }
   function place() {
     const p = innerWidth <= 1000;
-    if (p !== phone) { phone = p; host = pin(); host.prepend(canvas); }
+    if (p !== phone) { phone = p; host = phone ? stage : layer; host.prepend(canvas); }
     const r = host.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, innerWidth < 500 ? 1.5 : 2));
     renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
     frustH = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    dirty = true;
   }
   // a DOM element's point (ax across it) in the world, at depth z
   const domAt = (el, z, ax = 0.5, ay = 0.5) => {
@@ -229,29 +266,27 @@ export async function mount(o) {
     if (reduced.matches) progress = Math.round(t * (BEATS - 1)) / (BEATS - 1); // clear, instant steps
     else if (fresh) progress = t; else progress += (t - progress) * (1 - Math.exp(-6 * dt));
     fresh = false;
-    render(progress);
+    if (dirty || Math.abs(progress - drawn) > 1e-4) render(progress); // a still page costs no frames
     raf = requestAnimationFrame(frame);
   }
   function render(p) {
     if (!sheet) return;
-    const k = at(phone ? SHOTS.phone : SHOTS.wide, p), frustW = frustH * camera.aspect;
-    const sz = Math.min(frustH * k.s, frustW * (phone ? 0.9 : 0.62) / (SW / SH));
-    sheetGroup.position.set(k.x * frustW / 2, k.y * frustH / 2, 0);
-    sheetGroup.scale.setScalar(sz); sheetGroup.rotation.set(k.rx, k.ry, k.rz);
-    sheetGroup.updateMatrixWorld(true);
+    drawn = p; dirty = false;
+    const shots = (phone ? SHOTS.phone : SHOTS.wide)(layout()), k = at(shots, p), u = frustH / H;
+    const pose = (g, q) => { g.position.set((q.cx - W / 2) * u, -(q.cy - H / 2) * u, 0); g.scale.setScalar(q.w * u / SW); g.rotation.set(q.rx, q.ry, q.rz); g.updateMatrixWorld(true); };
+    pose(sheetGroup, k);
     curl(k.curl);
     // the strip: off its slot and up toward the lamp and the lens, then flown to the card's figure
-    const home = strip.userData.home, lifted = new THREE.Vector3(home.x + 0.04, home.y - 0.02, 0.38);
+    const home = strip.userData.home, lifted = new THREE.Vector3(home.x + 0.02, home.y - 0.02, 0.24);
     const local = home.clone().lerp(lifted, ease(k.lift));
-    strip.position.copy(local); strip.scale.setScalar(1 + 0.12 * k.lift); strip.rotation.set(-k.rx * 0.55 * k.lift, -k.ry * k.lift, -k.rz * k.lift);
+    strip.position.copy(local); strip.scale.setScalar(1 + 0.05 * k.lift); strip.rotation.set(-k.rx * 0.55 * k.lift, -k.ry * k.lift, -k.rz * k.lift);
     const toW = domAt(value, 2.0, 0.5);
     if (k.fly > 0) {
-      const k2 = (phone ? SHOTS.phone : SHOTS.wide)[2];
-      pose2.position.set(k2.x * frustW / 2, k2.y * frustH / 2, 0); pose2.scale.setScalar(Math.min(frustH * k2.s, frustW * (phone ? 0.9 : 0.62) / (SW / SH))); pose2.rotation.set(k2.rx, k2.ry, k2.rz); pose2.updateMatrixWorld(true);
+      pose(pose2, shots[1]); // where the strip took off
       const fromW = pose2.localToWorld(lifted.clone()), f = ease(k.fly);
       const mid = fromW.clone().lerp(toW, 0.5); mid.z += 1.2;
       const pos = new THREE.QuadraticBezierCurve3(fromW, mid, toW).getPoint(f);
-      strip.position.copy(sheetGroup.worldToLocal(pos)); strip.scale.setScalar((1 + 0.12 * k.lift) * (1 - 0.5 * f));
+      strip.position.copy(sheetGroup.worldToLocal(pos)); strip.scale.setScalar((1 + 0.05 * k.lift) * (1 - 0.5 * f));
       strip.rotation.set(-k.rx * (0.55 + 0.45 * f), -k.ry, -k.rz);
     }
     strip.updateMatrixWorld(true);
@@ -259,7 +294,7 @@ export async function mount(o) {
     // the thread: from the slot to the strip's left end while it lifts, then to the card's figure once it lands
     const slotW = sheetGroup.localToWorld(new THREE.Vector3(home.x - SW * slot.w / 2 + 0.03, home.y, 0.017));
     const tip = k.fly > 0.97 ? domAt(value, 2.0, 0.02) : strip.localToWorld(new THREE.Vector3(stripBase[0] + 0.01, 0, 0.002));
-    const mid = slotW.clone().lerp(tip, 0.5); mid.z += 0.9 + 0.4 * k.fly; mid.y += 0.3 - (phone ? 0 : 1.6 * k.fly); mid.x += phone ? 0 : 0.9 * k.fly;
+    const mid = slotW.clone().lerp(tip, 0.5); mid.z += 0.6; mid.y += 0.15;
     if (phone && k.fly > 0) { const gx = -frustH * camera.aspect / 2 + frustH * 0.012; mid.x += (gx - mid.x) * k.fly; }
     let curve = new THREE.QuadraticBezierCurve3(slotW, mid, tip);
     // on a phone the card has the full width, so the thread comes up from below to its corner, and lights its edge
@@ -268,6 +303,13 @@ export async function mount(o) {
     core = tube(core, coreMat, curve, r, k.thread); glow = tube(glow, glowMat, curve, r * 4, k.thread);
     lamp.intensity = 300 * (0.3 + 0.7 * k.lamp); lamp.target.position.copy(sheetGroup.position);
     renderer.render(scene, camera);
+    // the rows' pairing, for the page's checks: how far each label's line and its figure's line sit apart on
+    // screen, as a share of the row pitch (0 level; 1 would read a label against the next row's figure)
+    const v = new THREE.Vector3(), sy = (x, y) => { const uu = x / (SW / 2), vv = -y / (SH / 2), c = Math.max(0, (uu + vv) / 2 - 0.55); v.set(x, y, 0.012 * uu * uu + 0.09 * c * c).applyMatrix4(sheet.matrixWorld).project(camera); return (1 - v.y) / 2 * H; };
+    let skew = 0;
+    const ys = rows.map((r) => [sy(-SW / 2 + SW * r.a, SH / 2 - SH * r.y), sy(-SW / 2 + SW * r.b, SH / 2 - SH * r.y)]);
+    for (let i = 0; i + 1 < ys.length; i++) { const pitch = Math.abs(ys[i + 1][0] - ys[i][0]) || 1; skew = Math.max(skew, Math.abs(ys[i][0] - ys[i][1]) / pitch); }
+    hero.dataset.trSkew = skew.toFixed(2);
     // the page's side of the move: the card opens where the thread lands, then its rows and the call;
     // the headline steps back while the sheet has the stage, and the caption goes when the strip flies
     const set = (n, v) => hero.style.setProperty(n, v.toFixed(3));
@@ -282,16 +324,17 @@ export async function mount(o) {
   }
 
   // a keyboard visitor who tabs into the card or the call before the scroll has opened it is taken there
-  const beatTop = (b) => { const r = wrap().getBoundingClientRect(); return scrollY + r.top - (parseFloat(getComputedStyle(pin()).top) || 0) + (r.height - pin().offsetHeight) * b / (BEATS - 1) + 2; };
+  const share = (b) => b / (BEATS - 1) * (1 - TAIL); // the progress at which beat b is reached
+  const beatTop = (b) => { const r = wrap().getBoundingClientRect(); return scrollY + r.top - (parseFloat(getComputedStyle(pin()).top) || 0) + (r.height - pin().offsetHeight) * share(b) + 2; };
   const onFocus = (e) => {
-    const b = code.closest('.same-call').contains(e.target) ? 4 : card.contains(e.target) ? 3 : -1;
-    if (b > 0 && progress < (b - 0.25) / (BEATS - 1)) window.scrollTo({ top: beatTop(b), behavior: 'instant' });
+    const b = code.closest('.same-call').contains(e.target) ? 3 : card.contains(e.target) ? 2 : -1;
+    if (b > 0 && progress < share(b - 0.25)) window.scrollTo({ top: beatTop(b), behavior: 'instant' });
   };
   live.addEventListener('focusin', onFocus);
   place();
   await load(o.cik, o.name);
   const ro = new ResizeObserver(() => { place(); render(progress); });
-  ro.observe(hero); ro.observe(stage);
+  ro.observe(hero); ro.observe(stage); if (copy) ro.observe(copy);
   const watcher = new IntersectionObserver((es) => {
     visible = es.some((e) => e.isIntersecting);
     if (visible && !running) { running = fresh = true; last = performance.now(); raf = requestAnimationFrame(frame); }
@@ -303,7 +346,7 @@ export async function mount(o) {
     load,
     destroy() {
       watcher.disconnect(); ro.disconnect(); if (raf) cancelAnimationFrame(raf); visible = false;
-      live.removeEventListener('focusin', onFocus); cap.replaceChildren(); cap.style.visibility = ''; delete hero.dataset.trValue; delete hero.dataset.trAccession; delete hero.dataset.trTag;
+      live.removeEventListener('focusin', onFocus); cap.replaceChildren(); cap.style.visibility = ''; delete hero.dataset.trValue; delete hero.dataset.trAccession; delete hero.dataset.trTag; delete hero.dataset.trSkew;
       for (const n of ['--tr-card', '--tr-rows', '--tr-code', '--tr-cap', '--tr-hl', '--tr-up', '--tr-lit']) hero.style.removeProperty(n);
       for (const m of [core, glow]) if (m) m.geometry.dispose();
       if (sheet) { sheet.geometry.dispose(); strip.geometry.dispose(); }

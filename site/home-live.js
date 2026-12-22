@@ -92,9 +92,11 @@
   /* ---- live from EDGAR ---- */
   function entry(r, what) {
     var name = r.company_name || ('CIK ' + r.cik);
-    var who = node('span', { class: 'who' }, [node('a', { href: '/app/?c=' + parseInt(r.cik, 10), text: name }), r.ticker ? node('small', { text: r.ticker }) : null]);
+    // a long name or label ends in an ellipsis on screen (the row has one fixed height): the whole text stays in the
+    // DOM and in the title, for a screen reader and a hover
+    var who = node('span', { class: 'who', title: name + (r.ticker ? ' ' + r.ticker : '') }, [node('a', { href: '/app/?c=' + parseInt(r.cik, 10), text: name }), r.ticker ? node('small', { text: r.ticker }) : null]);
     var when = node('span', { class: 'when' }, [ARCHIVE.test(r.filing_url || '') ? node('a', { href: r.filing_url, target: '_blank', rel: 'noopener', text: r.form_type + ', ' + day(r.date, false) }) : r.form_type + ', ' + day(r.date, false)]);
-    return node('li', {}, [who, node('span', { class: 'what', text: what }), when]);
+    return node('li', {}, [who, node('span', { class: 'what', title: what, text: what }), when]);
   }
   function list(id, url, label, empty) {
     var box = $(id); if (!box) return;

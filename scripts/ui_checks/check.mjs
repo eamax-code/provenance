@@ -338,6 +338,9 @@ async function view(page, theme, width) {
     // block: URL patterns this view cannot load (a fallback under test, e.g. the vendored three.js for the home hero's plain
     // version); the browser's resulting net::ERR_BLOCKED_BY_CLIENT lines are excused for the patterns named, and only those
     if (page.block) await send('Network.setBlockedURLs', { urls: page.block }, sessionId);
+    // init: a script run at the start of every document this view opens (a navigation from the page included), before the
+    // page's own, e.g. one that records each frame's scroll position, so a check can say what was painted on arrival
+    if (page.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: page.init }, sessionId);
     if (theme) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('prv-theme',${JSON.stringify(theme)})}catch(e){}` }, sessionId);
     // a page may preset browser storage and stub API responses, to check states without writing data
     // "@ui-test-key" is the ui test key, read from ~/.config/provenance/ui-test-key at run time: never in this file, a URL,

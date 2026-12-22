@@ -227,6 +227,9 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 .figure-field .result span { font-size: var(--step-lead); font-weight: 600; }
 .figure-field .working { grid-column: 9 / span 4; grid-row: 4; align-self: end; max-width: 32ch; color: var(--field-soft); display: grid; gap: 14px; justify-items: start; }
 .figure-field .working a { color: var(--field-ink); font-weight: 600; }
+/* the working sentence gains its numbers once /v1 answers; its lines are kept from the start (five at most, at any
+   width), so the section does not grow under a reader on their way to Pricing (owner, 22 Dec) */
+#follow-working { min-height: 5lh; }
 @media (max-width: 1000px) {
   .figure-field { min-height: 0; grid-template-columns: minmax(0, 1fr); }
   .figure-field > * { grid-column: 1 / -1 !important; }
@@ -276,7 +279,10 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 /* the owner (14 Dec): clicking Pricing glides to it, and the title, toggle, note and every card with its button fit one
    screen. The section's space above is margin, not padding, so the scroll (the shell's scroll-padding clears the
    sticky header) lands with the title just under it, and the page between sections looks as before */
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* the glide is for a click on this page; arriving from another page jumps straight to the section (owner and PM,
+   22 Dec: a smooth scroll from the top on arrival animated past the hero and landed short), so it is turned on
+   only once the page has loaded (the script at the foot) */
+@media (prefers-reduced-motion: no-preference) { html.glide { scroll-behavior: smooth; } }
 #pricing { padding-top: 16px; margin-top: calc(var(--section) - 16px); }
 .pricing-lead { grid-column: 1 / span 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .pricing-lead h2 { margin: 0; }
@@ -315,6 +321,21 @@ html:not(.chat-on) .demo-head { margin-bottom: clamp(40px, 5vw, 72px); } /* the 
 .tier .button { width: 100%; }
 .tier.is-featured .button.quiet { background: var(--field-ink); color: var(--field); }
 @media (max-width: 1200px) { .tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* a short laptop screen (1280 x 720, the owner's, 22 Dec): the same words and figures, set closer, so the title, the
+   toggle and all five cards with their buttons fit between the header and the screen's foot */
+@media (min-width: 1201px) and (max-height: 820px) {
+  .pricing-lead { grid-column: 1 / span 4; }
+  .pricing-intro { grid-column: 5 / span 8; }
+  .pricing-intro p { max-width: none; }
+  .pricing-head { margin-bottom: 10px; }
+  .pricing-lead { flex-wrap: nowrap; gap: 16px; }
+  .pricing-lead h2 { font-size: 2.75rem; }
+  .bill button { padding: 0 12px; }
+  .launch-note { min-height: 0; }
+  .tier { padding: 12px 16px; gap: 4px; }
+  .tier-price b { font-size: 2.25rem; }
+  .tier ul { line-height: 1.3; }
+}
 @media (max-width: 760px) { .launch-note { min-height: 4.5em; } .tiers { grid-template-columns: minmax(0, 1fr); } .pricing-lead, .pricing-intro { grid-column: 1 / -1; } .tier .tier-for { min-height: 0; } }
 .compare { margin-top: 24px; }
 .compare summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
@@ -416,15 +437,23 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 .same-call p { font-size: var(--step-small); color: var(--soft); }
 .same-call pre { margin: 0; padding: 12px 14px; background: var(--bg); border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1000px) { .hero-copy, .hero-live { grid-column: 1 / -1; } }
-/* the filing sheet (trace.js; owner and PM, 22 Dec). With tr-on the hero is a tall track. Desktop: a sticky layer
-   (.tr-layer) holds the canvas behind both columns, and the grid sticks over it. Phone: the record's stage
-   (#tr-stage) is the sticky part, with the canvas behind it, and the headline scrolls by first. The page's own
-   HTML stays the record of truth: the canvas only draws. --tr-* are set by trace.js from the scroll. */
+/* the filing sheet (trace.js; owner and PM, 22 Dec). With tr-on the hero is a tall track. Desktop: the grid is the
+   sticky part, and its layer (.tr-layer, inside it) holds the canvas behind both columns, from the nav's edge to the
+   screen's foot and across the whole width; so the copy, the card and the scene pin and leave as one block, and the
+   hero clips anything that would reach past its foot (owner, 22 Dec: the scene painted over the next section).
+   Phone: the record's stage (#tr-stage) is the sticky part, with the canvas behind it, and the headline scrolls by
+   first. The caption shares the card's cell: it is gone before the card opens, so the column is one caption
+   shorter and the call fits under the card. The page's own HTML stays the record of truth: the canvas only draws.
+   --tr-* are set by trace.js from the scroll. */
 .tr-stage { display: grid; gap: 12px; align-content: start; }
 .tr-layer, .tr-cap { display: none; }
 .tr-on { --tr-top: 68px; }
 .tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.tr-on .tr-cap { display: block; min-height: 44px; margin: 0; max-width: 46ch; font-size: var(--step-small); color: var(--soft); opacity: var(--tr-cap, 1); }
+.tr-on .tr-cap { display: block; min-height: 44px; margin: 0; max-width: 46ch; font-size: var(--step-small); color: var(--soft); opacity: var(--tr-cap, 1); position: relative; z-index: 2; align-self: start; }
+.tr-on .tr-stage > figcaption { grid-area: 1 / 1; }
+.tr-on .tr-stage > .pick { grid-area: 2 / 1; }
+.tr-on .tr-stage > .tr-cap, .tr-on .tr-stage > .record { grid-area: 3 / 1; }
+.tr-on .tr-stage > .same-call { grid-area: 4 / 1; }
 .tr-cap a { display: flex; align-items: center; min-height: 44px; width: max-content; color: var(--ink); font-weight: 600; }
 .tr-on .record, .tr-on .same-call { width: min(100%, 30rem); }
 /* where the thread lands, the card's edge takes its light (the thread's colour, never the marker's) */
@@ -432,10 +461,12 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 .tr-live .hero-live .rec-rows { clip-path: inset(0 0 calc((1 - var(--tr-rows, 0)) * 100%) 0); }
 .tr-live .hero-live .same-call { clip-path: inset(0 calc((1 - var(--tr-code, 0)) * 100%) 0 0); }
 @media (min-width: 1001px) {
-  .tr-on .hero { height: 480svh; }
-  .tr-on .tr-layer { display: block; position: sticky; top: var(--tr-top); height: calc(100svh - var(--tr-top)); margin: 0 calc(-1 * var(--m)) calc(var(--tr-top) - 100svh); z-index: 0; }
-  .tr-on .hero-grid { position: sticky; top: calc(var(--tr-top) + 24px); z-index: 1; }
+  .tr-on .hero { height: 250svh; padding-top: 0; overflow: visible clip; }
+  .tr-on .hero-grid { position: sticky; top: calc(var(--tr-top) + 24px); z-index: 1; min-height: calc(100svh - var(--tr-top) - 24px); }
+  .tr-on .tr-layer { display: block; position: absolute; top: -24px; left: calc(50% - 50vw); width: 100vw; height: calc(100svh - var(--tr-top)); z-index: -1; }
   .tr-on .hero-live { background: none; padding: 0; }
+  /* the record's column stands at the right, so the sheet has the space between it and the copy */
+  .tr-on .tr-stage { width: min(100%, 30rem); margin-left: auto; }
   /* the headline steps back while the sheet has the stage, and returns when the card opens */
   /* the floors keep the headline at 3:1 and the body at 4.5:1 against the lit desk (#262320 at worst); the two
      actions never dim and stay where a click finds them (PM, 22 Dec; checked by #trace-dim) */
@@ -444,7 +475,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   .tr-live .hero-copy .hero-note { opacity: calc(1 - 0.12 * var(--tr-hl, 0)); }
 }
 @media (max-width: 1000px) {
-  .tr-on .hero-live { height: 400svh; align-self: start; }
+  .tr-on .hero-live { height: 230svh; align-self: start; }
   .tr-on .tr-stage { position: sticky; top: var(--tr-top); align-self: start; min-height: calc(100svh - var(--tr-top)); isolation: isolate; }
   .tr-on .tr-stage > :not(.tr-canvas) { position: relative; z-index: 1; }
   .tr-live .tr-stage > :not(.tr-canvas) { transform: translateY(calc(-1px * var(--tr-up, 0))); }
@@ -459,19 +490,29 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 .edgar-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .edgar-col { background: var(--surface); border-radius: var(--radius); padding: 20px 22px; display: grid; gap: 12px; align-content: start; }
 .edgar-col h3 { font-size: var(--step-body); letter-spacing: -0.01em; }
-.edgar-list { list-style: none; padding: 0; display: grid; gap: 2px; }
-.edgar-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 16px; align-items: baseline; padding: 10px 0; }
-.edgar-list .who { min-width: 0; overflow-wrap: anywhere; }
+/* every row has one fixed height whatever the data, and the list keeps room for its five rows while they load, so
+   nothing above Pricing grows after the browser has taken its scroll target (owner, 22 Dec: /#pricing landed
+   300px short). A long name or label ends in an ellipsis (the whole text stays in the link and in its title); the
+   form and the date never do (PM). */
+.edgar-list { list-style: none; padding: 0; display: grid; gap: 2px; align-content: start; --row: calc(1lh + 22px); min-height: calc(5 * var(--row) + 8px); }
+.edgar-list li { display: grid; grid-template-columns: minmax(45%, 1fr) minmax(0, auto) auto; gap: 4px 16px; align-items: baseline; align-content: center; height: var(--row); padding: 0; }
+.edgar-list li > span { white-space: nowrap; }
+.edgar-list .who, .edgar-list .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.edgar-list .who a:focus-visible { outline-offset: -3px; }
 .edgar-list .who a { font-weight: 600; text-decoration: none; }
 .edgar-list .who small { color: var(--soft); font-size: var(--step-small); margin-left: 6px; }
 .edgar-list .what { font-size: var(--step-small); }
 .edgar-list .when { font-size: var(--step-small); color: var(--soft); white-space: nowrap; }
 .edgar-list .when a { color: var(--accent-text); }
-.edgar-empty { grid-template-columns: 1fr !important; color: var(--soft); }
+.edgar-empty { grid-template-columns: 1fr !important; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) {
   .edgar-cols { grid-template-columns: minmax(0, 1fr); }
+  /* two fixed lines: the name, then the label beside the form and date (the label gives way, the date never) */
+  .edgar-list { --row: calc(2lh + 18px); }
   .edgar-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .edgar-list .who { grid-column: 1 / -1; grid-row: 1; }
   .edgar-list .what { grid-column: 1; grid-row: 2; color: var(--soft); }
+  .edgar-list .when { grid-column: 2; grid-row: 2; }
 }
 .markets-more { margin-top: 24px; }
 
@@ -546,8 +587,8 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <main id="main">
 
 <section class="hero wrap" aria-labelledby="hero-title">
-  <div class="tr-layer" id="tr-layer" aria-hidden="true"></div>
   <div class="hero-grid grid12">
+    <div class="tr-layer" id="tr-layer" aria-hidden="true"></div>
     <div class="hero-copy">
       <h1 id="hero-title"><span>Every figure</span> <span>cites its filing.</span></h1>
       <p class="intro">Financials, filings, insiders and IPOs for the <span data-live-stat="companies">US public companies</span> that file with the SEC, through a REST API<span data-nochat> and MCP</span><span data-chat>, MCP and a chat</span>. Click any number to open the filing it came from.</p>
@@ -940,6 +981,12 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
   <p class="site-credits">Photographs: <a href="https://commons.wikimedia.org/w/index.php?curid=153582891">Inside a card catalog at the Indiana State Library</a> by TBurmeister (WMF), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; <a href="https://commons.wikimedia.org/w/index.php?curid=44413813">The first card written west of Cambridge</a> by David Fulmer, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; both via Wikimedia Commons. Typefaces: Schibsted Grotesk, IBM Plex Sans and Mono, and Newsreader, served from this site under the <a href="/legal/data-sources/#type-h">SIL Open Font License</a>.</p>
 </footer>
 <!-- /shell:footer -->
+<script>
+/* arriving with a section in the address (/#pricing from another page): the page is put there now, while it is still
+   being read in, so its first painted frame is already the section, never the hero on its way down (owner and PM,
+   22 Dec). The live sections keep their heights from the start, so this place holds once they fill. */
+(function () { var h = location.hash, el; try { el = h.length > 1 && document.getElementById(decodeURIComponent(h.slice(1))); } catch (e) { el = null; } if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' }); })();
+</script>
 
 <script>
 (function () {
@@ -1189,6 +1236,47 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 })();
 </script>
 <script src="/home-live.js" defer></script>
+<script>
+/* landing on a section exactly (owner and PM, 22 Dec). The live sections above Pricing keep their heights from the
+   start, so the browser's target holds; this is the backstop for what cannot be reserved (a late web font, a row
+   count the API changes): once, and only if the reader has not scrolled, typed or touched since, the section is put
+   back under the header. On arrival from another page (a hash in the URL) that is when the page has settled; after
+   a click on a link to a section of this page, it is when the glide ends. Never a loop that holds the scroll. */
+(function () {
+  var d = document.documentElement, moved = false, aim = null, settle = 0;
+  var stop = function () { moved = true; };
+  ['wheel', 'touchstart', 'keydown'].forEach(function (t) { addEventListener(t, stop, { passive: true, capture: true }); });
+  var target = function (h) { try { return h && h.length > 1 ? document.getElementById(decodeURIComponent(h.slice(1))) : null; } catch (e) { return null; } };
+  var place = function () {
+    var el = aim; aim = null; if (!el || moved) return;
+    var pad = parseFloat(getComputedStyle(d).scrollPaddingTop) || 0;
+    if (Math.abs(el.getBoundingClientRect().top - pad) > 2) el.scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
+  // a click on a link to a section of this page: the glide starts at once; at its end, one check
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href*="#"]'); if (!a || e.defaultPrevented || a.target) return;
+    var u = new URL(a.href, location.href); if (u.pathname !== location.pathname || u.search !== location.search) return;
+    var el = target(u.hash); if (!el) return;
+    moved = false; aim = el;
+  });
+  var ended = function () { if (aim && !settle) place(); };
+  if ('onscrollend' in window) addEventListener('scrollend', ended);
+  else { var t = 0; addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(ended, 150); }, { passive: true }); }
+  // arrival with a hash: once the fonts are in and the page has stopped changing size for half a second (at most
+  // 5 s after load), one check
+  var first = target(location.hash);
+  var glide = function () { d.classList.add('glide'); };
+  addEventListener('load', function () {
+    setTimeout(glide, 0);
+    if (!first) return;
+    aim = first; settle = 1;
+    var quiet = 0, done = function () { if (!settle) return; settle = 0; ro.disconnect(); clearTimeout(quiet); place(); };
+    var ro = new ResizeObserver(function () { clearTimeout(quiet); quiet = setTimeout(done, 500); });
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () { ro.observe(document.getElementById('main') || document.body); });
+    setTimeout(done, 5000);
+  });
+})();
+</script>
 <script>
 (function () {
   var d = document.documentElement; if (!d.classList.contains('tr-on')) return;
