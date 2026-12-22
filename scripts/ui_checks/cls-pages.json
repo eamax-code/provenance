@@ -1,6 +1,7 @@
 {
   "_note": "UI-G (8 Dec): every data page (<body class=\"data-page\">) loaded fresh, CLS from layout-shift entries without recent input over 5 s; over 0.1 fails, the aim is 0.05. 'file' ties each line to its HTML so a new data page cannot be left out.",
   "pages": [
+    {"file": "index.html", "path": "/", "note": "the home hero carries the filing sheet (trace.js, 22 Dec): its tall track is set before first paint, so the sheet arriving must move nothing"},
     { "file": "companies/index.html", "path": "/companies/" },
     { "file": "companies/page/snapshot.html", "path": "/companies/320193" },
     { "file": "search/index.html", "path": "/search/" },

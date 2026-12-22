@@ -335,6 +335,9 @@ async function view(page, theme, width) {
     // motion (G-2): "reduce" emulates prefers-reduced-motion before the page loads, with the scheme when both are set
     const feats = [page.scheme && { name: 'prefers-color-scheme', value: page.scheme }, page.motion && { name: 'prefers-reduced-motion', value: page.motion }].filter(Boolean);
     if (feats.length) await send('Emulation.setEmulatedMedia', { features: feats }, sessionId);
+    // block: URL patterns this view cannot load (a fallback under test, e.g. the vendored three.js for the home hero's plain
+    // version); the browser's resulting net::ERR_BLOCKED_BY_CLIENT lines are excused for the patterns named, and only those
+    if (page.block) await send('Network.setBlockedURLs', { urls: page.block }, sessionId);
     if (theme) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('prv-theme',${JSON.stringify(theme)})}catch(e){}` }, sessionId);
     // a page may preset browser storage and stub API responses, to check states without writing data
     // "@ui-test-key" is the ui test key, read from ~/.config/provenance/ui-test-key at run time: never in this file, a URL,

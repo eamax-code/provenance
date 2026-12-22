@@ -45,6 +45,14 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <script src="/shell/shell.js"></script>
 <!-- /shell:head -->
+<script>
+/* The hero's filing sheet (trace.js) runs only in a capable browser that has not scrolled yet, and the hero is
+   set tall here, before first paint, so nothing moves when it arrives (CLS). Without it the hero is plain. */
+(function () { try {
+  var c = navigator.connection || {};
+  if (window.WebGL2RenderingContext && !c.saveData && !/2g$/.test(c.effectiveType || '') && !/[?&]plain(=|&|$)/.test(location.search) && !window.scrollY) document.documentElement.classList.add('tr-on');
+} catch (e) { /* plain */ } })();
+</script>
 <style>
 /* Branch design/chatgpt-feedback: the page leads with three ways into one dataset (API, chat,
    explorer), shows each working in a tabbed demo, then says plainly what the data covers and where
@@ -408,6 +416,40 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 .same-call p { font-size: var(--step-small); color: var(--soft); }
 .same-call pre { margin: 0; padding: 12px 14px; background: var(--bg); border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1000px) { .hero-copy, .hero-live { grid-column: 1 / -1; } }
+/* the filing sheet (trace.js; owner and PM, 22 Dec). With tr-on the hero is a tall track. Desktop: a sticky layer
+   (.tr-layer) holds the canvas behind both columns, and the grid sticks over it. Phone: the record's stage
+   (#tr-stage) is the sticky part, with the canvas behind it, and the headline scrolls by first. The page's own
+   HTML stays the record of truth: the canvas only draws. --tr-* are set by trace.js from the scroll. */
+.tr-stage { display: grid; gap: 12px; align-content: start; }
+.tr-layer, .tr-cap { display: none; }
+.tr-on { --tr-top: 68px; }
+.tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tr-on .tr-cap { display: block; min-height: 44px; margin: 0; max-width: 46ch; font-size: var(--step-small); color: var(--soft); opacity: var(--tr-cap, 1); }
+.tr-cap a { display: flex; align-items: center; min-height: 44px; width: max-content; color: var(--ink); font-weight: 600; }
+.tr-on .record, .tr-on .same-call { width: min(100%, 30rem); }
+/* where the thread lands, the card's edge takes its light (the thread's colour, never the marker's) */
+.tr-live .hero-live .record { clip-path: inset(0 calc((1 - var(--tr-card, 0)) * 100%) 0 0); box-shadow: inset 3px 0 0 rgb(255 216 150 / var(--tr-lit, 0)); }
+.tr-live .hero-live .rec-rows { clip-path: inset(0 0 calc((1 - var(--tr-rows, 0)) * 100%) 0); }
+.tr-live .hero-live .same-call { clip-path: inset(0 calc((1 - var(--tr-code, 0)) * 100%) 0 0); }
+@media (min-width: 1001px) {
+  .tr-on .hero { height: 480svh; }
+  .tr-on .tr-layer { display: block; position: sticky; top: var(--tr-top); height: calc(100svh - var(--tr-top)); margin: 0 calc(-1 * var(--m)) calc(var(--tr-top) - 100svh); z-index: 0; }
+  .tr-on .hero-grid { position: sticky; top: calc(var(--tr-top) + 24px); z-index: 1; }
+  .tr-on .hero-live { background: none; padding: 0; }
+  /* the headline steps back while the sheet has the stage, and returns when the card opens */
+  /* the floors keep the headline at 3:1 and the body at 4.5:1 against the lit desk (#262320 at worst); the two
+     actions never dim and stay where a click finds them (PM, 22 Dec; checked by #trace-dim) */
+  .tr-live .hero-copy { transform: translateX(calc(var(--tr-hl, 0) * -20px)); }
+  .tr-live .hero-copy h1, .tr-live .hero-copy .intro { opacity: calc(1 - 0.38 * var(--tr-hl, 0)); }
+  .tr-live .hero-copy .hero-note { opacity: calc(1 - 0.12 * var(--tr-hl, 0)); }
+}
+@media (max-width: 1000px) {
+  .tr-on .hero-live { height: 400svh; align-self: start; }
+  .tr-on .tr-stage { position: sticky; top: var(--tr-top); align-self: start; min-height: calc(100svh - var(--tr-top)); isolation: isolate; }
+  .tr-on .tr-stage > :not(.tr-canvas) { position: relative; z-index: 1; }
+  .tr-live .tr-stage > :not(.tr-canvas) { transform: translateY(calc(-1px * var(--tr-up, 0))); }
+  .tr-on .same-call > p { padding-left: 10px; } /* the thread runs up the stage's left edge, beside this line, not over it */
+}
 
 /* ---------- live from EDGAR: two lists, each row opens its filing ---------- */
 .edgar { margin-top: clamp(56px, 7vw, 112px); }
@@ -504,6 +546,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 <main id="main">
 
 <section class="hero wrap" aria-labelledby="hero-title">
+  <div class="tr-layer" id="tr-layer" aria-hidden="true"></div>
   <div class="hero-grid grid12">
     <div class="hero-copy">
       <h1 id="hero-title"><span>Every figure</span> <span>cites its filing.</span></h1>
@@ -515,6 +558,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
       <p class="hero-note">Using Claude or Cursor? <a href="/developers/#mcp">Add Provenance as a tool in one line.</a></p>
     </div>
     <figure class="hero-live">
+      <div class="tr-stage" id="tr-stage">
       <figcaption id="live-cap">Latest annual revenue, with the filing behind it</figcaption>
       <div class="pick" role="group" aria-labelledby="live-cap" id="live-pick">
         <button type="button" data-cik="320193" aria-pressed="false">AAPL</button>
@@ -524,6 +568,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
         <button type="button" data-cik="1065280" aria-pressed="false">NFLX</button>
         <button type="button" data-cik="1067983" aria-pressed="false">BRK-B</button>
       </div>
+      <p class="tr-cap" id="tr-cap"></p>
       <article class="ui-card record" data-ui id="live-record" aria-live="polite" aria-label="One figure and its record">
         <div class="ui-row"><strong id="live-name">MICROSOFT CORP · MSFT</strong><span class="ui-chip" id="live-quality">quality ok</span></div>
         <div><div class="ui-big" id="live-value">$331,839,000,000</div><div class="ui-muted" id="live-what">Revenue, USD, FY2026</div></div>
@@ -537,6 +582,7 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
         </dl>
       </article>
       <div class="same-call"><p>The same figure from the API:</p><button class="copybtn" type="button" data-copy="live-call" aria-label="Copy the curl command">Copy</button><pre class="ui-code"><code id="live-call" data-origin>curl "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;limit=1" -H "X-API-Key: demo"</code></pre></div>
+      </div>
     </figure>
   </div>
 </section>
@@ -1143,5 +1189,27 @@ html:not(.js) .tabpanel[hidden] { visibility: visible; }
 })();
 </script>
 <script src="/home-live.js" defer></script>
+<script>
+(function () {
+  var d = document.documentElement; if (!d.classList.contains('tr-on')) return;
+  var $ = function (id) { return document.getElementById(id); }, live = null;
+  var plain = function () { if (live) live.destroy(); live = null; d.classList.remove('tr-on', 'tr-live'); };
+  var cik = function () { var b = document.querySelector('#live-pick [aria-pressed="true"]'); return b && b.getAttribute('data-cik'); };
+  var name = function () { return ($('live-name').textContent || '').split(' \u00b7 ')[0]; };
+  var go = function () {
+    var slow = setTimeout(plain, 8000);
+    import('/trace/trace.js').then(function (m) {
+      return m.mount({ hero: document.querySelector('.hero'), live: document.querySelector('.hero-live'), layer: $('tr-layer'), stage: $('tr-stage'), card: $('live-record'), value: $('live-value'), code: $('live-call'), cik: cik(), name: name() });
+    }).then(function (x) {
+      clearTimeout(slow); live = x; d.classList.add('tr-live');
+      // the sheet follows the card's company: once its record has painted, the sheet is redrawn
+      var seen = cik();
+      new MutationObserver(function () { var c = cik(); if (live && c && c !== seen) { seen = c; live.load(c, name()).catch(function () {}); } }).observe($('live-name'), { childList: true, characterData: true, subtree: true });
+    }).catch(function () { clearTimeout(slow); plain(); });
+  };
+  var idle = window.requestIdleCallback || function (f) { setTimeout(f, 200); };
+  if (document.readyState === 'complete') idle(go); else addEventListener('load', function () { idle(go); });
+})();
+</script>
 </body>
 </html>

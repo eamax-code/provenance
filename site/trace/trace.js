@@ -1,0 +1,313 @@
+/* The home hero's filing sheet (owner and PM, 22 Dec 2026). One company's income statement, as its 10-K filed
+   it in XBRL, set as a Provenance statement sheet on a dark desk under one lamp. As the visitor scrolls, the
+   Revenue line curls up off the sheet, a thread of lamplight traces it from its slot, and it lands in the
+   record card, which opens where the thread ends; then the call that serves the same figure. Scrolling back
+   plays it backwards.
+   Loaded only by the home page's loader (index.html), with dynamic import(), when <html> carries tr-on (a
+   capable browser, no Save-Data, not yet scrolled). Every figure on the sheet comes from
+   /v1/companies/{cik}/statements/income (the demo key, one request); nothing is drawn that the API did not
+   return, and a derived line is left off. The plain hero (the record card, the pick, the call) is the page's
+   own HTML and never waits for this file. Class names start tr-. */
+
+// every word this section shows, in one place
+const CONTENT = {
+  sheetTitle: 'Income statement',
+  sheetUnit: 'USD millions, except per-share figures (in dollars), as filed',
+  sheetFoot: 'Provenance statement sheet · figures from the 10-K’s XBRL',
+  caption: (name, fy) => name + ', ' + fy + ': drawn from its 10-K’s XBRL. ',
+  open: 'Open the 10-K on sec.gov',
+  rows: 9, // statement lines set on the sheet, Revenue first
+};
+const THREE_URL = '/vendor/three/0.187.0/three.module.js';
+const ARCHIVE = /^https:\/\/www\.sec\.gov\/Archives\//;
+const BEATS = 5;
+const PAPER = '#efeae0', INK = '#1b1e22', DESK = 0x141719; // the desk is the page's own ground (--bg)
+
+// the statement, as the API serves it: the latest annual column, filed lines only, Revenue first
+async function statement(cik, name) {
+  const r = await fetch('/v1/companies/' + cik + '/statements/income?period=annual&periods=2', { headers: { Accept: 'application/json', 'X-API-Key': 'demo' } });
+  if (!r.ok) throw new Error('statement ' + r.status);
+  const b = await r.json(), col = (b.columns || []).slice(-1)[0];
+  if (!col || (b.reporting_currency || 'USD') !== 'USD') throw new Error('no USD annual column');
+  const lines = [];
+  for (const row of b.rows || []) {
+    const c = (row.cells || []).find((x) => x.column === col.key && x.value != null);
+    if (!c || row.derived || c.derived) continue; // filed figures only: a derived line is ours, not the filing's
+    const v = Math.abs(c.value), money = row.unit_kind === 'currency';
+    const t = money ? Math.round(v / 1e6).toLocaleString('en-US') : row.unit_kind === 'per_share' ? v.toFixed(2) : v.toLocaleString('en-US');
+    lines.push({ metric: row.metric, label: row.label, text: c.value < 0 ? '(' + t + ')' : t, cell: c });
+  }
+  const rev = lines.find((l) => l.metric === 'revenue');
+  if (!rev || !ARCHIVE.test(rev.cell.source_url || '')) throw new Error('no revenue line with its filing');
+  return { name, fy: col.period_label || col.key, lines: [rev, ...lines.filter((l) => l !== rev).slice(0, CONTENT.rows - 1)], revenue: rev.cell };
+}
+
+// the sheet and the strip, on canvases in the site's faces. The strip is the Revenue line, cut out of the
+// sheet, so the sheet keeps an empty slot where it was.
+function draw(st, faces) {
+  const W = 1024, H = Math.round(W * 11 / 8.5), pad = 84, rowH = 74, top = 330;
+  const sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H;
+  const g = sheet.getContext('2d');
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+  // paper is never flat: a faint grain and a soft fall-off to its edges
+  for (let i = 0; i < 2600; i++) { g.fillStyle = 'rgba(80,70,50,' + (Math.random() * 0.035) + ')'; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  const vg = g.createRadialGradient(W * 0.4, H * 0.35, H * 0.2, W / 2, H / 2, H * 0.8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(60,50,30,0.10)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.fillStyle = INK;
+  g.font = '800 54px ' + faces.face; g.fillText(st.name, pad, 150);
+  g.font = '600 34px ' + faces.face; g.fillText(CONTENT.sheetTitle + ' · ' + st.fy, pad, 212);
+  g.fillStyle = '#4f555c'; g.font = '400 25px ' + faces.mono; g.fillText(CONTENT.sheetUnit, pad, 258);
+  g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(pad, 290); g.lineTo(W - pad, 290); g.stroke();
+  const line = (gc, l, y, x0) => {
+    gc.fillStyle = INK; gc.font = '500 30px ' + faces.face; gc.fillText(l.label, x0, y);
+    gc.font = '500 30px ' + faces.mono; gc.textAlign = 'right'; gc.fillText(l.text, x0 + W - 2 * pad, y); gc.textAlign = 'left';
+  };
+  st.lines.forEach((l, i) => {
+    const y = top + i * rowH;
+    if (i) line(g, l, y + 46, pad); // the Revenue line (i = 0) is on the strip, not the sheet
+    g.strokeStyle = '#cdc5b6'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(pad, y + rowH); g.lineTo(W - pad, y + rowH); g.stroke();
+  });
+  // the slot: the shade of a cut, a hair darker at its edges
+  g.fillStyle = 'rgba(27,30,34,0.08)'; g.fillRect(pad - 12, top + 2, W - 2 * pad + 24, rowH - 4);
+  g.strokeStyle = 'rgba(27,30,34,0.22)'; g.lineWidth = 1; g.strokeRect(pad - 12, top + 2, W - 2 * pad + 24, rowH - 4);
+  g.fillStyle = '#5b6168'; g.font = '400 22px ' + faces.mono;
+  g.fillText(st.revenue.form_type + ' filed ' + st.revenue.filed_date + ' · accession ' + st.revenue.accession_number, pad, H - 120);
+  g.fillText(CONTENT.sheetFoot, pad, H - 84);
+  const strip = document.createElement('canvas'); strip.width = W - 2 * pad + 24; strip.height = rowH - 4;
+  const s = strip.getContext('2d');
+  s.fillStyle = '#f6f2e9'; s.fillRect(0, 0, strip.width, strip.height);
+  line(s, st.lines[0], 46, 12);
+  return { sheet, strip, slot: { x: (pad - 12) / W, y: (top + 2) / H, w: (W - 2 * pad + 24) / W, h: (rowH - 4) / H } };
+}
+
+// keyframes, one per beat. The sheet's place on the stage (x, y in -1..1 of the stage, s its height as a share
+// of the stage's), its tilt (rx: back toward the desk), how far each part of the move has gone, the headline's
+// step back (hl), the lamp (1 full) and the caption (1 shown).
+const K = (o) => Object.assign({ curl: 0, lift: 0, thread: 0, fly: 0, card: 0, rows: 0, code: 0, hl: 0, lamp: 1, cap: 1 }, o);
+const SHOTS = {
+  // desktop: the stage is the whole hero. The sheet starts in the record's column, comes in to own the stage while
+  // the strip lifts, then slides back under the lamp to the lower left as the card opens beside it.
+  wide: [
+    K({ x: 0.50, y: -0.30, s: 0.66, rx: -0.50, ry: -0.20, rz: 0.05 }),
+    K({ x: 0.30, y: -0.34, s: 0.86, rx: -0.34, ry: -0.12, rz: 0.03, curl: 0.55, lift: 0.3, thread: 0.3, hl: 1 }),
+    K({ x: 0.28, y: -0.34, s: 0.86, rx: -0.34, ry: -0.12, rz: 0.03, curl: 1, lift: 1, thread: 1, hl: 1 }),
+    K({ x: -0.36, y: -0.80, s: 0.50, rx: -0.95, ry: 0.08, rz: -0.04, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, cap: 0 }),
+    K({ x: -0.36, y: -0.80, s: 0.50, rx: -0.95, ry: 0.08, rz: -0.04, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, cap: 0 }),
+  ],
+  // phone: one thing at a time. The sheet fills the screen under the pick; once the strip has landed it folds
+  // away, down and out with the light, and the card has the screen.
+  phone: [
+    K({ x: 0.0, y: -0.24, s: 0.62, rx: -0.40, ry: 0, rz: 0.03 }),
+    K({ x: 0.0, y: -0.18, s: 0.80, rx: -0.30, ry: 0, rz: 0.02, curl: 0.55, lift: 0.3, thread: 0.3 }),
+    K({ x: 0.0, y: -0.18, s: 0.80, rx: -0.30, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1 }),
+    K({ x: 0.0, y: -1.9, s: 0.62, rx: -1.45, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, lamp: 0.25, cap: 0 }),
+    K({ x: 0.0, y: -1.9, s: 0.62, rx: -1.45, ry: 0, rz: 0.02, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, lamp: 0.25, cap: 0 }),
+  ],
+};
+const ease = (t) => t * t * (3 - 2 * t);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+// where the journey is at progress p: each beat holds still for the first and last fifth of its stretch
+function at(shots, p) {
+  const b = Math.min(BEATS - 1.0001, p * (BEATS - 1)), i = Math.floor(b), f = ease(clamp01((b - i - 0.2) / 0.6));
+  const A = shots[i], B = shots[i + 1], o = {};
+  for (const k in A) o[k] = A[k] + (B[k] - A[k]) * f;
+  return o;
+}
+
+export async function mount(o) {
+  const { hero, live, layer, stage, card, value, code } = o;
+  const THREE = await import(THREE_URL);
+  const css = getComputedStyle(document.documentElement);
+  const faces = { face: css.getPropertyValue('--face').trim() || 'sans-serif', mono: css.getPropertyValue('--mono').trim() || 'monospace' };
+  // the faces the sheet is set in, loaded before it is drawn (the home page itself may not use them yet)
+  if (document.fonts) await Promise.all(['800 54px', '600 34px', '500 30px'].map((f) => document.fonts.load(f + ' ' + faces.face))
+    .concat(['400 25px', '500 30px'].map((f) => document.fonts.load(f + ' ' + faces.mono)))).catch(() => {});
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
+  if (!renderer.getContext()) throw new Error('no WebGL');
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const canvas = renderer.domElement; canvas.className = 'tr-canvas'; canvas.setAttribute('aria-hidden', 'true');
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(DESK);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 12);
+  const disposables = [];
+  const track = (x) => { disposables.push(x); return x; };
+
+  // the desk: the page's ground (its emissive is --bg, untouched by tone mapping, so where no light falls it is
+  // the page itself), lit only where the lamp falls, so the light pool reaches past the column
+  const desk = new THREE.Mesh(track(new THREE.PlaneGeometry(60, 40)), track(new THREE.MeshStandardMaterial({ color: 0x24221e, emissive: DESK, roughness: 0.85, metalness: 0, toneMapped: false })));
+  desk.position.z = -1.2; desk.receiveShadow = true; scene.add(desk);
+  scene.add(new THREE.AmbientLight(0xdfe6ee, 0.3));
+  const lamp = new THREE.SpotLight(0xffd9a3, 300, 40, 0.5, 0.95, 1.5); // one warm desk lamp, upper left
+  lamp.position.set(-6, 7, 9); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.radius = 6; lamp.shadow.bias = -0.0004;
+  scene.add(lamp); scene.add(lamp.target);
+
+  const sheetGroup = new THREE.Group(); scene.add(sheetGroup);
+  const pose2 = new THREE.Group(); scene.add(pose2); // the sheet as it stood at beat 2: where the strip took off
+  const paperMat = (t) => track(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
+  const tex = (c) => { const t = track(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+  const SH = 1, SW = SH * 8.5 / 11; // the sheet in its own units: 1 tall
+  let sheet = null, strip = null, slot = null, stripBase = null, st = null;
+
+  // the thread: a bright core in a soft sleeve of the same light, along a lifted arc; drawn out from the slot
+  const coreMat = track(new THREE.MeshBasicMaterial({ color: 0xffe2a6, toneMapped: false }));
+  const glowMat = track(new THREE.MeshBasicMaterial({ color: 0xffc766, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+  let core = null, glow = null;
+  const tube = (old, mat, curve, r, grow) => {
+    if (old) { scene.remove(old); old.geometry.dispose(); }
+    if (grow <= 0.001) return null;
+    const geo = new THREE.TubeGeometry(curve, 72, r, 8, false);
+    geo.setDrawRange(0, Math.ceil(geo.index.count * grow / 6) * 6);
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; scene.add(m); return m;
+  };
+
+  const cap = document.getElementById('tr-cap') || document.createElement('p'); // its place is in the page's HTML
+  async function load(cik, name) {
+    st = await statement(cik, name);
+    const d = draw(st, faces);
+    if (sheet) { sheetGroup.remove(sheet, strip); sheet.geometry.dispose(); strip.geometry.dispose(); }
+    const sg = new THREE.PlaneGeometry(SW, SH, 24, 24), sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const u = sp.getX(i) / (SW / 2), v = -sp.getY(i) / (SH / 2), c = Math.max(0, (u + v) / 2 - 0.55); // c: toward the lower right corner
+      sp.setZ(i, 0.012 * u * u + 0.09 * c * c);
+    }
+    sg.computeVertexNormals();
+    sheet = new THREE.Mesh(sg, paperMat(tex(d.sheet))); sheet.castShadow = true; // only the desk takes shadows: the lifted strip's would lie on the sheet as a dark stroke
+    slot = d.slot;
+    const geo = new THREE.PlaneGeometry(SW * slot.w, SH * slot.h, 48, 1); stripBase = geo.attributes.position.array.slice();
+    strip = new THREE.Mesh(geo, paperMat(tex(d.strip))); strip.castShadow = true;
+    strip.userData.home = new THREE.Vector3(-SW / 2 + SW * (slot.x + slot.w / 2), SH / 2 - SH * (slot.y + slot.h / 2), 0.016); // just above the bowed sheet
+    sheetGroup.add(sheet, strip);
+    // what the sheet's Revenue line is, as the API served it, for the page's checks: it must be the card's figure
+    Object.assign(hero.dataset, { trValue: String(st.revenue.value), trAccession: st.revenue.accession_number || '', trTag: (st.revenue.source_taxonomy ? st.revenue.source_taxonomy + ':' : '') + (st.revenue.source_tag || '') });
+    cap.replaceChildren(CONTENT.caption(st.name, st.fy));
+    const a = document.createElement('a'); a.href = st.revenue.source_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = CONTENT.open;
+    cap.append(a);
+    if (W > 1) render(progress);
+  }
+
+  // where the canvas lives: behind the whole hero on desktop, behind the record's stage on a phone
+  let phone = null, host = null, W = 1, H = 1, frustH = 1;
+  const wrap = () => (phone ? live : hero), pin = () => (phone ? stage : layer);
+  function place() {
+    const p = innerWidth <= 1000;
+    if (p !== phone) { phone = p; host = pin(); host.prepend(canvas); }
+    const r = host.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, innerWidth < 500 ? 1.5 : 2));
+    renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+    frustH = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  }
+  // a DOM element's point (ax across it) in the world, at depth z
+  const domAt = (el, z, ax = 0.5, ay = 0.5) => {
+    const s = host.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const nx = ((r.left + r.width * ax) - s.left) / W * 2 - 1, ny = -(((r.top + r.height * ay) - s.top) / H * 2 - 1);
+    const h = 2 * (camera.position.z - z) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    return new THREE.Vector3(nx * h * camera.aspect / 2, ny * h / 2, z);
+  };
+
+  // the curl: the strip peels from its left end, the paper bending up around a fold that runs right
+  function curl(k) {
+    const p = strip.geometry.attributes.position, a = p.array, w = SW * slot.w;
+    for (let i = 0; i < a.length; i += 3) {
+      const x = stripBase[i], u = (x + w / 2) / w, t = clamp01((k - u * 0.8) / 0.55);
+      const ang = t * 1.25, R = w * 0.32;
+      a[i] = x - (1 - Math.cos(ang)) * R * 0.3; a[i + 2] = Math.sin(ang) * R * t;
+    }
+    p.needsUpdate = true; strip.geometry.computeVertexNormals();
+  }
+
+  let progress = 0, last = 0, visible = false, running = false, fresh = true, raf = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const target = () => {
+    const r = wrap().getBoundingClientRect(), top = parseFloat(getComputedStyle(pin()).top) || 0;
+    return clamp01((top - r.top) / Math.max(1, r.height - pin().offsetHeight));
+  };
+  function frame(now) {
+    if (!visible) { running = false; raf = 0; return; }
+    const t = target(), dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    if (reduced.matches) progress = Math.round(t * (BEATS - 1)) / (BEATS - 1); // clear, instant steps
+    else if (fresh) progress = t; else progress += (t - progress) * (1 - Math.exp(-6 * dt));
+    fresh = false;
+    render(progress);
+    raf = requestAnimationFrame(frame);
+  }
+  function render(p) {
+    if (!sheet) return;
+    const k = at(phone ? SHOTS.phone : SHOTS.wide, p), frustW = frustH * camera.aspect;
+    const sz = Math.min(frustH * k.s, frustW * (phone ? 0.9 : 0.62) / (SW / SH));
+    sheetGroup.position.set(k.x * frustW / 2, k.y * frustH / 2, 0);
+    sheetGroup.scale.setScalar(sz); sheetGroup.rotation.set(k.rx, k.ry, k.rz);
+    sheetGroup.updateMatrixWorld(true);
+    curl(k.curl);
+    // the strip: off its slot and up toward the lamp and the lens, then flown to the card's figure
+    const home = strip.userData.home, lifted = new THREE.Vector3(home.x + 0.04, home.y - 0.02, 0.38);
+    const local = home.clone().lerp(lifted, ease(k.lift));
+    strip.position.copy(local); strip.scale.setScalar(1 + 0.12 * k.lift); strip.rotation.set(-k.rx * 0.55 * k.lift, -k.ry * k.lift, -k.rz * k.lift);
+    const toW = domAt(value, 2.0, 0.5);
+    if (k.fly > 0) {
+      const k2 = (phone ? SHOTS.phone : SHOTS.wide)[2];
+      pose2.position.set(k2.x * frustW / 2, k2.y * frustH / 2, 0); pose2.scale.setScalar(Math.min(frustH * k2.s, frustW * (phone ? 0.9 : 0.62) / (SW / SH))); pose2.rotation.set(k2.rx, k2.ry, k2.rz); pose2.updateMatrixWorld(true);
+      const fromW = pose2.localToWorld(lifted.clone()), f = ease(k.fly);
+      const mid = fromW.clone().lerp(toW, 0.5); mid.z += 1.2;
+      const pos = new THREE.QuadraticBezierCurve3(fromW, mid, toW).getPoint(f);
+      strip.position.copy(sheetGroup.worldToLocal(pos)); strip.scale.setScalar((1 + 0.12 * k.lift) * (1 - 0.5 * f));
+      strip.rotation.set(-k.rx * (0.55 + 0.45 * f), -k.ry, -k.rz);
+    }
+    strip.updateMatrixWorld(true);
+    strip.visible = k.card < 0.97;
+    // the thread: from the slot to the strip's left end while it lifts, then to the card's figure once it lands
+    const slotW = sheetGroup.localToWorld(new THREE.Vector3(home.x - SW * slot.w / 2 + 0.03, home.y, 0.017));
+    const tip = k.fly > 0.97 ? domAt(value, 2.0, 0.02) : strip.localToWorld(new THREE.Vector3(stripBase[0] + 0.01, 0, 0.002));
+    const mid = slotW.clone().lerp(tip, 0.5); mid.z += 0.9 + 0.4 * k.fly; mid.y += 0.3 - (phone ? 0 : 1.6 * k.fly); mid.x += phone ? 0 : 0.9 * k.fly;
+    if (phone && k.fly > 0) { const gx = -frustH * camera.aspect / 2 + frustH * 0.012; mid.x += (gx - mid.x) * k.fly; }
+    let curve = new THREE.QuadraticBezierCurve3(slotW, mid, tip);
+    // on a phone the card has the full width, so the thread comes up from below to its corner, and lights its edge
+    if (phone && k.fly > 0.97) { const a = slotW, b = domAt(card, 2.0, 0.01, 0.99); curve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5), b); }
+    const r = frustH * 0.0016; // about two pixels, at any stage size
+    core = tube(core, coreMat, curve, r, k.thread); glow = tube(glow, glowMat, curve, r * 4, k.thread);
+    lamp.intensity = 300 * (0.3 + 0.7 * k.lamp); lamp.target.position.copy(sheetGroup.position);
+    renderer.render(scene, camera);
+    // the page's side of the move: the card opens where the thread lands, then its rows and the call;
+    // the headline steps back while the sheet has the stage, and the caption goes when the strip flies
+    const set = (n, v) => hero.style.setProperty(n, v.toFixed(3));
+    // the card opens only as the strip arrives (never a sliver of it standing on the sheet before), its rows after it;
+    // the caption is gone before the card's edge reaches it
+    const arrive = clamp01((k.fly - 0.55) / 0.45);
+    set('--tr-card', Math.min(k.card, arrive)); set('--tr-rows', Math.min(k.rows, clamp01((k.fly - 0.75) / 0.25)));
+    const capV = Math.min(k.cap, clamp01(1 - k.fly / 0.4));
+    set('--tr-code', k.code); set('--tr-cap', capV); set('--tr-hl', k.hl); set('--tr-lit', clamp01((k.fly - 0.9) * 10));
+    cap.style.visibility = capV < 0.01 ? 'hidden' : ''; // gone, it is not a link a tab or a tap can find
+    set('--tr-up', phone ? Math.max(0, stage.offsetHeight - (innerHeight - stage.getBoundingClientRect().top)) * k.code : 0);
+  }
+
+  // a keyboard visitor who tabs into the card or the call before the scroll has opened it is taken there
+  const beatTop = (b) => { const r = wrap().getBoundingClientRect(); return scrollY + r.top - (parseFloat(getComputedStyle(pin()).top) || 0) + (r.height - pin().offsetHeight) * b / (BEATS - 1) + 2; };
+  const onFocus = (e) => {
+    const b = code.closest('.same-call').contains(e.target) ? 4 : card.contains(e.target) ? 3 : -1;
+    if (b > 0 && progress < (b - 0.25) / (BEATS - 1)) window.scrollTo({ top: beatTop(b), behavior: 'instant' });
+  };
+  live.addEventListener('focusin', onFocus);
+  place();
+  await load(o.cik, o.name);
+  const ro = new ResizeObserver(() => { place(); render(progress); });
+  ro.observe(hero); ro.observe(stage);
+  const watcher = new IntersectionObserver((es) => {
+    visible = es.some((e) => e.isIntersecting);
+    if (visible && !running) { running = fresh = true; last = performance.now(); raf = requestAnimationFrame(frame); }
+  });
+  watcher.observe(hero);
+  progress = target(); render(progress);
+
+  return {
+    load,
+    destroy() {
+      watcher.disconnect(); ro.disconnect(); if (raf) cancelAnimationFrame(raf); visible = false;
+      live.removeEventListener('focusin', onFocus); cap.replaceChildren(); cap.style.visibility = ''; delete hero.dataset.trValue; delete hero.dataset.trAccession; delete hero.dataset.trTag;
+      for (const n of ['--tr-card', '--tr-rows', '--tr-code', '--tr-cap', '--tr-hl', '--tr-up', '--tr-lit']) hero.style.removeProperty(n);
+      for (const m of [core, glow]) if (m) m.geometry.dispose();
+      if (sheet) { sheet.geometry.dispose(); strip.geometry.dispose(); }
+      disposables.forEach((d) => d.dispose && d.dispose()); renderer.dispose(); canvas.remove();
+    },
+  };
+}
