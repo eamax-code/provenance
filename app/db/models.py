@@ -1216,6 +1216,40 @@ class MarketSourceFile(Base):
     processed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
+class LeadershipWithheld(Base):
+    """F-038 (PM, 23 Dec): a CEO, CFO or chair slot an 8-K item 5.02 filed after the person's last
+    titled Form 3/4/5 reports a change in (app/services/leadership_withheld.py). Seeded from the
+    reviewed CSV; replaced nightly by the frozen builder, behind refusal guards."""
+
+    __tablename__ = "leadership_withheld"
+
+    cik: Mapped[str] = mapped_column(String(10), primary_key=True)
+    role: Mapped[str] = mapped_column(String(10), primary_key=True)
+    owner_cik: Mapped[str] = mapped_column(String(10), primary_key=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    after: Mapped[date] = mapped_column(Date, nullable=False)
+    filing_date: Mapped[date] = mapped_column(Date, nullable=False)
+    accession_number: Mapped[str] = mapped_column(String(25), nullable=False)
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    built_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    builder_sha: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class Leadership8kText(Base):
+    """F-038: an 8-K's item 5.02 text for the leadership builder alone (news and search read
+    filing_sections, never this)."""
+
+    __tablename__ = "leadership_8k_text"
+    __table_args__ = (Index("ix_leadership_8k_text_cik", "cik"),)
+
+    accession_number: Mapped[str] = mapped_column(String(25), primary_key=True)
+    item: Mapped[str] = mapped_column(String(10), primary_key=True)
+    cik: Mapped[str] = mapped_column(String(10), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
 class FilingSection(Base):
     """One item of a filing's text, fetched once and kept so it can be re-read without SEC."""
 

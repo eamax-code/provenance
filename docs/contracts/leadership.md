@@ -61,11 +61,13 @@ at the company, filed after their last one naming the role, no longer marks them
 the chair, who may file as a director); `filing_date` and `source_url` are then that Form's.
 Nothing says who holds the role now: the page reads "Not confirmed: an 8-K filed <date> reports a
 change in this role", or "Not confirmed: the latest Form 4, filed <date>, no longer names an
-officer role". The 8-K decisions are generated into app/data/leadership_withheld.csv
-(scripts/build_leadership_withheld.py) and lapse by themselves when the person files a newer
-Form 3/4/5 naming the role. **Data date:** the CSV shipped at launch reads the 8-Ks filed to the
-date it was built (the C1 census read data to 7 Dec 2026); a later departure is withheld only after
-the CSV is rebuilt on newer data (TODO F-038: a nightly rebuild).
+officer role". The 8-K decisions live in the `leadership_withheld` table, read on every request: seeded from the
+reviewed app/data/leadership_withheld.csv (the C1 census read data to 7 Dec 2026) and rebuilt once
+a UTC day by the poller (F-038) with the same rule on current data, reading each 8-K's item 5.02
+text from filing_sections or `leadership_8k_text`. The nightly replace is one transaction and is
+refused, keeping the old rows, when more 8-Ks lack text than at the seed or when a row would drop
+without a reason (a newer titled form, or the 8-K no longer reading as a change). A withhold also
+lapses by itself when the person files a newer Form 3/4/5 naming the role.
 
 `/v1/companies/{cik}/insiders`: `current` (and the default list, without `former`) is any role in
 force by the same rule, not "a filing within two years". The role flags stay as filed on the

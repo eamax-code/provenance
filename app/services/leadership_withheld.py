@@ -140,24 +140,219 @@ def reason(text: str, name_as_filed: str, role: str, today: date,
     return found
 
 
-def load(path: Path = DATA) -> dict[tuple[str, str, str], dict]:
-    """(cik, role, owner_cik) -> the row; missing file: nothing withheld."""
+def load(path: Path = DATA) -> list[dict]:
+    """The reviewed CSV's rows (the seed of the leadership_withheld table)."""
     if not path.exists():
-        return {}
+        return []
     with open(path, newline="", encoding="utf-8") as fh:
-        return {(r["cik"], r["role"], r["owner_cik"]): r for r in csv.DictReader(fh)}
+        return list(csv.DictReader(fh))
 
 
-_CACHE: dict = {}
+def withheld(db, cik: str, role: str, owner_cik: str, last_titled: str) -> dict | None:
+    """The withhold for a slot, read from the leadership_withheld table on each request (so every
+    worker sees the nightly replace at once), while the person's last titled form (ISO date) is on
+    or before the date it was decided after: a newer titled Form 3/4/5 lifts it."""
+    from app.db.models import LeadershipWithheld
 
-
-def withheld(cik: str, role: str, owner_cik: str, last_titled: str) -> dict | None:
-    """The withhold for a slot, while the person's last titled form (ISO date) is on or before the
-    date it was decided after: a newer titled Form 3/4/5 lifts it."""
-    if "rows" not in _CACHE:
-        _CACHE["rows"] = load()
-    row = _CACHE["rows"].get((cik, role, owner_cik))
-    if not row or last_titled > row["after"]:
+    row = db.get(LeadershipWithheld, (cik, role, owner_cik))
+    if row is None or last_titled > row.after.isoformat():
         return None
-    return {"reason": row["reason"], "filing_date": row["filing_date"],
-            "source_url": row["source_url"]}  # fmt: skip
+    return {"reason": row.reason, "filing_date": row.filing_date.isoformat(),
+            "source_url": row.source_url}  # fmt: skip
+
+
+# ---- building and the nightly refresh (F-038, PM 23 Dec) -------------------------------------
+
+BASELINE = "leadership_withheld.no_text_baseline"
+REFRESHED = "leadership_withheld.refreshed_on"
+
+
+def text_of(db, cik: str, acc: str, docs: str | None = None) -> str | None:
+    """An 8-K's item 5.02 text: filing_sections, then leadership_8k_text, then (a local build only)
+    a folder of fetched documents. None when no source has it: counted, never guessed."""
+    import html
+    import os
+
+    from sqlalchemy import select
+
+    from app.db.models import FilingSection, Leadership8kText
+    from app.services.announcements import item_text
+
+    t = db.scalar(select(FilingSection.text).where(
+        FilingSection.accession_number == acc, FilingSection.item == "5.02",
+        FilingSection.status == "ok"))  # fmt: skip
+    if t:
+        return t
+    t = db.scalar(select(Leadership8kText.text).where(
+        Leadership8kText.accession_number == acc, Leadership8kText.item == "5.02"))  # fmt: skip
+    if t:
+        return t
+    if docs:
+        path = os.path.join(docs, f"{cik}_{acc}.html")
+        if os.path.exists(path):
+            raw = open(path, errors="ignore").read()
+            raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
+            return item_text(html.unescape(re.sub(r"<[^>]+>", " ", raw)), "5.02")
+    return None
+
+
+def build_rows(db, today: date, docs: str | None = None,
+               since: str = "2024-12-17") -> tuple[list[dict], dict]:  # fmt: skip
+    """The frozen builder's rule over current data: (rows, stats). Reads only."""
+    from sqlalchemy import select
+
+    from app.db.models import Filing, InsiderFiling
+    from app.services import insiders, leadership
+    from app.services.sec_client import filing_index_url
+
+    issuers = select(InsiderFiling.issuer_cik).distinct().where(
+        InsiderFiling.filing_date >= date.fromisoformat(since))  # fmt: skip
+    ciks = list(db.scalars(issuers.order_by(InsiderFiling.issuer_cik)))
+    rows, stats = [], {"companies": len(ciks), "slots": 0, "withheld": 0, "8-Ks": 0, "no text": 0}
+    for cik in ciks:
+        rif = leadership.roles_in_force(db, cik)
+        display = {o["owner_cik"]: o["name"] for o in insiders.roles(db, cik)}
+        own = leadership.own_words(db, cik)
+        for role in leadership.ROLES:
+            slot = leadership._pick(cik, rif, display, role, own)
+            if not slot:
+                continue
+            stats["slots"] += 1
+            owner = next((o for o, e in rif.items() for r in e["rows"]
+                          if filing_index_url(cik, r.accession_number) == slot["source_url"]),
+                         None)  # fmt: skip
+            if owner is None:
+                continue
+            for acc, filed in db.execute(select(Filing.accession_number, Filing.filing_date).where(
+                Filing.cik == cik, Filing.form_type.in_(("8-K", "8-K/A")),
+                Filing.items.like("%5.02%"),
+                Filing.filing_date > date.fromisoformat(slot["filing_date"]),
+                Filing.filing_date <= today,
+            ).order_by(Filing.filing_date, Filing.accession_number)):  # fmt: skip
+                stats["8-Ks"] += 1
+                t = text_of(db, cik, acc, docs)
+                if not t:
+                    stats["no text"] += 1
+                    continue
+                why = reason(t, rif[owner]["name_as_filed"], role, today, own)
+                if why:
+                    rows.append({"cik": cik, "role": role, "owner_cik": owner, "reason": why,
+                                 "after": slot["filing_date"], "filing_date": filed.isoformat(),
+                                 "accession_number": acc,
+                                 "source_url": filing_index_url(cik, acc)})  # fmt: skip
+                    stats["withheld"] += 1
+                    break
+    rows.sort(key=lambda r: (r["cik"], r["role"]))
+    return rows, stats
+
+
+def builder_sha() -> str:
+    import hashlib
+
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
+
+
+def replace_rows(db, rows: list[dict], now) -> None:
+    """Every row replaced in one transaction (the caller commits)."""
+    from sqlalchemy import delete
+
+    from app.db.models import LeadershipWithheld
+
+    sha = builder_sha()
+    db.execute(delete(LeadershipWithheld))
+    for r in rows:
+        db.add(LeadershipWithheld(
+            cik=r["cik"], role=r["role"], owner_cik=r["owner_cik"], reason=r["reason"],
+            after=date.fromisoformat(r["after"]), filing_date=date.fromisoformat(r["filing_date"]),
+            accession_number=r["accession_number"], source_url=r["source_url"], built_at=now,
+            builder_sha=sha))  # fmt: skip
+
+
+def seed(db, now, baseline: int) -> int:
+    """Load the reviewed CSV into the table and record its build's no-text count as the baseline
+    the nightly refresh must not exceed."""
+    from app.db.models import JobState
+
+    rows = load()
+    replace_rows(db, rows, now)
+    state = db.get(JobState, BASELINE) or JobState(name=BASELINE, value="0")
+    state.value, state.updated_at = str(baseline), now
+    db.merge(state)
+    return len(rows)
+
+
+def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
+    """Rows in the table that the new build leaves out with no reason: the person has no newer
+    titled form (their slot's last titled date is not after the row's), and the 8-K's text still
+    gives the same reason."""
+    from app.services import insiders, leadership
+
+    keep = {(r["cik"], r["role"], r["owner_cik"]) for r in new}
+    out, cache = [], {}
+    for row in old:
+        key = (row.cik, row.role, row.owner_cik)
+        if key in keep:
+            continue
+        if row.cik not in cache:
+            rif = leadership.roles_in_force(db, row.cik)
+            display = {o["owner_cik"]: o["name"] for o in insiders.roles(db, row.cik)}
+            cache[row.cik] = (rif, display, leadership.own_words(db, row.cik))
+        rif, display, own = cache[row.cik]
+        slot = leadership._pick(row.cik, rif, display, row.role, own)
+        if slot and slot["filing_date"] > row.after.isoformat():
+            continue  # a newer titled form: the withhold lapsed by design
+        t = text_of(db, row.cik, row.accession_number)
+        name = rif.get(row.owner_cik, {}).get("name_as_filed", "")
+        if t and name and reason(t, name, row.role, today, own):
+            out.append(key)
+        elif not t:
+            out.append(key)  # its text is gone: never drop on missing evidence
+    return out
+
+
+def refresh(db, now, today: date | None = None) -> dict:
+    """The nightly replace (F-038): the frozen builder on current data, applied only when the
+    no-text count is not above the seeded baseline and every dropped row has a reason; otherwise
+    the old rows stay and the refusal is logged for the operator alert."""
+    from sqlalchemy import select
+
+    from app.db.models import JobState, LeadershipWithheld
+
+    today = today or now.date()
+    rows, stats = build_rows(db, today)
+    base = db.get(JobState, BASELINE)
+    baseline = int(base.value) if base else 0
+    old = list(db.scalars(select(LeadershipWithheld)))
+    out = {**stats, "baseline_no_text": baseline, "before": len(old), "applied": False}
+    if stats["no text"] > baseline:
+        return {**out, "refused": f"no text for {stats['no text']} 8-Ks (baseline {baseline})"}
+    drops = unexplained_drops(db, old, rows, today)
+    if drops:
+        return {**out, "refused": f"{len(drops)} rows would drop with no reason",
+                "unexplained": [list(d) for d in drops[:20]]}  # fmt: skip
+    replace_rows(db, rows, now)
+    return {**out, "applied": True, "after": len(rows)}
+
+
+def maybe_refresh(db, now) -> dict | None:
+    """Once a UTC day, from the poller: refresh, commit when applied, roll back when refused (the
+    refusal logged at ERROR for the operator alert)."""
+    import logging
+
+    from app.db.models import JobState
+
+    state = db.get(JobState, REFRESHED)
+    if state is not None and state.value == now.date().isoformat():
+        return None
+    out = refresh(db, now)
+    if out["applied"]:
+        db.commit()
+    else:
+        db.rollback()
+        logging.getLogger("app.leadership").error("leadership_withheld refresh refused: %s",
+                                                  out.get("refused"))  # fmt: skip
+    state = db.get(JobState, REFRESHED) or JobState(name=REFRESHED, value="")
+    state.value, state.updated_at = now.date().isoformat(), now
+    db.merge(state)
+    db.commit()
+    return out

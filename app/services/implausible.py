@@ -32,6 +32,8 @@ EPS_OF = {"eps_diluted": "shares_diluted_weighted", "eps_basic": "shares_basic_w
 CHECKED = SHARES
 WITNESSES = ("net_income", "shares_outstanding") + tuple(EPS_OF)
 NOTES = {
+    "SQ": "about {f:,.0f} times below the same filing's cover share count, which the period's EPS "
+          "and net income agree with",
     "S": "about {f:,.0f} times below the same filing's cover share count, which its EPS and net "
          "income agree with",
 }  # fmt: skip
@@ -72,14 +74,21 @@ def currency(unit: str | None) -> str | None:
     return None if u in ("", "SHARES", "PURE") else u
 
 
-def find(db: Session, ciks: list[str] | None = None, flagged: bool = False) -> list[dict]:
-    """Every implausible annual fact filed since 2021: {id, cik, accession, metric, period_end,
-    value, rule, factor, note, was}. Reads only. `flagged`: also read facts already marked
-    unit_doubtful (the statements' notes find them again after apply)."""
+PERIOD_CLASSES = ("annual", "quarterly", "ytd")
+
+
+def find(db: Session, ciks: list[str] | None = None, flagged: bool = False,
+         classes: tuple[str, ...] = PERIOD_CLASSES) -> list[dict]:  # fmt: skip
+    """Every implausible weighted share count filed since 2021: {id, cik, accession, metric,
+    period_class, period_end, value, rule, factor, note, was}; rule S for a fiscal year, S-Q for a
+    quarter or a year to date (the same filing's cover, and the period's own EPS and net income).
+    Reads only. `flagged`: also read facts already marked unit_doubtful (the statements' notes
+    find them again after apply)."""
     f = FinancialFact
-    q = select(f.id, f.cik, f.accession_number, f.metric, f.period_start, f.period_end, f.value,
-               f.unit, f.quality_status, f.filed_date).where(
-        f.period_class == "annual", f.metric.in_(CHECKED + WITNESSES),
+    q = select(f.id, f.cik, f.accession_number, f.metric, f.period_class, f.period_start,
+               f.period_end, f.value, f.unit, f.quality_status, f.filed_date).where(
+        f.period_class.in_(classes) | (f.metric == "shares_outstanding"),
+        f.metric.in_(CHECKED + WITNESSES),
         f.quality_status.in_(("ok", "partial", STATUS) if flagged else ("ok", "partial")),
         f.value.is_not(None),
         f.filed_date >= SINCE, f.accession_number.is_not(None))  # fmt: skip
@@ -120,8 +129,11 @@ def find(db: Session, ciks: list[str] | None = None, flagged: bool = False) -> l
         if verdict is None:
             continue
         rule, factor = verdict
+        if r.period_class != "annual":
+            rule = "SQ"
         out.append({"id": str(r.id), "cik": r.cik, "accession": r.accession_number,
-                    "metric": r.metric, "period_end": r.period_end.isoformat(),
+                    "metric": r.metric, "period_class": r.period_class,
+                    "period_end": r.period_end.isoformat(),
                     "value": float(r.value), "rule": rule, "factor": round(factor, 1),
                     "note": NOTES[rule].format(f=factor), "was": r.quality_status})  # fmt: skip
     return out

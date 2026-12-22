@@ -165,6 +165,10 @@ def run_forever(session_maker, settings: Settings, include_all_companies: bool =
                     tracked_at = tracker_job.maybe_run(db, settings, tracked_at, utcnow())
                     stats_service.refresh_snapshot(db, settings)  # the public stats (P-01)
                     coverage_service.maybe_refresh(db, settings)  # once a day
+                    if settings.leadership_refresh_enabled:  # F-038: withheld slots, nightly
+                        from app.services import leadership_withheld
+
+                        leadership_withheld.maybe_refresh(db, utcnow())
         except Exception:  # noqa: BLE001
             logger.exception("poll iteration crashed")
         finally:

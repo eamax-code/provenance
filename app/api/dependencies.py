@@ -15,7 +15,7 @@ from app.core.rate_limits import FixedWindowRateLimiter
 from app.core.security import constant_time_equals, hash_api_key
 from app.db.models import ApiKey
 from app.db.session import get_db
-from app.services.usage import requests_this_month
+from app.services.usage import owner_bucket, owner_requests_this_month
 
 logger = logging.getLogger("app.auth")
 
@@ -49,7 +49,9 @@ def require_api_key(
         raise APIError(401, "invalid_api_key", "The API key is invalid or has been revoked.")
 
     limits = plan_limits(key.plan, settings)
-    decision = rate_limiter.check(str(key.id), limits["rate_limit_per_minute"])
+    # F-032: one bucket per owner, so a second key does not double the plan's rate
+    decision = rate_limiter.check(owner_bucket(key.owner_email, key.id),
+                                  limits["rate_limit_per_minute"])  # fmt: skip
     request.state.api_key_id = key.id
     request.state.rate_limit = decision
     if not decision.allowed:
@@ -63,7 +65,7 @@ def require_api_key(
                 "X-RateLimit-Remaining": "0",
             },
         )
-    used = requests_this_month(db, key.id)
+    used = owner_requests_this_month(db, key.id)  # F-032: all of the owner's keys this month
     if used >= limits["monthly_request_quota"]:
         now = datetime.now(UTC)
         next_month = (now.replace(day=28) + timedelta(days=4)).replace(

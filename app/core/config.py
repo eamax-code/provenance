@@ -93,6 +93,8 @@ class Settings(BaseSettings):
     # Filings tracker (ADR 0012): EDGAR's latest filings every hour, the daily index once a day;
     # refreshes covered companies and adds companies going public
     filings_tracker_enabled: bool = True
+    # F-038: the poller rebuilds the leadership withheld slots once a UTC day (refusal guards)
+    leadership_refresh_enabled: bool = True
     filings_tracker_interval_seconds: int = 3600
     filings_tracker_feed_pages: int = 25  # 100 filings a page; the feed keeps about 2,000
     filings_tracker_max_companies: int = 1500  # refreshed or added per run; the rest wait

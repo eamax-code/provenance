@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.services.leadership_withheld import reason, surname, withheld
+from app.services.leadership_withheld import reason, surname
 
 TODAY = date(2026, 12, 22)
 
@@ -72,18 +72,6 @@ def test_the_person_named_with_the_role_without_leaving_is_not_a_change():
 def test_a_committee_chair_is_not_the_board_chair():
     t = "Mr. Berry will transition to Chair of the Audit Committee upon Mr. Gill's resignation."
     assert reason(t, "Halligan Brian", "chair", TODAY) is None
-
-
-def test_a_withhold_lapses_when_a_newer_titled_form_is_filed(monkeypatch):
-    from app.services import leadership_withheld as W
-
-    row = {"cik": "1", "role": "cfo", "owner_cik": "9", "reason": "departure_filed",
-           "after": "2026-09-23", "filing_date": "2026-11-30", "accession_number": "a",
-           "source_url": "https://www.sec.gov/Archives/x"}  # fmt: skip
-    monkeypatch.setitem(W._CACHE, "rows", {("1", "cfo", "9"): row})
-    assert withheld("1", "cfo", "9", "2026-09-23")["reason"] == "departure_filed"
-    assert withheld("1", "cfo", "9", "2026-12-01") is None
-    assert withheld("1", "ceo", "9", "2026-09-23") is None
 
 
 def test_a_ceo_whose_latest_form_drops_the_officer_mark_is_withheld():

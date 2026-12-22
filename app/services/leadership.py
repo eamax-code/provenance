@@ -452,11 +452,11 @@ def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = Non
     people.sort(key=lambda p: p["events"][0]["filing_date"] or "", reverse=True)
     own = own_words(db, cik)
     current = {role: _pick(cik, rif, display, role, own) for role in ROLES}
-    return {"current_leadership": current, "withheld": withhold(cik, rif, current),
+    return {"current_leadership": current, "withheld": withhold(db, cik, rif, current),
             "people": people[:PEOPLE_MAX]}  # fmt: skip
 
 
-def withhold(cik: str, rif: dict, current: dict) -> dict:
+def withhold(db: Session, cik: str, rif: dict, current: dict) -> dict:
     """Launch fix D (census C0, 22 Dec): a slot an 8-K item 5.02 filed after the person's last
     titled Form 3/4/5 reports a change in (leadership_withheld) is emptied, and the reason, the
     8-K's date and link go in `withheld`; so is a CEO or CFO whose latest Form 3/4/5, filed after
@@ -471,7 +471,7 @@ def withhold(cik: str, rif: dict, current: dict) -> dict:
         url = slot["source_url"]
         owner = next((o for o, e in rif.items() for r in e["rows"]
                       if filing_index_url(cik, r.accession_number) == url), None)  # fmt: skip
-        held = withheld(cik, role, owner, slot["filing_date"]) if owner else None
+        held = withheld(db, cik, role, owner, slot["filing_date"]) if owner else None
         if not held and owner and role != "chair":
             held = title_dropped(cik, rif[owner]["rows"], slot["filing_date"])
         if held:

@@ -17,11 +17,11 @@ ACC = "0000000904-24-000001"
 Y23 = (date(2023, 1, 1), date(2023, 12, 31))
 
 
-def _nf(metric, value, unit, tag, period=Y23, ptype="duration"):
+def _nf(metric, value, unit, tag, period=Y23, ptype="duration", pclass="annual"):
     return NormalizedFact(metric=metric, value=Decimal(str(value)), unit=unit,
                           currency=unit.split("/")[0] if unit != "shares" else None,
                           period_start=period[0] if ptype == "duration" else None,
-                          period_end=period[1], period_type=ptype, period_class="annual",
+                          period_end=period[1], period_type=ptype, period_class=pclass,
                           fiscal_year=2023, fiscal_period="FY", form_type="20-F",
                           filed_date=date(2024, 4, 1), accession_number=ACC, source_tag=tag,
                           source_taxonomy="us-gaap",
@@ -87,4 +87,21 @@ def test_apply_flags_the_count_and_the_statements_note_finds_it_again(db):
     again = implausible.find(db, [CIK], flagged=True)
     assert [(f["metric"], f["was"]) for f in again] == [
         ("shares_diluted_weighted", "unit_doubtful")
+    ]
+
+
+def test_a_quarters_count_is_judged_against_its_10q_cover_and_the_quarters_eps(db):
+    # S-Q (PM, 23 Dec): McDonald's quarterly diluted count read 708.3
+    q3 = (date(2023, 7, 1), date(2023, 9, 30))
+    flags = _setup(db, [
+        _nf("shares_diluted_weighted", 708.3, "shares", "WeightedAverageNumberOfDilutedShares",
+            period=q3, pclass="quarterly"),
+        _nf("eps_diluted", 3.17, "USD/shares", "EarningsPerShareDiluted", period=q3,
+            pclass="quarterly"),
+        _nf("net_income", 2_317_000_000, "USD", "NetIncomeLoss", period=q3, pclass="quarterly"),
+        _nf("shares_outstanding", 723_500_000, "shares", "EntityCommonStockSharesOutstanding",
+            ptype="instant", pclass="quarterly"),
+    ])  # fmt: skip
+    assert [(f["metric"], f["period_class"], f["rule"]) for f in flags] == [
+        ("shares_diluted_weighted", "quarterly", "SQ")
     ]

@@ -79,8 +79,8 @@ def _account_out(db: Session, settings: Settings, account: Account) -> AccountOu
     out_keys = []
     total = 0
     for k in keys:
-        used = requests_this_month(db, k.id) if k.is_active else 0
-        total += used
+        used = requests_this_month(db, k.id)
+        total += used  # F-032: revoked keys' requests still count toward the month
         item = AccountKey.model_validate(k)
         item.requests_this_month = used
         out_keys.append(item)

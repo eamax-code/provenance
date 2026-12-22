@@ -477,11 +477,13 @@ needs the public address, so it comes in section 8.
       ```
 
       The names are set once, so a run that crosses midnight keeps one file. The audit prints
-      nothing on screen while it runs (40 to 60 minutes); to watch it, run `tail -f` on the file the
+      nothing on screen while it runs (60 to 75 minutes: it visits every page at 1440, 1280×720 and
+      390 wide since 23 Dec); to watch it, run `tail -f` on the file the
       first line printed, in a second window. A line per page view appears as it goes.
 
       The audit's last line must read `N page views, 0 failure(s). 7 skipped: chat is off on this
-      server. 429 retries: 0.`, with no "skipped for want of the ui test key"; the line above it
+      server. 429 retries: 0.`, with no "skipped for want of the ui test key" (N was 1206 on the
+      release candidate, 23 Dec, run without the key; with it, one view more); the line above it
       gives the API requests by class, each busiest minute inside its budget. CLS must give
       `46 page views, 0 over 0.1` (the home page counts since 22 Dec). A failure is a finding: do not go on to section 8, and send the
       logs to the developer. A 429 retry means a budget was too close; note it.
@@ -581,7 +583,11 @@ in step 8.6.
    hourly run, and look at the scheduler's log if it hasn't moved.
 8. **The next morning:** the first nightly ran at 02:30 UTC.
    `tail -3 /var/log/provenance-backup.log` must say `backup ok` for today's dump, and no backup
-   alert came. `systemctl list-timers 'provenance-*'` shows the next runs.
+   alert came. `systemctl list-timers 'provenance-*'` shows the next runs. The scheduler also
+   rebuilt the leadership withheld slots (once a UTC day; the tables came with the dump, seeded):
+   `dc logs --since 24h scheduler | grep -c 'leadership_withheld refresh refused'` should print
+   `0`. A refusal keeps yesterday's rows and names its reason (more 8-Ks without text than at the
+   seed, or rows that would drop without one): send it to the developer; nothing is lost.
 
 ## Updating to a new commit
 

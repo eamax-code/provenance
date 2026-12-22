@@ -53,6 +53,43 @@ def requests_this_month(db: Session, api_key_id: uuid.UUID, now: datetime | None
     )
 
 
+def owner_key_ids(db: Session, api_key_id: uuid.UUID) -> list[uuid.UUID]:
+    """F-032 (QA, 22 Dec): every key of the same owner (the account's email), revoked ones
+    included: the monthly quota and the rate limit belong to the owner, not to one key."""
+    from app.db.models import ApiKey
+
+    owner = db.scalar(select(ApiKey.owner_email).where(ApiKey.id == api_key_id))
+    if owner is None:
+        return [api_key_id]
+    return list(db.scalars(select(ApiKey.id).where(
+        func.lower(ApiKey.owner_email) == owner.strip().lower())))  # fmt: skip
+
+
+def owner_requests_this_month(
+    db: Session, api_key_id: uuid.UUID, now: datetime | None = None
+) -> int:
+    """The month's requests across all of the owner's keys (the figure the quota enforces)."""
+    ids = owner_key_ids(db, api_key_id)
+    return int(
+        db.scalar(
+            select(func.coalesce(func.sum(ApiUsage.units), 0)).where(
+                ApiUsage.api_key_id.in_(ids), ApiUsage.occurred_at >= month_start(now)
+            )
+        )
+        or 0
+    )
+
+
+def owner_bucket(owner_email: str | None, api_key_id) -> str:
+    """The rate limiter's key for an owner: a hash of the email (no address in the counters
+    table); a key without an owner keeps its own bucket."""
+    import hashlib
+
+    if not owner_email:
+        return str(api_key_id)
+    return "owner:" + hashlib.sha256(owner_email.strip().lower().encode()).hexdigest()[:24]
+
+
 def usage_summary(db: Session, api_key_id: uuid.UUID, start: datetime, end: datetime) -> dict:
     base = select(
         func.count(ApiUsage.id),

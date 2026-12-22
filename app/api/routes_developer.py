@@ -26,7 +26,7 @@ from app.services.api_keys import create_key_record, revoke_key  # noqa: F401 - 
 from app.services.usage import (
     active_watches_used,
     daily_usage,
-    requests_this_month,
+    owner_requests_this_month,
     usage_summary,
     watched_companies_used,
 )
@@ -163,7 +163,7 @@ def usage(
             plan=key.plan,
             rate_limit_per_minute=limits["rate_limit_per_minute"],
             monthly_request_quota=limits["monthly_request_quota"],
-            monthly_requests_used=requests_this_month(db, key.id, now),
+            monthly_requests_used=owner_requests_this_month(db, key.id, now),  # F-032
             max_export_rows=limits["max_export_rows"],
             max_watches=limits["max_watches"],
             watched_companies_used=watched_companies_used(db, key.id),
