@@ -147,12 +147,13 @@ main:focus { outline: none; }
   .site-group-btn { display: none; }
   .site-group-name { display: block; margin: 0 0 2px; font-size: var(--step-small); color: var(--soft); }
   .site-menu { display: grid; position: static; width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
-  .site-menu a { padding: 7px 0; }
+  .site-menu a { padding: 7px 0; min-height: 44px; align-content: center; }
   .site-menu a:hover { background: none; text-decoration: underline; }
   .site-menu b { font-size: var(--step-body); }
   .site-menu span { display: none; }
   .site-col-h { padding: 10px 0 2px; }
-  .site-link { padding: 0; min-height: 0; font-size: var(--step-body); }
+  /* every row of the phone menu is a 44 px target (QA F-041, 22 Dec: Pricing and Sign in were 20 px) */
+  .site-link { padding: 0; min-height: 44px; display: flex; align-items: center; font-size: var(--step-body); }
   .site-link:hover { background: none; }
   .site-nav .site-cta { display: inline-flex; align-self: flex-start; min-height: 48px; padding: 0 22px; font-size: var(--step-body); }
   .site-bar .site-wrap > .site-button { display: none; }

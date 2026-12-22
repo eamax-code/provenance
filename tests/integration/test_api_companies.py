@@ -295,7 +295,9 @@ def test_explorer_app_is_served(client):
     assert js.status_code == 200 and "/v1/companies/search" in js.text and "X-API-Key" in js.text
     assert "localStorage" in js.text
     css = client.get("/shell/shell.css")  # the site palette, shared by every page
-    assert css.status_code == 200 and "--accent-hi: #f3e04c" in css.text  # brand: Trace (docs/brand.md)
+    assert (
+        css.status_code == 200 and "--accent-hi: #f3e04c" in css.text
+    )  # brand: Trace (docs/brand.md)
     assert "/shell/shell.css" in r.text
 
 
@@ -317,8 +319,10 @@ def test_console_module_is_served(client):
 
 def test_listings_view_is_served(client):
     html = client.get("/app/").text
-    # P2-6: the listings view loads on first use; app.js's loader names it, and the file is still served
-    assert "'/app/listings.js'" in client.get("/app/app.js").text and 'data-view="listings"' in html and 'id="l-form"' in html
+    # the Explorer's Listings view gave way to the public /listings/ page (owner and PM, 22 Dec): an
+    # old #listings link goes there; the module is still served for anyone holding its URL
+    app_js = client.get("/app/app.js").text
+    assert "location.replace('/listings/')" in app_js and 'id="l-form"' in html
     js = client.get("/app/listings.js")
     assert js.status_code == 200 and "javascript" in js.headers["content-type"]
     for route in ("/v1/markets/instruments", "/v1/markets/events", "/v1/markets/issuers/"):

@@ -105,11 +105,9 @@
   <div class="toolbar">
     <h1 class="toolbar-title">Explorer</h1>
     <nav class="views" aria-label="Views">
-      <button type="button" class="view-btn" data-view="explore" aria-pressed="true">Explore</button>
+      <button type="button" class="view-btn" data-view="explore" aria-pressed="true">Company</button>
       <button type="button" class="view-btn" data-view="screener" aria-pressed="false">Screener</button>
-      <button type="button" class="view-btn" data-view="watchlists" aria-pressed="false">Watchlists</button>
-      <button type="button" class="view-btn" data-view="listings" aria-pressed="false">Listings</button>
-      <button type="button" class="view-btn" data-view="console" aria-pressed="false">Console</button>
+      <button type="button" class="view-btn" data-view="watchlists" aria-pressed="false">Watchlists &amp; alerts</button>
     </nav>
     <div class="ws-bar" id="ws-bar">
       <button type="button" class="ws-k" id="ws-k" aria-keyshortcuts="Meta+K Control+K"><span>Jump to a company, tab, metric or date</span><kbd>⌘K</kbd></button>
@@ -123,6 +121,7 @@
           <p class="small muted" id="profile-who">Not connected. Your theme is kept in this browser.</p>
           <div id="theme-host"></div>
           <p class="small muted" id="theme-note" role="status" aria-live="polite"></p>
+          <p class="profile-links"><button type="button" class="linkish" id="profile-usage">Usage and keys</button> <a href="/account/">Account</a></p>
           <button type="button" class="btn small danger" id="signout" hidden>Sign out</button>
         </div>
       </div>
@@ -158,13 +157,13 @@
 
     <section id="company" class="company" hidden>
       <header class="ws-head" id="ws-head"></header>
-      <nav class="tabs ws-groups" id="ws-tabs" aria-label="Company sections">
-        <!-- P2-7: the 13 tabs in four labelled groups; each tab keeps its data-tab, so ?tab= links still open it -->
-        <div class="tab-g" role="group" aria-labelledby="tg-fin"><span class="tab-gl" id="tg-fin">Financials</span><button type="button" class="tab" data-tab="overview" aria-pressed="true">Overview</button><button type="button" class="tab" data-tab="statements" aria-pressed="false">Statements</button><button type="button" class="tab" data-tab="chart" aria-pressed="false">Chart</button><button type="button" class="tab" data-tab="segments" aria-pressed="false">Segments</button><button type="button" class="tab" data-tab="compare" aria-pressed="false">Compare</button></div>
-        <div class="tab-g" role="group" aria-labelledby="tg-own"><span class="tab-gl" id="tg-own">Ownership &amp; people</span><button type="button" class="tab" data-tab="ownership" aria-pressed="false">Ownership</button><button type="button" class="tab" data-tab="people" aria-pressed="false">People</button><button type="button" class="tab" data-tab="connections" aria-pressed="false">Connections</button></div>
-        <div class="tab-g" role="group" aria-labelledby="tg-fil"><span class="tab-gl" id="tg-fil">Filings &amp; events</span><button type="button" class="tab" data-tab="filings" aria-pressed="false">Filings</button><button type="button" class="tab" data-tab="timeline" aria-pressed="false">Timeline</button><button type="button" class="tab" data-tab="calendar" aria-pressed="false" hidden>Calendar</button></div>
-        <div class="tab-g" role="group" aria-labelledby="tg-data"><span class="tab-gl" id="tg-data">Data</span><button type="button" class="tab" data-tab="freshness" aria-pressed="false">Freshness</button><button type="button" class="tab" data-tab="facts" aria-pressed="false">Observations</button></div>
-      </nav>
+      <!-- six tabs, each with its sub-tabs; they choose among the panes below, whose ?tab= links all still open (owner and PM,
+           22 Dec: the menu was not intuitive). Filled by workspace.js -->
+      <div class="ws-tabs" id="ws-tabs">
+        <div class="tabs ws-top" role="tablist" aria-label="Company sections" id="ws-top"></div>
+        <div class="tabs ws-sub" role="tablist" id="ws-sub" hidden></div>
+        <div class="ws-tc" id="ws-tc"></div>
+      </div>
       <section class="tabpane" id="pane-overview"></section>
       <section class="tabpane" id="pane-statements" hidden></section>
       <section class="tabpane" id="pane-chart" hidden></section>
@@ -252,8 +251,74 @@
   </section>
 
   <section id="watchlists-view" class="view" hidden aria-labelledby="wl-h">
-    <h2 id="wl-h" class="sr-only">Watchlists</h2>
-    <div id="watchlists"></div>
+    <h2 id="wl-h" class="sr-only">Watchlists and alerts</h2>
+    <!-- Lists: the companies you follow; Alerts: the watches that send a signed webhook or an email (PM, 22 Dec: watches
+         are a paid feature the Pricing cards sell, so they sit beside the lists, not in a console) -->
+    <div class="tabs wl-tabs" role="tablist" aria-label="Watchlists and alerts" id="wl-tabs">
+      <button type="button" class="tab" role="tab" id="wl-tab-lists" aria-controls="wl-lists" aria-selected="true">Lists</button>
+      <button type="button" class="tab" role="tab" id="wl-tab-alerts" aria-controls="wl-alerts" aria-selected="false" tabindex="-1">Alerts</button>
+    </div>
+    <div role="tabpanel" id="wl-lists" aria-labelledby="wl-tab-lists"><div id="watchlists"></div></div>
+    <div role="tabpanel" id="wl-alerts" aria-labelledby="wl-tab-alerts" hidden>
+      <section class="panel" id="alerts-locked" hidden>
+        <h3>Alerts need a free key</h3>
+        <p class="muted">An alert sends a signed webhook or an email when a company you watch files, when an event type you choose is filed anywhere, or when a European or UK venue lists or delists a share. Connect a free key above to set them up; the free plan includes three.</p>
+        <p><a class="btn small" href="/account/">Create a free key</a></p>
+      </section>
+      <div id="alerts-panels">
+    <section class="panel">
+      <h2>Company watches</h2>
+      <p class="muted small">Every new filing of one company, as a signed webhook or an email.</p>
+      <form id="watch-form" class="controls">
+        <label>CIK <input id="w-cik" required placeholder="320193" size="12"></label>
+        <label>Type <select id="w-type"><option value="webhook">webhook</option><option value="email">email</option></select></label>
+        <label>Destination <input id="w-dest" required placeholder="https://hooks.example.com/sec" size="36"></label>
+        <button class="btn primary small" type="submit">Create watch</button>
+      </form>
+      <div id="watch-secret" class="secret-box" hidden></div>
+      <div id="con-watches"></div>
+      </section>
+      <section class="panel" id="tw-panel">
+      <div class="row" style="justify-content:space-between"><h2>Event-type watches</h2><span class="badge" id="tw-plan" hidden>Builder plan</span></div>
+      <p class="muted small">An event type across many companies (any restatement, any auditor change), as a signed webhook. Narrow it by industry, exchange, filer size or a list of companies. Without a filter, busy types such as results arrive as one batch an hour; with one, every type arrives as filed.</p>
+      <p class="small" id="tw-upgrade" hidden>Event-type watches come with Builder and higher plans. <a href="/#pricing">See the plans</a>.</p>
+      <form id="twatch-form" class="controls">
+        <fieldset class="checks" id="tw-types"><legend class="small">Event types</legend></fieldset>
+        <label>Industry (SIC prefix) <input id="tw-sic" inputmode="numeric" pattern="\d{1,4}" placeholder="28" size="6"></label>
+        <label>Exchange <input id="tw-exchange" placeholder="Nasdaq" size="10"></label>
+        <label>Filer size <select id="tw-filer"><option value="">Any</option><option>Large accelerated filer</option><option>Accelerated filer</option><option>Non-accelerated filer</option></select></label>
+        <label class="tw-ciks">Companies (CIKs, optional) <input id="tw-ciks" placeholder="320193, 789019" size="24" aria-describedby="tw-ciks-help"> <span class="small muted" id="tw-ciks-help">up to 500, comma-separated</span></label>
+        <label>Destination <input id="tw-dest" required placeholder="https://hooks.example.com/events" size="36"></label>
+        <button class="btn primary small" type="submit">Create event-type watch</button>
+      </form>
+      <div id="twatch-secret" class="secret-box" hidden></div>
+      <div id="con-twatches"></div>
+      </section>
+      <section class="panel">
+      <h2>Listing watches</h2>
+      <p class="muted small">New listings, delistings and suspensions on European and UK venues. Venues are listed at <code>GET /v1/markets/</code>; regions are europe and uk.</p>
+      <form id="lwatch-form" class="controls">
+        <label>Scope <select id="lw-scope"><option value="mic">Venue (MIC)</option><option value="country">Country</option><option value="region">Region</option></select></label>
+        <label>Value <input id="lw-value" required placeholder="XPAR, FR or europe" size="10"></label>
+        <fieldset class="checks"><legend class="small">Events</legend>
+          <label class="check"><input type="checkbox" name="lw-ev" value="new_listing" checked> new listing</label>
+          <label class="check"><input type="checkbox" name="lw-ev" value="delisting" checked> delisting</label>
+          <label class="check"><input type="checkbox" name="lw-ev" value="suspended" checked> suspended</label>
+          <label class="check"><input type="checkbox" name="lw-ev" value="reinstated"> reinstated</label>
+          <label class="check"><input type="checkbox" name="lw-ev" value="modified"> name or symbol change</label>
+        </fieldset>
+        <label>Type <select id="lw-type"><option value="webhook">webhook</option><option value="email">email</option></select></label>
+        <label>Destination <input id="lw-dest" required placeholder="https://hooks.example.com/listings" size="36"></label>
+        <button class="btn primary small" type="submit">Create listing watch</button>
+      </form>
+      <div id="lwatch-secret" class="secret-box" hidden></div>
+      <div id="con-lwatches"></div>
+      </section>
+      <section class="panel" aria-live="polite">
+      <div id="con-deliveries" hidden></div>
+      </section>
+      </div>
+    </div>
   </section>
 
   <section id="listings" class="view" hidden>
@@ -274,60 +339,10 @@
     </section>
   </section>
 
-  <section id="console" class="view" hidden>
+  <section id="console" class="view" hidden aria-labelledby="con-h">
+    <h2 id="con-h" class="sr-only">Usage and keys</h2>
     <section class="panel"><div class="row" style="justify-content:space-between"><h2>Usage and plan</h2><label class="small">Window <select id="con-window"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div><div id="con-usage"></div></section>
     <section class="panel"><h2>API keys</h2><div id="con-keys"></div></section>
-    <section class="panel">
-      <h2>Company watches</h2>
-      <p class="muted small">Every new filing of one company, as a signed webhook or an email.</p>
-      <form id="watch-form" class="controls">
-        <label>CIK <input id="w-cik" required placeholder="320193" size="12"></label>
-        <label>Type <select id="w-type"><option value="webhook">webhook</option><option value="email">email</option></select></label>
-        <label>Destination <input id="w-dest" required placeholder="https://hooks.example.com/sec" size="36"></label>
-        <button class="btn primary small" type="submit">Create watch</button>
-      </form>
-      <div id="watch-secret" class="secret-box" hidden></div>
-      <div id="con-watches"></div>
-    </section>
-    <section class="panel" id="tw-panel">
-      <div class="row" style="justify-content:space-between"><h2>Event-type watches</h2><span class="badge" id="tw-plan" hidden>Builder plan</span></div>
-      <p class="muted small">An event type across many companies (any restatement, any auditor change), as a signed webhook. Narrow it by industry, exchange, filer size or a list of companies. Without a filter, busy types such as results arrive as one batch an hour; with one, every type arrives as filed.</p>
-      <p class="small" id="tw-upgrade" hidden>Event-type watches come with Builder and higher plans. <a href="/#pricing">See the plans</a>.</p>
-      <form id="twatch-form" class="controls">
-        <fieldset class="checks" id="tw-types"><legend class="small">Event types</legend></fieldset>
-        <label>Industry (SIC prefix) <input id="tw-sic" inputmode="numeric" pattern="\d{1,4}" placeholder="28" size="6"></label>
-        <label>Exchange <input id="tw-exchange" placeholder="Nasdaq" size="10"></label>
-        <label>Filer size <select id="tw-filer"><option value="">Any</option><option>Large accelerated filer</option><option>Accelerated filer</option><option>Non-accelerated filer</option></select></label>
-        <label class="tw-ciks">Companies (CIKs, optional) <input id="tw-ciks" placeholder="320193, 789019" size="24" aria-describedby="tw-ciks-help"> <span class="small muted" id="tw-ciks-help">up to 500, comma-separated</span></label>
-        <label>Destination <input id="tw-dest" required placeholder="https://hooks.example.com/events" size="36"></label>
-        <button class="btn primary small" type="submit">Create event-type watch</button>
-      </form>
-      <div id="twatch-secret" class="secret-box" hidden></div>
-      <div id="con-twatches"></div>
-    </section>
-    <section class="panel">
-      <h2>Listing watches</h2>
-      <p class="muted small">New listings, delistings and suspensions on European and UK venues. Venues are listed at <code>GET /v1/markets/</code>; regions are europe and uk.</p>
-      <form id="lwatch-form" class="controls">
-        <label>Scope <select id="lw-scope"><option value="mic">Venue (MIC)</option><option value="country">Country</option><option value="region">Region</option></select></label>
-        <label>Value <input id="lw-value" required placeholder="XPAR, FR or europe" size="10"></label>
-        <fieldset class="checks"><legend class="small">Events</legend>
-          <label class="check"><input type="checkbox" name="lw-ev" value="new_listing" checked> new listing</label>
-          <label class="check"><input type="checkbox" name="lw-ev" value="delisting" checked> delisting</label>
-          <label class="check"><input type="checkbox" name="lw-ev" value="suspended" checked> suspended</label>
-          <label class="check"><input type="checkbox" name="lw-ev" value="reinstated"> reinstated</label>
-          <label class="check"><input type="checkbox" name="lw-ev" value="modified"> name or symbol change</label>
-        </fieldset>
-        <label>Type <select id="lw-type"><option value="webhook">webhook</option><option value="email">email</option></select></label>
-        <label>Destination <input id="lw-dest" required placeholder="https://hooks.example.com/listings" size="36"></label>
-        <button class="btn primary small" type="submit">Create listing watch</button>
-      </form>
-      <div id="lwatch-secret" class="secret-box" hidden></div>
-      <div id="con-lwatches"></div>
-    </section>
-    <section class="panel" aria-live="polite">
-      <div id="con-deliveries" hidden></div>
-    </section>
   </section>
 
   <p class="page-note" id="page-note">Data from SEC EDGAR. Provenance is independent and not affiliated with the SEC. Values marked <code>derived</code> are computed by this service. Not investment advice. <a href="/developers/">Developer docs</a> · <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a></p>

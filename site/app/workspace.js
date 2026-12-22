@@ -50,7 +50,8 @@
   var X = window.ProvenanceExplorer;
   var TABS = ['overview', 'statements', 'chart', 'timeline', 'calendar', 'ownership', 'people', 'segments', 'compare', 'filings', 'connections', 'freshness', 'facts'];
   var KEYED = { filings: 1, connections: 1, freshness: 1, facts: 1 };
-  var S = { cmp: [], cik: null, d: null, tab: 'overview', m: ['revenue', 'operating_margin'], p: 'annual', scale: 'linear', mk: ['8k', 'officer', 'auditor'], st: 'income', show: 'values', as_of: null, asofNote: '' };
+  var SUBS = ['ownership', 'funds', 'above5', 'activists', 'insiders', 'ftd', 'changes', 'tree', 'subs', 'graph', 'dividends'];
+  var S = { sub: null, fst: 'income', cmp: [], cik: null, d: null, tab: 'overview', m: ['revenue', 'operating_margin'], p: 'annual', scale: 'linear', mk: ['8k', 'officer', 'auditor'], st: 'income', show: 'values', as_of: null, asofNote: '' };
 
   /* ---- one state, one URL (X-10). Every parameter is validated; a key never goes in a URL. ---- */
   var METRIC = /^[a-z_]{2,40}$/;
@@ -76,11 +77,24 @@
     o.cho = /^\d{1,3}$/.test(q.get('cho') || '') ? +q.get('cho') : null;
     o.acc = /^\d{10}-\d{2}-\d{6}$/.test(q.get('acc') || '') ? q.get('acc') : null;
     o.ta = q.get('ta') === '1';
+    // the section a sub-tab opens (owner and PM, 22 Dec); an old ownership link names it in the hash (#funds, #ftd)
+    o.sub = SUBS.indexOf(q.get('sub')) > -1 ? q.get('sub') : null;
+    var hs = (location.hash || '').slice(1); if (!o.sub && o.tab === 'ownership' && ['ownership', 'funds', 'above5', 'activists', 'insiders', 'ftd'].indexOf(hs) > -1) o.sub = hs;
+    o.fst = ['income', 'balance', 'cash_flow', 'ratios'].indexOf(q.get('fst')) > -1 ? q.get('fst') : 'income';
     var a = q.get('as_of'); o.as_of = null; o.asofNote = '';
     if (a) { if (/^\d{4}-\d{2}-\d{2}$/.test(a) && !isNaN(Date.parse(a)) && a >= '1993-01-01' && a <= new Date().toISOString().slice(0, 10)) o.as_of = a; else o.asofNote = 'The date "' + a.slice(0, 20) + '" in the link isn’t a valid past date, so this shows the latest data.'; }
     return o;
   }
   function writeURL(push) {
+    var q = query();
+    if (priceHash && S.cik !== priceCik) priceHash = '';
+    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (/^#price=/.test(location.hash) && !priceHash ? '' : location.hash || '');
+    if (url === location.pathname + location.search + location.hash) return;
+    try { history[push ? 'pushState' : 'replaceState']({ ws: 1 }, '', url); } catch (e) {}
+  }
+  // the company's own address, for a view switch back to it (owner and PM, 22 Dec: views keep the company)
+  function ownURL() { var q = query(); return location.pathname + (q.toString() ? '?' + q.toString() : ''); }
+  function query() {
     var q = new URLSearchParams();
     if (S.cik) q.set('c', S.cik);
     if (S.tab !== 'overview') q.set('tab', S.tab);
@@ -93,11 +107,10 @@
     if (S.tab === 'calendar') { if (S.cv === 'month') q.set('cv', 'month'); if (S.cv === 'month' && S.cm) q.set('cm', S.cm); if (S.ck && S.ck.length) q.set('ck', S.ck.join(',')); }
     if (S.tab === 'filings') { if (S.acc) q.set('acc', S.acc); if (S.chs === 'mdna') q.set('chs', 'mdna'); if (S.cho) q.set('cho', String(S.cho)); }
     if (S.tab === 'connections' && S.ta) q.set('ta', '1');
+    if (S.sub && ['ownership', 'filings', 'connections', 'statements'].indexOf(S.tab) > -1) q.set('sub', S.sub);
+    if (S.tab === 'chart' && S.fst !== 'income') q.set('fst', S.fst);
     if (S.as_of) q.set('as_of', S.as_of);
-    if (priceHash && S.cik !== priceCik) priceHash = '';
-    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (/^#price=/.test(location.hash) && !priceHash ? '' : location.hash || '');
-    if (url === location.pathname + location.search + location.hash) return;
-    try { history[push ? 'pushState' : 'replaceState']({ ws: 1 }, '', url); } catch (e) {}
+    return q;
   }
   window.addEventListener('popstate', function () { apply(readURL(), false); });
 
@@ -105,7 +118,7 @@
   function keep(patch) { Object.assign(S, patch); writeURL(false); }
   function apply(o, push) {
     // a different company (from the palette or a link inside the page) starts its views fresh; a URL keeps them
-    if (!o.fromURL && o.cik !== S.cik) Object.assign(o, { acc: null, cho: null, sec: null, ta: false, ck: [], cm: null, chs: 'risk_factors' });
+    if (!o.fromURL && o.cik !== S.cik) Object.assign(o, { acc: null, cho: null, sec: null, sub: null, ta: false, ck: [], cm: null, chs: 'risk_factors' });
     delete o.fromURL;
     var reload = o.cik !== S.cik || o.as_of !== S.as_of;
     Object.assign(S, o);
@@ -136,7 +149,7 @@
         var msg = r.status === 404 ? (keyed ? 'No company with CIK ' + cik + ' in this deployment.' : 'Without a key the Explorer opens the showcase companies. Connect a key to open CIK ' + cik + '.') : r.status === 429 ? 'Too many requests just now. Try again in a minute.' : 'Could not load this company (HTTP ' + r.status + ').';
         $('ws-head').replaceChildren(el('p', { class: 'muted', text: msg })); showPanes(null); return;
       }
-      S.d = r.body; renderHead(); renderTab(); writeURL(push);
+      S.d = r.body; renderHead(); renderTab(); writeURL(push); reveal(S.sub); // a link to a sub-tab's section lands on it
       recent({ cik: S.cik, name: r.body.company.display_name || r.body.company.legal_name });
       if (KEYED[S.tab] && X.legacy) X.legacy(cik, S.tab);
     }
@@ -168,13 +181,15 @@
     if (tick.length > 3) tickChips.push(el('span', { class: 'chip quiet', tabindex: '0', title: tick.slice(2).join(', '), 'aria-label': (tick.length - 2) + ' more listings: ' + tick.slice(2).join(', '), text: '+' + (tick.length - 2) + ' more' }));
     var chips = el('p', { class: 'ws-chips' }, tickChips.concat([
       el('span', { class: 'chip', title: 'Figures are in the currency the company reports in, never converted', text: cur }),
-      c.fiscal_year_end_month ? el('span', { class: 'chip', text: 'FY ends ' + c.fiscal_year_end_month }) : null,
+      fyEnds(d) ? el('span', { class: 'chip', text: 'FY ends ' + fyEnds(d) }) : null,
       c.filer_category ? el('span', { class: 'chip quiet', text: c.filer_category }) : null,
       S.as_of ? el('span', { class: 'chip asof', text: 'As known on ' + day(S.as_of) }) : null
     ]));
     var acts = el('div', { class: 'ws-acts' }, [
       el('a', { class: 'btn small', href: chatLink('Tell me about ' + (c.display_name || '')), text: 'Ask about ' + (c.ticker || 'this company') }),
       el('button', { type: 'button', class: 'btn small', text: '+ Watchlist', title: 'Add to your watchlist', on: { click: function () { X.need(['/app/calendar.js', '/app/watchlists.js']).then(function () { window.ProvenanceWatchlists.add(c.cik); }); } } }),
+      el('button', { type: 'button', class: 'btn small', id: 'ws-compare', 'aria-pressed': String(S.tab === 'compare'), text: 'Compare', title: 'Compare with up to four other companies', on: { click: function () { go('compare'); } } }),
+      el('button', { type: 'button', class: 'btn small', id: 'ws-status', 'aria-pressed': String(S.tab === 'freshness'), title: 'When the SEC accepted each filing, when we read it and when we last checked', on: { click: function () { go('freshness'); } } }, ['Data status', lockMark('freshness')]),
       el('a', { class: 'btn small', href: '/companies/' + parseInt(c.cik, 10) + (S.as_of ? '?as_of=' + S.as_of : ''), text: 'Company page' })
     ]);
     var strip = null;
@@ -195,6 +210,12 @@
   }
   // D-01: no 10-K, 10-Q, 20-F or 40-F of its own in 18 months, said quietly (approved copy; as the company pages say it),
   // with its successor: K-05's reviewed one first, else the one its own filings name (D-01b succeeded_by), quote in the tooltip
+  // the month the latest fiscal year actually ended, else the company record's (QA F-002: Algoma moved its year end)
+  function fyEnds(d) {
+    var M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var ly = (d.years || []).filter(function (y) { return y.period_end; }).slice(-1)[0];
+    return ly ? M[+ly.period_end.slice(5, 7) - 1] : (d.company || {}).fiscal_year_end_month || null;
+  }
   function inactiveLine(c) {
     var lp = c.last_periodic_report, at = S.as_of;
     if (c.periodic_active !== false || (at && lp && (lp.filed_date > at || (Date.parse(at) - Date.parse(lp.filed_date)) / 864e5 <= 548))) return null;
@@ -229,11 +250,116 @@
   function stateName(code) { return STATES[code] || null; }
 
   /* ---- tabs ---- */
-  function go(tab, push) { if (TABS.indexOf(tab) < 0) return; S.tab = tab; renderHead(); renderTab(); writeURL(push !== false); if (KEYED[tab] && X.legacy) X.legacy(S.cik, tab); }
+  function go(tab, push) { if (TABS.indexOf(tab) < 0) return; if (tab !== S.tab) S.sub = null; S.tab = tab; renderHead(); renderTab(); writeURL(push !== false); if (KEYED[tab] && X.legacy) X.legacy(S.cik, tab); }
   function showPanes(tab) {
-    document.querySelectorAll('#ws-tabs .tab').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === tab)); });
     TABS.forEach(function (t) { var p = $('pane-' + t); if (p) p.hidden = t !== tab; });
+    tabBars();
   }
+
+  /* ---- six tabs, each with its sub-tabs (owner and PM, 22 Dec: 13 tabs in four groups were not intuitive). They choose
+     among the panes and their sections; every ?tab= link (and its st, sec, sub) still opens the same place. ---- */
+  var TOP = [
+    ['overview', 'Overview', null],
+    ['financials', 'Financials', [['income', 'Income statement', { tab: 'statements', st: 'income' }], ['balance', 'Balance sheet', { tab: 'statements', st: 'balance' }],
+      ['cash', 'Cash flow', { tab: 'statements', st: 'cash_flow' }], ['ratios', 'Ratios', { tab: 'statements', st: 'ratios' }], ['segments', 'Segments', { tab: 'segments' }],
+      ['dividends', 'Dividends', { tab: 'statements', st: 'income', sub: 'dividends' }], ['facts', 'All facts (XBRL)', { tab: 'facts' }]]],
+    ['ownership', 'Ownership', [['institutions', 'Institutions (13F)', { tab: 'ownership', sub: 'ownership' }], ['funds', 'Funds (N-PORT)', { tab: 'ownership', sub: 'funds' }],
+      ['holders', '5% holders (13D/G)', { tab: 'ownership', sub: 'above5' }], ['activists', 'Activists', { tab: 'ownership', sub: 'activists' }],
+      ['insiders', 'Insider trades', { tab: 'ownership', sub: 'insiders' }], ['ftd', 'Fails to deliver', { tab: 'ownership', sub: 'ftd' }]]],
+    ['people', 'People', [['officers', 'Officers and directors', { tab: 'people', sec: 'officers' }], ['pay', 'Pay versus performance', { tab: 'people', sec: 'pay' }]]],
+    ['filings', 'Filings', [['all', 'All filings', { tab: 'filings', sec: null }], ['timeline', 'Timeline', { tab: 'timeline' }], ['upcoming', 'Upcoming', { tab: 'calendar' }],
+      ['changed', 'What changed (10-K)', { tab: 'filings', sec: null, sub: 'changes' }], ['letters', 'Comment letters', { tab: 'filings', sec: 'letters' }], ['raises', 'Private raises (Form D)', { tab: 'filings', sec: 'raises' }]]],
+    ['structure', 'Structure', [['tree', 'Corporate tree', { tab: 'connections', sub: 'tree' }], ['subs', 'Subsidiaries', { tab: 'connections', sub: 'subs' }], ['graph', 'Graph', { tab: 'connections', sub: 'graph' }]]]
+  ];
+  var STKEY = { income: 'income', balance: 'balance', cash_flow: 'cash', ratios: 'ratios' };
+  // where the reader is, as [top, sub]; Compare and Data status are header buttons, not tabs
+  function where() {
+    var t = S.tab, b = S.sub;
+    if (t === 'statements') return ['financials', b === 'dividends' ? 'dividends' : STKEY[S.st] || 'income'];
+    if (t === 'chart') return ['financials', STKEY[S.fst] || 'income'];
+    if (t === 'segments' || t === 'facts') return ['financials', t];
+    if (t === 'ownership') return ['ownership', { funds: 'funds', above5: 'holders', activists: 'activists', insiders: 'insiders', ftd: 'ftd' }[b] || 'institutions'];
+    if (t === 'people') return S.sec === 'plans' || S.sec === 'sales' ? ['ownership', 'insiders'] : ['people', S.sec === 'pay' ? 'pay' : 'officers'];
+    if (t === 'filings') return ['filings', S.sec === 'letters' ? 'letters' : S.sec === 'raises' ? 'raises' : b === 'changes' ? 'changed' : 'all'];
+    if (t === 'timeline') return ['filings', 'timeline'];
+    if (t === 'calendar') return ['filings', 'upcoming'];
+    if (t === 'connections') return ['structure', { subs: 'subs', graph: 'graph' }[b] || 'tree']; // the tree heads the pane
+    if (t === 'overview') return ['overview', null];
+    return [null, null];
+  }
+  // a locked item says so: a small lock and "free key", and it still opens and shows what the key unlocks
+  function lockMark(tab) {
+    if (!KEYED[tab] || X.hasKey()) return null;
+    var g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); g.setAttribute('viewBox', '0 0 16 16'); g.setAttribute('aria-hidden', 'true'); g.setAttribute('class', 'tab-lock');
+    var pth = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pth.setAttribute('d', 'M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 0 0-4 0v2z'); pth.setAttribute('fill', 'currentColor'); g.appendChild(pth);
+    return el('span', { class: 'tab-key', title: 'Opens with a free key' }, [g, el('span', { text: 'free key' })]);
+  }
+  var calOK = false;
+  function subGo(spec) {
+    var o = Object.assign({}, spec), tab = o.tab; delete o.tab;
+    if (tab === 'chart' || tab === 'statements' && 'st' in o) S.fst = o.st || S.fst;
+    var sub = 'sub' in o ? o.sub : null; delete o.sub;
+    // another section of the pane already drawn: no redraw, only the section brought up
+    var same = tab === S.tab && Object.keys(o).every(function (k) { return S[k] === o[k]; });
+    Object.assign(S, o); S.tab = tab; S.sub = sub;
+    if (same) { tabBars(); writeURL(true); } else { renderHead(); renderTab(); writeURL(true); if (KEYED[tab] && X.legacy) X.legacy(S.cik, tab); }
+    reveal(sub);
+  }
+  // a sub-tab that is a section of a pane brings it to the top once it has drawn (one scroll, never held)
+  var revealT = 0;
+  function reveal(sub) {
+    clearTimeout(revealT); if (!sub) return;
+    var find = function () {
+      if (sub === 'changes') return $('chg-host'); if (sub === 'tree') return $('ct-host'); if (sub === 'graph') return document.querySelector('#pane-connections .g-controls');
+      if (sub === 'subs') return [].filter.call(document.querySelectorAll('#ct-host h4.ct-k'), function (h) { return /^Subsidiaries/.test(h.textContent); })[0];
+      if (sub === 'dividends') return document.querySelector('#pane-statements .dv .dv-h');
+      return $(sub);
+    };
+    // once it is there and the page above it has stopped growing (its height the same for 300 ms; at most 5 s)
+    var n = 0, h = -1, still = 0, tick = function () {
+      var e = find(), H = document.documentElement.scrollHeight; still = H === h ? still + 1 : 0; h = H;
+      if (e && !e.hidden && e.getClientRects().length && (still >= 2 || n >= 33)) { e.scrollIntoView({ block: 'start', behavior: 'instant' }); return; }
+      if (++n < 34) revealT = setTimeout(tick, 150);
+    };
+    tick();
+  }
+  function tabBars() {
+    var top = $('ws-top'), row = $('ws-sub'); if (!top || !row) return;
+    var w = where(), cur = TOP.filter(function (x) { return x[0] === w[0]; })[0];
+    var mk = function (host, items, sel, onPick, idp) {
+      var btns = items.map(function (x) {
+        var on = x[0] === sel, b = el('button', { type: 'button', class: 'tab', role: 'tab', id: idp + x[0], 'data-top': idp === 'wt-' ? x[0] : null, 'data-sub': idp === 'ws-' ? x[0] : null, 'aria-selected': String(on), 'aria-controls': 'pane-' + (x[2] ? (x[2].tab || x[2][0][2].tab) : 'overview'), tabindex: on ? '0' : '-1', on: { click: function () { onPick(x); } } }, [x[1]]);
+        // the corporate tree and its subsidiaries open without a key; the graph needs one
+        var lk = x[2] && x[2].tab && !(x[2].tab === 'connections' && x[2].sub !== 'graph') ? lockMark(x[2].tab) : null; if (lk) b.appendChild(lk);
+        if (x[2] && x[2].tab === 'calendar' && !calOK) b.hidden = true;
+        return b;
+      });
+      if (!btns.some(function (b) { return b.tabIndex === 0; }) && btns[0]) btns[0].tabIndex = 0;
+      host.replaceChildren.apply(host, btns);
+    };
+    mk(top, TOP, w[0], function (x) { if (!x[2]) go('overview'); else { var first = x[0] === w[0] ? null : x[2][0]; if (first) subGo(first[2]); } }, 'wt-');
+    row.hidden = !cur || !cur[2];
+    row.setAttribute('aria-label', cur ? cur[1] + ' sections' : 'Sections');
+    if (cur && cur[2]) mk(row, cur[2], w[1], function (x) { subGo(x[2]); }, 'ws-');
+    // Financials: a table or a chart of the same statement (beside the tab row, not in it)
+    var tc = $('ws-tc'); if (tc) tc.replaceChildren();
+    if (tc && cur && cur[0] === 'financials' && STKEY[S.tab === 'chart' ? S.fst : S.st] && (S.tab === 'statements' || S.tab === 'chart') && S.sub !== 'dividends') {
+      var CH = { income: ['revenue', 'net_income'], balance: ['total_assets', 'total_liabilities'], cash_flow: ['operating_cash_flow', 'capex'], ratios: ['operating_margin', 'net_margin'] };
+      var asChart = S.tab === 'chart', stn = asChart ? S.fst : S.st;
+      tc.appendChild(el('div', { class: 'seg-btns', role: 'group', 'aria-label': 'Show as' }, [['table', 'Table'], ['chart', 'Chart']].map(function (v) {
+        return el('button', { type: 'button', 'aria-pressed': String((v[0] === 'chart') === asChart), text: v[1], on: { click: function () { if (v[0] === 'chart' && !asChart) subGo({ tab: 'chart', m: CH[stn] || S.m }); else if (v[0] === 'table' && asChart) subGo({ tab: 'statements', st: S.fst }); } } });
+      })));
+    }
+    var cb = $('ws-compare'); if (cb) cb.setAttribute('aria-pressed', String(S.tab === 'compare'));
+    var sb = $('ws-status'); if (sb) sb.setAttribute('aria-pressed', String(S.tab === 'freshness'));
+  }
+  // arrow keys move along a tab row, Home and End to its ends (the tabs follow focus)
+  document.addEventListener('keydown', function (e) {
+    var t = e.target; if (!t || !t.closest || !t.closest('#ws-top, #ws-sub') || t.getAttribute('role') !== 'tab') return;
+    var list = [].filter.call(t.parentNode.querySelectorAll('[role="tab"]'), function (b) { return !b.hidden; }), i = list.indexOf(t), j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % list.length; else if (e.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = list.length - 1;
+    if (j < 0) return; e.preventDefault(); var id = list[j].id; list[j].click(); var nb = $(id); if (nb) nb.focus();
+  });
   function renderTab() {
     if (!S.d) return;
     showPanes(S.tab);
@@ -294,6 +420,21 @@
   var FLOW = { revenue: 1, gross_profit: 1, operating_income: 1, net_income: 1, eps_diluted: 1, operating_cash_flow: 1, free_cash_flow: 1 };
   function tone(metric, v) { return v == null || !FLOW[metric] || Math.abs(v) < 0.05 ? 'muted' : v > 0 ? 'up' : 'down'; }
   function growth(a, b) { return a != null && b != null && b > 0 && a >= 0 ? 100 * (a - b) / b : null; }
+  /* growth over fiscal years, from the periods' own end dates (QA F-002, 22 Dec: years were counted as columns, so a
+     missing year made the rate too steep). One rule for Overview and Compare: the span is (end - start) in days /
+     365.25 and is shown with the rate; no rate when either end is missing, not positive or not "ok". */
+  var OKQ = function (q) { return !q || q === 'ok'; };
+  function yearsBetween(a, b) { var t = Date.parse(b) - Date.parse(a); return isFinite(t) ? t / 864e5 / 365.25 : null; }
+  function cagrOf(v0, end0, q0, v1, end1, q1) {
+    var y = yearsBetween(end0, end1);
+    if (!(v0 > 0) || !(v1 > 0) || !OKQ(q0) || !OKQ(q1) || y == null || y < 0.75) return null;
+    return { pct: 100 * (Math.pow(v1 / v0, 1 / y) - 1), years: y };
+  }
+  function spanText(y) { var r = Math.round(y * 10) / 10; return (Math.abs(r - Math.round(r)) < 0.05 ? String(Math.round(r)) : r.toFixed(1)) + 'y'; }
+  // year on year only between two fiscal years that follow each other (about twelve months apart, never 2023 to 2025)
+  function yoyOf(v0, end0, v1, end1) { var y = yearsBetween(end0, end1); return y != null && y > 0.75 && y < 1.25 ? growth(v1, v0) : null; }
+  // the API's own year-on-year for a key figure, when it gives one (null: it found no prior year to compare)
+  function kfChange(d, metric) { var k = (d.key_figures || []).filter(function (x) { return x.metric === metric; })[0]; return k && 'change_pct' in k ? (k.change_pct == null ? null : Number(k.change_pct)) : undefined; }
   function overview() {
     var d = S.d, cur = (d.company || {}).reporting_currency || 'USD', rows = statementRows(), fy = (d.statements || {}).fiscal_years || [];
     var last = fy.length - 1, rev = rows.revenue;
@@ -306,8 +447,8 @@
       if (!r && OPTIONAL[k[0]]) return null;
       if (!r) return el('tr', { class: 'na' }, [el('th', { scope: 'row', text: k[1] }), el('td', { class: 'n muted', colspan: hasTTM ? '6' : '5', title: 'not reported', text: '— not reported' })]);
       var cells = r.cells, c = cells[last], p = cells[last - 1], f = cells.filter(function (x) { return x && x.value != null; })[0];
-      var yoy = c && p ? growth(c.value, p.value) : null;
-      var n = f ? last - cells.indexOf(f) : 0, cagr = c && f && n > 0 && f.value > 0 && c.value > 0 ? 100 * (Math.pow(c.value / f.value, 1 / n) - 1) : null;
+      var kc = kfChange(d, k[0]), yoy = kc !== undefined ? kc : c && p ? yoyOf(p.value, p.period_end, c.value, c.period_end) : null;
+      var cg = c && f && f !== c ? cagrOf(f.value, f.period_end, f.quality_status, c.value, c.period_end, c.quality_status) : null, cagr = cg && cg.pct;
       var mg = MARGIN[k[0]] && c && rev && rev.cells[last] && rev.cells[last].value > 0 ? 100 * c.value / rev.cells[last].value : null;
       var unit = r.unit === '%' || /return_on/.test(k[0]) ? '%' : r.unit;
       var s = series(k[0]);
@@ -316,7 +457,7 @@
         el('td', { class: 'n strong' }, [c && c.value != null ? door(fmtv(c.value, unit, cur), cellInfo(r, c, cur)) : el('span', { class: 'muted', title: 'not reported', text: '—' })]),
         hasTTM ? (ttm[k[0]] && ttm[k[0]].value != null ? el('td', { class: 'n c-ttm' }, [door(fmtv(ttm[k[0]].value, unit, cur), Object.assign({ label: (r.label || k[1]) + ', TTM', metric: k[0], currency: cur }, ttm[k[0]]))]) : el('td', { class: 'n c-ttm muted', title: 'not reported', text: '—' })) : null,
         el('td', { class: 'n c-yoy ' + tone(k[0], unit === '%' ? null : yoy), text: unit === '%' ? '—' : pct(yoy, true) }),
-        el('td', { class: 'n c-cagr muted', text: unit === '%' ? '—' : pct(cagr, true) }),
+        el('td', { class: 'n c-cagr muted', title: cg ? 'over ' + spanText(cg.years).replace('y', ' years') + ', ' + (f.fiscal_label || '') + ' to ' + (c.fiscal_label || '') : null, text: unit === '%' || !cg ? '—' : pct(cagr, true) + (Math.abs(cg.years - last) > 0.15 ? ' (' + spanText(cg.years) + ')' : '') }),
         el('td', { class: 'n c-mg muted', text: mg == null ? '' : pct(mg) }),
         el('td', { class: 'spark-c' }, [s ? spark(s.pts.map(function (x) { return x.v; })) : null])
       ]);
@@ -884,7 +1025,10 @@
       el('div', { class: 'ov-h' }, [el('h3', { id: 'own-h', text: 'Institutional holders (13F)' })]), el('p', { class: 'muted small', id: 'own-when' }),
       el('div', { class: 'own-nums', id: 'own-nums' }), el('p', { class: 'own-flag', id: 'own-flag', hidden: 'hidden' }),
       el('div', { class: 'tw' }, [el('table', { class: 'own-table', id: 'own-table' })]), el('p', { class: 'muted small', id: 'own-more', hidden: 'hidden' }), el('p', { class: 'notes small muted', id: 'own-notes' })]);
-    var ins = el('section', { id: 'insiders', class: 'ws-sec', 'aria-labelledby': 'ins-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'ins-h', text: 'Insider transactions (Forms 3, 4, 5)' }), el('a', { class: 'linkish', href: '/insiders/', text: 'Screen all companies' })]), el('p', { class: 'muted small', text: 'Information, not signals. Not investment advice.' }), el('p', { class: 'muted', text: 'Loading…' })]);
+    // Insider trades also holds the trading plans (10b5-1) and Form 144 notices, drawn on People for now (owner and PM, 22 Dec)
+    var insAlso = el('span', { class: 'ins-also small' }, ['Also: ', el('a', { href: '?c=' + cik + '&tab=people&sec=plans', on: { click: function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); subGo({ tab: 'people', sec: 'plans' }); } } }, ['Trading plans (10b5-1)']), ' · ',
+      el('a', { href: '?c=' + cik + '&tab=people&sec=sales', on: { click: function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); subGo({ tab: 'people', sec: 'sales' }); } } }, ['Proposed sales (Form 144)'])]);
+    var ins = el('section', { id: 'insiders', class: 'ws-sec', 'aria-labelledby': 'ins-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'ins-h', text: 'Insider transactions (Forms 3, 4, 5)' }), insAlso, el('a', { class: 'linkish', href: '/insiders/', text: 'Screen all companies' })]), el('p', { class: 'muted small', text: 'Information, not signals. Not investment advice.' }), el('p', { class: 'muted', text: 'Loading…' })]);
     var big = el('section', { id: 'above5', class: 'ws-sec', 'aria-labelledby': 'big-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'big-h', text: 'Holders above 5% (Schedules 13D and 13G)' })]), el('p', { class: 'muted', text: 'Loading…' })]);
     // Q-07 activist stakes (Schedule 13D): a lazy module; hidden while the endpoint is not on the server
     var actHead = el('div', { class: 'ov-h' }, [el('h3', { id: 'act-h', text: 'Activist stakes (Schedule 13D)' }), el('a', { class: 'linkish', href: '/activists/', text: 'New stakes at all companies' })]);
@@ -1058,7 +1202,9 @@
       var curs = cos.filter(function (c) { return c.d; }).map(function (c) { return c.d.company.reporting_currency || 'USD'; }), mixed = curs.some(function (c) { return c !== curs[0]; });
       var head = el('tr', {}, [el('th', { scope: 'col', text: '' })].concat(cos.map(function (c, i) {
         var nm = c.d ? (c.d.company.display_name || c.d.company.legal_name) : 'CIK ' + c.cik + ' (not available' + (X.hasKey() ? ')' : ' without a key)');
-        var fye = c.d && c.d.company.fiscal_year_end_month ? 'FY ends ' + String(c.d.company.fiscal_year_end_month).slice(0, 3) : null;
+        // the month the latest fiscal year actually ended (QA F-002: a company that moved its year end keeps the old month on its record)
+        var ly = c.d && (c.d.years || []).filter(function (y) { return y.period_end; }).slice(-1)[0], MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        var fye = ly ? 'FY ends ' + MON3[+ly.period_end.slice(5, 7) - 1] : c.d && c.d.company.fiscal_year_end_month ? 'FY ends ' + String(c.d.company.fiscal_year_end_month).slice(0, 3) : null;
         return el('th', { scope: 'col', class: 'n cmp-h' }, [el('a', { href: '/app/?c=' + c.cik, text: c.d && c.d.company.ticker || nm, title: nm }), c.d ? el('span', { class: 'chip', text: c.d.company.reporting_currency || 'USD' }) : null,
           i ? el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + nm, text: '×', on: { click: function () { S.cmp = S.cmp.filter(function (x) { return x !== c.cik; }); go('compare'); } } }) : null, fye ? el('span', { class: 'muted small cmp-fye', text: fye }) : null]);
       })));
@@ -1068,9 +1214,9 @@
           var saved = S.d; S.d = c.d; var sr = series(row[0]); S.d = saved;
           var cur = c.d.company.reporting_currency || 'USD';
           if (!sr || !sr.pts.length) return el('td', { class: 'n muted', title: 'not reported', text: '—' });
-          var a = sr.pts[sr.pts.length - 1], b = sr.pts[sr.pts.length - 2], f = sr.pts[0], n = sr.pts.length - 1;
-          if (row[2] === 'yoy') return el('td', { class: 'n ' + tone('revenue', b ? growth(a.v, b.v) : null), text: pct(b ? growth(a.v, b.v) : null, true) });
-          if (row[2] === 'cagr') return el('td', { class: 'n muted', text: n > 0 && f.v > 0 && a.v > 0 ? pct(100 * (Math.pow(a.v / f.v, 1 / n) - 1), true) + ' (' + n + 'y)' : '—' });
+          var a = sr.pts[sr.pts.length - 1], b = sr.pts[sr.pts.length - 2], f = sr.pts[0];
+          if (row[2] === 'yoy') { var kc = kfChange(c.d, row[0]), g = kc !== undefined ? kc : b ? yoyOf(b.v, b.info.period_end, a.v, a.info.period_end) : null; return el('td', { class: 'n ' + tone('revenue', g), text: pct(g, true) }); }
+          if (row[2] === 'cagr') { var cg = f !== a ? cagrOf(f.v, f.info.period_end, f.info.quality_status, a.v, a.info.period_end, a.info.quality_status) : null; return el('td', { class: 'n muted', title: cg ? f.x + ' to ' + a.x : null, text: cg ? pct(cg.pct, true) + ' (' + spanText(cg.years) + ')' : '—' }); }
           return el('td', { class: 'n' }, [door(fmtv(a.v, sr.unit, cur), a.info), el('span', { class: 'muted small', text: ' ' + a.x })]);
         })));
       });
@@ -1232,9 +1378,8 @@
   /* ---- wiring ---- */
   function init() {
     var k = $('ws-k'); if (k) k.addEventListener('click', palette);
-    document.querySelectorAll('#ws-tabs .tab').forEach(function (b) { b.addEventListener('click', function () { go(b.getAttribute('data-tab')); }); });
-    // X-15: the Calendar tab shows once this server has the endpoint
-    apiHas(CAL).then(function (y) { var b = document.querySelector('#ws-tabs .tab[data-tab="calendar"]'); if (b) b.hidden = !y; });
+    // X-15: the Upcoming sub-tab (the calendar) shows once this server has the endpoint
+    apiHas(CAL).then(function (y) { calOK = !!y; tabBars(); });
     var asof = $('ws-asof'), clear = $('ws-asof-clear'), btn = $('ws-asof-btn'), pop = $('ws-asof-pop');
     if (asof) {
       asof.max = new Date().toISOString().slice(0, 10);
@@ -1246,6 +1391,7 @@
     var o = readURL(); if (asof && o.as_of) asof.value = o.as_of;
     apply(o, false);
   }
-  window.Workspace = { landing: function () { if (!S.cik) landing(); }, orgName: function (n) { return orgName(n); }, open: function (cik) { apply(Object.assign({}, S, { cik: String(parseInt(cik, 10)), tab: 'overview' }), true); }, palette: palette, rove: rove, state: S, reload: function () { if (S.cik) { S.cik = null; apply(readURL(), false); } } };
+  window.Workspace = { url: function () { return S.cik ? ownURL() : null; }, title: function () { if (S.d && S.d.company) { var c = S.d.company; document.title = (c.display_name || 'Company') + (c.ticker ? ' (' + c.ticker + ')' : '') + ' · Explorer · Provenance'; } else document.title = 'Company Explorer · Provenance'; },
+    landing: function () { if (!S.cik) landing(); }, orgName: function (n) { return orgName(n); }, open: function (cik) { apply(Object.assign({}, S, { cik: String(parseInt(cik, 10)), tab: 'overview' }), true); }, palette: palette, rove: rove, state: S, reload: function () { if (S.cik) { S.cik = null; apply(readURL(), false); } } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

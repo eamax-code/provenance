@@ -32,7 +32,7 @@ input[type="search"], #key-input { flex: 1 1 320px; }
 .badge.failed, .badge.unavailable, .badge.invalid_source_value { color: var(--bad); }
 .badge.derived { color: var(--accent); }
 .tab { border: 0; background: transparent; color: var(--muted); padding: 10px 14px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
-.tab[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-hi); }
+.tab[aria-pressed="true"], .tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent-hi); }
 .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: .9rem; }
 .controls label { display: inline-flex; gap: 8px; align-items: center; }
 .check input { accent-color: var(--accent-hi); }

@@ -63,7 +63,10 @@
   // P2-6: the views load on first use, each script once and in order (graph.js does the same for Connections)
   var got = {};
   function need(srcs) { return srcs.reduce(function (p, src) { return p.then(function () { return got[src] || (got[src] = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { delete got[src]; no(); }; document.body.appendChild(s); })); }); }, Promise.resolve()); }
-  var VIEWS = { console: [['/app/console.js'], function () { window.ProvenanceConsole.load(api, toast); }], listings: [['/app/listings.js'], function () { window.ProvenanceListings.load(api, toast); }],
+  // the console (usage, keys) and the alerts (the watches) share console.js; it loads once per key (PM, 22 Dec)
+  var conFor = null;
+  var conLoad = function () { if (!state.key || conFor === state.key) return; conFor = state.key; window.ProvenanceConsole.load(api, toast); };
+  var VIEWS = { console: [['/app/console.js'], conLoad], listings: [['/app/listings.js'], function () { window.ProvenanceListings.load(api, toast); }],
     screener: [['/app/raises.js', '/app/screener.js'], function () { window.ProvenanceScreener.load(); }], watchlists: [['/app/calendar.js', '/app/watchlists.js'], function () { window.ProvenanceWatchlists.load(); }] };
   window.ProvenanceExplorer = {
     need: need,
@@ -72,7 +75,7 @@
     toast: function (m, k) { toast(m, k); },
     hasKey: function () { return !!state.key; },
     key: function () { return state.key; },
-    showExplore: function () { showView('explore'); },
+    showExplore: function () { showView('explore', true); },
     // a plain read for the workspace: no toast or sign-out, the caller words its own message
     raw: function (path, key) {
       var headers = { Accept: 'application/json' }; if (key || state.key) headers['X-API-Key'] = key || state.key;
@@ -99,7 +102,7 @@
       $('key-label').textContent = name;
       if (p) $('profile-who').textContent = name + ' · ' + p.plan + ' plan';
     });
-    showView(state.view);
+    showView(state.view, false);
   }
   function signOut(message) {
     state.key = null; storage(false, null); state.company = null;
@@ -109,6 +112,7 @@
     document.querySelectorAll('.view-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === 'explore')); });
     if (message) { $('gate-status').textContent = message; }
     if (window.Workspace) window.Workspace.reload();
+    conFor = null; if (state.view === 'watchlists' && wlCur === 'alerts') alertsShow();
   }
   $('key-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -155,7 +159,13 @@
   }).catch(function () { var list = $('gate-cards'); if (list) { list.innerHTML = ''; list.appendChild(el('li', { class: 'muted', text: 'Showcase companies are unavailable right now.' })); } });
 
   /* ---- views & tabs ---- */
-  function showView(name) {
+  // the views (owner and PM, 22 Dec): Company, Screener, Watchlists & alerts. A view is the address's hash, pushed, so
+  // Back returns to the view before; the open company (?c=) stays in the address and Company returns to it. Usage and
+  // keys (#console) opens from the Profile menu. An old #listings link goes to the public listings page.
+  var TITLES = { screener: 'Screener', watchlists: 'Watchlists and alerts', console: 'Usage and keys' };
+  function showView(name, push) {
+    if (name === 'listings') { location.replace('/listings/'); return; }
+    if (name === 'alerts') { name = 'watchlists'; wlTab('alerts'); }
     state.view = name;
     document.querySelectorAll('.view-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === name)); });
     $('explore').hidden = name !== 'explore'; $('console').hidden = name !== 'console'; $('listings').hidden = name !== 'listings'; $('screener').hidden = name !== 'screener'; $('watchlists-view').hidden = name !== 'watchlists';
@@ -168,10 +178,41 @@
     }
     if (VIEWS[name]) need(VIEWS[name][0]).then(function () { if (state.view === name) VIEWS[name][1](); }).catch(function () { toast('This view could not load. Check the connection and try again.', 'err'); });
     if (name === 'explore' && window.Workspace) window.Workspace.landing();
-    try { location.hash = name; } catch (e) {}
+    if (name === 'watchlists' && wlCur === 'alerts') alertsShow();
+    // Company returns to the open company's own address; another view keeps the address it has, with its name
+    var url = name === 'explore' ? (window.Workspace && window.Workspace.url && window.Workspace.url()) || location.pathname + location.search : location.pathname + location.search + '#' + (name === 'watchlists' && wlCur === 'alerts' ? 'alerts' : name);
+    if (push !== false && url !== location.pathname + location.search + location.hash) { try { history.pushState({ view: name }, '', url); } catch (e) {} }
+    else if (push === false && url !== location.pathname + location.search + location.hash) { try { history.replaceState(history.state, '', url); } catch (e) {} }
+    if (TITLES[name]) document.title = TITLES[name] + ' · Explorer · Provenance';
+    else if (window.Workspace && window.Workspace.title) window.Workspace.title();
   }
+  // Back and Forward between views (the workspace reads the rest of the address itself)
+  addEventListener('popstate', function () {
+    var h = (location.hash || '').replace('#', ''), v = VIEWH[h] || 'explore';
+    if (h === 'watchlists' && wlCur !== 'lists') { wlTab('lists'); showView('watchlists', false); return; }
+    if (v !== state.view || (h === 'alerts' && wlCur !== 'alerts')) showView(v === 'explore' ? 'explore' : h, false);
+  });
+  var VIEWH = { screener: 'screener', watchlists: 'watchlists', alerts: 'watchlists', console: 'console', listings: 'listings' };
+  /* Watchlists & alerts: two tabs, Lists and Alerts; Alerts are the watches, set up with a key (a locked note without one) */
+  var wlCur = 'lists';
+  function wlTab(t) {
+    wlCur = t;
+    [['lists', 'wl-tab-lists', 'wl-lists'], ['alerts', 'wl-tab-alerts', 'wl-alerts']].forEach(function (x) { var on = x[0] === t, b = $(x[1]); if (!b) return; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $(x[2]).hidden = !on; });
+  }
+  function alertsShow() {
+    $('alerts-locked').hidden = !!state.key; $('alerts-panels').hidden = !state.key;
+    if (state.key) need(['/app/console.js']).then(conLoad).catch(function () { toast('Alerts could not load. Check the connection and try again.', 'err'); });
+  }
+  (function () {
+    var tabs = [$('wl-tab-lists'), $('wl-tab-alerts')]; if (!tabs[0]) return;
+    tabs.forEach(function (b, i) {
+      b.addEventListener('click', function () { wlTab(i ? 'alerts' : 'lists'); showView('watchlists', true); });
+      b.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var o = tabs[1 - i]; o.focus(); o.click(); } });
+    });
+  })();
+  $('profile-usage').addEventListener('click', function () { setProfile(false); if (state.key) showView('console', true); else { $('gate-status').textContent = 'Usage and keys need a key. Connect a free key above.'; $('key-input').focus(); } });
   // the workspace and the screener work without a key (showcase, demo key); listings and the console need one
-  document.querySelectorAll('.view-btn').forEach(function (b) { b.addEventListener('click', function () { var v = b.getAttribute('data-view'); if (state.key || v === 'explore' || v === 'screener' || v === 'watchlists') showView(v); else { $('gate-status').textContent = 'Listings and the console need a key. Connect a free key above.'; $('key-input').focus(); } }); });
+  document.querySelectorAll('.view-btn').forEach(function (b) { b.addEventListener('click', function () { showView(b.getAttribute('data-view'), true); }); });
   // company tabs are handled by workspace.js (deep links, keyless overview)
 
   /* ---- search ---- */
@@ -347,7 +388,7 @@
      sx-r, which fades that edge, so a cut name reads as "scrolls on" (the views, the tab row, the Ownership sections;
      PM, 18 Dec, as the company page's tables) ---- */
   (function scrollCue() {
-    var SEL = 'nav.views, #ws-tabs, nav.own-nav', pend = 0;
+    var SEL = 'nav.views, #ws-top, #ws-sub, .wl-tabs', pend = 0; // the six tabs and their sub-tabs (owner and PM, 22 Dec)
     function cue(t) { t.classList.toggle('sx-r', t.scrollWidth - t.clientWidth - t.scrollLeft > 1); }
     function scan() {
       pend = 0;
@@ -361,6 +402,8 @@
   /* ---- boot ---- */
   var saved = storage(true);
   if (saved) { state.key = saved; api('/v1/developer/usage').then(function () { setKey(saved); }).catch(function () {}); }
-  var h = (location.hash || '').replace('#', ''); if (h === 'console' || h === 'listings' || h === 'screener' || h === 'watchlists') state.view = h;
-  if (!saved) { if (h === 'screener' || h === 'watchlists') showView(h); else $('explore').hidden = false; }
+  var h = (location.hash || '').replace('#', ''); if (h === 'listings') { location.replace('/listings/'); return; }
+  if (VIEWH[h]) state.view = h === 'alerts' ? 'watchlists' : h;
+  if (h === 'alerts') wlTab('alerts');
+  if (!saved) { if (VIEWH[h] && h !== 'console') showView(h, false); else $('explore').hidden = false; }
 })();

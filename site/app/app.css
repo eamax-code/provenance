@@ -43,7 +43,24 @@ input[type="search"], #key-input { flex: 1 1 320px; }
 .badge.ok { color: var(--good); } .badge.partial, .badge.processing, .badge.stale, .badge.suspicious_period { color: var(--warn); } .badge.failed, .badge.unavailable, .badge.invalid_source_value { color: var(--bad); } .badge.ambiguous_mapping { color: var(--accent-2); } .badge.derived { color: var(--accent); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 .tab { border: 0; background: transparent; color: var(--muted); padding: 10px 14px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
-.tab[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-hi); }
+.tab[aria-pressed="true"], .tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent-hi); }
+/* the company's six tabs and the row of sub-tabs under them (owner and PM, 22 Dec); a locked item says "free key" */
+.ws-tabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; margin-top: 8px; }
+.ws-top { grid-column: 1 / -1; min-width: 0; } .ws-sub { min-width: 0; }
+#pane-statements .st-kinds { display: none; } /* the Financials sub-tabs choose the statement now */
+.ws-top .tab { font-weight: 600; color: var(--fg-soft, var(--muted)); }
+.ws-top .tab[aria-selected="true"] { color: var(--fg); }
+.ws-sub { border-bottom: 0; gap: 2px; padding: 2px 0 4px; }
+.ws-sub .tab { padding: 6px 10px; font-size: .9rem; border-bottom: 0; border-radius: 4px; }
+.ws-sub .tab[aria-selected="true"] { background: var(--surface-2, rgba(127,127,127,.12)); color: var(--fg); }
+.ws-tc { display: flex; justify-content: flex-end; } .ws-tc:empty { display: none; }
+.tab-key { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: .75rem; color: var(--muted); font-weight: 400; }
+.tab-lock { width: 10px; height: 10px; }
+.ws-acts [aria-pressed="true"] { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.ins-also { margin-left: auto; margin-right: 12px; } .ins-also a { color: inherit; }
+#pane-ownership .own-nav { display: none; } /* the sub-tabs above name these sections now */
+.wl-tabs { margin: 0 0 12px; }
+.profile-links { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
 .tabpane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: .9rem; }
 .controls label { display: inline-flex; gap: 8px; align-items: center; } .check input { accent-color: var(--accent-hi); }
