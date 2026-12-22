@@ -143,6 +143,7 @@ def test_k01d_us_state_differs_needs_the_business_city_and_an_unshared_lei(db):
 
     def co(cik, name, state, city):
         db.add(Company(cik=cik, legal_name=name, state_of_incorporation=state,
+                       entity_type="operating",  # F-015: an address is read for organisations
                        business_address=json.dumps({"city": city, "stateOrCountry": state}),
                        source_url="https://www.sec.gov/", quality_status="ok",
                        first_detected_at=utcnow()))  # fmt: skip

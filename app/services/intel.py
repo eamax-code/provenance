@@ -79,6 +79,21 @@ _PAY_Q = re.compile(
     r"\b(pay|paid|compensation|salary|salaries|bonus|stock awards?)\b", re.IGNORECASE
 )
 ANNUAL_FORMS = {"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A", "10-KT"}
+# F-011 (QA, 22 Dec): a proxy or information statement is not a financial report. Its figures (the
+# pay-versus-performance table's net income) stay stored but never feed statements, marts, key
+# figures or screens: Cheniere's FY2023 net income showed the DEF 14A's 12.059B over the 10-K's
+# 9.881B.
+PROXY_FORMS = ("DEF 14A", "DEFA14A", "DEFC14A", "DEFM14A", "DEFR14A", "PRE 14A", "PREC14A",
+               "PREM14A", "PRER14A", "DEF 14C", "DEFM14C", "PRE 14C", "PREM14C")  # fmt: skip
+
+
+def financial_report(form_column):
+    """SQL condition: the fact comes from a financial report (not a proxy statement)."""
+    from sqlalchemy import or_
+
+    return or_(form_column.is_(None), form_column.not_in(PROXY_FORMS))
+
+
 LEADERSHIP_YEARS = 3
 STALE_DAYS = 120
 
@@ -994,8 +1009,10 @@ def annual_fact(db: Session, company: Company, metric: str, year: int | None,
     from app.services import periods
 
     fye = periods.convention(company)
-    return next((f for f in rows
-                 if periods.fiscal_year(f.period_end, fye, period_class="annual") == year), None)
+    return next(
+        (f for f in rows if periods.fiscal_year(f.period_end, fye, period_class="annual") == year),
+        None,
+    )
 
 
 def figure_for(db: Session, b: Brief, metric: str, year: int | None, as_of: date | None) -> str:

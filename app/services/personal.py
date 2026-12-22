@@ -27,14 +27,15 @@ PERIODIC_FORMS = (
 # F-015 (QA, 22 Dec): default deny. Contact fields are kept only for a filer positively known to be
 # an organisation: the SEC's entity type says so ("operating", "investment"), it has a SIC code, or
 # it files forms only an entity files (periodic and current reports, registrations, proxy
-# statements, 13F holdings reports, Form D, fund forms). A filer that files only ownership forms
-# (3, 4, 5, 13D, 13G, 144) is a person unless one of those holds: a name proves nothing (a family
-# trust or a personal LLC files as "other" with no SIC, like a person).
+# statements, Form D, fund forms). A filer that files only ownership forms (3, 4, 5, 13D, 13G, 144)
+# or 13F holdings reports (an individual can be a 13F manager; QA, 22 Dec) is a person unless one of
+# those holds: a name proves nothing (a family trust or a personal LLC files as "other" with no
+# SIC, like a person).
 ORG_TYPES = ("operating", "investment")
 ORG_FORMS = PERIODIC_FORMS + (
     "8-K", "8-K/A", "6-K", "6-K/A", "10-12B", "10-12G", "S-1", "S-1/A", "S-3", "S-3/A", "S-4",
     "S-4/A", "S-8", "S-11", "F-1", "F-1/A", "F-3", "F-4", "F-10", "DEF 14A", "DEFA14A", "DEFM14A",
-    "PRE 14A", "13F-HR", "13F-HR/A", "13F-NT", "D", "D/A", "N-CEN", "N-2", "N-1A", "485BPOS",
+    "PRE 14A", "D", "D/A", "N-CEN", "N-2", "N-1A", "485BPOS",
     "497", "424B1", "424B2", "424B3", "424B4", "424B5", "N-CSR", "NPORT-EX", "40-F", "20-F",
     # unit investment trusts and other registered funds (QA, 22 Dec: 327 of the first 556 cleared)
     "S-6", "S-6/A", "N-8B-2", "N-8A", "N-8F", "24F-2NT", "497J", "497K", "N-6", "N-3", "N-4",
@@ -72,3 +73,31 @@ def withhold(out: Any, db: Session | None, company: Company) -> Any:
         for field in PERSONAL_FIELDS:
             setattr(out, field, None)
     return out
+
+
+def contact_field(company: Company, field: str, db: Session | None = None) -> Any:
+    """F-015 (QA, 22 Dec): the one way app code reads a contact field (an address, a phone, a
+    website): the stored value for a known organisation, None for anyone else, so no page, graph
+    edge or derived state comes from a person's address."""
+    if field not in PERSONAL_FIELDS:
+        raise ValueError(field)
+    value = getattr(company, field, None)
+    if value is None:
+        return None
+    if db is None:
+        from sqlalchemy.orm import object_session
+
+        db = object_session(company)
+    return None if individual_company(db, company) else value
+
+
+def organisation_clause():
+    """SQL: the Company row is positively an organisation (the rule above, for queries that filter
+    on a contact field, such as the graph's companies in a state)."""
+    from sqlalchemy import func, or_
+
+    return or_(
+        func.lower(Company.entity_type).in_(ORG_TYPES),
+        (Company.sic_code.is_not(None)) & (Company.sic_code != ""),
+        exists().where(Filing.cik == Company.cik, Filing.form_type.in_(ORG_FORMS)),
+    )

@@ -1277,12 +1277,11 @@ def first_filing_cites(ctx: Ctx, ciks) -> dict[str, dict]:
 
 
 def place_of(c: Company) -> str | None:
+    from app.services.personal import contact_field
+
+    raw = contact_field(c, "business_address")  # F-015: never a person's state
     try:
-        a = (
-            json.loads(c.business_address)
-            if isinstance(c.business_address, str)
-            else (c.business_address or {})
-        )
+        a = json.loads(raw) if isinstance(raw, str) else (raw or {})
     except ValueError:
         return None
     st = (a.get("stateOrCountry") or "").upper()
@@ -1304,7 +1303,9 @@ def companies_in(ctx: Ctx, code: str, me: str, cap: int) -> tuple[list, int]:
     if st not in US_STATES:
         return [], 0
     # the address is stored as JSON text; its state is matched as written there
-    cond = Company.business_address.like(f'%"stateOrCountry": "{st}"%')
+    from app.services.personal import organisation_clause
+
+    cond = Company.business_address.like(f'%"stateOrCountry": "{st}"%') & organisation_clause()
     total = ctx.db.scalar(select(func.count()).select_from(Company).where(cond)) or 0
     out = []
     for c in ctx.db.scalars(select(Company).where(cond).order_by(Company.legal_name).limit(cap)):

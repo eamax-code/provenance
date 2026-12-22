@@ -200,10 +200,12 @@ def search(
     limit: int = Query(10, ge=1, le=50),
     view: str = Query("full", pattern="^(full|compact)$"),
     scope: str = Query("us", pattern="^(us|intl|all)$", description="compact only: us, intl, all"),
-    type: str | None = Query(None, pattern="^(operating|fund|spac|other)$",
-                             description="compact only"),
-    exchange: str | None = Query(None, max_length=12,
-                                 description="compact only: e.g. Nasdaq, XLON"),  # fmt: skip
+    type: str | None = Query(
+        None, pattern="^(operating|fund|spac|other)$", description="compact only"
+    ),
+    exchange: str | None = Query(
+        None, max_length=12, description="compact only: e.g. Nasdaq, XLON"
+    ),  # fmt: skip
     db: Session = Depends(db_session),
     _key=Depends(require_reader),
 ):
@@ -455,12 +457,14 @@ def facts(
     if stated:
         notes.append(first_reported.NOTE)
     for f in page:  # the period's own fiscal year, whatever filing reported it
-        f.period_fiscal_year = periods.fiscal_year(f.period_end, periods.convention(company),
-                                                     period_class=f.period_class)
+        f.period_fiscal_year = periods.fiscal_year(
+            f.period_end, periods.convention(company), period_class=f.period_class
+        )
         f.calendar_period = periods.calendar_period(f.period_start, f.period_end, f.period_class)
         if f.period_class in ("annual", "quarterly"):
-            f.period_label = periods.label(f.period_end, f.period_class,
-                                           periods.convention(company))
+            f.period_label = periods.label(
+                f.period_end, f.period_class, periods.convention(company)
+            )
     has_more = offset + limit < total
     return FactList(
         data=page,
@@ -514,6 +518,9 @@ def _to_fact_out(row: FinancialFact, revision_count: int, is_latest: bool) -> Fa
     return out
 
 
+from app.services.intel import PROXY_FORMS  # noqa: E402
+
+
 def _select_latest(rows: list[FinancialFact]) -> list[FactOut]:
     """Pick, per (metric, unit, period), the latest-filed observation of the preferred tag."""
     groups: dict[tuple, list[FinancialFact]] = {}
@@ -526,9 +533,19 @@ def _select_latest(rows: list[FinancialFact]) -> list[FactOut]:
         if not items:
             continue
         preferred = [r for r in items if r.quality_status in ("ok", "partial")] or items
+        # F-011: a proxy statement's figure never stands for a period a financial report covers
+        reports = [r for r in preferred if r.form_type not in PROXY_FORMS]
+        preferred = reports or preferred
         # M-01: the observation key breaks ties, so two runs (and the marts) pick the same row
-        best = max(preferred, key=lambda r: (r.filed_date or date.min, r.accession_number or "",
-                                             r.observation_key or ""))
+        best = max(
+            preferred,
+            key=lambda r: (
+                r.quality_status == "ok",  # F-011: ok over partial
+                r.filed_date or date.min,
+                r.accession_number or "",
+                r.observation_key or "",
+            ),
+        )
         same_tag = [r for r in items if r.source_tag == best.source_tag]
         out.append(_to_fact_out(best, len(same_tag), True))
     return out
@@ -562,7 +579,8 @@ def _row_to_normalized(r: FinancialFact):
 
 def _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of) -> FactList:
     """A derived figure (D-03) per period from the latest preferred observations of its inputs."""
-    base = _select_latest([r for r in rows if r.quality_status in ("ok", "partial")])
+    base = _select_latest([r for r in rows if r.quality_status in ("ok", "partial")
+                           and r.form_type not in PROXY_FORMS])  # F-011  # fmt: skip
     nums = [f for f in base if f.metric == ratio.numerator]
     dens = [f for f in base if f.metric == ratio.denominator]
     out = []
@@ -585,12 +603,14 @@ def _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of) -> Fa
         )  # fmt: skip
     out.sort(key=lambda f: f.period_end, reverse=True)
     for f in out:
-        f.period_fiscal_year = periods.fiscal_year(f.period_end, periods.convention(company),
-                                                     period_class=f.period_class)
+        f.period_fiscal_year = periods.fiscal_year(
+            f.period_end, periods.convention(company), period_class=f.period_class
+        )
         f.calendar_period = periods.calendar_period(f.period_start, f.period_end, f.period_class)
         if f.period_class in ("annual", "quarterly"):
-            f.period_label = periods.label(f.period_end, f.period_class,
-                                           periods.convention(company))
+            f.period_label = periods.label(
+                f.period_end, f.period_class, periods.convention(company)
+            )
     page = out[offset : offset + limit]
     has_more = offset + limit < len(out)
     notes = [
@@ -702,6 +722,7 @@ def statement(
     stmt = select(FinancialFact).where(
         FinancialFact.cik.in_(ciks), FinancialFact.derived.is_(False),
         FinancialFact.metric.in_(metrics), FinancialFact.period_class == period,
+        FinancialFact.form_type.is_(None) | FinancialFact.form_type.not_in(PROXY_FORMS),  # F-011
     )  # fmt: skip
     if as_of:
         stmt = known_by(stmt, as_of)
@@ -861,6 +882,11 @@ def statement(
             n = eps_reconcile.NOTE
             recon[(x["accession_number"], x["metric"], x["period_end"])] = n
             recon[(x["accession_number"], eps_reconcile.PAIRS[x["metric"]], x["period_end"])] = n
+        from app.services import implausible  # F-001: share counts 1,000 times below the cover
+
+        for x in implausible.find(db, flagged_ciks, flagged=True):
+            recon[(x["accession"], x["metric"], date.fromisoformat(x["period_end"]))] = \
+                implausible.NOTE  # fmt: skip
         for x in eps_reconcile.find_off(db, flagged_ciks):
             if as_of is None or x["filed_date"] is None or x["filed_date"] <= as_of:
                 off_by_period.setdefault((x["metric"], x["period_start"], x["period_end"]),
@@ -873,12 +899,16 @@ def statement(
         for x in off_by_period.get((f.metric, f.period_start, f.period_end), []):
             if x["accession_number"] == f.accession_number:
                 return True, eps_reconcile.scale_note(x)
-        later = [x for x in off_by_period.get((f.metric, f.period_start, f.period_end), [])
-                 if f.filed_date is None or (x["filed_date"] and x["filed_date"] >= f.filed_date)]
+        later = [
+            x
+            for x in off_by_period.get((f.metric, f.period_start, f.period_end), [])
+            if f.filed_date is None or (x["filed_date"] and x["filed_date"] >= f.filed_date)
+        ]
         if later:
             x = max(later, key=lambda x: x["filed_date"])
             return False, eps_reconcile.scale_note(
-                x, {"form": f.form_type, "filed_date": f.filed_date})
+                x, {"form": f.form_type, "filed_date": f.filed_date}
+            )
         return False, None
 
     # M-01: a filing reporting two figures for one period (IFRS beside US GAAP) that the
@@ -925,8 +955,11 @@ def statement(
             for end in ends:
                 num, den = by_key.get((r.numerator, end)), by_key.get((r.denominator, end))
                 value = None
-                both = num is not None and den is not None and not any(
-                    x.quality_status in eps_reconcile.STATUSES for x in (num, den))  # S-06
+                both = (
+                    num is not None
+                    and den is not None
+                    and not any(x.quality_status in eps_reconcile.STATUSES for x in (num, den))
+                )  # S-06
                 if both and ratios.compatible(r, num.unit, den.unit):
                     value = ratios.compute(r, float(num.value), float(den.value))
                 if value is None:
@@ -1257,8 +1290,9 @@ def dividends(
     request: Request,
     cik: str = Path(max_length=13),
     period: str = Query("annual", pattern="^(annual|quarterly)$"),
-    periods_: int | None = Query(None, alias="periods", ge=1, le=80,
-                                 description="Up to 20 annual, 80 quarterly"),  # fmt: skip
+    periods_: int | None = Query(
+        None, alias="periods", ge=1, le=80, description="Up to 20 annual, 80 quarterly"
+    ),  # fmt: skip
     as_of: date | None = Query(None, description="Only figures filed by this date"),
     db: Session = Depends(db_session),
     _key=Depends(require_reader),

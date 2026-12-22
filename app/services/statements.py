@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Company, FinancialFact
 from app.services import periods, ratios, successions
 from app.services.fact_normalizer import CONCEPT_MAP, currency_from_unit, default_unit
-from app.services.intel import ANNUAL_FORMS
+from app.services.intel import ANNUAL_FORMS, financial_report
 from app.services.point_in_time import known_by
 
 SECTIONS = (
@@ -29,10 +29,10 @@ SECTIONS = (
 
 
 def _pref(f: FinancialFact, own: str = "") -> tuple:
-    """The company's own filing over a predecessor's (K-05), an annual report over a proxy's
-    repeat, then the latest filed."""
-    return (f.cik == own, f.form_type in ANNUAL_FORMS, f.filed_date or date.min,
-            f.accession_number or "")  # fmt: skip
+    """The company's own filing over a predecessor's (K-05), an annual report over any other
+    filing, an "ok" figure over a "partial" one (F-011), then the latest filed."""
+    return (f.cik == own, f.form_type in ANNUAL_FORMS, f.quality_status == "ok",
+            f.filed_date or date.min, f.accession_number or "")  # fmt: skip
 
 
 def registrant(f: FinancialFact, own: str) -> dict:
@@ -100,6 +100,7 @@ def annual_cells(
         FinancialFact.derived.is_(False),
         FinancialFact.quality_status.in_(["ok", "partial"]),
         FinancialFact.value.is_not(None),
+        financial_report(FinancialFact.form_type),  # F-011
     )
     if as_of:
         stmt = known_by(stmt, as_of)

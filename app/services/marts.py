@@ -25,6 +25,7 @@ from app.db.models import (
     MartFinancial,
 )
 from app.services import fiscal_years, periods
+from app.services.intel import financial_report
 
 REGISTRATION_FORMS = ("S-1", "F-1")
 IPO_PROSPECTUS_FORMS = ("424B4",)
@@ -286,6 +287,7 @@ def _annual_metrics(
             # The annual report's figure over a proxy statement's repeat of it, then the latest.
             order_by=(
                 f.form_type.in_(ANNUAL_REPORT_FORMS).desc(),
+                (f.quality_status == "ok").desc(),  # F-011: ok over partial
                 f.filed_date.desc(),
                 f.accession_number.desc(),
                 f.observation_key.desc(),  # M-01: a stable pick among ties, run after run
@@ -314,6 +316,7 @@ def _annual_metrics(
             f.quality_status.in_(["ok", "partial"]),
             f.value.is_not(None),
             func.length(f.unit) == 3,
+            financial_report(f.form_type),  # F-011
             scope(f.cik),
         )
         .subquery()
@@ -406,6 +409,7 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
             # The annual report's figure over a proxy statement's repeat of it, then the latest.
             order_by=(
                 f.form_type.in_(ANNUAL_REPORT_FORMS).desc(),
+                (f.quality_status == "ok").desc(),  # F-011: ok over partial
                 f.filed_date.desc(),
                 f.accession_number.desc(),
                 f.observation_key.desc(),  # M-01: a stable pick among ties, run after run
@@ -424,6 +428,7 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
             f.derived.is_(False),
             f.quality_status.in_(("ok", "partial")),
             f.value.is_not(None),
+            financial_report(f.form_type),  # F-011
             scope,
         )
         .subquery()

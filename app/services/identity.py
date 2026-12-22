@@ -118,8 +118,10 @@ def _business_city(company: Company) -> str:
     """The city of the filer's business address as the SEC records it, upper case."""
     import json
 
+    from app.services.personal import contact_field
+
     try:
-        addr = json.loads(company.business_address or "{}") or {}
+        addr = json.loads(contact_field(company, "business_address") or "{}") or {}  # F-015
     except ValueError:
         return ""
     return (addr.get("city") or "").strip().upper()

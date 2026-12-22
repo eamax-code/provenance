@@ -1,0 +1,90 @@
+"""F-001 + F-010 round 2 (22 Dec): implausible.find judges a figure only against the same filing's
+figures in its own currency. Round 1 compared a filing's CNY gross profit with its USD revenue and
+flagged five right figures (Infosys INR/USD, four CNY/USD filers)."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from app.db.models import Company
+from app.services import implausible
+from app.services.fact_normalizer import NormalizedFact
+from app.services.ingestion import upsert_facts
+
+CIK = "0000000904"
+ACC = "0000000904-24-000001"
+Y23 = (date(2023, 1, 1), date(2023, 12, 31))
+
+
+def _nf(metric, value, unit, tag, period=Y23, ptype="duration"):
+    return NormalizedFact(metric=metric, value=Decimal(str(value)), unit=unit,
+                          currency=unit.split("/")[0] if unit != "shares" else None,
+                          period_start=period[0] if ptype == "duration" else None,
+                          period_end=period[1], period_type=ptype, period_class="annual",
+                          fiscal_year=2023, fiscal_period="FY", form_type="20-F",
+                          filed_date=date(2024, 4, 1), accession_number=ACC, source_tag=tag,
+                          source_taxonomy="us-gaap",
+                          source_url=f"https://www.sec.gov/Archives/edgar/data/904/{ACC}",
+                          mapping_version="1.6.1", quality_status="ok")  # fmt: skip
+
+
+def _setup(db, facts):
+    now = datetime.now(UTC)
+    db.add(Company(cik=CIK, legal_name="TWO CURRENCIES LTD", fiscal_year_end="1231",
+                   source_url="https://www.sec.gov/", first_detected_at=now,
+                   last_processed_at=now, quality_status="ok"))  # fmt: skip
+    db.flush()
+    upsert_facts(db, CIK, facts, now)
+    db.commit()
+    return implausible.find(db, [CIK])
+
+
+def test_a_figure_in_one_currency_is_not_judged_against_another(db):
+    # gross profit 2,659 CNY beside revenue 7,796 CNY (right), and revenue 1,131 USD
+    flags = _setup(db, [
+        _nf("gross_profit", 2_659_000, "CNY", "GrossProfit"),
+        _nf("revenue", 7_796_000, "CNY", "Revenues"),
+        _nf("cost_of_revenue", 5_137_000, "CNY", "CostOfRevenue"),
+        _nf("gross_profit", 386_000, "USD", "GrossProfit"),
+        _nf("revenue", 1_131_000, "USD", "Revenues"),
+        _nf("cost_of_revenue", 745_000, "USD", "CostOfRevenue"),
+    ])  # fmt: skip
+    assert flags == []
+
+
+def test_a_share_count_is_judged_against_eps_and_net_income_in_one_currency(db):
+    flags = _setup(db, [
+        _nf("shares_diluted_weighted", 24_385, "shares", "WeightedAverageNumberOfDilutedShares"),
+        _nf("eps_diluted", -0.40, "USD/shares", "EarningsPerShareDiluted"),
+        _nf("net_income", -10_208_000, "USD", "NetIncomeLoss"),
+        _nf("eps_diluted", -2.88, "CNY/shares", "EarningsPerShareDiluted"),
+        _nf("net_income", -70_000_000, "CNY", "NetIncomeLoss"),
+        _nf("shares_outstanding", 24_661_470, "shares", "EntityCommonStockSharesOutstanding",
+            ptype="instant"),
+    ])  # fmt: skip
+    assert [(f["metric"], f["rule"]) for f in flags] == [("shares_diluted_weighted", "S")]
+
+
+def test_apply_flags_the_count_and_the_statements_note_finds_it_again(db):
+    from sqlalchemy import select
+
+    from app.db.models import FinancialFact
+
+    flags = _setup(db, [
+        _nf("shares_diluted_weighted", 716.4, "shares", "WeightedAverageNumberOfDilutedShares"),
+        _nf("eps_diluted", 11.95, "USD/shares", "EarningsPerShareDiluted"),
+        _nf("net_income", 8_563_000_000, "USD", "NetIncomeLoss"),
+        _nf("shares_outstanding", 710_398_642, "shares", "EntityCommonStockSharesOutstanding",
+            ptype="instant"),
+    ])  # fmt: skip
+    assert implausible.apply(db, found=flags) == 1
+    db.commit()
+    status = db.scalar(select(FinancialFact.quality_status).where(
+        FinancialFact.cik == CIK, FinancialFact.metric == "shares_diluted_weighted"))  # fmt: skip
+    assert status == "unit_doubtful"
+    assert implausible.find(db, [CIK]) == []  # an ok/partial reading no longer sees it
+    again = implausible.find(db, [CIK], flagged=True)
+    assert [(f["metric"], f["was"]) for f in again] == [
+        ("shares_diluted_weighted", "unit_doubtful")
+    ]

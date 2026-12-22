@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Company, MartCompany
 from app.services import identity, periods, statements
 from app.services.intel import display_name
+from app.services.personal import contact_field
 from app.services.public import cached, showcase_ciks
 from app.services.sec_client import company_filings_url
 
@@ -81,7 +82,7 @@ def head_for(db: Session, settings, cik: str, origin: str) -> dict:
                "legalName": company.legal_name, "identifier": ids}  # fmt: skip
         if ticker and company.exchange:
             org["tickerSymbol"] = f"{company.exchange.upper()}:{ticker}"
-        addr = _address(company.business_address)
+        addr = _address(contact_field(company, "business_address"))  # F-015
         if addr:
             org["address"] = addr
         fys = st["fiscal_years"]
@@ -141,7 +142,7 @@ def _stub_head(db: Session, company: Company, origin: str) -> dict:
     }
     if ticker and company.exchange:
         org["tickerSymbol"] = f"{company.exchange.upper()}:{ticker}"
-    addr = _address(company.business_address)
+    addr = _address(contact_field(company, "business_address"))  # F-015
     if addr:
         org["address"] = addr
     return {"noindex": False, "title": title, "description": desc, "canonical": canonical,

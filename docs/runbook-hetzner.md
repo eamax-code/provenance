@@ -483,7 +483,7 @@ needs the public address, so it comes in section 8.
       The audit's last line must read `N page views, 0 failure(s). 7 skipped: chat is off on this
       server. 429 retries: 0.`, with no "skipped for want of the ui test key"; the line above it
       gives the API requests by class, each busiest minute inside its budget. CLS must give
-      `44 page views, 0 over 0.1`. A failure is a finding: do not go on to section 8, and send the
+      `46 page views, 0 over 0.1` (the home page counts since 22 Dec). A failure is a finding: do not go on to section 8, and send the
       logs to the developer. A 429 retry means a budget was too close; note it.
    5. Revoke the key and delete both copies. On your computer: `rm ~/.config/provenance/ui-test-key`,
       stop the tunnel (Ctrl-C) and `git -C <your clone> worktree remove /tmp/prv-audit`. On the server:
@@ -616,8 +616,17 @@ The operator alert fires when the disk is 80% full. What uses the disk:
 When the alert fires:
 
 1. Look: `df -h /`, `docker system df`, `du -sh /var/backups/provenance`.
-2. Remove app images of old commits that no container uses: `docker image prune -a` removes every
-   image without a container. Keep the current tag and the one you would roll back to.
+2. Remove app images of old commits, keeping the current tag and the one you would roll back to
+   (`docker image prune -a` would remove the rollback image too, since no container runs it: do
+   not use it). Set the two tags, list what would go, then remove it:
+
+   ```bash
+   KEEP_NOW=$(grep '^APP_IMAGE_TAG=' deploy/.env.prod | cut -d= -f2); KEEP_BACK=<the rollback tag>
+   docker images provenance --format '{{.Tag}}' | grep -vxF -e "$KEEP_NOW" -e "$KEEP_BACK"
+   docker images provenance --format '{{.Tag}}' | grep -vxF -e "$KEEP_NOW" -e "$KEEP_BACK" \
+     | xargs -r -I{} docker rmi provenance:{}
+   docker image prune -f   # only dangling layers; never -a
+   ```
 3. Never delete the database volume or the Storage Box copies to make room. Never delete the
    local dump while a backup is running.
 4. If the database itself is the cause, the server needs more disk. **OWNER:** attach a Hetzner

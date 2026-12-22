@@ -109,7 +109,7 @@ def test_ownership_forms_alone_keep_no_contact_field_whatever_the_name():
 
 
 def test_a_filing_only_an_entity_makes_keeps_the_contact_fields():
-    for forms in (["13F-HR", "SC 13G"], ["D", "SC 13D"], ["N-CEN"], ["8-K"], ["S-6", "24F-2NT"],
+    for forms in (["D", "SC 13D"], ["N-CEN"], ["8-K"], ["S-6", "24F-2NT"],
                   ["497J"]):  # fmt: skip
         meta = parse_metadata({**PERSON, "name": "Magnetar Financial LLC",
                                "filings": {"recent": {"form": forms}}})  # fmt: skip
@@ -163,6 +163,41 @@ def test_a_schedule_13g_only_filer_has_no_contact_field_on_any_surface(
     assert got["mailing_address"] is None and got["phone"] is None
     facts = client.get("/v1/exports/facts", params={"ciks": SCHEDULE_CIK}, headers=auth)
     assert "SPRINGFIELD" not in facts.text and "555-0199" not in facts.text
+    # F-015 reopened (QA, 22 Dec): the public company page (its structured data), the graph and
+    # every reader of the address (state, country, city) go through the same guard
+    page = client.get(f"/companies/{int(SCHEDULE_CIK)}", headers={"accept": "text/html"})
+    assert page.status_code == 200
+    assert "SPRINGFIELD" not in page.text and "1 EXAMPLE LANE" not in page.text
+    g = client.get(f"/v1/companies/{SCHEDULE_CIK}/graph", headers=auth)
+    assert "SPRINGFIELD" not in g.text and "place:US-IL" not in g.text
+
+
+def test_every_reader_of_an_address_gets_nothing_for_a_person(db, ingested_aapl):
+    from app.services import graph, identity, seo, ticker_history
+    from app.services.personal import contact_field
+
+    _schedule_filer(db)
+    person = db.query(Company).filter(Company.cik == SCHEDULE_CIK).one()
+    assert all(contact_field(person, f) is None for f in PERSONAL_FIELDS)
+    assert graph.place_of(person) is None
+    assert identity._business_city(person) == ""
+    assert ticker_history._us_address(person) is False
+    assert seo._address(contact_field(person, "business_address")) is None
+
+
+def test_a_13f_holdings_report_alone_does_not_make_an_organisation(db, ingested_aapl):
+    from app.db.models import Filing
+    from app.services.personal import individual_company
+
+    _schedule_filer(db)
+    db.add(Filing(accession_number="0009990002-26-000002", cik=SCHEDULE_CIK, form_type="13F-HR",
+                  filing_date=date(2026, 5, 15), source_url="https://www.sec.gov/Archives/z",
+                  first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
+    db.commit()
+    person = db.query(Company).filter(Company.cik == SCHEDULE_CIK).one()
+    assert individual_company(db, person)
+    meta = parse_metadata({**PERSON, "filings": {"recent": {"form": ["13F-HR", "SC 13G"]}}})
+    assert meta["phone"] is None
 
 
 def test_the_served_rule_needs_a_positive_sign_of_an_organisation(db, ingested_aapl):
@@ -175,7 +210,7 @@ def test_the_served_rule_needs_a_positive_sign_of_an_organisation(db, ingested_a
     person.legal_name = "Doe Capital Partners, L.P."  # a firm's name alone keeps nothing
     db.commit()
     assert individual_company(db, person)
-    db.add(Filing(accession_number="0009990001-26-000009", cik=PERSON_CIK, form_type="13F-HR",
+    db.add(Filing(accession_number="0009990001-26-000009", cik=PERSON_CIK, form_type="10-K",
                   filing_date=date(2026, 5, 15), source_url="https://www.sec.gov/Archives/y",
                   first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
     db.commit()

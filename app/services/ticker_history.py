@@ -190,7 +190,9 @@ def apply_incorporation(
 
 def _us_address(company: Company) -> bool:
     try:
-        addr = json.loads(company.business_address or "{}") or {}
+        from app.services.personal import contact_field
+
+        addr = json.loads(contact_field(company, "business_address") or "{}") or {}  # F-015
     except ValueError:
         return False
     return (addr.get("country") or "").strip().lower() in ("united states", "usa", "us")

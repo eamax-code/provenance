@@ -68,10 +68,13 @@ def test_auto_uses_the_database_only_on_postgresql(engine, store):
         rate_limits.configure("redis")
 
 
-def test_retention_removes_finished_windows(engine, db, settings, store):
+def test_retention_removes_finished_windows(engine, db, settings, store, monkeypatch):
     from app.services import retention
 
     store("database")
+    # the per-process cleanup runs every CLEANUP_EVERY checks: start the count at 0 so the
+    # suite's earlier checks cannot make one of these two the 1,000th and delete the old window
+    monkeypatch.setattr(rate_limits, "_checks", 0)
     now = datetime(2026, 11, 6, tzinfo=UTC)
     limiter = FixedWindowRateLimiter(86400, name="demo-day")
     limiter.check("ip", 10, now=now.timestamp() - 5 * 86400)
