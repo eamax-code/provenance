@@ -443,6 +443,22 @@ itself:
   is saved as it is read, and a text stored by a run alongside is skipped (F-069); an 8-K without an
   item 5.02 text is tried once a day and left alone after three days (`unreadable`, F-070).
 
+  What to expect (F-061, 23 Dec): the first fetch's `missing` is about 37 per business day
+  between the dump's day and go-live (the local refresh of 23 Dec found 447 new 8-Ks with item
+  5.02 at the companies it examines in the 12 business days from 7 Dec), so about 75 for two
+  days and about 190 for a week; a first `missing` far above that (over 60 per business day),
+  or `missing` 0 with a gap of a day or more, means the tracker has not read the gap yet:
+  stop and check `filings.latest_filing_date` again. Why it must reach 0 before the first
+  nightly: that refresh is refused, and every row kept as it was, when at least 3 of the 8-Ks
+  filed after the last applied run's day (job_state `data_through`, carried in the dump) have no
+  text and their share is above 10%, or above twice the share of the last 7 applied runs (also
+  carried in the dump; on 23 Dec 4 of 447, 0.9%, so twice it is 1.8%: 3 missing out of 75
+  already refuses). A refusal is logged as `leadership_withheld refresh refused: no text for N
+  of M new 8-Ks (share …)`; the fix is this fetch again, after which the next day's run
+  applies. If the first nightly refuses, run this fetch again and the next run applies; nothing
+  is lost. An 8-K whose text cannot be read counts toward the share until it is given up, three
+  days after its first try (`unreadable`, F-070).
+
 Not filled: officer changes from 8-K item 5.02. `current8k` reads only new 8-Ks as they are
 filed, and with the model off it extracts nothing anyway (docs/operations.md, "Chat and the
 language model in production"). The latest-filings feed and full-text search cover only today
@@ -486,10 +502,10 @@ needs the public address, so it comes in section 8.
    6.2), and check that it arrives too.
 4. **The load-test key, two cold reads, then the load test, at 2 workers** (checklist D.5; F-048,
    F-049). Make a temporary key (revoked right after), then, with the app idle for at least 2
-   minutes and before the load test warms it, time the two cold reads inside the app container
-   (no DNS or Caddy needed; the nonprofit search needs the key, passed in the environment, never
-   printed). Each line must show `200`; a `FAILED` line's time means nothing. Write both times
-   into D.5:
+   minutes and before the load test warms it, time the two cold reads, then the dated ratio
+   screen twice (cold, then warm; F-042), inside the app container (no DNS or Caddy needed; the
+   nonprofit search and the screen need the key, passed in the environment, never printed). Each
+   line must show `200`; a `FAILED` line's time means nothing. Write the four times into D.5:
 
    ```bash
    dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan enterprise \
@@ -498,8 +514,10 @@ needs the public address, so it comes in section 8.
    KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/load.out)
    K=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc exec -T -e K app python - <<'PY'
    import os, time, urllib.request as u
+   SCREEN = "/v1/facts/screen?metric=return_on_equity&year=2025&as_of=2026-03-31"  # F-042
    for path, key in (("/v1/public/ipos/pipeline", None), ("/v1/nonprofits/search?q=american+"
-                     "national+red+cross+society+of+america", os.environ["K"])):
+                     "national+red+cross+society+of+america", os.environ["K"]),
+                     (SCREEN, os.environ["K"]), (SCREEN, os.environ["K"])):  # cold, then warm
        t = time.time()
        try:
            r = u.urlopen(u.Request("http://localhost:8000" + path,

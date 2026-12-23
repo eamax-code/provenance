@@ -85,15 +85,8 @@ def test_screen_rows_say_whether_the_company_still_files(client, auth, db):
     assert marts.periodic_status(db, {OLD}) == {OLD: False}
 
 
-def test_the_newest_filing_date_is_read_once_per_transaction(db):
-    # F-042 (PM, 23 Dec): an as_of screen asked for max(filings.filing_date), a scan of the
-    # table, twice per request
-    from datetime import date
-
+def _count_newest(db):
     from sqlalchemy import event
-
-    from app.db.models import Company
-    from app.services import marts
 
     seen = []
 
@@ -101,14 +94,42 @@ def test_the_newest_filing_date_is_read_once_per_transaction(db):
         if "max(filings.filing_date)" in statement:
             seen.append(statement)
 
-    bind = db.get_bind()
-    event.listen(bind, "before_cursor_execute", count)
+    event.listen(db.get_bind(), "before_cursor_execute", count)
+    return seen, lambda: event.remove(db.get_bind(), "before_cursor_execute", count)
+
+
+def test_the_newest_filing_date_is_read_once_for_requests_in_a_row(db):
+    # F-042a (PM, 23 Dec): max(filings.filing_date) is a scan of 9M filings (2.3 s), read on every
+    # as_of screen; it is kept for 60 s per database, across requests (sessions and commits)
+    _seed(db)
+    seen, stop = _count_newest(db)
     try:
         marts.periodic_only(Company.cik, date(2025, 6, 30), db)
-        marts.periodic_status(db, {"0000320193"}, date(2025, 6, 30))
-        assert len(seen) == 1
-        db.commit()  # a new transaction reads it again (a job's long-lived session)
+        marts.periodic_status(db, {LIVE}, date(2025, 6, 30))
+        db.commit()  # the next request: a new transaction
         marts.periodic_only(Company.cik, date(2025, 6, 30), db)
-        assert len(seen) == 2
+        db.rollback()
+        marts.periodic_status(db, {LIVE}, date(2025, 6, 30))
+        assert len(seen) == 1
     finally:
-        event.remove(bind, "before_cursor_execute", count)
+        stop()
+
+
+def test_the_kept_newest_filing_date_is_never_newer_than_the_databases(db, monkeypatch):
+    # PM (23 Dec): a value kept up to 60 s must not set a wrong "as of" boundary. Filings are only
+    # added, so the kept value can lag the database by a filing, never lead it; after 60 s it is
+    # read again
+    from sqlalchemy import func, select
+
+    _seed(db)
+    clock = [1000.0]
+    monkeypatch.setattr(marts.time, "monotonic", lambda: clock[0])
+    kept = marts.newest_filing_date(db)
+    assert kept == db.scalar(select(func.max(Filing.filing_date))) == date(2026, 11, 1)
+    db.add(_filing(LIVE, 3, "10-Q", date(2026, 12, 22)))
+    db.commit()
+    clock[0] += 59
+    assert marts.newest_filing_date(db) == kept  # kept, and older than the database's
+    assert marts.newest_filing_date(db) <= db.scalar(select(func.max(Filing.filing_date)))
+    clock[0] += 2
+    assert marts.newest_filing_date(db) == date(2026, 12, 22)  # 61 s: read again

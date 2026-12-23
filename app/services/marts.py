@@ -9,6 +9,7 @@ it came from (accession number and the filing's index page on sec.gov).
 from __future__ import annotations
 
 import json
+import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 
@@ -533,22 +534,29 @@ INACTIVE_NOTE = ("By default, companies with no 10-K, 10-Q, 20-F or 40-F of thei
                  "include_inactive=true lists them.")  # fmt: skip
 
 
+_NEWEST: dict[str, tuple[float, date | None]] = {}
+NEWEST_TTL = 60.0  # seconds (F-042a, PM 23 Dec)
+
+
+def reset_newest_cache() -> None:
+    _NEWEST.clear()
+
+
 def newest_filing_date(db: Session) -> date | None:
-    """The newest filing date held, read once per transaction (F-042, PM 23 Dec): with no index on
-    filings.filing_date it is a scan of the table, 1.4 to 1.7 s, and an as_of screen asked for it
-    twice per request. Forgotten when the session's transaction ends, so a long-lived job session
-    reads it again after each commit or rollback."""
-    if "newest_filing_date" not in db.info:
-        if not db.info.get("newest_filing_date_listener"):
-            from sqlalchemy import event
-
-            def forget(session, transaction):
-                session.info.pop("newest_filing_date", None)
-
-            event.listen(db, "after_transaction_end", forget)
-            db.info["newest_filing_date_listener"] = True
-        db.info["newest_filing_date"] = db.scalar(select(func.max(Filing.filing_date)))
-    return db.info["newest_filing_date"]
+    """The newest filing date held, kept for 60 s per database in this process (F-042a, PM 23
+    Dec): with no index on filings.filing_date it is a scan of 9M rows (1.4 to 2.3 s), read on
+    every as_of screen and dated overview. Filings are only ever added, so a kept value is never
+    newer than the database's, at most 60 s older; its one use (measuring the 18 months back from
+    the newest filing when as_of is later) can then start the window at most a day early at a
+    date rollover. Only API requests call it (screens, the overview)."""
+    key = db.get_bind().url.render_as_string(hide_password=True)
+    now = time.monotonic()
+    hit = _NEWEST.get(key)
+    if hit is not None and now - hit[0] < NEWEST_TTL:
+        return hit[1]
+    value = db.scalar(select(func.max(Filing.filing_date)))
+    _NEWEST[key] = (now, value)
+    return value
 
 
 def periodic_status(db: Session, ciks: set[str], as_of: date | None = None) -> dict[str, bool]:

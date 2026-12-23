@@ -98,6 +98,7 @@ def _fresh_process_caches():
         filing_search,
         fund_managers,
         market_calendar,
+        marts,
         public,
         response_cache,
         stats,
@@ -105,6 +106,7 @@ def _fresh_process_caches():
     )
 
     response_cache.reset_all()
+    marts.reset_newest_cache()  # F-042a: kept per database for 60 s
     stats.reset_cache()
     public.reset_cache()
     thirteenf.clear_cache()
@@ -113,6 +115,7 @@ def _fresh_process_caches():
     market_calendar.reset_cache()  # its inputs are kept per day (11 Dec)
     yield
     response_cache.reset_all()
+    marts.reset_newest_cache()  # F-042a: kept per database for 60 s
     stats.reset_cache()
     public.reset_cache()
     thirteenf.clear_cache()

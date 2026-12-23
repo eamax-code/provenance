@@ -114,7 +114,11 @@ launch records, not in the repository.
        under load, 0.2 to 0.4 s warm): /v1/public/ipos/pipeline status `___` time `________`, and
        /v1/nonprofits/search?q=american+national+red+cross+society+of+america status `___` time
        `________` (a FAILED line is not a time). Over 3 s on either is not a DNS blocker; it makes the TODO's
-       background cache refresher (F-049) or search fix (F-048) a priority after deploy.
+       background cache refresher (F-049) or search fix (F-048) a priority after deploy. The dated
+       ratio screen (F-042, /v1/facts/screen?metric=return_on_equity&year=2025&as_of=2026-03-31,
+       printed twice): cold `________`, warm `________`. Over 15 s cold goes to the owner before
+       DNS: on the developer's Mac it was 13 to 37 s cold under load (23 Dec); the fix that indexes
+       it is F-042b, after launch.
 6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.4).
 7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.5).
 8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo
