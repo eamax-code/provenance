@@ -502,10 +502,12 @@ needs the public address, so it comes in section 8.
    6.2), and check that it arrives too.
 4. **The load-test key, two cold reads, then the load test, at 2 workers** (checklist D.5; F-048,
    F-049). Make a temporary key (revoked right after), then, with the app idle for at least 2
-   minutes and before the load test warms it, time the two cold reads, then the dated ratio
-   screen twice (cold, then warm; F-042), inside the app container (no DNS or Caddy needed; the
-   nonprofit search and the screen need the key, passed in the environment, never printed). Each
-   line must show `200`; a `FAILED` line's time means nothing. Write the four times into D.5:
+   minutes and before the load test warms it, time the two cold reads, then a dated revenue
+   screen twice (cold, then warm; F-042), then one dated screen of a metric the launch list
+   blocks, inside the app container (no DNS or Caddy needed; the nonprofit search and the screens
+   need the key, passed in the environment, never printed). The first four lines must show `200`
+   and the last `400` (as_of_unavailable) in under 1 s; a `FAILED` line's time means nothing.
+   Write the five results into D.5:
 
    ```bash
    dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan enterprise \
@@ -514,15 +516,19 @@ needs the public address, so it comes in section 8.
    KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/load.out)
    K=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc exec -T -e K app python - <<'PY'
    import os, time, urllib.request as u
-   SCREEN = "/v1/facts/screen?metric=return_on_equity&year=2025&as_of=2026-03-31"  # F-042
+   SCREEN = "/v1/facts/screen?metric=revenue&year=2025&as_of=2026-03-31"  # F-042: allowed
+   BLOCKED = "/v1/facts/screen?metric=return_on_equity&year=2025&as_of=2026-03-31"  # 400
    for path, key in (("/v1/public/ipos/pipeline", None), ("/v1/nonprofits/search?q=american+"
                      "national+red+cross+society+of+america", os.environ["K"]),
-                     (SCREEN, os.environ["K"]), (SCREEN, os.environ["K"])):  # cold, then warm
+                     (SCREEN, os.environ["K"]), (SCREEN, os.environ["K"]),  # cold, then warm
+                     (BLOCKED, os.environ["K"])):
        t = time.time()
        try:
            r = u.urlopen(u.Request("http://localhost:8000" + path,
                                    headers={"X-API-Key": key} if key else {}), timeout=60)
            print(path.split("?")[0], r.status, round(time.time() - t, 2))
+       except u.HTTPError as e:  # the blocked screen: 400 as_of_unavailable
+           print(path.split("?")[0], e.code, round(time.time() - t, 2))
        except Exception as e:
            print(path.split("?")[0], "FAILED", type(e).__name__, round(time.time() - t, 2))
    PY

@@ -1,4 +1,4 @@
-"""F-042 (PM and QA, 23 Dec): point-in-time screens of 11 metrics failed QA's dated timing on the
+"""F-042 (PM and QA, 23 Dec): point-in-time screens of 15 metrics failed QA's dated timing on the
 production box (first read over 5 s, or a repeat over 1 s). At launch /v1/facts/screen?as_of=
 refuses the metrics DATED_SCREEN_BLOCKED lists (production's value is in deploy/compose.prod.yml),
 as the metric or a column, annual or quarterly, and /v1/stats lists them for the site. Empty, the
@@ -19,6 +19,7 @@ LAUNCH = {
     "total_assets", "total_liabilities", "stockholders_equity",
     "return_on_assets", "return_on_equity", "debt_to_equity", "book_value_per_share",
     "free_cash_flow", "gross_margin", "net_income", "long_term_debt",
+    "operating_margin", "capex", "net_margin", "current_ratio",
 }  # fmt: skip
 
 

@@ -29,7 +29,7 @@ x-app: &app
     # Each failed QA's dated timing on this box (first read over 5 s or a repeat over 1 s, 23 Dec).
     # Pinned by tests/integration/test_dated_screen_blocked.py
     DATED_SCREEN_BLOCKED: >-
-      total_assets,total_liabilities,stockholders_equity,return_on_assets,return_on_equity,debt_to_equity,book_value_per_share,free_cash_flow,gross_margin,net_income,long_term_debt
+      total_assets,total_liabilities,stockholders_equity,return_on_assets,return_on_equity,debt_to_equity,book_value_per_share,free_cash_flow,gross_margin,net_income,long_term_debt,operating_margin,capex,net_margin,current_ratio
   restart: unless-stopped
   volumes:
     - seccache:/app/.sec_cache
