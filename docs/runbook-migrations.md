@@ -38,10 +38,11 @@ behind code" (docs/operations.md, "Migrations before code").
 1. Dump first, outside the server's disk:
 
    ```bash
-   dc exec -T db pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > provenance-pre-<commit>.dump
+   dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > provenance-pre-<commit>.dump
    ```
 
-   Check that `pg_restore --list` reads it, then copy it to object storage.
+   (the variables are the database container's own, so the quotes keep the host shell from
+   expanding them). Check that `pg_restore --list` reads it, then copy it to the Storage Box.
 2. Build the image for the commit and set `APP_IMAGE_TAG=<commit>` in `.env.prod`.
 3. `dc run --rm migrate`, then `dc run --rm migrate alembic current`. It must print the new
    head.
@@ -69,6 +70,10 @@ start them again after step 4.
   "Restore"). Then `alembic upgrade` to the previous head if needed.
 
 ## Tested
+
+Up-and-down recorded only to head `b4d6f8a0c2e5` (10 Dec); the revisions since (through
+`f4a6c8e0b2d3`, 23 Dec: create-only tables and an index) were applied up on local and staging but
+not taken down and up again: TODO before the next schema change.
 
 10 Dec 2026, on local staging (image `provenance:0d51866`, head `b4d6f8a0c2e5`, 95 revisions),
 on a scratch database in the staging db container:

@@ -51,7 +51,7 @@ def latest_annual_not_in_feed(db: Session, cik: str, as_of: date | None = None) 
             "archives_url": latest.source_url}  # fmt: skip
 
 
+# shown to readers on the company page and its brief: no field names (ui, 23 Dec)
 NOTE = ("Figures are as reported in the company's annual reports; each links to its filing on "
-        "sec.gov. The latest annual report's figures are not yet in SEC's data feed "
-        "(latest_annual_not_in_feed links the filing); other missing values mean no mappable "
-        "figure was filed, not that there is none.")  # fmt: skip
+        "sec.gov. The latest annual report's figures are not yet in SEC's data feed; other "
+        "missing values mean no mappable figure was filed, not that there is none.")  # fmt: skip

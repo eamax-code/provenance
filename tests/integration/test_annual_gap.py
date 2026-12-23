@@ -59,6 +59,7 @@ def test_a_filed_annual_report_without_figures_in_the_feed_is_named(db):
     out = company_overview.build(db, CIK)
     assert out["latest_annual_not_in_feed"] == gap
     assert out["notes"][0] == annual_gap.NOTE and "not yet in SEC's data feed" in out["notes"][0]
+    assert "_" not in out["notes"][0]  # a reader's sentence: no field names (ui, 23 Dec)
     # as known before the report was filed, there was nothing missing
     assert annual_gap.latest_annual_not_in_feed(db, CIK, as_of=date(2026, 1, 1)) is None
 

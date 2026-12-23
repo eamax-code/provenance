@@ -113,7 +113,9 @@ Conventions:
    signed with the secret, so new values would lock out every customer's key and break every
    signature. Step 4.2 keeps them offline; a restore on a new server writes them back ("Restore
    after data loss", step 0) instead of running these two lines.
-3. Fill in the rest with an editor (`nano deploy/.env.prod`). Each name's comment in the file
+3. Fill in the rest with an editor (`nano deploy/.env.prod`). **At launch leave `BILLING_PROVIDER`
+   and `OAUTH_ENABLED` empty** (billing off: every billing route answers 503
+   billing_not_enabled; OAuth off in production) until the owner and PM switch them on. Each name's comment in the file
    says what it is:
    - `APP_IMAGE_TAG`: set it from the checkout, so the tag and the image always agree:
      `sed -i "s|^APP_IMAGE_TAG=.*|APP_IMAGE_TAG=$(git rev-parse --short=7 HEAD)|" deploy/.env.prod`.
@@ -232,12 +234,21 @@ Never copy it off the server. If it is lost, it refills from SEC.
    1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
       owner's go, from a checkout of the deployed commit. The code's `alembic heads` and the local
       database's `alembic current` must print the same revision. **Take it only after the data
-      runs that production inherits** (PM, 23 Dec): `scripts/flag_implausible.py --record` (rules S
-      and S-Q; a `--dry-run` must then report 0 to change), and after them the last full
-      `scripts/build_marts.py` (its log's last line `rc=0`). Take it clear of the local nightly dump (the script
-      refuses to start under 20 GB free, and stops itself at 03:45 local time or when free disk
-      falls under 20 GB), with `DATABASE_URL` in the environment (never printed) and
-      `P3_PG_CONTAINER` if the local Postgres container is not `provenance-local-pg`:
+      runs that production inherits** (PM, 23 Dec), each with its exit code checked:
+      `python3 scripts/flag_implausible.py --record ../provenance-backups/flags-$(date -u +%FT%H%MZ).jsonl;
+      echo "exit $?"` (rules S, S-Q and their repeats; it must print `exit 0`, and a following
+      `python3 scripts/flag_implausible.py --dry-run` must print `{"companies": 0}`), then the last
+      full `python3 scripts/build_marts.py; echo "exit $?"` (`exit 0`). Write both into checklist
+      C.1. Take it clear of the local nightly dump. **Free disk:** the script refuses to start
+      unless free disk is at least the estimated dump plus 5 GB (the newest P3-final or nightly
+      dump beside it, times 1.10: about 12.3 GB for a 6.6 GB dump; 20 GB when there is none to
+      measure; PM, 23 Dec); its `--dry-run` prints `free_gb`, `estimated_dump_gb` and `needed_gb`.
+      A watcher stops the dump under 3 GB free or at 03:45 local time. Measure again just before.
+      Also check that the F-042 index is valid (an interrupted concurrent build would leave it
+      invalid): `select indisvalid from pg_index where indexrelid =
+      'ix_facts_metric_class_unit_period_end'::regclass` prints `t`. With `DATABASE_URL` in the
+      environment (never printed) and `P3_PG_CONTAINER` if the local Postgres container is not
+      `provenance-local-pg`:
 
       ```bash
       P3=../provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
@@ -257,6 +268,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
       - `pg_restore --list` with the production-pinned image (step 5.5's image) counts one
         `TABLE DATA` per data table and none for a schema-only one (rehearsal: 97 tables, 79
         with data);
+      - `manifest.json` `row_counts` has `leadership_withheld` above 0 and `leadership_8k_text`
+        above 0 (the F-038 tables, seeded; production's nightly refresh starts from them);
       - write the folder name, commit, alembic and row total into checklist C.1, and the box
         counts measured on the same database into C.5 and C.6.
    3. **OWNER, from the computer holding it:** copy it to the server.
@@ -349,7 +362,13 @@ itself:
   after a periodic report, and their Forms 3, 4 and 5 after an insider filing. A gap of two or
   three weeks names a few thousand companies, which takes a few hourly runs;
 - the daily connections job loads any quarterly insider data set newer than the one loaded, and
-  the fails-to-deliver files published since its last run.
+  the fails-to-deliver files published since its last run;
+- the nightly leadership refresh first reads, from SEC, the item 5.02 text of each 8-K it needs
+  and no source holds (F-061; one reader, at most 300 a night, rules only). For the gap, run it
+  once by hand after step 5.7 and before the first nightly, so the first refresh is not refused
+  for missing texts: `dc run --rm --no-deps -T app python scripts/leadership_withheld_tables.py
+  fetch --cap 2000 | tail -1` (about one SEC read per 8-K; its JSON gives `missing`, `added` and
+  `stopped`, which must be `null`).
 
 Not filled: officer changes from 8-K item 5.02. `current8k` reads only new 8-Ks as they are
 filed, and with the model off it extracts nothing anyway (docs/operations.md, "Chat and the
@@ -392,13 +411,30 @@ needs the public address, so it comes in section 8.
 
    Check that it reached the channel. Then send the uptime monitor's own test notification (step
    6.2), and check that it arrives too.
-4. **Load test on the real data, at 2 workers.** Use a temporary key, and revoke it right after:
+4. **The load-test key, two cold reads, then the load test, at 2 workers** (checklist D.5; F-048,
+   F-049). Make a temporary key (revoked right after), then, with the app idle for at least 2
+   minutes and before the load test warms it, time the two cold reads inside the app container
+   (no DNS or Caddy needed; the nonprofit search needs the key, passed in the environment, never
+   printed). Each line must show `200`; a `FAILED` line's time means nothing. Write both times
+   into D.5:
 
    ```bash
    dc run --rm --no-deps -T app python scripts/create_api_key.py ops@<your domain> --plan enterprise \
      --label "P6 load test" > /root/load.out
    chmod 600 /root/load.out
    KEY_ID=$(sed -n 's/^key_id=\([^ ]*\).*/\1/p' /root/load.out)
+   K=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc exec -T -e K app python - <<'PY'
+   import os, time, urllib.request as u
+   for path, key in (("/v1/public/ipos/pipeline", None), ("/v1/nonprofits/search?q=american+"
+                     "national+red+cross+society+of+america", os.environ["K"])):
+       t = time.time()
+       try:
+           r = u.urlopen(u.Request("http://localhost:8000" + path,
+                                   headers={"X-API-Key": key} if key else {}), timeout=60)
+           print(path.split("?")[0], r.status, round(time.time() - t, 2))
+       except Exception as e:
+           print(path.split("?")[0], "FAILED", type(e).__name__, round(time.time() - t, 2))
+   PY
    PROVENANCE_LOAD_KEY=$(sed -n 's/^API key (shown once): //p' /root/load.out) dc run --rm --no-deps -T \
      -e PROVENANCE_LOAD_KEY app python scripts/load_smoke.py --base http://app:8000 --rps 25 --random 40 \
      --seconds 240 --endpoints "search names,company,overview,keyed overview,fund holders,graph depth 1,graph depth 2,filings,calendar,market calendar" \
@@ -426,8 +462,8 @@ needs the public address, so it comes in section 8.
    per-minute limits (public 60, stats 120, demo 60). 1,255 demo requests fit the demo key's
    1,500 a day only once: a second run the same day, after a failed one, would not, so that one
    cap is raised for the audit window and put back after it (PM, 15 and 17 Dec). The audit takes
-   about 40 to 60 minutes (43 in the staging rehearsal of 17 Dec); the CLS pass, 44 pages, about
-   5 more.
+   about 60 to 75 minutes at its three widths (1440, 1280×720 and 390, since 23 Dec); the CLS
+   pass, 46 page views, about 5 more.
    1. On the server, raise the demo daily cap for the audit only:
 
       ```bash
@@ -589,7 +625,11 @@ in step 8.6.
    alert came. `systemctl list-timers 'provenance-*'` shows the next runs. The scheduler also
    rebuilt the leadership withheld slots (once a UTC day; the tables came with the dump, seeded):
    `dc logs --since 24h scheduler | grep -c 'leadership_withheld refresh refused'` should print
-   `0`. A refusal keeps yesterday's rows and names its reason (a row's 8-K text gone, a row that
+   `0`, and the refresh must have run (a run that never happened also logs no refusal):
+   `dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select name, value from
+   job_state where name like '"'"'leadership_withheld.%'"'"'"'` must show `refreshed_on` as today
+   (UTC) and `data_through` as today or yesterday, and `select count(*) from leadership_withheld`
+   more than 0. A refusal keeps yesterday's rows and names its reason (a row's 8-K text gone, a row that
    would drop without a reason, or too many new 8-Ks without text): send it to the developer;
    nothing is lost. A WARNING line "kept N companies' rows" is normal: those companies have an
    8-K whose text could not be read yet, and their rows wait for it.

@@ -168,7 +168,7 @@ def run_forever(session_maker, settings: Settings, include_all_companies: bool =
                     if settings.leadership_refresh_enabled:  # F-038: withheld slots, nightly
                         from app.services import leadership_withheld
 
-                        leadership_withheld.maybe_refresh(db, utcnow())
+                        leadership_withheld.maybe_refresh(db, utcnow(), settings)
         except Exception:  # noqa: BLE001
             logger.exception("poll iteration crashed")
         finally:

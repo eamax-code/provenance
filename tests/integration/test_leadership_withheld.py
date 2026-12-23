@@ -207,3 +207,47 @@ def test_seed_loads_the_reviewed_csv_and_starts_the_count_at_its_data_date(
     assert db.get(LeadershipWithheld, (AAPL, "cfo", OWNER)).after == DAY
     assert W._state(db, W.LAST_DAY, None) == W.SEED_DATA_DATE
     assert W._state(db, W.THRESHOLD, None)["share"] == 0.2  # seeding leaves the threshold alone
+
+
+class _Sec:
+    """A stand-in SEC client: each accession's full submission text, or an exception."""
+
+    def __init__(self, bodies):
+        self.bodies, self.urls = bodies, []
+
+    def get_text(self, url, store=True):
+        from types import SimpleNamespace
+
+        self.urls.append(url)
+        body = next(v for k, v in self.bodies.items() if k in url)
+        if isinstance(body, Exception):
+            raise body
+        return SimpleNamespace(data=body)
+
+
+def test_a_missing_502_text_is_fetched_then_the_refresh_counts_it(db):
+    # F-061 (QA, 23 Dec): an 8-K filed between the dump and go-live had no text anywhere
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000701", RECENT, None)
+    body = (
+        "<html><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>On that day, "
+        "Mr. Person resigned as Chief Financial Officer of the Company.</p><p>Item 9.01 "
+        "Financial Statements and Exhibits.</p></html>"
+    )
+    sec = _Sec({"000032019326000701": body})
+    got = W.fetch_missing_texts(db, sec, TODAY)
+    assert (got["missing"], got["read"], got["added"], got["stopped"]) == (1, 1, 1, None)
+    assert sec.urls[0].endswith("/000032019326000701/0000320193-26-000701.txt")
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"] and out["new_no_text"] == 0
+    assert db.get(LeadershipWithheld, (AAPL, "cfo", OWNER)).reason == "departure_filed"
+
+
+def test_the_fetch_stops_on_a_halt_and_keeps_nothing_it_did_not_read(db):
+    from app.services.sec_client import SecHalted
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000702", RECENT, None)
+    got = W.fetch_missing_texts(db, _Sec({"000032019326000702": SecHalted("rate 403")}), TODAY)
+    assert got["read"] == 0 and got["added"] == 0 and got["stopped"].startswith("halted")

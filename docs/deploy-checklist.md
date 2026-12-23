@@ -37,7 +37,8 @@ launch records, not in the repository.
 2. [ ] Commit deployed: `________`. `APP_IMAGE_TAG` was set with `git rev-parse --short=7 HEAD`,
        and the image is built with the same tag (runbook 3.3, 5.1).
 3. [ ] `deploy/.env.prod` is mode 600, secrets were made on the server, and `dc config -q` prints
-       nothing (runbook 3).
+       nothing (runbook 3). `BILLING_PROVIDER` and `OAUTH_ENABLED` are empty (billing and OAuth
+       off at launch; runbook 3.3).
 4. [ ] `CHAT_ENABLED` and every `LLM_*` name are empty: chat and the model are off at launch
        (runbook 3.3).
 5. [ ] `NEWS_ENABLED` and `NEWS_PROVIDER` are empty: news is off at launch (it feeds only chat;
@@ -58,6 +59,8 @@ launch records, not in the repository.
 ## C. Data (the full-size proof, on this server)
 
 1. [ ] P3-final taken from the deployed commit's DB state, immediately before deploy (PM, 18 Dec):
+       after the flag run (`flag_implausible.py --record <file>`: exit `__`, then `--dry-run`
+       `{"companies": 0}`) and the last full `build_marts.py` (exit `__`, finished `__:__Z`):
        folder `p3final-________`, commit `________`, alembic `________`, rows `________`; the same
        verification (manifest, `sha256sum -c` all OK). Then copied, and `sha256sum -c` finds no file
        other than OK (runbook 5.3–5.4). `p3final-2026-12-14T2300Z` is a rehearsal artifact: it does
@@ -93,16 +96,16 @@ launch records, not in the repository.
        mix once; if it's still over, or over by 10% or more, it's a finding and DNS waits (PM, 18
        Dec). The other endpoints noted: `________`. The seed and the drawn companies noted
        (`--seed` repeats the run): `________` (runbook 6.4). Before the load test, on a server
-       idle for at least 2 minutes, time two cold reads once each (F-048, F-049; 23 Dec: 9.5 s and
-       5.9 s cold on the developer's laptop under load, 0.2 to 0.4 s warm):
-       `curl -s -o /dev/null -w '%{time_total}\n' https://<domain>/v1/public/ipos/pipeline`:
-       `________`, and the nonprofit search for "american national red cross society of america"
-       on /nonprofits/: `________`. Over 3 s on either is not a DNS blocker; it makes the TODO's
+       idle for at least 2 minutes, time two cold reads once each inside the app container, as
+       runbook 6.4 shows (F-048, F-049; 23 Dec: 9.5 s and 5.9 s cold on the developer's laptop
+       under load, 0.2 to 0.4 s warm): /v1/public/ipos/pipeline status `___` time `________`, and
+       /v1/nonprofits/search?q=american+national+red+cross+society+of+america status `___` time
+       `________` (a FAILED line is not a time). Over 3 s on either is not a DNS blocker; it makes the TODO's
        background cache refresher (F-049) or search fix (F-048) a priority after deploy.
 6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.4).
 7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.5).
 8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo
-       daily cap raised for it: `____ page views, 0 failure(s)`, 429 retries 0; CLS `44 page
+       daily cap raised for it: `____ page views, 0 failure(s)`, 429 retries 0; CLS `46 page
        views, 0 over 0.1`. Its temporary key revoked and both copies deleted (runbook 6.6).
 9. [ ] The demo daily cap put back: the running app prints `1500`, and the one-minute burst
        printed `60 answered, then 429` (runbook 6.6.6).

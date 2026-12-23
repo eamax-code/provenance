@@ -5,6 +5,7 @@ its refusals are checked without a database: the dry run plans, and runs nothing
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from types import SimpleNamespace
 
@@ -39,10 +40,24 @@ def test_every_table_holding_users_data_is_trimmed():
 
 def test_it_refuses_an_existing_folder_and_a_disk_under_the_floor(tmp_path):
     out = tmp_path / "p3final-x"
-    assert p3.refusal(str(out), free=25 * 1024**3) is None
+    assert p3.refusal(str(out), free=25 * 1024**3) is None  # no estimate: 20 GB
     assert "under 20 GB" in p3.refusal(str(out), free=19 * 1024**3)
     out.mkdir()
     assert "exists" in p3.refusal(str(out), free=25 * 1024**3)
+
+
+def test_the_floor_is_the_estimated_dump_plus_5_gb_both_ways(tmp_path):
+    # PM, 23 Dec: a 6.6 GB nightly beside OUTDIR -> 7.26 GB estimate -> 12.26 GB needed
+    G = 1024**3
+    (tmp_path / "provenance-2026-12-22T2245Z.dump").write_bytes(b"")
+    os.truncate(tmp_path / "provenance-2026-12-22T2245Z.dump", int(6.6 * G))
+    out = str(tmp_path / "p3final-new")
+    est = p3.estimated_bytes(out)
+    assert est == int(int(6.6 * G) * 1.10)
+    assert p3.needed_bytes(est) == est + 5 * G
+    assert p3.refusal(out, free=est + 5 * G, estimate=est) is None
+    assert "under the" in p3.refusal(out, free=est + 5 * G - 1, estimate=est)
+    assert p3.STOP_BELOW == 3 * G and p3.MARGIN == 5 * G
 
 
 def test_a_dry_run_plans_and_runs_nothing(tmp_path, monkeypatch, capsys):
@@ -68,7 +83,7 @@ def test_a_run_below_the_floor_stops_before_any_work(tmp_path, monkeypatch, caps
     monkeypatch.setattr(p3.shutil, "disk_usage", lambda path: SimpleNamespace(free=5 * 1024**3))
     out = tmp_path / "p3final-z"
     assert p3.main([str(out)]) == 2
-    assert "under 20 GB" in capsys.readouterr().err
+    assert "under 20 GB" in capsys.readouterr().err  # nothing beside it to estimate from
     assert not out.exists()
 
 

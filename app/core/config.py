@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     filings_tracker_enabled: bool = True
     # F-038: the poller rebuilds the leadership withheld slots once a UTC day (refusal guards)
     leadership_refresh_enabled: bool = True
+    # F-061: the nightly refresh first reads missing item 5.02 texts from SEC (one reader, capped)
+    leadership_text_fetch_enabled: bool = True
     filings_tracker_interval_seconds: int = 3600
     filings_tracker_feed_pages: int = 25  # 100 filings a page; the feed keeps about 2,000
     filings_tracker_max_companies: int = 1500  # refreshed or added per run; the rest wait

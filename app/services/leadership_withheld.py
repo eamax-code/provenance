@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import csv
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROLE_WORDS = {
@@ -213,7 +213,7 @@ def build_rows(db, today: date, docs: str | None = None,
         InsiderFiling.filing_date >= date.fromisoformat(since))  # fmt: skip
     ciks = list(db.scalars(issuers.order_by(InsiderFiling.issuer_cik)))
     rows, stats = [], {"companies": len(ciks), "slots": 0, "withheld": 0, "8-Ks": 0, "no text": 0}
-    seen: dict[str, tuple[str, bool]] = {}  # accession -> (filing date, has text), each 8-K once
+    seen: dict[str, tuple[str, bool, str]] = {}  # accession -> (filed, has text, cik), each once
     blocked: set[str] = set()  # companies with an examined 8-K no source has the text of
     for cik in ciks:
         rif = leadership.roles_in_force(db, cik)
@@ -237,7 +237,7 @@ def build_rows(db, today: date, docs: str | None = None,
             ).order_by(Filing.filing_date, Filing.accession_number)):  # fmt: skip
                 stats["8-Ks"] += 1
                 t = text_of(db, cik, acc, docs)
-                seen[acc] = (filed.isoformat(), bool(t))
+                seen[acc] = (filed.isoformat(), bool(t), cik)
                 if not t:
                     stats["no text"] += 1
                     blocked.add(cik)
@@ -373,7 +373,7 @@ def refresh(db, now, today: date | None = None) -> dict:
     examined = stats.pop("examined")
     old = list(db.scalars(select(LeadershipWithheld)))
     since = _state(db, LAST_DAY, SEED_DATA_DATE)
-    new = [has for filed, has in examined.values() if filed > since]
+    new = [has for filed, has, _ in examined.values() if filed > since]
     new_no_text = sum(1 for has in new if not has)
     share = new_no_text / len(new) if new else 0.0
     hist = _state(db, HISTORY, [])
@@ -406,7 +406,63 @@ def refresh(db, now, today: date | None = None) -> dict:
     return {**out, "applied": True, "after": after}
 
 
-def maybe_refresh(db, now) -> dict | None:
+FETCH_CAP = 300  # SEC reads a night at most (about 200 new 8-K 5.02s a day)
+
+
+def fetch_missing_texts(db, sec, today: date, cap: int = FETCH_CAP) -> dict:
+    """F-061 (QA, 23 Dec): read the item 5.02 text of each 8-K the builder would examine that no
+    source has (the days between the dump and go-live, and any 8-K current8k missed), from the
+    filing's full submission text, rules only (no model), into leadership_8k_text. One serial
+    reader, `cap` reads at most; stops on SEC's halt or a 403 and keeps what it read."""
+    import html
+
+    from sqlalchemy import select
+
+    from app.db.models import Leadership8kText
+    from app.services.announcements import item_text
+    from app.services.sec_client import SecHalted, SecNotFound
+
+    _, stats = build_rows(db, today)
+    todo = sorted((cik, acc) for acc, (_, has, cik) in stats["examined"].items() if not has)
+    out = {"missing": len(todo), "read": 0, "added": 0, "no_item_text": 0, "not_found": 0,
+           "stopped": None}  # fmt: skip
+    have = set(db.scalars(select(Leadership8kText.accession_number).where(
+        Leadership8kText.accession_number.in_([a for _, a in todo]))))  # fmt: skip
+    now = datetime.now(UTC)
+    for cik, acc in todo[:cap]:
+        if acc in have:
+            continue
+        url = (f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/"
+               f"{acc}.txt")  # fmt: skip
+        try:
+            raw = sec.get_text(url, store=False).data
+        except SecNotFound:
+            out["read"] += 1
+            out["not_found"] += 1
+            continue
+        except SecHalted as exc:
+            out["stopped"] = f"halted: {str(exc)[:120]}"
+            break
+        except Exception as exc:  # noqa: BLE001 - a 403 or an outage: stop, keep what was read
+            if getattr(exc, "status_code", None) == 403:
+                out["stopped"] = "403"
+                break
+            out["stopped"] = f"error: {str(exc)[:120]}"
+            break
+        out["read"] += 1
+        raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw or "")
+        t = item_text(html.unescape(re.sub(r"<[^>]+>", " ", raw)), "5.02")
+        if not t:
+            out["no_item_text"] += 1
+            continue
+        db.add(Leadership8kText(accession_number=acc, item="5.02", cik=cik, text=t,
+                                source="refresh-read", fetched_at=now))  # fmt: skip
+        out["added"] += 1
+    db.commit()
+    return out
+
+
+def maybe_refresh(db, now, settings=None) -> dict | None:
     """Once a UTC day, from the poller: refresh, commit when applied, roll back when refused (the
     refusal logged at ERROR for the operator alert); companies kept for want of a text are logged
     at WARNING."""
@@ -418,7 +474,19 @@ def maybe_refresh(db, now) -> dict | None:
     state = db.get(JobState, REFRESHED)
     if state is not None and state.value == now.date().isoformat():
         return None
+    fetched = None
+    if settings is not None and settings.leadership_text_fetch_enabled:  # F-061
+        from app.services.sec_client import SecClient
+
+        sec = SecClient(settings)
+        try:
+            fetched = fetch_missing_texts(db, sec, now.date())
+        finally:
+            sec.close()
+        if fetched["stopped"]:
+            log.warning("leadership_withheld text fetch stopped: %s", fetched["stopped"])
     out = refresh(db, now)
+    out["fetched"] = fetched
     if out["applied"]:
         db.commit()
         if out["kept_companies"]:

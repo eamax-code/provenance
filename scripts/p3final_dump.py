@@ -14,8 +14,11 @@ the machine that holds the local database, from a checkout (moved here from the 
   empty. Every table that points at a key or an account is among them
   (tests/unit/test_p3final_dump.py).
 - The dumper is the production-pinned pgvector image, on the database container's network.
-- It refuses to start with less than 20 GB free or an existing OUTDIR, and a watcher stops the dump
-  if free disk falls under 20 GB, or at 03:45 local time, clear of the 04:15 local nightly dump.
+- It refuses to start unless free disk is at least the estimated dump size plus 5 GB (the newest
+  P3-final or nightly dump beside OUTDIR, times 1.10; 20 GB when there is none), or when OUTDIR
+  exists; a watcher stops the dump if free disk falls under 3 GB, or at 03:45 local time, clear of
+  the 04:15 local nightly dump (PM, 23 Dec: the fixed 20 GB floor refused a 6.6 GB dump with 17 GB
+  free).
 - At the end: manifest.json (alembic, the server version, every table's row count, the schema-only
   tables, every file's SHA-256 and size) and SHA256SUMS.
 
@@ -43,7 +46,11 @@ SCHEMA_ONLY = (
     "notification_deliveries", "key_requests", "chat_sessions", "chat_messages", "audit_events",
     "rate_limit_counters", "data_quality_snapshots", "ingestion_runs",
 )  # fmt: skip
-FLOOR = 20 * 1024**3
+GB = 1024**3
+MARGIN = 5 * GB  # free disk needed beyond the estimated dump to start (PM, 23 Dec)
+STOP_BELOW = 3 * GB  # the watcher stops the dump under this much free disk
+GROWTH = 1.10  # the estimate: the newest P3-final or nightly dump beside OUTDIR, plus 10%
+NO_ESTIMATE = 20 * GB  # what starting needs when no earlier dump is there to measure
 DUMPER = "provenance-p3-dump"
 
 
@@ -55,12 +62,39 @@ def free_bytes(out: str) -> int:
     return shutil.disk_usage(os.path.dirname(os.path.abspath(out.rstrip("/")))).free
 
 
-def refusal(out: str, free: int) -> str | None:
+def _size(path: str) -> int:
+    if os.path.isdir(path):
+        return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(path) for f in fs)
+    return os.path.getsize(path)
+
+
+def estimated_bytes(out: str) -> int | None:
+    """The newest P3-final folder or nightly dump beside OUTDIR, times GROWTH; None if none."""
+    parent = os.path.dirname(os.path.abspath(out.rstrip("/")))
+    found = [os.path.join(parent, n) for n in os.listdir(parent)
+             if (n.startswith("p3final-") and os.path.isdir(os.path.join(parent, n)))
+             or (n.startswith("provenance-") and n.endswith(".dump"))] \
+        if os.path.isdir(parent) else []  # fmt: skip
+    if not found:
+        return None
+    newest = max(found, key=os.path.getmtime)
+    return int(_size(newest) * GROWTH)
+
+
+def needed_bytes(estimate: int | None) -> int:
+    return NO_ESTIMATE if estimate is None else estimate + MARGIN
+
+
+def refusal(out: str, free: int, estimate: int | None = None) -> str | None:
     """Why the dump must not start, or None."""
     if os.path.exists(out):
         return f"refusing: {out} exists"
-    if free < FLOOR:
-        return f"refusing: free disk under 20 GB ({free / 1024**3:.1f} GB)"
+    need = needed_bytes(estimate)
+    if free < need:
+        return (f"refusing: free disk {free / GB:.1f} GB, under the {need / GB:.1f} GB needed "
+                f"(estimated dump {(estimate or 0) / GB:.1f} GB + 5 GB)" if estimate is not None
+                else f"refusing: free disk {free / GB:.1f} GB, under 20 GB (no earlier dump "
+                "to estimate from)")  # fmt: skip
     return None
 
 
@@ -124,8 +158,8 @@ def take(out: str) -> int:
     def watch(p: subprocess.Popen) -> None:
         while p.poll() is None:
             why = None
-            if free_bytes(out) < FLOOR:
-                why = f"free disk under 20 GB ({free_bytes(out) / 1024**3:.1f} GB)"
+            if free_bytes(out) < STOP_BELOW:
+                why = f"free disk under 3 GB ({free_bytes(out) / GB:.1f} GB)"
             elif in_nightly_window(time.strftime("%H:%M")):
                 why = "03:45: stopped before the 04:15 nightly dump (PM)"
             if why:
@@ -185,13 +219,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("outdir")
     ap.add_argument("--dry-run", action="store_true", help="check and print the plan; run nothing")
     args = ap.parse_args(argv)
-    why = refusal(args.outdir, free_bytes(args.outdir))
+    estimate = estimated_bytes(args.outdir)
+    why = refusal(args.outdir, free_bytes(args.outdir), estimate)
     if why:
         print(why, file=sys.stderr)
         return 2
     if args.dry_run:
         print(json.dumps({"outdir": args.outdir, "image": IMAGE,
-                          "free_gb": round(free_bytes(args.outdir) / 1024**3, 1),
+                          "free_gb": round(free_bytes(args.outdir) / GB, 1),
+                          "estimated_dump_gb": round((estimate or 0) / GB, 1),
+                          "needed_gb": round(needed_bytes(estimate) / GB, 1),
                           "schema-only tables": list(SCHEMA_ONLY)}, indent=1))  # fmt: skip
         return 0
     return take(args.outdir)
