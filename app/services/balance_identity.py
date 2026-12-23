@@ -38,8 +38,11 @@ Reinsurance Group and Callon FY2021, MiMedx 2015, Mitel 2013, Star Equity Q1 201
 
 from __future__ import annotations
 
+import csv
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,6 +72,24 @@ NOTE = (  # reworded at landing (PM, 23 Dec)
     "Total assets, total liabilities and stockholders' equity at a period end are shown only as "
     "one filing's figures; otherwise blank (F-014)."
 )
+# F-124 (QA, 23 Dec): one filing's set at one period end, shown as filed but misread (scaled
+# 1,000 times too small, or equity with its sign turned). Listed by filing, so a later filing for
+# the date shows again; the other period class at the same date is not listed (HCA's 10-Qs)
+HIDDEN_CSV = Path(__file__).resolve().parents[1] / "data" / "balance_hidden.csv"
+
+
+@lru_cache(maxsize=1)
+def hidden() -> frozenset:
+    """{(cik, period_class, unit, period_end, accession)} of app/data/balance_hidden.csv."""
+    with HIDDEN_CSV.open(newline="") as fh:
+        return frozenset((r["cik"], r["period_class"], r["unit"],
+                          date.fromisoformat(r["period_end"]), r["accession_number"])
+                         for r in csv.DictReader(fh))  # fmt: skip
+
+
+def _listed(picked: dict, cls: str, unit: str, end: date) -> bool:
+    return any(f is not None and (f.cik, cls, unit, end, f.accession_number) in hidden()
+               for f in picked.values())  # fmt: skip
 
 
 def key(f: FinancialFact, own: str = "") -> tuple:
@@ -415,7 +436,10 @@ def choose(
                 if c != cls:
                     for m, fs in (groups.get((c, unit, end)) or {}).items():
                         twin.setdefault(m, []).extend(fs)
-            out[(cls, unit, end)] = choose_group(cands, rank, elsewhere=elsewhere, other=twin)
+            picked = choose_group(cands, rank, elsewhere=elsewhere, other=twin)
+            if _listed(picked, cls, unit, end):  # F-124: blank, with NOTE, on every surface
+                picked = {m: None for m in picked}
+            out[(cls, unit, end)] = picked
     return out
 
 
