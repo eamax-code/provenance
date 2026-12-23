@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -447,6 +448,11 @@ def _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, o
     unit = unit or (default_unit(metric) if ratio is None else default_unit(ratio.numerator))
     first_month, last_month = (1, 12) if quarter is None else (3 * quarter - 2, 3 * quarter)
     start, stop = date(year, first_month, 1), _month_after(year, last_month)
+    if ratio is not None and as_of is None and _marts_ready(db):
+        return _screen_derived_mart(  # F-042: one chosen figure per period, as the marts hold
+            db, metric, ratio, year, period, quarter, unit, order, limit, offset, start, stop,
+            only,
+        )  # fmt: skip
     if ratio is not None:
         return _screen_derived(
             db,
@@ -529,6 +535,87 @@ def _best(rows: list[FinancialFact]) -> dict[str, FinancialFact]:
     return best
 
 
+def _screen_derived_mart(db, metric, ratio, year, period, quarter, unit, order, limit, offset,
+                         start, stop, only=None):  # fmt: skip
+    """F-042: a derived figure across companies from mart_financials (one chosen figure per
+    company, metric and period, as the marts' rebuild picked it):
+    each company's latest numerator period in the window, paired in SQL with the denominator of
+    the same period (per share: of the same filing), computed and ranked here, and only the page
+    shown read in full. Pairing and arithmetic are _screen_derived's."""
+    from sqlalchemy.orm import aliased
+
+    m, d = MartFinancial, aliased(MartFinancial)
+    latest = func.row_number().over(partition_by=m.cik, order_by=m.period_end.desc()).label("rn")
+    nums = (
+        select(m.cik, m.period_end, m.value, m.accession_number, latest)
+        .where(
+            m.metric == ratio.numerator, m.period_class == period, m.unit == unit,
+            m.period_end >= start, m.period_end < stop, *([only(m.cik)] if only else []),
+        )
+        .subquery()
+    )  # fmt: skip
+    n = select(nums).where(nums.c.rn == 1).subquery()
+    if ratio.kind == "per_share":  # cover-page shares of the same report, dated after the period
+        on = ((d.cik == n.c.cik) & (d.metric == ratio.denominator) & (d.period_class == period)
+              & (d.period_end >= n.c.period_end)  # the cover date follows: an index range
+              & (d.unit == default_unit(ratio.denominator))
+              & (d.accession_number == n.c.accession_number))  # fmt: skip
+    else:
+        on = ((d.cik == n.c.cik) & (d.metric == ratio.denominator) & (d.period_class == period)
+              & (d.unit == unit) & (d.period_end == n.c.period_end))  # fmt: skip
+    pairs: dict[str, tuple] = {}
+    for cik, n_end, n_value, d_end, d_value in db.execute(
+        select(n.c.cik, n.c.period_end, n.c.value, d.period_end, d.value)
+        .join(d, on)
+        .order_by(n.c.cik, d.period_end.desc())
+    ):
+        if cik in pairs or n_value is None or d_value is None:
+            continue
+        value = ratios.compute(ratio, float(n_value), float(d_value))
+        if value is not None:
+            pairs[cik] = (Decimal(str(value)), n_end, d_end)
+    ranked = sorted(pairs.items(), key=lambda kv: (kv[1][0], kv[0]), reverse=(order == "desc"))
+    page = ranked[offset : offset + limit]
+    keys = [(cik, ratio.numerator, n_end) for cik, (_, n_end, _) in page]
+    keys += [(cik, ratio.denominator, d_end) for cik, (_, _, d_end) in page]
+    full = {}
+    if page:
+        from sqlalchemy import tuple_
+
+        wanted = tuple_(m.cik, m.metric, m.period_end).in_(keys)
+        for row in db.scalars(select(m).where(m.period_class == period, wanted)):
+            full[(row.cik, row.metric, row.period_end)] = row
+    companies = {c.cik: c for c in db.scalars(
+        select(Company).where(Company.cik.in_([cik for cik, _ in page]))
+    )} if page else {}  # fmt: skip
+    out = []
+    for cik, (value, n_end, d_end) in page:
+        num, den = (
+            full.get((cik, ratio.numerator, n_end)),
+            full.get((cik, ratio.denominator, d_end)),
+        )
+        if num is None or den is None:
+            continue
+        c = companies.get(cik)
+        out.append(ScreenRow(
+            cik=cik, legal_name=c.legal_name if c else "", ticker=c.ticker if c else None,
+            exchange=c.exchange if c else None, metric=metric, value=value,
+            unit=ratios.unit_of(ratio, num.unit), currency=None,
+            period_start=num.period_start.isoformat() if num.period_start else None,
+            period_end=num.period_end.isoformat(), fiscal_year=num.fiscal_year,
+            form_type=num.form_type,
+            filed_date=num.filed_date.isoformat() if num.filed_date else None,
+            accession_number=num.accession_number, source_tag=ratio.formula,
+            source_url=num.source_url, quality_status="derived",
+            mapping_version=MAPPING_VERSION, derived=True,
+            derivation={"method": ratio.kind, "formula": ratio.formula,
+                        "inputs": [ratios.ref(num), ratios.ref(den)]},
+        ))  # fmt: skip
+    out = _present(db, out, None)
+    return _result(metric, year, period, quarter, ratios.unit_of(ratio, unit), None, out, limit,
+                   offset, len(ranked))  # fmt: skip
+
+
 def _screen_derived(
     db,
     metric,
@@ -564,10 +651,23 @@ def _screen_derived(
     if not best:
         return _result(metric, year, period, quarter, ratios.unit_of(ratio, unit), as_of, [],
                        limit, offset, 0)  # fmt: skip
-    dens = db.scalars(den_stmt.where(FinancialFact.cik.in_(list(best)))).all()
-    paired = []
+    # F-042: only the denominators that can pair with each company's chosen numerator (its
+    # period, or per share its filing), read in chunks
+    want = {(n.cik, n.accession_number if ratio.kind == "per_share" else n.period_end)
+            for n in best.values()}  # fmt: skip
+    ciks, dens = list(best), []
+    for i in range(0, len(ciks), 500):
+        q = den_stmt.where(FinancialFact.cik.in_(ciks[i : i + 500]))
+        if ratio.kind == "per_share":
+            q = q.where(FinancialFact.accession_number.in_(
+                {best[c].accession_number for c in ciks[i : i + 500]}))  # fmt: skip
+        dens += [x for x in db.scalars(q) if (x.cik, x.accession_number
+                 if ratio.kind == "per_share" else x.period_end) in want]  # fmt: skip
+    paired, by_cik = [], {}
+    for x in dens:
+        by_cik.setdefault(x.cik, []).append(x)
     for cik, n in best.items():
-        mine = [d for d in dens if d.cik == cik]
+        mine = by_cik.get(cik, [])
         for item in ratios.derive(ratio, [n], sorted(mine, key=_rank, reverse=True)):
             paired.append((n, item))
     paired.sort(key=lambda p: (p[1]["value"], p[0].cik), reverse=(order == "desc"))

@@ -143,6 +143,10 @@ class FinancialFact(Base):
     __table_args__ = (
         UniqueConstraint("cik", "observation_key", name="uq_financial_facts_cik_observation_key"),
         Index("ix_facts_cik_metric_period_end", "cik", "metric", "period_end"),
+        # F-042: point-in-time screens read one metric across every company for a year
+        Index(
+            "ix_facts_metric_class_unit_period_end", "metric", "period_class", "unit", "period_end"
+        ),  # fmt: skip
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
