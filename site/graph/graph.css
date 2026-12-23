@@ -28,13 +28,16 @@
 .gx-stage[hidden] { display: none; }
 .gx-canvas { position: relative; min-width: 0; overflow: hidden; border-radius: 4px; background: var(--bg-2); touch-action: none; }
 .gx-gl, .gx-svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.gx-gl.clickable { cursor: pointer; }
+/* the 3D view: one finger up or down scrolls the page, a pinch or a sideways drag moves the graph */
+[data-renderer="webgl"] .gx-canvas { touch-action: pan-y; }
 .gx-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .gx-label { position: absolute; left: 0; top: 0; font-size: 12.5px; line-height: 1.2; color: var(--ink); white-space: nowrap; padding: 1px 4px; border-radius: 2px; background: color-mix(in srgb, var(--bg-2) 74%, transparent); }
 .gx-label.is-sel, .gx-label.is-centre { font-weight: 700; }
 /* a family's label is its button: the name and count, outside its sector */
 .gx-fam { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 12.5px; color: var(--soft); padding: 0 4px; border-radius: 2px; background: color-mix(in srgb, var(--bg-2) 74%, transparent); }
 .gx-fam[hidden] { display: none; }
-.gx-fam-btn { pointer-events: auto; touch-action: none; /* a pinch may begin on a name (gl.js reads its pointer) */ min-height: 24px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: 600 12.5px/1 var(--face); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.gx-fam-btn { pointer-events: auto; touch-action: none; /* a pinch may begin on a name (the 3D view hands it to its controls) */ min-height: 24px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: 600 12.5px/1 var(--face); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .gx-fam-btn[aria-expanded="true"] { text-decoration-color: var(--accent-hi); }
 .gx-fam-btn:focus-visible, .gx-ring-all:focus-visible, .gx-hub:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 .gx-hub, .gx-t .gx-svg-ring { cursor: pointer; }

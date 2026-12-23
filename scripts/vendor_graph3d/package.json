@@ -1,0 +1,16 @@
+{
+  "name": "provenance-graph3d-vendor",
+  "private": true,
+  "description": "Build inputs for site/vendor/graph3d: the 3D knowledge graph stack, bundled once with esbuild, three left external",
+  "dependencies": {
+    "3d-force-graph": "1.79.1",
+    "d3-force-3d": "3.0.6",
+    "three": "0.178.0",
+    "three-render-objects": "1.40.5"
+  },
+  "overrides": {
+    "three-render-objects": "1.40.5",
+    "d3-force-3d": "3.0.6",
+    "three": "$three"
+  }
+}

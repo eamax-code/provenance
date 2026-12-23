@@ -1,9 +1,9 @@
 /* The knowledge graph (G-2; docs/contracts/graph.md, G-1). Companies, people, funds, securities, places,
    nonprofits and organisations as one graph as of a date, every connection cited to its sec.gov/Archives filing.
    This file is the page: the state in the URL, the API calls, the panel, the list view, the time strip and the
-   searches. The drawing is a renderer loaded on demand: three.js (gl.js) where WebGL works and motion is welcome,
-   else the SVG one (svg.js). Both draw from the same nodes, edges and layout (layout.worker.js), and the list view
-   is the same data as a table, so nothing is only in the picture. Text from the API goes in by textContent. */
+   searches. The drawing is a renderer loaded on demand: the 3D one (fg3d.js) where WebGL works and motion is welcome,
+   else, or once its context is lost, the SVG one (svg.js, laid out by layout.worker.js). Both draw the same scene,
+   and the list view is the same data as a table, so nothing is only in the picture. Text goes in by textContent. */
 import { KINDS, FAMILY, RINGS, rings, shapeSvg, SHAPE_D, scene as sceneOf } from '/graph/model.js';
 export { KINDS, FAMILY, RINGS, rings, shapeSvg, SHAPE_D };
 const $ = (id) => document.getElementById(id);
@@ -150,15 +150,27 @@ let R = null, worker = null, pos = {};
 // + / − / Fit for both renderers: zoom without a pinch or a wheel, by touch, mouse or keyboard (PM, 18 Dec)
 $('gx-zoom').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !R) return; if (b.dataset.z === 'fit') { if (R.refit) R.refit(); } else if (R.zoom) R.zoom(b.dataset.z === 'in' ? 0.8 : 1.25); });
 function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
-async function renderer() {
-  if (R) return R;
-  const gl = S.renderer !== 'svg' && webgl();
-  const mod = await import(gl ? '/graph/gl.js' : '/graph/svg.js');
-  R = mod.mount($('gx-canvas'), { kinds: KINDS, reduce: reduce.matches, onPick: select, onHoverEdge: edgeTip, onShowAll: showAll, onFamily: toggleFamily, labels: $('gx-labels') });
+// 3D only with WebGL and without reduced motion (or ?renderer=3d); any failure to load or start it, and a lost context
+// later, falls back to the SVG view
+let lost = false, sizeNote = '', mounting = null;
+// one renderer at a time (QA F-053, 23 Dec): a second company asked for while the 3D files still download waits for the
+// same mount, never starts another; and any old renderer is taken down before a new one mounts
+function renderer() {
+  if (R) return Promise.resolve(R);
+  return mounting || (mounting = mountRenderer().finally(() => { mounting = null; }));
+}
+async function mountRenderer() {
+  const o = { kinds: KINDS, reduce: reduce.matches, onPick: select, onHoverEdge: edgeTip, onShowAll: showAll, onFamily: toggleFamily, labels: $('gx-labels'), onLost: () => { lost = true; if (R && R.destroy) R.destroy(); R = null; renderer().then(draw); } };
+  let gl = !lost && S.renderer !== 'svg' && webgl() && (S.renderer === '3d' || !reduce.matches), mod = gl && await import('/graph/fg3d.js').catch(() => null);
+  if (R && R.destroy) R.destroy(); R = null;
+  try { R = mod ? mod.mount($('gx-canvas'), o) : null; } catch (e) { R = null; }
+  if (!R) { gl = false; mod = await import('/graph/svg.js'); R = mod.mount($('gx-canvas'), o); }
+  sizeNote = mod.sizeNote || '';
   document.body.dataset.renderer = gl ? 'webgl' : 'svg'; document.body.dataset.motion = reduce.matches ? 'still' : 'move';
   return R;
 }
 function layout(sc) {
+  if (R && R.own) return;
   if (!worker) { worker = new Worker('/graph/layout.worker.js'); worker.onmessage = (m) => { pos = m.data.pos; if (R) R.positions(pos, m.data.done, m.data.sectors); }; }
   worker.postMessage({ center: S.node, open: FANS ? S.open : null, nodes: sc.aggs.map((a) => ({ id: a.id, agg: true, fam: a.fam, label: a.label }))
     .concat(sc.nodes.filter((n) => n.id !== S.node).map((n) => ({ id: n.id, label: n.label, fam: (sc.rg[n.id] || {}).ring, parent: (sc.rg[n.id] || {}).parent, order: sc.order[n.id] == null ? 999 : sc.order[n.id] }))) });
@@ -401,7 +413,7 @@ function legend() {
   const style = getComputedStyle(document.documentElement);
   fill($('gx-legend'), [
     el('ul', { class: 'gx-key', 'aria-label': 'Kinds' }, Object.entries(KINDS).map(([k, d]) => el('li', {}, [shapeSvg(d.shape, 14, style.getPropertyValue(d.tint).trim()), d.name]))),
-    el('p', { class: 'gx-size', text: 'Each family is one ring until opened: its button or its ring opens it, Esc folds it. Size = number of connections shown, in a narrow range. Thin lines are connections; hover or focus one for its filing.' }),
+    el('p', { class: 'gx-size', text: 'Each family is one ring until opened: its button or its ring opens it, Esc folds it. ' + sizeNote + ' Thin lines are connections; hover or focus one for its filing.' }),
     m.truncated ? el('p', { class: 'gx-trunc', text: 'Capped at ' + (m.nodes || []).length + ' nodes. Left out: ' + (left.join('; ') || 'some nodes') + '.' }) : null]);
   const capd = Object.entries(G.ringTotals || {}).filter(([f, t]) => f === S.open && t.shown && t.shown < t.total); // only the open family is drawn, so only it can be capped
   if (capd.length) $('gx-legend').append(el('p', { class: 'gx-capped' }, capd.flatMap(([f, t], i) => [i ? ' · ' : '', RINGS[f].name + ': the first ' + t.shown + ' of ' + t.total + ' shown. ', el('button', { type: 'button', class: 'linkish', text: 'Show all ' + t.total, on: { click: () => showAll(f) } })])));
@@ -564,6 +576,7 @@ function kindFilters() {
 }
 document.querySelectorAll('input[name=gx-depth]').forEach((r) => { r.checked = +r.value === S.depth; r.addEventListener('change', () => { if (!key() && r.value === '2') { status('Two steps out needs a free key.'); document.querySelector('input[name=gx-depth][value="1"]').checked = true; return; } S.depth = +r.value; pos = {}; load(true); }); });
 document.querySelectorAll('.gx-views button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+$('gx-kinds-box').addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('input').focus(); }); // an opened menu takes the focus
 $('gx-canvas').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open) { e.preventDefault(); toggleFamily(S.open); } });
 document.addEventListener('visibilitychange', () => { if (R) (document.hidden || S.view === 'list' ? R.pause() : R.resume()); });
 reduce.addEventListener && reduce.addEventListener('change', () => location.reload());

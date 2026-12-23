@@ -26,10 +26,15 @@
 // FAIL also: a role="tablist" holding anything but role="tab" (no aria-pressed buttons, no Copy inside).
 // FAIL also (P2-12): touch targets under 24px that sit within 24px of another, text under 12px.
 // WARN: skipped heading levels.
+// FAIL also (3D graph, 23 Dec): any view that requests two copies of three.js (two /vendor/three/<version>/ folders).
+// Per page: selfOnly (no request to another origin), reqMust / reqNot (request URLs that must / must not appear, as
+// regexes), gzBudget {match, max} (every same-origin file the view requested whose path matches, gzipped at level 9 as
+// test_page_budgets.py does, summed; over max fails, and the list is printed), dpr (the device pixel ratio emulated) and
+// cpuThrottle (Chrome's CPU slowdown factor, for a phone that cannot keep up).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { inflateSync } from 'node:zlib';
+import { gzipSync, inflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -335,6 +340,9 @@ async function view(page, theme, width) {
     listeners.push({ session: sessionId, method: 'Network.responseReceived', fn: (p) => { if (p.type === 'Document') status = p.response.status; sent.delete(p.requestId); if (/\/v1\//.test(p.response.url)) api.push({ id: p.requestId, url: p.response.url, status: p.response.status }); } });
     // privacy (P-01b): every request the page makes, with the headers actually sent (Referer included), from the first one
     const reqs = [];
+    // every request the view makes (URL and id), for the three.js, origin, request and weight rules
+    const allReq = [];
+    listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => allReq.push(p.request.url) });
     if (page.privacy) {
       listeners.push({ session: sessionId, method: 'Network.requestWillBeSent', fn: (p) => reqs.push({ id: p.requestId, t: Date.now(), url: p.request.url, ref: p.request.headers.Referer || '', body: p.request.postData || '' }) });
       listeners.push({ session: sessionId, method: 'Network.requestWillBeSentExtraInfo', fn: (p) => { const h = p.headers || {}; reqs.push({ id: p.requestId, t: Date.now(), extra: true, url: '', ref: h.Referer || h.referer || '', body: '' }); } });
@@ -343,7 +351,8 @@ async function view(page, theme, width) {
     const mobile = width < 600;
     // height: a window other than 900 (844 on a phone), e.g. 1366 x 768 (the owner's one-screen pricing, 14 Dec)
     // or the window pages.json's "heights" gives that width (1280 is the owner's 1280 x 720 laptop, 22 Dec)
-    await send('Emulation.setDeviceMetricsOverride', { width, height: page.height || (config.heights || {})[width] || (mobile ? 844 : 900), deviceScaleFactor: 1, mobile }, sessionId);
+    await send('Emulation.setDeviceMetricsOverride', { width, height: page.height || (config.heights || {})[width] || (mobile ? 844 : 900), deviceScaleFactor: page.dpr || 1, mobile }, sessionId);
+    if (page.cpuThrottle) await send('Emulation.setCPUThrottlingRate', { rate: page.cpuThrottle }, sessionId);
     // scheme (P2-8): the reader's system colour scheme, emulated before the page loads ("light" checks pages that follow it)
     // motion (G-2): "reduce" emulates prefers-reduced-motion before the page loads, with the scheme when both are set
     const feats = [page.scheme && { name: 'prefers-color-scheme', value: page.scheme }, page.motion && { name: 'prefers-reduced-motion', value: page.motion }].filter(Boolean);
@@ -549,6 +558,25 @@ async function view(page, theme, width) {
       if (ex.media) await send('Emulation.setEmulatedMedia', { media: '' }, sessionId);
       if (!okEx) res.fail.push('expectation failed: ' + ex.label);
     }
+    // the requests the view made, after its expectations (which may load more): one three.js only, on every view
+    {
+      const urls = allReq.filter((u) => /^https?:/.test(u)), self = new URL(base).origin;
+      const threes = [...new Set(urls.map((u) => (/\/vendor\/three\/([^/]+)\//.exec(new URL(u).pathname) || [])[1]).filter(Boolean))];
+      if (threes.length > 1) res.fail.push('two copies of three.js requested: ' + threes.join(' and '));
+      // gl.js, the 2D-era three.js view, is unreferenced since the 3D view (22 Dec) and stays only until deletions land
+      for (const u of new Set(urls.filter((x) => /\/graph\/gl\.js(\?|$)/.test(new URL(x).pathname + new URL(x).search)))) res.fail.push('request for the retired graph/gl.js: ' + u.replace(self, ''));
+      if (page.selfOnly) for (const u of new Set(urls.filter((x) => new URL(x).origin !== self))) res.fail.push('request to another origin: ' + u.slice(0, 120));
+      for (const re of page.reqMust || []) if (!urls.some((u) => new RegExp(re).test(u))) res.fail.push('no request matched ' + re);
+      for (const re of page.reqNot || []) for (const u of new Set(urls.filter((x) => new RegExp(re).test(x)))) res.fail.push('request that must not be made (' + re + '): ' + u.replace(self, '').slice(0, 120));
+      if (page.gzBudget) {
+        const paths = [...new Set(urls.filter((u) => new URL(u).origin === self).map((u) => new URL(u).pathname).filter((x) => new RegExp(page.gzBudget.match).test(x)))].sort();
+        let total = 0; const rows = [];
+        for (const x of paths) { const body = await fetch(base + x).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (!body) { res.fail.push('gzBudget: could not read ' + x); continue; } const n = gzipSync(Buffer.from(body), { level: 9 }).length; total += n; rows.push(x + ' ' + n); }
+        (res.info = res.info || []).push(`gzBudget ${page.gzBudget.match}: ${total} bytes gzipped over ${paths.length} files (${rows.join(', ')})`);
+        if (!paths.length) res.fail.push('gzBudget: no request matched ' + page.gzBudget.match);
+        if (total > page.gzBudget.max) res.fail.push(`gzBudget: ${total} bytes gzipped, over ${page.gzBudget.max}`);
+      }
+    }
     // every in-site link resolves (P0-2): its page answers below 400, and an anchor (#x) names an element id on
     // that page (this page's live DOM, or another page's HTML as served). After the expectations, so links an
     // expectation reveals (an error state's way out) are checked too. Fragments that carry state (#price=, #/x, #id:run)
@@ -702,6 +730,7 @@ for (const page of config.pages) {
         console.log(`${res.fail.length ? 'FAIL' : 'ok  '} ${label} (${(ms / 1000).toFixed(1)} s${paced ? ', ' + Math.round(paced / 1000) + ' s of it paced' : ''}${retry.length ? ', retried after a 429 on ' + [...new Set(retry)].join(', ') : ''})`);
         for (const f of res.fail) console.log('     ✗ ' + f);
         for (const w of res.warn) console.log('     · ' + w);
+        for (const i of res.info || []) console.log('     i ' + i);
         for (const a of res.api || []) console.log('     ⇢ ' + a);
       }
     }

@@ -204,26 +204,34 @@ BUDGETS = {
     "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 26_000),
     # site/trace/trace.js: the home hero's filing sheet (owner and PM, 22 Dec), loaded by dynamic
     # import() only after the home page has loaded and gone idle, and only with tr-on; it shares the
-    # vendored three.js (site/vendor/three/0.187.0) with /graph/, which no budget counts. 8.4 KB at
+    # vendored three.js (site/vendor/three/0.187.0), counted on its own line below. 8.4 KB at
     # its first landing; 9.7 KB after the 22 Dec owner fixes: layout-anchored shots, row leaders,
     # the pairing readout (PM-approved, pv signed off).
     "home hero filing sheet (lazy)": (["trace/trace.js"], 10_500),
-    # its renderers and layout worker, each loaded on /graph/ only: three.js view 6.9 KB, SVG
-    # fallback 2.9 KB, worker 2.0 KB
-    # at launch; three.js view 10.8 KB with the strip's unconfirmed line (11 Dec), SVG fallback 5.8
-    # KB with the strip's
-    # unconfirmed line (11 Dec). gl.js loads only on /graph/ with WebGL, after the page; 11.7 KB at
-    # the pinch-on-a-name fix (pointers read on the canvas host, PM 18 Dec); raised to 12 KB (PM,
-    # 18 Dec)
-    "graph, three.js view (loaded on /graph/)": (["graph/gl.js"], 12_000),
-    "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 6_100),
+    # its renderers and layout worker, each loaded on /graph/ only: SVG fallback 2.9 KB, worker
+    # 2.0 KB at launch; SVG fallback 5.8 KB with the strip's unconfirmed line (11 Dec). The 3D
+    # view (owner, 22 Dec) replaced gl.js, which nothing loads any more: fg3d.js and the vendored
+    # stack it imports, fetched lazily on /graph/ only (three 0.178.0's official minified build
+    # and the esbuild bundle of 3d-force-graph 1.79.1); 248.4 KB at landing, with the unused
+    # ColorBrewer schemes stubbed out (QA F-055; PM-approved, pv signed off)
+    "graph 3D (lazy, /graph/ only)": (
+        [
+            "graph/fg3d.js",
+            "vendor/graph3d/1.79.1/graph3d.min.js",
+            "vendor/three/0.178.0/three.module.min.js",
+            "vendor/three/0.178.0/three.core.min.js",
+        ],
+        256_000,
+    ),
+    # 6.2 KB once it sized by kind only (QA F-054, 23 Dec; PM-approved, pv signed off)
+    "graph, SVG fallback (loaded without WebGL)": (["graph/svg.js"], 6_400),
     "graph, layout worker": (["graph/layout.worker.js"], 2_300),
     # G-3 (11 Dec): 2.6 KB
     "graph model (shared by /graph/ and the company page)": (["graph/model.js"], 2_700),
-    # three.js 0.187.0 for /graph/ only, interim: the official unminified build (419 KB) until
-    # scripts/vendor_three.py
-    # writes the minified one (PM, 10 Dec); this line then drops to the minified size
-    "three.js, interim unminified (loaded on /graph/)": (
+    # three.js 0.187.0, the home hero's (trace.js) only since the 3D graph took 0.178.0 (22
+    # Dec): the official unminified build (419 KB) until scripts/vendor_three.py writes the
+    # minified one (PM, 10 Dec); this line then drops to the minified size
+    "three.js, interim unminified (loaded by the home hero)": (
         ["vendor/three/0.187.0/three.module.js", "vendor/three/0.187.0/three.core.js"],
         425_000,
     ),

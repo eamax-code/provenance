@@ -6,6 +6,9 @@ import { SHAPE_D, FAMILY, RINGS } from '/graph/model.js';
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 
+// each kind's size, in step with the 3D view's (fg3d.js SIZE, scaled to company = 1)
+const KS = { company: 1, person: 0.85, fund: 0.94, security: 0.81, venue: 0.85, place: 0.81, nonprofit: 0.88, org: 0.81 };
+export const sizeNote = 'Shape and colour show the kind, and size follows the kind only, never how connected or how large something is; every family ring is one size, its count in its name.';
 export function mount(host, o) {
   const css = getComputedStyle(document.documentElement), tok = (n) => css.getPropertyValue(n).trim();
   const svg = mk('svg', { class: 'gx-svg', role: 'group' });
@@ -16,8 +19,10 @@ export function mount(host, o) {
   // --u: user units per pixel, so text keeps its size at any zoom
   const setVb = () => { svg.setAttribute('viewBox', [vb.x, vb.y, vb.w, vb.h].join(' ')); svg.style.setProperty('--u', String(vb.w / (svg.clientWidth || 800))); };
   const xy = (id) => { const p = pos[id] || [0, 0, 0]; return [p[0], p[2]]; };
-  const scale = (n) => (n.id === center ? 1.7 : 0.75 + 0.1 * Math.min(4, Math.sqrt(n.shown_edges || 0))) * 0.11; // in step with the three.js view's sizes
-  const hubR = (a) => Math.min(3.2, 0.9 + 0.28 * Math.sqrt(a.count)), hubK = (a) => (open && a.fam !== open ? 0.8 : 1);
+  // size follows the kind only, as in the 3D view (PM, 23 Dec, QA F-054): never how many connections a node or a family
+  // has (no influence or importance score exists); the centre is drawn larger as the subject, every family ring the same
+  const scale = (n) => (n.id === center ? 1.7 : KS[n.kind] || 0.85) * 0.11;
+  const hubR = () => 1.6, hubK = (a) => (open && a.fam !== open ? 0.8 : 1);
   // where a family's name goes: just outside its ring (the open one's: its header)
   const famAt = (a) => { const [x, y] = xy(a.id), r = Math.hypot(x, y) || 1, k = a.fam === open ? 1 : (r + hubR(a) * hubK(a) + 1.2) / r; return [x * k, y * k]; };
   // an arc's bend, as in 3D
