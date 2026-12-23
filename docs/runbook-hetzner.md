@@ -226,43 +226,97 @@ Never copy it off the server. If it is lost, it refills from SEC.
 
 1. Build the image for the checked-out commit, from the repository root:
    `docker build -f deploy/Dockerfile -t provenance:$(git rev-parse --short=7 HEAD) .`.
+   The build context is the working copy, so build only from a clean checkout or export of the
+   commit (`git status --porcelain` prints nothing), never from a working copy with uncommitted
+   edits: the image would carry them under the commit's tag. The same holds for a local staging
+   image (PM, 23 Dec).
    The tag equals `APP_IMAGE_TAG` (step 3.3 set it with the same command).
 2. Start only the database: `dc up -d db`, then wait for `dc ps` to show it healthy.
 3. **P3-final**, the data this server starts from, is taken from the deployed commit's DB state
    immediately before deploy (PM, 18 Dec; checklist C.1). The 14 Dec dump
    (`p3final-2026-12-14T2300Z`) was a rehearsal; its numbers below are examples only.
    1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
-      owner's go, from a checkout of the deployed commit. The code's `alembic heads` and the local
-      database's `alembic current` must print the same revision. **Take it only after the data
-      runs that production inherits** (PM, 23 Dec), each with its exit code checked:
-      `.venv/bin/python scripts/flag_implausible.py --record ../provenance-backups/flags-$(date -u +%FT%H%MZ).jsonl;
-      echo "exit $?"` (rules S, S-Q and their repeats; it must print `exit 0`, and a following
-      `.venv/bin/python scripts/flag_implausible.py --dry-run` must print `{"companies": 0}`), then the last
-      full `.venv/bin/python scripts/build_marts.py; echo "exit $?"` (`exit 0`). Write both into checklist
-      C.1. Take it clear of the local nightly dump. **Free disk:** the script refuses to start
-      unless free disk is at least the estimated dump plus 5 GB (the newest P3-final or nightly
-      dump beside it, times 1.10: about 12.3 GB for a 6.6 GB dump; 20 GB when there is none to
-      measure; PM, 23 Dec); its `--dry-run` prints `free_gb`, `estimated_dump_gb` and `needed_gb`.
-      A watcher stops the dump under 3 GB free or at 03:45 local time. Measure again just before.
-      Also check that the F-042 index is valid (an interrupted concurrent build would leave it
-      invalid): `select indisvalid from pg_index where indexrelid =
-      'ix_facts_metric_class_unit_period_end'::regclass` prints `t`. With `DATABASE_URL` in the
-      environment (never printed) and `P3_PG_CONTAINER` if the local Postgres container is not
-      `provenance-local-pg`:
+      owner's go. The whole sequence runs in this order, from a clean export of the landed commit,
+      never from a shared working copy that holds other sessions' uncommitted edits or untracked
+      migrations, and every long step under `caffeinate -i -s` (or detached with
+      `scripts/detach.sh ... --awake`): the local Mac idle-sleeps after a minute, and a sleep in
+      the middle stalls a step past the dump watcher's 03:45 cut-off (docs/operations.md). An
+      export has no `.venv` and a relative `../provenance-backups` resolves elsewhere from it, so
+      every command uses absolute paths (QA F-103), and every step's own exit code is checked
+      (QA F-104). Write each step's exit code, finish time and duration into checklist C.1
+      (PM, 23 Dec: the tonight order, QA F-102).
 
       ```bash
-      P3=../provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
-      .venv/bin/python scripts/p3final_dump.py --dry-run "$P3"   # the plan: free disk, the trim
-      .venv/bin/python scripts/p3final_dump.py "$P3" > "$P3.log"
+      REPO=/absolute/path/to/the/main/checkout   # holds .venv; the commands never run in it
+      PY="$REPO/.venv/bin/python"
+      BK="$(cd "$REPO/../provenance-backups" && pwd)"   # absolute
+      C=$(git -C "$REPO" rev-parse --short=7 HEAD); echo "commit $C"   # the landed commit: C.1
+      EX="$(mktemp -d)/provenance-$C" && mkdir "$EX" && git -C "$REPO" archive "$C" | tar -x -C "$EX"
+      cd "$EX"
       ```
+
+      The export has no `.git`: the commit is the hash printed at export, not `git status`.
+      1. **The schema.** `"$PY" -m alembic heads` prints one revision, and `"$PY" -m alembic
+         current` (with `DATABASE_URL` in the environment, never printed) prints the same one.
+      2. **The approved data writes** (texts, overrides, fixes), each guarded per row by the
+         stored value's hash and with its rollback record written and fsynced first, only after
+         QA's "Block 0 saved".
+      3. **The leadership refresh,** a dry run first:
+
+         ```bash
+         caffeinate -i -s "$PY" scripts/leadership_withheld_tables.py refresh --dry-run "$BK/lw-dry-$C.json"; echo "exit $?"
+         caffeinate -i -s "$PY" scripts/leadership_withheld_tables.py refresh; echo "exit $?"
+         ```
+
+         Both must print `exit 0` and the refresh `"applied": true`; `exit 3` is a refusal
+         (yesterday's rows kept): stop and send its JSON to the PM. Send the JSON to QA, who then
+         runs Block L.
+      4. **The flag run** (rules S, S-Q and their repeats):
+
+         ```bash
+         caffeinate -i -s "$PY" scripts/flag_implausible.py --record "$BK/flags-$(date -u +%FT%H%MZ).jsonl"; echo "exit $?"
+         "$PY" scripts/flag_implausible.py --dry-run
+         ```
+
+         `exit 0`, then `{"companies": 0}`.
+      5. **The last full rebuild:** `caffeinate -i -s "$PY" scripts/build_marts.py; echo "exit $?"`
+         prints `exit 0` (about 36 minutes). QA then runs Block M.
+      6. **QA's data re-tests,** and QA's written pass on Blocks L and M. A data write after a
+         block means that block runs again. P3-final waits for the pass.
+      7. **P3-final,** below, then its verification (5.3.2). `VACUUM FULL`, if needed at all, only
+         after P3-final.
+
+      Take it clear of the local nightly dump: the script refuses to start from 03:44 to 04:30
+      local time. **Free disk:** it refuses to start unless free disk is at least the estimated
+      dump plus 5 GB (the newest P3-final or nightly dump beside it, times 1.10: about 12.3 GB for
+      a 6.6 GB dump; 20 GB when there is none to measure; PM, 23 Dec); its `--dry-run` prints
+      `free_gb`, `estimated_dump_gb` and `needed_gb`. A watcher, from the start (the row counts
+      included), stops the dump under 3 GB free or at 03:45 local time, repeating the kill until
+      the dumper has gone. Measure again just before. Also check that the F-042 index is valid (an
+      interrupted concurrent build would leave it invalid): `select indisvalid from pg_index where
+      indexrelid = 'ix_facts_metric_class_unit_period_end'::regclass` prints `t`. With
+      `DATABASE_URL` in the environment (never printed) and `P3_PG_CONTAINER` if the local
+      Postgres container is not `provenance-local-pg`:
+
+      ```bash
+      P3="$BK/p3final-$(date -u +%Y-%m-%dT%H%MZ)"   # absolute; must not exist yet
+      "$PY" scripts/p3final_dump.py --dry-run "$P3"   # the plan: free disk, the trim
+      caffeinate -i -s "$PY" scripts/p3final_dump.py "$P3" > "$P3.log"; echo "exit $?"
+      ```
+
+      It must print `exit 0` (a refusal is `exit 2`, a stopped or failed dump `exit 1` with
+      `FAILED.json` in the folder). It refuses a relative folder, and removes a stopped
+      `provenance-p3-dump` container an earlier run left (a running one refuses the start).
 
       About 8 minutes (453 s in the rehearsal). One repeatable-read snapshot: the row counts and
       the dump (`pg_dump -Fd -j 4`) describe the same instant; user and operational tables are
       schema-only. It writes `manifest.json` (every table's row count, the schema-only tables,
-      alembic, the server version, every file's SHA-256 and size) and `SHA256SUMS`.
+      alembic, the server version, every file's SHA-256 and size) and `SHA256SUMS`, which
+      lists `manifest.json` too.
    2. **Verify it** before anything else:
-      - `cd "$P3" && shasum -a 256 -c SHA256SUMS | grep -vc ': OK$'` prints `0` (`sha256sum`
-        on Linux);
+      - `(cd "$P3" && shasum -a 256 -c --quiet SHA256SUMS); echo "exit $?"` prints `exit 0`
+        (shasum's own exit code: any missing or changed file, `manifest.json` included, fails
+        it; `sha256sum` on Linux);
       - `manifest.json`: `alembic` is the deployed commit's head; the sum of `row_counts` is the
         row total (rehearsal: 104,669,121);
       - `pg_restore --list` with the production-pinned image (step 5.5's image) counts one
@@ -278,8 +332,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
       rsync -a --partial <P3-final folder>/ root@<server>:/srv/p3/
       ```
 
-4. Check it arrived whole: `cd /srv/p3 && sha256sum -c SHA256SUMS | grep -vc ': OK$'` must print
-   `0`. Then `cd /opt/provenance`.
+4. Check it arrived whole: `(cd /srv/p3 && sha256sum -c --quiet SHA256SUMS); echo "exit $?"` must
+   print `exit 0` (its own exit code; `manifest.json` is checked too). Then `cd /opt/provenance`.
 5. Restore it with four jobs, and time it. The password goes in through the environment, not the
    command line:
 
@@ -296,7 +350,9 @@ Never copy it off the server. If it is lost, it refills from SEC.
 6. Compare with the manifest. Every table with data must hold its exact row count, the
    schema-only tables must be empty, and alembic must match:
    `python3 deploy/verify_restore.py /srv/p3/manifest.json --record /root/p3-verify.json`.
-   The last line must start with `ok`. Then free its space (6.2 GB in the rehearsal), which the
+   The last line must start with `ok`. Then refresh the planner's statistics, which a restore
+   does not carry (QA F-107; a few minutes):
+   `dc exec -T db vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze --jobs 4`. Then free its space (6.2 GB in the rehearsal), which the
    restore drill needs (the owner's computer keeps the original): `rm -rf /srv/p3 && df -h /`.
 7. Migrations, then the Section 16 box backfill, then the rest of the stack, but not Caddy yet:
 
@@ -640,6 +696,11 @@ in step 8.6.
    would drop without a reason, or too many new 8-Ks without text): send it to the developer;
    nothing is lost. A WARNING line "kept N companies' rows" is normal: those companies have an
    8-K whose text could not be read yet, and their rows wait for it.
+   **Read the stale override lines after every refresh** (QA and PM, 23 Dec):
+   `dc logs --since 24h scheduler | grep 'slot overrides contradicted'` lists the slots whose hand-confirmed
+   `withhold` line no longer applies because another person's newer Form 3/4/5 now holds the slot.
+   Each one is served from the forms; send the list to the developer, who checks the new holder
+   against the company's 8-Ks and updates or removes the line (app/data/leadership_slot_overrides.csv).
 
 ## Updating to a new commit
 
@@ -789,6 +850,8 @@ rebuilt from public sources, but those cannot, so restore before rebuilding anyt
    unset POSTGRES_PASSWORD PGPASSWORD
    ```
 
+   Then refresh the planner's statistics, which a restore does not carry (QA F-107):
+   `dc exec -T db vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze --jobs 4`.
 7. Migrate and start the stack: `dc run --rm migrate && dc up -d app scheduler current8k`. Then
    check `/readyz` as in step 5.8, and that the keys still work: the canary key must
    authenticate (a refusal means the pepper is not the one the keys were made with: stop, and

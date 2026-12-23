@@ -425,6 +425,37 @@ def read_no_change() -> frozenset[str]:
                          if r["action"] == "read_no_change")  # fmt: skip
 
 
+@lru_cache(maxsize=1)
+def no_change_lines() -> dict[str, list[tuple[str, str]]]:
+    """accession -> [(role, owner_cik)] of its read_no_change lines (F-109, PM 23 Dec)."""
+    import csv
+
+    if not OVERRIDES.exists():
+        return {}
+    out: dict[str, list[tuple[str, str]]] = {}
+    with open(OVERRIDES, newline="", encoding="utf-8") as fh:
+        lines = (line for line in fh if not line.startswith("#"))
+        for r in csv.DictReader(lines):
+            if r["action"] == "read_no_change":
+                out.setdefault(r["accession"], []).append((r["role"], r.get("owner_cik") or ""))
+    return out
+
+
+def no_change(accession: str, role: str, owner_cik: str) -> bool:
+    """F-109 (PM, 23 Dec): a person read this 8-K and it changes nothing for this slot: a line
+    with role * or this role, and no owner_cik or this one. The slot's builder then neither
+    withholds by its text nor counts it unread (Boreta, 0000930245: an 8-K whose text reads as a
+    departure from another role)."""
+    return any(r in ("*", role) and o in ("", owner_cik)
+               for r, o in no_change_lines().get(accession, ()))  # fmt: skip
+
+
+def no_change_for_person(accession: str, owner_cik: str) -> bool:
+    """F-109: a read_no_change line on this 8-K naming this person: the people list does not mark
+    them change_filed from it."""
+    return any(o == owner_cik for _, o in no_change_lines().get(accession, ()))
+
+
 def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict | None:
     """The person in force whose filing showing the title is the most recent (PM, 11 Dec: an old
     CEO whose departure end is off and a new CEO's Form 3, the new one wins). A single value:
@@ -550,6 +581,8 @@ def people_withheld(
         change = None
         for ev in p["events"]:  # newest first
             if ev.get("change") not in CHANGES_HOLDER:
+                continue
+            if no_change_for_person(ev.get("accession_number") or "", oc):  # F-109: read by hand
                 continue
             board = ev["change"] in BOARD_ONLY
             # the roles it may leave unconfirmed: a board seat only, or every role in force; each

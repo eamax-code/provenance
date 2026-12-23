@@ -530,6 +530,27 @@ def test_a_dated_withhold_applies_from_its_day_and_not_before(db, monkeypatch):
         assert held["accession_number"] == "0000320193-26-000993", day
 
 
+def test_a_withhold_line_without_a_held_text_never_blocks_the_next_refresh(db, monkeypatch):
+    # pv, 23 Dec: a hand-confirmed line may cite a filing with no 8-K text (a Form 4, or Ontrak's
+    # 5.02 that only points to Item 8.01). The refresh's "text is gone" guard is for rows built
+    # from a text: the second refresh must apply, not freeze the table
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    db.commit()
+    monkeypatch.setattr(L, "slot_overrides", lambda: {
+        (AAPL, "cfo"): {"action": "withhold", "accession": "0000320193-26-000994",
+                        "withheld_reason": "newer_holder_filed", "confirmed_by": f"QA {TODAY}"},
+    })  # fmt: skip
+    for _ in range(2):  # the second refresh finds the first's row in the table
+        out = W.refresh(db, NOW, TODAY)
+        db.commit()
+        assert out["applied"], out.get("refused")
+        row = db.get(LeadershipWithheld, (AAPL, "cfo", OWNER))
+        assert row is not None
+    assert (row.reason, row.accession_number) == ("newer_holder_filed", "0000320193-26-000994")
+
+
 def test_a_chair_who_did_not_stand_is_withheld_after_the_annual_meeting(db):
     # F-089: Netflix's chair (8-K of 16 Apr 2026: no re-election, chairman until the 4 Jun
     # annual meeting; the 5.07 does not name him); CEO and CFO slots untouched
@@ -555,3 +576,182 @@ def test_a_chair_who_did_not_stand_is_withheld_after_the_annual_meeting(db):
     assert chair and chair[0]["accession_number"] == "0000320193-26-000993"
     assert stats.get("not_standing") == 1
     assert not any((r["cik"], r["role"]) in ((AAPL, "ceo"), (AAPL, "cfo")) for r in rows)
+
+
+def _line(owner, starts=""):
+    return {(AAPL, "cfo"): {"action": "withhold", "accession": "0000320193-26-000993",
+                            "withheld_reason": "departure_filed", "confirmed_by": f"QA {TODAY}",
+                            "from": starts, "owner_cik": owner}}  # fmt: skip
+
+
+def _held(rows):
+    return next((r for r in rows if (r["cik"], r["role"]) == (AAPL, "cfo")), None)
+
+
+def test_f094_the_leavers_own_forms_never_cancel_a_dated_line(db, monkeypatch):
+    # PM, 23 Dec: a routine year-end Form 4 by the departing person (WM's Fish, Textron's
+    # Donnelly) cancelled the line as "stale"; the line names its person and their forms keep it
+    from app.services import leadership as L
+
+    starts = TODAY + timedelta(days=3)
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _filing(db, OWNER, "PERSON CFO", starts - timedelta(days=1), title="Chief Financial Officer",
+            n=8)  # fmt: skip
+    _filing(db, OWNER, "PERSON CFO", starts + timedelta(days=4), title="Chief Financial Officer",
+            n=9)  # fmt: skip
+    _eight_k(db, "0000320193-26-000993", DAY - timedelta(days=20), NEUTRAL)
+    monkeypatch.setattr(L, "slot_overrides", lambda: _line(OWNER, starts.isoformat()))
+    for day in (starts, starts + timedelta(days=5)):
+        rows, stats = W.build_rows(db, day)
+        assert _held(rows) and _held(rows)["owner_cik"] == OWNER, (day, stats)
+        assert not stats.get("override_stale"), stats
+    # served: the leaver's form filed after the row was built does not lift it either
+    W.replace_rows(db, [{**_held(rows), "after": (starts - timedelta(days=1)).isoformat()}], NOW)
+    db.commit()
+    out, _ = _people(db)
+    assert out["current_leadership"]["cfo"] is None and out["withheld"]["cfo"]
+
+
+def test_f094_an_undated_line_survives_a_late_form_by_the_leaver(db, monkeypatch):
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _filing(db, OWNER, "PERSON CFO", TODAY + timedelta(days=2), title="Chief Financial Officer",
+            n=8)  # fmt: skip
+    _eight_k(db, "0000320193-26-000993", DAY - timedelta(days=20), NEUTRAL)
+    monkeypatch.setattr(L, "slot_overrides", lambda: _line(OWNER))
+    rows, stats = W.build_rows(db, TODAY + timedelta(days=3))
+    assert _held(rows) and not stats.get("override_stale"), stats
+
+
+def test_f094_another_persons_new_form_makes_the_line_stale_and_reports_it(db, monkeypatch):
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _filing(db, "0000009409", "PERSON NEXT", TODAY + timedelta(days=2),
+            title="Chief Financial Officer", n=8)  # fmt: skip
+    _eight_k(db, "0000320193-26-000993", DAY - timedelta(days=20), NEUTRAL)
+    monkeypatch.setattr(L, "slot_overrides", lambda: _line(OWNER))
+    rows, stats = W.build_rows(db, TODAY + timedelta(days=3))
+    held = _held(rows)
+    assert held is None or held["accession_number"] != "0000320193-26-000993", held
+    assert f"{AAPL} cfo" in stats["override_stale"], stats
+
+
+def test_f094_the_person_is_shown_until_from_at_build_and_when_served(db, monkeypatch):
+    # PM, 23 Dec: Textron's Donnelly is chair until 31 Dec and is shown until then. The line's own
+    # 8-K announces the later change ("will step down ... effective <from>"); before `from` neither
+    # the line nor that 8-K withholds the slot
+    from app.services import leadership as L
+
+    starts = TODAY + timedelta(days=3)
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000993", DAY + timedelta(days=10),
+             f"Mr. Person will resign as Chief Financial Officer of the Company effective "
+             f"{starts:%B} {starts.day}, {starts.year}, and Ms. Next will succeed "
+             f"him.")  # fmt: skip
+    monkeypatch.setattr(L, "slot_overrides", lambda: _line(OWNER, starts.isoformat()))
+    for day in (TODAY, starts - timedelta(days=1)):
+        rows, stats = W.build_rows(db, day)
+        assert _held(rows) is None, (day, _held(rows))
+        assert f"{AAPL} cfo from {starts.isoformat()}" in stats["override_pending"], stats
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"], out.get("refused")
+    people, _ = _people(db)
+    assert people["current_leadership"]["cfo"]["name"] and "cfo" not in people["withheld"]
+    rows, _ = W.build_rows(db, starts)
+    assert _held(rows)["accession_number"] == "0000320193-26-000993"
+
+
+def test_f094_an_older_holder_behind_the_leaver_never_makes_the_line_stale(db, monkeypatch):
+    # QA and PM, 23 Dec (1936224, 1781174): the leaver's exit form ends their role, the slot falls
+    # back to an older holder with no form since the line was confirmed; that is not a new holder,
+    # so the slot stays withheld (at build and when served) instead of showing the old name
+    from app.services import leadership as L
+
+    older = "0000009408"
+    _filing(db, older, "PERSON OLD", DAY - timedelta(days=400), title="Chief Financial Officer",
+            n=6)  # fmt: skip
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000993", DAY - timedelta(days=20), NEUTRAL)
+    monkeypatch.setattr(L, "slot_overrides", lambda: _line(OWNER))
+    rows, _ = W.build_rows(db, TODAY)
+    W.replace_rows(db, rows, NOW)
+    db.commit()
+    _filing(db, OWNER, "PERSON CFO", TODAY + timedelta(days=1), title="Chief Financial Officer",
+            box=True, n=8)  # fmt: skip  # the exit form: "no longer subject to Section 16"
+    db.commit()
+    people, _ = _people(db)  # served before the next refresh
+    assert people["current_leadership"]["cfo"] is None, people["current_leadership"]["cfo"]
+    rows, stats = W.build_rows(db, TODAY + timedelta(days=2))
+    assert _held(rows) and _held(rows)["accession_number"] == "0000320193-26-000993", rows
+    assert not stats.get("override_stale"), stats
+    W.replace_rows(db, rows, NOW)
+    db.commit()
+    people, _ = _people(db)
+    assert people["current_leadership"]["cfo"] is None, people["current_leadership"]["cfo"]
+
+
+# F-109 (PM, 23 Dec): a read_no_change line acts on 8-Ks with a text too, scoped by role and person
+BORETA = "0000009701"
+BORETA_8K = "0000320193-26-000985"
+BORETA_TEXT = ("As a result of the Appointment, Ronald Boreta, the Chief Executive Officer "
+               "(Principal Executive Officer) of the Company, stepped down from the role of "
+               "Principal Financial Officer and Chief Financial Officer of the Company, also "
+               "effective on that day.")  # fmt: skip
+
+
+@pytest.fixture
+def overrides_file(tmp_path, monkeypatch):
+    """A real overrides CSV in place of the shipped one, its cached readers cleared both ways."""
+    from app.services import leadership as L
+
+    caches = [f for f in (getattr(L, n, None) for n in ("slot_overrides", "read_no_change",
+              "no_change_lines")) if hasattr(f, "cache_clear")]  # fmt: skip
+    path = tmp_path / "overrides.csv"
+    monkeypatch.setattr(L, "OVERRIDES", path)
+
+    def write(lines):
+        path.write_text("cik,role,action,accession,withheld_reason,note,confirmed_by,from,"
+                        "owner_cik\n" + "".join(f"{AAPL},{role},read_no_change,{acc},,read,"
+                                                f"QA 2026-12-23,,{owner}\n"
+                                                for acc, role, owner in lines))  # fmt: skip
+        for f in caches:
+            f.cache_clear()
+
+    yield write
+    for f in caches:
+        f.cache_clear()
+
+
+def _boreta(db, write, lines):
+    # his form is the newest naming either role, so he holds both slots
+    _filing(db, BORETA, "BORETA RONALD", RECENT - timedelta(days=3),
+            title="Chief Executive Officer and Chief Financial Officer", n=41)  # fmt: skip
+    _eight_k(db, BORETA_8K, RECENT, BORETA_TEXT)
+    _news(db, BORETA_8K, RECENT, "Ronald Boreta", "departure", "Chief Financial Officer", "",
+          BORETA_TEXT)  # fmt: skip
+    db.commit()
+    write(lines)
+    rows, _ = W.build_rows(db, TODAY)
+    return {r["role"]: r["reason"] for r in rows if (r["cik"], r["owner_cik"]) == (AAPL, BORETA)}
+
+
+def test_f109_without_a_line_both_slots_are_withheld(db, overrides_file):
+    assert set(_boreta(db, overrides_file, [])) == {"ceo", "cfo"}
+
+
+def test_f109_a_role_scoped_line_lifts_only_its_own_slot(db, overrides_file):
+    # Boreta: the CEO stays; the CFO role the 8-K really changed stays withheld
+    assert _boreta(db, overrides_file, [(BORETA_8K, "ceo", BORETA)]) == {"cfo": "departure_filed"}
+
+
+def test_f109_a_star_line_applies_to_every_slot_of_the_company(db, overrides_file):
+    assert _boreta(db, overrides_file, [(BORETA_8K, "*", "")]) == {}
+
+
+def test_f109_the_people_list_no_longer_marks_the_named_person_from_that_8k(db, overrides_file):
+    _boreta(db, overrides_file, [(BORETA_8K, "ceo", BORETA)])
+    _, people = _people(db)
+    assert people[BORETA]["withheld"].get("reason") != "change_filed"

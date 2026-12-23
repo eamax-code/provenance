@@ -62,7 +62,7 @@ too large, or held only a blank or a fragment under 60 characters; F-078, PM 23 
 It stays withheld until the filing is read (a person reads it, or a later fetch succeeds) or the
 person files a newer Form 3/4/5 naming the role; `filing_date` and `source_url` are that 8-K's. The
 page reads "Not confirmed: an 8-K filed <date> reports a change in officers that could not be read
-automatically". **A client must treat a reason it does not know as "not confirmed"**, with
+automatically". A hand-confirmed line (app/data/leadership_slot_overrides.csv) may withhold a slot as `newer_holder_filed` (F-090, PM 23 Dec): a later Form 3/4/5 names another holder of the role; `filing_date` and `source_url` are that form's, and the page reads "Not confirmed: a later Form 4, filed <date>, names another holder of this role". **A client must treat a reason it does not know as "not confirmed"**, with
 `filing_date` and `source_url`, and never drop the role. A CEO or CFO slot is also withheld (`officer_title_dropped`) when the person's latest Form 3/4/5
 at the company, filed after their last one naming the role, no longer marks them an officer (never
 the chair, who may file as a director); `filing_date` and `source_url` are then that Form's.
@@ -78,7 +78,8 @@ would drop without a reason (a newer titled form, or the 8-K no longer reading a
 the share of new 8-Ks without text jumps (above 10%, or above twice the last 7 runs', once at least
 3 lack text). A later departure is therefore withheld after the next nightly refresh that can read
 its filing. A withhold also lapses by itself when the person files a newer Form 3/4/5 naming the
-role.
+role, except one from a hand-confirmed `withhold` line: that line names its person (`owner_cik`),
+and their own later forms (a leaver's routine Form 4) never lift it (F-094, PM 23 Dec).
 
 `/v1/companies/{cik}/insiders`: `current` (and the default list, without `former`) is any role in
 force by the same rule, not "a filing within two years". The role flags stay as filed on the
@@ -107,6 +108,8 @@ names the holder (F-087); the builder then takes the next holder its forms name,
 empty. A chair who did not stand for re-election is withheld (`departure_filed`, the 5.02 linked)
 once the annual meeting a later annual 5.07 reports has passed (R3's reading; F-089).
 `app/data/leadership_slot_overrides.csv` holds hand-confirmed lines (`empty`, `keep`, `withhold`
-with its 8-K), each cited and confirmed; a line older than a newer Form 3/4/5 for the slot is not
-applied and is reported at the nightly refresh. Changes announced before a slot's evidence and
+with its 8-K), each cited and confirmed; a `withhold` line names the person it withholds
+(`owner_cik`) and, with `from`, the day it starts. It is not applied, and is reported at the
+nightly refresh as stale, once another person's Form 3/4/5 takes the slot; the named person's own
+forms never make it stale (F-094). Changes announced before a slot's evidence and
 effective after it (F-088) are entered there by hand; a rule for them is post-launch (F-088b).

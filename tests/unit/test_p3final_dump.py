@@ -107,3 +107,66 @@ def test_an_aborted_p3final_folder_does_not_lower_the_estimate(tmp_path):
     assert p3.estimated_bytes(out) == int(int(6.6 * G) * 1.10)
     (partial / "manifest.json").write_text("{}")  # finished: now it counts
     assert p3.estimated_bytes(out) == int((1024 + 2) * 1.10)  # toc.dat + manifest.json
+
+
+# QA F-103/F-104/F-105/F-108 (23 Dec)
+def test_a_relative_outdir_is_refused():
+    # F-103: run from an export, ../provenance-backups resolved somewhere else
+    assert "absolute" in p3.refusal("../provenance-backups/p3final-x", 99 * 1024**3)
+
+
+@pytest.mark.parametrize("hhmm,blocked", [("03:43", False), ("03:44", True), ("04:29", True),
+                                          ("04:30", False)])  # fmt: skip
+def test_no_start_from_0344_to_0430(tmp_path, hhmm, blocked):
+    why = p3.refusal(str(tmp_path / "p3final-w"), 99 * 1024**3, None, hhmm)
+    assert (why is not None and "03:44" in why) is blocked
+
+
+def test_the_watcher_stops_on_low_disk_and_in_the_nightly_window():
+    G = 1024**3
+    assert p3.stop_reason(10 * G, "12:00") is None
+    assert "3 GB" in p3.stop_reason(2 * G, "12:00")
+    assert "03:45" in p3.stop_reason(10 * G, "03:50")
+
+
+def test_the_kill_is_repeated_until_the_dumper_has_gone(monkeypatch):
+    kills = []
+    monkeypatch.setattr(p3.subprocess, "run", lambda cmd, **k: kills.append(cmd))
+
+    class Stubborn:  # survives two kills
+        def poll(self):
+            return 0 if len(kills) >= 3 else None
+
+        def wait(self, timeout):
+            if len(kills) < 3:
+                raise p3.subprocess.TimeoutExpired("dump", timeout)
+
+    assert p3.kill_until_gone(Stubborn(), wait=0) is True
+    assert len(kills) == 3 and kills[0] == ["docker", "kill", p3.DUMPER]
+
+
+def test_sha256sums_lists_the_manifest_too(tmp_path):
+    import hashlib
+
+    manifest = {"files": [{"file": "db/toc.dat", "sha256": "ab" * 32, "bytes": 1}]}
+    p3.write_outputs(str(tmp_path), manifest)
+    lines = (tmp_path / "SHA256SUMS").read_text().splitlines()
+    own = hashlib.sha256((tmp_path / "manifest.json").read_bytes()).hexdigest()
+    assert lines == ["ab" * 32 + "  db/toc.dat", own + "  manifest.json"]
+
+
+@pytest.mark.parametrize("state,code,removed", [("running", 2, False), ("exited", None, True)])
+def test_a_leftover_dumper_is_removed_or_refuses(tmp_path, monkeypatch, state, code, removed):
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return SimpleNamespace(stdout=state + "\n" if cmd[:2] == ["docker", "ps"] else "")
+
+    monkeypatch.setattr(p3.subprocess, "run", run)
+    monkeypatch.setattr(p3.shutil, "disk_usage", lambda path: SimpleNamespace(free=99 * 1024**3))
+    monkeypatch.setattr(p3.time, "strftime", lambda f: "12:00" if f == "%H:%M" else "x")
+    monkeypatch.setattr(p3, "take", lambda out: "took")
+    got = p3.main([str(tmp_path / "p3final-v")])
+    assert got == (code if code is not None else "took")
+    assert (["docker", "rm", "-f", p3.DUMPER] in calls) is removed

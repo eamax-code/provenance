@@ -2,45 +2,124 @@
 # request (empty, keep) and at every nightly refresh (withhold), and reviewed at each refresh:
 # a line never outlives a newer Form 3/4/5 for the same role (the refresh reports it as stale
 # and serves the forms). Actions: empty (no one shown), keep (pick as before F-087), withhold
-# (the slot withheld with the reason and 8-K given), read_no_change (role *: an 8-K a person read
-# that changes no slot; it no longer withholds as filing_unread). from (optional, withhold only):
-# the day a dated change takes effect; the nightly refresh withholds from that day on.
-cik,role,action,accession,withheld_reason,note,confirmed_by,from
+# (the slot withheld with the reason and 8-K given), read_no_change (an 8-K a person read that
+# changes no slot: it neither withholds by its text nor as filing_unread; role * means every slot
+# of the company, a role only that slot; owner_cik, if given, only that person's slot, and the
+# people list then does not mark that person change_filed from it; F-109). from (optional, withhold only):
+# the day a dated change takes effect; the nightly refresh withholds from that day on. owner_cik
+# (withhold): the person the line withholds. Forms that person files never cancel the line; it
+# goes stale (served by the forms, reported at the refresh) only when another person's form takes
+# the slot after confirmed_by (F-094, PM 23 Dec).
+cik,role,action,accession,withheld_reason,note,confirmed_by,from,owner_cik
 0001985487,chair,empty,,,"F-087 census: substitute Lomtadze reads as chair of the management board, not the board of directors",QA 2026-12-23
 0001361538,cfo,empty,,,F-087 census: two later 8-K item 5.02 filings without text; substitute not confirmable,QA 2026-12-23
 0000889348,cfo,empty,,,F-087 census: a later 8-K item 5.02 without text; substitute not confirmable,QA 2026-12-23
 0001610853,cfo,empty,,,F-087 census: substitute's form over 12 months old and four 2025 8-K item 5.02 filings without text,QA 2026-12-23
-0000019745,cfo,withhold,0001628280-26-020829,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0000810332,ceo,withhold,0001193125-26-187618,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0000944745,ceo,withhold,0000944745-26-000001,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0001601046,cfo,withhold,0001601046-26-000038,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0001783032,ceo,withhold,0001104659-25-057620,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0002025410,ceo,withhold,0001193125-26-252483,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0000018230,chair,withhold,0001104659-26-001346,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
-0001160308,cfo,withhold,0001193125-26-261770,departure_filed,"F-088 census: Savara CFO Lowrance leaves (8-K of 15 Jul 2026), announced before the slot's evidence",QA 2026-12-23
-0001737287,cfo,withhold,0001193125-26-379423,departure_filed,"F-088 census: Allogene CFO Parker leaves (8-K of 6 Nov 2026), announced before the slot's evidence",QA 2026-12-23
-0001047340,ceo,withhold,0001047340-26-000058,departure_filed,"F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer",QA 2026-12-23
-0001047340,chair,withhold,0001047340-26-000058,departure_filed,"F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer",QA 2026-12-23
+0000019745,cfo,withhold,0001628280-26-020829,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001391790
+0000810332,ceo,withhold,0001193125-26-187618,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001194088
+0000944745,ceo,withhold,0000944745-26-000001,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001509681
+0001601046,cfo,withhold,0001601046-26-000038,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001621383
+0001783032,ceo,withhold,0001104659-25-057620,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001733790
+0002025410,ceo,withhold,0001193125-26-252483,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0002037469
+0000018230,chair,withhold,0001104659-26-001346,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23,,0001566320
+0001160308,cfo,withhold,0001193125-26-261770,departure_filed,"F-088 census: Savara CFO Lowrance leaves (8-K of 8 Jun 2026), announced before the slot's evidence",QA 2026-12-23,,0001408498
+0001737287,cfo,withhold,0001193125-26-379423,departure_filed,"F-088 census: Allogene CFO Parker leaves (8-K of 2 Sep 2026), announced before the slot's evidence",QA 2026-12-23,,0001491874
+0001047340,ceo,withhold,0001047340-26-000058,departure_filed,F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer,QA 2026-12-23,,0001418036
+0001047340,chair,withhold,0001047340-26-000058,departure_filed,F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer,QA 2026-12-23,,0001418036
 0001606498,ceo,empty,,,"F-087 census: Avanos served ""Former Interim CEO"" as CEO",QA 2026-12-23
-0001936224,cfo,withhold,0001936224-26-000010,departure_filed,"Hand-read: Reeves out, Secore CFO from 30 Sep 2026",QA+PM 2026-12-23
-0001082733,ceo,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23
-0001082733,chair,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23
-0001136174,cfo,withhold,0001437749-25-024061,departure_filed,"Hand-read: executive employment ended 31 Jul 2025 (Item 8.01, pointed to by 5.02)",QA+PM 2026-12-23
-0000709337,*,read_no_change,0001437749-26-006231,,"Hand-read: merger; two directors appointed; no CEO/CFO change",QA+PM 2026-12-23
-0000738214,*,read_no_change,0001437749-26-037911,,"Hand-read: discretionary bonuses; no change",QA+PM 2026-12-23
-0000876343,*,read_no_change,0001193125-26-493345,,"Hand-read: General Counsel leaves; no CEO/CFO change",QA+PM 2026-12-23
-0001676163,*,read_no_change,0001213900-26-126672,,"Hand-read: President's employment agreement; no CFO change",QA+PM 2026-12-23
-0001734713,*,read_no_change,0001104659-26-140088,,"Hand-read: Raether not standing at the 2027 meeting; no CEO/CFO change",QA+PM 2026-12-23
-0001754195,*,read_no_change,0001754195-26-000056,,"Hand-read: CAO position eliminated; no CFO change",QA+PM 2026-12-23
-0001836875,*,read_no_change,0001836875-26-000018,,"Hand-read: CFO's amended employment agreement; no change",QA+PM 2026-12-23
-0001936224,*,read_no_change,0001193125-26-237021,,"Hand-read: chairman not seeking re-election; no CEO change",QA+PM 2026-12-23
-0001939365,*,read_no_change,0001213900-26-003112,,"Hand-read: a director resigns; no CFO change",QA+PM 2026-12-23
-0002082119,*,read_no_change,0001140361-26-048062,,"Hand-read: a director resigns; no CFO change",QA+PM 2026-12-23
-0000038725,chair,withhold,0000038725-25-000088,departure_filed,"Unheld-read census: Franklin Electric chair Sengstack",QA 2026-12-23,
-0000047111,chair,withhold,0000047111-25-000095,departure_filed,"Unheld-read census: Hershey chair Buck",QA 2026-12-23,
-0000350894,chair,withhold,0000350894-25-000126,departure_filed,"Unheld-read census: SEI chair West",QA 2026-12-23,
-0000764180,cfo,withhold,0000764180-25-000133,departure_filed,"Unheld-read census: Altria; Mancuso is CEO now, not CFO",QA 2026-12-23,
-0000936395,chair,withhold,0000936395-24-000037,departure_filed,"Unheld-read census: Ciena chair Nettles",QA 2026-12-23,
-0001856236,cfo,withhold,0000950170-25-036810,departure_filed,"Unheld-read census: European Wax Center; Shirley shown, no longer CFO",QA 2026-12-23,
-0001611115,ceo,withhold,0001628280-26-054266,departure_filed,"Dated change: Omada's new CEO from 1 Jan 2027",QA 2026-12-23,2027-01-01
-0000823768,ceo,withhold,0001104659-26-101077,departure_filed,"Dated change: WM's new CEO from 4 Jan 2027",QA 2026-12-23,2027-01-04
+0001936224,cfo,withhold,0001936224-26-000010,departure_filed,"Hand-read: Reeves out, Secore CFO from 30 Sep 2026",QA+PM 2026-12-23,,0002007798
+0001082733,ceo,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23,,0001746470
+0001082733,chair,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23,,0001746470
+0001136174,cfo,withhold,0001437749-25-024061,departure_filed,"Hand-read: executive employment ended 31 Jul 2025 (Item 8.01, pointed to by 5.02)",QA+PM 2026-12-23,,0001878194
+0000709337,*,read_no_change,0001437749-26-006231,,Hand-read: merger; two directors appointed; no CEO/CFO change,QA+PM 2026-12-23
+0000738214,*,read_no_change,0001437749-26-037911,,Hand-read: discretionary bonuses; no change,QA+PM 2026-12-23
+0000876343,*,read_no_change,0001193125-26-493345,,Hand-read: General Counsel leaves; no CEO/CFO change,QA+PM 2026-12-23
+0001676163,*,read_no_change,0001213900-26-126672,,Hand-read: President's employment agreement; no CFO change,QA+PM 2026-12-23
+0001734713,*,read_no_change,0001104659-26-140088,,Hand-read: Raether not standing at the 2027 meeting; no CEO/CFO change,QA+PM 2026-12-23
+0001754195,*,read_no_change,0001754195-26-000056,,Hand-read: CAO position eliminated; no CFO change,QA+PM 2026-12-23
+0001836875,*,read_no_change,0001836875-26-000018,,Hand-read: CFO's amended employment agreement; no change,QA+PM 2026-12-23
+0001936224,*,read_no_change,0001193125-26-237021,,Hand-read: chairman not seeking re-election; no CEO change,QA+PM 2026-12-23
+0001939365,*,read_no_change,0001213900-26-003112,,Hand-read: a director resigns; no CFO change,QA+PM 2026-12-23
+0002082119,*,read_no_change,0001140361-26-048062,,Hand-read: a director resigns; no CFO change,QA+PM 2026-12-23
+0000038725,chair,withhold,0000038725-25-000088,departure_filed,Unheld-read census: Franklin Electric chair Sengstack,QA 2026-12-23,,0001189242
+0000047111,chair,withhold,0000047111-25-000095,departure_filed,Unheld-read census: Hershey chair Buck,QA 2026-12-23,,0001323734
+0000350894,chair,withhold,0000350894-25-000126,departure_filed,Unheld-read census: SEI chair West,QA 2026-12-23,,0001059374
+0000764180,cfo,withhold,0000764180-25-000133,departure_filed,"Unheld-read census: Altria; Mancuso is CEO now, not CFO",QA 2026-12-23,,0001479997
+0000936395,chair,withhold,0000936395-24-000037,departure_filed,Unheld-read census: Ciena chair Nettles,QA 2026-12-23,,0001068844
+0001856236,cfo,withhold,0000950170-25-036810,departure_filed,"Unheld-read census: European Wax Center; Shirley shown, no longer CFO",QA 2026-12-23,,0001166311
+0001611115,ceo,withhold,0001628280-26-054266,departure_filed,Dated change: Omada's new CEO from 1 Jan 2027,QA 2026-12-23,2027-01-01,0002069522
+0000823768,ceo,withhold,0001104659-26-101077,departure_filed,Dated change: WM's new CEO from 4 Jan 2027,QA 2026-12-23,2027-01-04,0001523568
+0001067294,ceo,withhold,0001104659-26-086902,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001880224
+0001069878,ceo,withhold,0001193125-26-067031,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001650692
+0001100682,chair,withhold,0001628280-26-001603,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001141722
+0001108524,cfo,withhold,0001193125-25-020881,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001653189
+0001124198,chair,withhold,0001124198-26-000031,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001339727
+0001140859,chair,withhold,0001104659-25-084068,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001191508
+0001362004,cfo,withhold,0001437749-25-032425,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001912459
+0001393311,ceo,withhold,0001193125-26-048660,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001230471
+0001422142,chair,withhold,0001193125-24-205370,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001878692
+0001432133,cfo,withhold,0001628280-25-044210,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001645756
+0001479094,chair,withhold,0001104659-23-033308,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001517406
+0001488139,cfo,withhold,0001628280-26-057952,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001755243
+0001496323,cfo,withhold,0001193125-25-153576,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001787359
+0001522540,chair,withhold,0001628280-24-021086,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001864306
+0000036104,chair,withhold,0001193125-26-026195,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001185476
+0000055529,cfo,withhold,0001193125-26-494437,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001775052
+0000089800,chair,withhold,0001193125-24-258598,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001203523
+0000093556,chair,withhold,0001193125-26-021636,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001379111
+0000874716,ceo,withhold,0001104659-26-003103,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001556270
+0000879101,chair,withhold,0001140361-25-001460,departure_filed,Unheld-read census 1,QA 2026-12-23,,0000940314
+0000906465,ceo,withhold,0001171843-25-001024,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001222102
+0000914156,ceo,withhold,0001628280-25-054603,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001033284
+0001002910,cfo,withhold,0001104659-25-098988,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001190105
+0001622194,chair,withhold,0001193125-23-290312,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001201028
+0001637459,chair,withhold,0001193125-25-319938,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001785781
+0001692115,ceo,withhold,0001193125-26-071537,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001446274
+0001739940,ceo,withhold,0001140361-26-007450,departure_filed,Unheld-read census 1; CEO only; the person stays chair,QA 2026-12-23,,0001318751
+0001781174,cfo,withhold,0001193125-26-478591,departure_filed,Unheld-read census 1,QA 2026-12-23,,0002061876
+0001789029,cfo,withhold,0001193125-26-335102,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001849806
+0001830043,chair,withhold,0001193125-25-008082,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001842687
+0001841761,chair,withhold,0001628280-24-052428,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001930721
+0001944013,ceo,withhold,0001944013-26-000026,departure_filed,Unheld-read census 1; CEO only; the person stays chair,QA 2026-12-23,,0001283695
+0001966494,ceo,withhold,0001193125-25-056674,departure_filed,Unheld-read census 1,QA 2026-12-23,,0001989220
+0001274173,cfo,withhold,0001104659-25-079525,departure_filed,Unheld-read census 1; Janus Henderson; also an F-090 case,QA 2026-12-23,,0001899151
+0001386278,ceo,withhold,0001386278-25-000051,departure_filed,"Unheld-read census 1; Green Dot: unclear, PM decision to blank",QA 2026-12-23,,0001019556
+0000029534,ceo,withhold,0001104659-26-033643,departure_filed,Unheld-read census 1; Dollar General: dated change,QA 2026-12-23,2027-01-01,0001243183
+0000007431,chair,withhold,0001193125-26-012306,departure_filed,Unheld-read census 1; Armstrong World: dated change,QA 2026-12-23,2026-12-31,0001509566
+0000217346,chair,withhold,0001104659-26-135585,departure_filed,Textron: Executive Chairman Donnelly retires effective 31 Dec 2026 (errs blank by one day),PM 2026-12-23,2026-12-31,0001233158
+0000096021,cfo,withhold,0001193125-26-092606,departure_filed,F-090 census: Sysco CFO Cheung leaves (8-K of 5 Mar 2026),QA 2026-12-23,,0001822137
+0001813452,cfo,withhold,0001437749-25-018066,departure_filed,F-090 census: Planet 13 CFO Logan leaves (8-K of 22 May 2025),QA 2026-12-23,,0001898579
+0000892553,chair,withhold,0001237775-26-000008,newer_holder_filed,"F-090 census: Chart Industries; a newer chair (Cichocki) on Form 4 of 16 Jul 2026, after the shown chair's last form; the company deregistered",QA 2026-12-23,,0001209079
+0001821825,ceo,withhold,0001193125-26-497969,newer_holder_filed,"F-090 census: a newer CEO (Morrissey) on Form 4 of 15 Dec 2026, after the shown CEO's last form",QA 2026-12-23,,0001859698
+0000034088,ceo,withhold,0001193125-26-291986,departure_filed,"F-097 (QA 23 Dec; PM confirmed): Woods Darren W ceased at the old registrant per its 8-K of 1 Jul 2026 (officers ceased to hold office, resigned as director); the new parent 0002115436 keeps him",QA 2026-12-23,,0001555145
+0000034088,chair,withhold,0001193125-26-291986,departure_filed,"F-097 (QA 23 Dec; PM confirmed): Woods Darren W ceased at the old registrant per its 8-K of 1 Jul 2026 (officers ceased to hold office, resigned as director); the new parent 0002115436 keeps him",QA 2026-12-23,,0001555145
+0000018349,ceo,withhold,0001140361-26-000049,departure_filed,"F-097 (QA 23 Dec): Blair Kevin S. ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001680809
+0000018349,cfo,withhold,0001140361-26-000049,departure_filed,"F-097 (QA 23 Dec): GREGORY ANDREW J. JR. ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001779272
+0000858470,chair,withhold,0001104659-22-114893,departure_filed,"F-097 (QA 23 Dec): DINGES DAN O ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001106710
+0000910267,ceo,withhold,0001829126-25-007823,departure_filed,"F-097 (QA 23 Dec): Jye Chay Weei ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0002063479
+0000923139,ceo,withhold,0001193125-26-251765,departure_filed,"F-097 (QA 23 Dec): BURAN JOHN R ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001237678
+0000923139,cfo,withhold,0001193125-26-251765,departure_filed,"F-097 (QA 23 Dec): Cullen Susan ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001650161
+0001049782,ceo,withhold,0001104659-25-086054,departure_filed,"F-097 (QA 23 Dec): PERRAULT PAUL A ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001250513
+0001049782,cfo,withhold,0001104659-25-086054,departure_filed,"F-097 (QA 23 Dec): Carlson Carl M ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001604780
+0001049782,chair,withhold,0001104659-25-086054,departure_filed,"F-097 (QA 23 Dec): PERRAULT PAUL A ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001250513
+0001089907,cfo,withhold,0001552781-26-000198,departure_filed,"F-097 (QA 23 Dec): Rice Adam ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0002029243
+0001130464,ceo,withhold,0001104659-26-127601,departure_filed,"F-097 (QA 23 Dec): Evans Linden R ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001305656
+0001130464,cfo,withhold,0001104659-26-127601,departure_filed,"F-097 (QA 23 Dec): Nooney Kimberly F ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001972522
+0001289850,ceo,withhold,0001641172-25-008179,departure_filed,"F-097 (QA 23 Dec): Gozani Shai ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001297259
+0001289850,cfo,withhold,0001641172-25-008179,departure_filed,"F-097 (QA 23 Dec): HIGGINS THOMAS T ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001219548
+0001428439,ceo,withhold,0001193125-26-451874,departure_filed,"F-097 (QA 23 Dec): Wood Anthony J. ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001716837
+0001428439,cfo,withhold,0001193125-26-451874,departure_filed,"F-097 (QA 23 Dec): Jedda Dan ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001834902
+0001428439,chair,withhold,0001193125-26-451874,departure_filed,"F-097 (QA 23 Dec): Wood Anthony J. ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001716837
+0001739445,ceo,withhold,0001140361-26-040596,departure_filed,"F-097 (QA 23 Dec): Carrillo Antonio ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001486776
+0001739445,cfo,withhold,0001140361-26-040596,departure_filed,"F-097 (QA 23 Dec): Peck Gail M ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001754376
+0001769617,ceo,withhold,0001104659-25-105592,departure_filed,"F-097 (QA 23 Dec): CASEY JOSEPH F ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001221397
+0001769617,cfo,withhold,0001104659-25-105592,departure_filed,"F-097 (QA 23 Dec): Finocchio Stephen W. ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0002018410
+0001769617,chair,withhold,0001104659-25-105592,departure_filed,"F-097 (QA 23 Dec): Sullivan Michael James ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001676055
+0001834105,cfo,withhold,0001493152-26-053017,departure_filed,"F-097 (QA 23 Dec): Macko Todd D ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001830744
+0001840292,ceo,withhold,0001213900-25-073828,departure_filed,"F-097 (QA 23 Dec): Obiaya Christiana ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001902712
+0001840292,cfo,withhold,0001213900-25-073828,departure_filed,"F-097 (QA 23 Dec): Morris Robert Phelps ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001921678
+0002088295,cfo,withhold,0001213900-26-094397,departure_filed,"F-097 (QA 23 Dec): Folino Robert ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0002030940
+0001800347,ceo,withhold,0001193125-25-172643,departure_filed,"F-097 (QA 23 Dec): Appel Andrew M ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001333456
+0001800347,cfo,withhold,0001193125-25-172643,departure_filed,"F-097 (QA 23 Dec): Armstrong Marje ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001930304
+0001896212,ceo,withhold,0001493152-26-040929,departure_filed,"F-097 (QA 23 Dec): Regan Andrew ceased per the 8-K (named by role or in a group, or the last form filed on or after it); read by hand",QA 2026-12-23,,0001991325
+0001163668,ceo,withhold,0001140361-26-025604,departure_filed,F-097 (QA 23 Dec): Griffith Curtis C leaves the role from 2026-12-31 per the 8-K; read by hand,QA 2026-12-23,2026-12-31,0001775195

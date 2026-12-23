@@ -464,8 +464,10 @@ class OverviewResponseLeadershipWithheld(_Documented):
     latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now."""
 
     reason: str = Field(
-        description="departure_filed, appointment_filed, officer_title_dropped or filing_unread "
-        "(a later 8-K item 5.02 that could not be read; F-078). A client treats any other value "
+        description="departure_filed, appointment_filed, officer_title_dropped, filing_unread "
+        "(a later 8-K item 5.02 that could not be read; F-078) or newer_holder_filed (a "
+        "hand-confirmed line: a later Form 3/4/5 names another holder; F-090). A client treats "
+        "any other value "
         "as not confirmed, never dropping the role")  # fmt: skip
     filing_date: str = Field(description="the 8-K's filing date, or the latest Form 4's")
     source_url: str = Field(description="that filing on sec.gov/Archives")

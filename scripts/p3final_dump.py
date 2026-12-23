@@ -20,7 +20,12 @@ the machine that holds the local database, from a checkout (moved here from the 
   the 04:15 local nightly dump (PM, 23 Dec: the fixed 20 GB floor refused a 6.6 GB dump with 17 GB
   free).
 - At the end: manifest.json (alembic, the server version, every table's row count, the schema-only
-  tables, every file's SHA-256 and size) and SHA256SUMS.
+  tables, every file's SHA-256 and size) and SHA256SUMS, which lists manifest.json too (QA F-104).
+- QA F-103/F-105/F-108 (23 Dec): OUTDIR must be an absolute path (an export has no .venv and a
+  relative ../provenance-backups resolved elsewhere); it refuses to start from 03:44 to 04:30
+  local time; the watcher runs from the start, so the row-count phase is watched too, and it
+  repeats the kill until the dumper has gone; a stopped dumper container left by an earlier run
+  is removed before the start, and a running one refuses the start.
 
 DATABASE_URL gives the user, password and database (the password is never printed);
 P3_PG_CONTAINER names the local Postgres container (default provenance-local-pg).
@@ -87,8 +92,12 @@ def needed_bytes(estimate: int | None) -> int:
     return NO_ESTIMATE if estimate is None else estimate + MARGIN
 
 
-def refusal(out: str, free: int, estimate: int | None = None) -> str | None:
+def refusal(out: str, free: int, estimate: int | None = None, hhmm: str = "") -> str | None:
     """Why the dump must not start, or None."""
+    if not os.path.isabs(out):
+        return f"refusing: {out} is not an absolute path (F-103)"
+    if hhmm and start_blocked(hhmm):
+        return f"refusing: {hhmm} is inside 03:44-04:30 local time (F-105)"
     if os.path.exists(out):
         return f"refusing: {out} exists"
     need = needed_bytes(estimate)
@@ -98,6 +107,57 @@ def refusal(out: str, free: int, estimate: int | None = None) -> str | None:
                 else f"refusing: free disk {free / GB:.1f} GB, under 20 GB (no earlier dump "
                 "to estimate from)")  # fmt: skip
     return None
+
+
+def start_blocked(hhmm: str) -> bool:
+    """03:44 to 04:30 local time: no start (F-105: a dump started then meets the 03:45 cut-off or
+    the 04:15 nightly dump)."""
+    return "03:44" <= hhmm < "04:30"
+
+
+def stop_reason(free: int, hhmm: str) -> str | None:
+    """Why a running P3-final must stop now, or None."""
+    if free < STOP_BELOW:
+        return f"free disk under 3 GB ({free / GB:.1f} GB)"
+    if in_nightly_window(hhmm):
+        return "03:45: stopped before the 04:15 nightly dump (PM)"
+    return None
+
+
+def kill_until_gone(p, tries: int = 12, wait: float = 5) -> bool:
+    """docker kill the dumper, again and again, until its process has ended (F-105)."""
+    for _ in range(tries):
+        if p.poll() is not None:
+            return True
+        subprocess.run(["docker", "kill", DUMPER], capture_output=True)
+        try:
+            p.wait(timeout=wait)
+            return True
+        except subprocess.TimeoutExpired:
+            pass
+    return p.poll() is not None
+
+
+def leftover_dumper() -> str | None:
+    """The state of a dumper container an earlier run left ("running", "exited", ...), or None."""
+    r = subprocess.run(["docker", "ps", "-a", "--filter", f"name=^/{DUMPER}$", "--format",
+                        "{{.State}}"], capture_output=True, text=True)  # fmt: skip
+    return r.stdout.strip() or None
+
+
+def write_outputs(out: str, manifest: dict) -> None:
+    """manifest.json, then SHA256SUMS: every dump file and manifest.json itself (F-104)."""
+    path = os.path.join(out, "manifest.json")
+    with open(path, "w") as fh:
+        json.dump(manifest, fh, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
+    with open(path, "rb") as fh:
+        own = hashlib.sha256(fh.read()).hexdigest()
+    with open(os.path.join(out, "SHA256SUMS"), "w") as fh:
+        for f in manifest["files"]:
+            fh.write(f"{f['sha256']}  {f['file']}\n")
+        fh.write(f"{own}  manifest.json\n")
 
 
 def in_nightly_window(hhmm: str) -> bool:
@@ -152,23 +212,35 @@ def take(out: str) -> int:
              "server": s.ask("show server_version;")[0],
              "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}  # fmt: skip
     log(step="snapshot", **facts)
-    tables = s.ask("select tablename from pg_tables where schemaname='public' order by 1;")
-    counts = {t: int(s.ask(f'select count(*) from "{t}";')[0]) for t in tables}
-    log(step="counted", tables=len(counts), rows=sum(counts.values()))
     stopped: dict = {"why": None}
+    procs: dict = {}
+    done = threading.Event()
 
-    def watch(p: subprocess.Popen) -> None:
-        while p.poll() is None:
-            why = None
-            if free_bytes(out) < STOP_BELOW:
-                why = f"free disk under 3 GB ({free_bytes(out) / GB:.1f} GB)"
-            elif in_nightly_window(time.strftime("%H:%M")):
-                why = "03:45: stopped before the 04:15 nightly dump (PM)"
+    def watch() -> None:  # from the start: the row counts are watched too (F-105)
+        while not done.is_set():
+            why = stop_reason(free_bytes(out), time.strftime("%H:%M"))
             if why:
                 stopped["why"] = why
-                subprocess.run(["docker", "kill", DUMPER], capture_output=True)
+                if "dump" in procs:
+                    kill_until_gone(procs["dump"])
                 return
             time.sleep(5)
+
+    threading.Thread(target=watch, daemon=True).start()
+    tables = s.ask("select tablename from pg_tables where schemaname='public' order by 1;")
+    counts = {}
+    for t in tables:
+        if stopped["why"]:
+            break
+        counts[t] = int(s.ask(f'select count(*) from "{t}";')[0])
+    if stopped["why"]:
+        done.set()
+        s.close()
+        log(step="failed", phase="counting", stopped=stopped["why"])
+        with open(os.path.join(out, "FAILED.json"), "w") as fh:
+            json.dump({**facts, "stopped": stopped["why"], "phase": "counting"}, fh, indent=1)
+        return 1
+    log(step="counted", tables=len(counts), rows=sum(counts.values()))
 
     t0 = time.time()
     env = dict(os.environ, PGPASSWORD=u.password or "")
@@ -176,8 +248,11 @@ def take(out: str) -> int:
     dump = subprocess.Popen(
         cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
-    threading.Thread(target=watch, args=(dump,), daemon=True).start()
+    procs["dump"] = dump
+    if stopped["why"]:  # the watcher fired between the counts and the start
+        kill_until_gone(dump)
     dump_out = dump.communicate()[0]
+    done.set()
     s.close()
     facts.update(dump_rc=dump.returncode, dump_seconds=round(time.time() - t0),
                  stopped=stopped["why"], excluded_data=list(SCHEMA_ONLY),
@@ -201,11 +276,7 @@ def take(out: str) -> int:
     manifest = {**facts, "schema_only_tables": list(SCHEMA_ONLY), "row_counts": counts,
                 "files": files, "dump_bytes": sum(f["bytes"] for f in files),
                 "finished": time.strftime("%Y-%m-%dT%H:%M:%S%z")}  # fmt: skip
-    with open(os.path.join(out, "manifest.json"), "w") as fh:
-        json.dump(manifest, fh, indent=1)
-    with open(os.path.join(out, "SHA256SUMS"), "w") as fh:
-        for f in files:
-            fh.write(f"{f['sha256']}  {f['file']}\n")
+    write_outputs(out, manifest)
     log(
         step="done",
         seconds=facts["dump_seconds"],
@@ -222,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="check and print the plan; run nothing")
     args = ap.parse_args(argv)
     estimate = estimated_bytes(args.outdir)
-    why = refusal(args.outdir, free_bytes(args.outdir), estimate)
+    why = refusal(args.outdir, free_bytes(args.outdir), estimate, time.strftime("%H:%M"))
     if why:
         print(why, file=sys.stderr)
         return 2
@@ -233,6 +304,13 @@ def main(argv: list[str] | None = None) -> int:
                           "needed_gb": round(needed_bytes(estimate) / GB, 1),
                           "schema-only tables": list(SCHEMA_ONLY)}, indent=1))  # fmt: skip
         return 0
+    state = leftover_dumper()
+    if state == "running":
+        print(f"refusing: a {DUMPER} container is running (another P3-final?)", file=sys.stderr)
+        return 2
+    if state:  # F-108: a stopped one left by an earlier run would block the --name
+        subprocess.run(["docker", "rm", "-f", DUMPER], capture_output=True)
+        log(step="removed_leftover_dumper", state=state)
     return take(args.outdir)
 
 

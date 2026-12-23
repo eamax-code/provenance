@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from app.services.dividend_events import DATE_RE
+from app.services.form8k import ITEM_TITLES
 
 PHASE1_ITEMS = ("2.02", "1.01", "2.01", "5.02")
 MAX_EXCERPT = 300
@@ -276,34 +277,198 @@ def excerpt(text: str, title: str | None = None) -> str | None:
 # a mention ("Item 5.01 of this report", "Item 5.02 of Form 8-K"), not a heading
 _REF = (r"(?!\s*(?:\.\s*)?(?:of\s+(?:this|the|our|form)\b|above|below|herein|hereof|is\b|are\b|"
         r"and\b|through\b|to\s+this\b|,))")  # fmt: skip
+# the same, after a sub-item ("Item 5.02(e) and Item 7.01 in the Original Form 8-K"); the sub-item
+# stays in the text ("(e) Approval of Amendment to ...")
+# ("Item 5.02(b) and (e). Departure ..." is a heading: "and" or "," before another sub-item)
+_REF_SUB = (_REF.replace("(?!", r"(?!(?:\([a-z]\))?", 1)
+            .replace(r"and\b", r"and\b(?!\s*\()").replace(r"|,))", r"|,(?!\s*\()))"))  # fmt: skip
 # words before a mention ("under Item 5.02", "pursuant to Item 5.02", "as set forth in Item 5.02")
-_BEFORE = re.compile(r"(?:under|pursuant\s+to|in\s+response\s+to|required\s+by|see|in|into|"
-                     r"set\s+forth\s+in|described\s+in|reported\s+in|by)\s*$", re.I)  # fmt: skip
-# an item's own title words, after its number: a heading, not a mention (F-077, QA 23 Dec)
-TITLES = {"5.02": r"\W{0,4}(?:departure|election|appointment|compensatory)\b"}
+_BEFORE = re.compile(r"\b(?:under|pursuant\s+to|in\s+response\s+to|required\s+by|see|in|into|"
+                     r"set\s+forth\s+in|described\s+in|reported\s+in|by|this)\s*$",
+                     re.I)  # fmt: skip
+# mid-sentence: the word before is lower case or ends in a comma ("as described under", "and in
+# this"), so the "Item N.NN" after it is a mention, not the next heading (F-091)
+_MID = re.compile(r"(?:\b[a-z][a-z’']*|,)\s*$")
+# an item's own title words, after its number: a heading, not a mention (F-077, QA 23 Dec);
+# a sub-item may sit between ("Item 5.02(e). Compensatory Arrangements", F-091 round 2)
+_SUB = r"(?:\s*\([a-z]\))?"
+TITLES = {"5.02": _SUB + r"\W{0,4}(?:departure|election|appointment|compensatory)\b"}
+# every other item's official title, its first two words ("Item 7.01 Regulation FD", "8.01: Other
+# Events"): after a number it is that item's heading whatever comes before it, so the item ends
+# there even without a full stop in front (F-091 round 2, QA 23 Dec: 21 rows ran on); round 3:
+# also in quotation marks after a comma ('Item 9.01, "Financial Statements and Exhibits"'), glued
+# to the number ("Item 7.01Regulation FD") and after a second number ("Item 7.01 and 9.01
+# Regulation FD Disclosure")
+_NEXT_TITLE = {k: r"\W+".join(map(re.escape, v.split()[:2])) for k, v in ITEM_TITLES.items()}
+_ALSO = r"(?:\s*(?:and|&|,)\s*\d\.\s?\d\d)*"
+# "Item" with a letter split off in the filing's HTML ("I tem", "It em", "Ite m"), or "Items"
+_ITEM = r"I\s?t\s?e\s?m\s?s?"
+# a number: "9.01", "9. 01" (round 3); never the start of a longer number
+_NUM = r"(\d\.\s?\d\d)(?!\d)"
+# the signature block, in any case ("Signatures", "SIGNATURE", letter-spaced "S I G N A T U R E S"
+# or "SIGNA TURE", round 3), or its sentence alone ("Pursuant to the requirements of the Securities
+# Exchange Act of 1934, Marchex has duly caused this report to be signed")
+_SIGNED = re.compile(
+    r"\bS ?I ?G ?N ?A ?T ?U ?R ?E ?S?\b|\bS\s?ignatures?\b|pursuant\s+to\s+the\s+"
+    r"requirements\s+of\s+the\s+securities\s+(?:and\s+)?exchange\s+act\b.{0,160}?\bduly\s+"
+    r"caused", re.I)  # fmt: skip
+# Form 8-K's section headings ("Section 9 - Financial Statements and Exhibits"): the next item's
+SECTIONS = {"1": "Registrant", "2": "Financial Information", "3": "Securities and Trading",
+            "4": "Matters Related", "5": "Corporate Governance", "6": "Asset", "7": "Regulation FD",
+            "8": "Other Events", "9": "Financial Statements"}  # fmt: skip
+_SECTION = re.compile(r"\bSection\s+([1-9])\b\W{0,4}(" + "|".join(
+    r"\W+".join(map(re.escape, v.split())) for v in SECTIONS.values()) + ")", re.I)  # fmt: skip
+# a heading word left at the end once the cut is made ("... by reference. Item.", "Items")
+# (round 4: "Section" before a bare "9.01 Financial Statements", 0001041061-25-000041)
+_STRAY = re.compile(r"(?:\s*(?:\b(?:I\s?t\s?e\s?m\s?s?)|Table\s+of\s+Contents|(?<![a-z]\s)"
+                    r"\bSection(?:\s+\d{1,2})?)\W*)+$", re.I)  # fmt: skip
+# (never a sentence's own word: "the liabilities of that Section")
+# a sub-item heading after the number: "(b)", " (c)"
+_SUB_HEAD = r"\s*\([a-z]\)"
+# the words an item's full title is made of: a "heading" followed by nothing else (and page numbers)
+# is an index line or a bare heading, not the item's text (F-091, QA 23 Dec: Scripps' index page)
+TITLE_WORDS = {
+    "5.02": r"departures?|of|directors?|or|certain|principal|officers?|elections?|"
+    r"appointments?|compensatory|arrangements?|and|the|item|no|page|signatures?|table|contents|"
+    r"index"
+}
+
+
+def title_only(t: str | None, item: str = "5.02") -> bool:
+    """True when `t` holds nothing but the item's title, numbers and punctuation."""
+    words = TITLE_WORDS.get(item)
+    if not words or t is None:
+        return False
+    left = re.sub(rf"\b(?:{words})\b|\d+(?:\.\d+)?|[^\w]", " ", t, flags=re.I)
+    return len("".join(left.split())) < 12
 
 
 def item_text(body: str, item: str) -> str | None:
     """An 8-K's own text for one item ("Item 5.02 Departure of ..." up to the next item). The
     heading, not a mention: every "Item N.NN" is tried; one followed by the item's own title wins,
     else the first that is neither followed by "of Form 8-K"/"of this"/"above"... nor preceded by
-    "under"/"pursuant to"/"set forth in"... (Apple Hospitality's 8-K stored " of Form 8-K. ")."""
+    "under"/"pursuant to"/"set forth in"/"this"... (Apple Hospitality's 8-K stored " of Form
+    8-K. ")."""
     flat = " ".join(body.split())
-    # "Item 5.02", "Item5.02", "I tem 5.02" (a split letter in the filing's HTML); and, for an item
-    # whose title is known, a bare "5.02" or "5.02:" heading followed by that title (hand-reads of
-    # F-078's 13 "no item text" filings, 23 Dec: every one was such a heading)
-    pat = rf"\bI\s?tem\s*{re.escape(item)}\b{_REF}[.:]?"
+    # "Item 5.02", "ITEM 5.02", "Item5.02", "I tem 5.02" (a split letter in the filing's HTML),
+    # "Item 5.02e Compensatory ..." (a sub-item without brackets, round 3), with
+    # a sub-item ("Item 5.02(e) and Item 7.01 in the Original Form 8-K" is a mention); and, for an
+    # item whose title is known, a bare "5.02" or "5.02:" heading followed by that title (hand-reads
+    # of F-078's 13 "no item text" filings, 23 Dec: every one was such a heading)
+    pat = rf"\b{_ITEM}\s*{re.escape(item)}(?!\d)(?:[a-z](?=\W))?{_REF_SUB}[.:]?"
     title = TITLES.get(item)
     if title:
         pat += rf"|(?<![\d.$]){re.escape(item)}[.:]?(?={title})"
-    found = [m for m in re.finditer(pat, flat, re.I)
-             if not _BEFORE.search(flat[max(0, m.start() - 30) : m.start()])]  # fmt: skip
+    found = [m for m in re.finditer(pat, flat, re.I) if not _mention(flat, _item_at(flat, m))]
     if not found:
         return None
-    m = next((x for x in found if title and re.match(title, flat[x.end() :], re.I)), found[0])
-    rest = flat[m.end() :]
-    nxt = re.search(rf"\bI\s?tem\s*\d\.\d\d\b{_REF}|\bSIGNATURES?\b", rest)
-    return rest[: nxt.start()] if nxt else rest
+    # F-091: a heading whose own text is nothing but the title (and page numbers) is an index line
+    # ("Item No. Page 5.02 Departure of ... Officers 3 Signatures 4") or a bare heading; the item's
+    # text is at a later heading. Round 2: its text runs to its own end (the next item, the
+    # signatures), not only to the next heading of the same item
+    # (round 3: and only up to the next heading of the same item, as in round 1: "5.02 Departure
+    # of ... Officers 3 2 Item 5.02 Departure ...", Scripps)
+    ends = [x.start() for x in found[1:]] + [len(flat)]
+    found = [x for x, e in zip(found, ends, strict=True)
+             if not title_only(_item_end(flat[x.end() : e], item), item)] or found  # fmt: skip
+    # the heading followed by the item's title wins; then one with a sub-item ("Item 5.02(b). On
+    # February 3, ..." after a cover page's "8-K - ITEM 5.02"); then the first
+    # (round 3: not a title in quotation marks after a comma, an introduction's list of items:
+    # 'presented below under Item 5.02, "Departure of ...')
+    m = next(
+        (
+            x
+            for x in found
+            if title
+            and re.match(title, flat[x.end() :], re.I)
+            and not re.match(r",\s*[“\"]", flat[x.end() :])
+        ),
+        next((x for x in found if re.match(_SUB_HEAD, flat[x.end() :])), found[0]),
+    )
+    # round 4 (QA 23 Dec, Encision 0001079973-25-001851): repeated sub-headings of the item
+    # ("Item 5.02 (a) ... Item 5.02 (b) ... Item 5.02 (c) Appointment of ...") continue it: the
+    # text starts at the first of a run of headings that nothing between them ends
+    i = found.index(m)
+    while i > 0:
+        p = found[i - 1]
+        between = flat[p.end() : m.start()]
+        heading = (title and re.match(title, flat[p.end() :], re.I)) or re.match(
+            _SUB_HEAD, flat[p.end() :])  # fmt: skip
+        # mid-sentence ('including Item 5.02(d) disclosure regarding ...' in an amendment's note,
+        # 0001104659-26-081590) is a mention, not a heading
+        mid = _MID.search(flat[max(0, p.start() - 30) : p.start()])
+        ended = len(_item_end(between, item)) < len(between.rstrip(" .:;-–—")) - 25
+        if mid or not heading or ended:
+            break
+        i, m = i - 1, p
+    return _item_end(flat[m.end() :], item)
+
+
+def _item_at(flat: str, m: re.Match) -> int:
+    """Where a heading match starts, counting an "Item" just before a bare number (the bare-number
+    form also matches "Item 5.02, ..." from its digits, round 3)."""
+    lead = re.search(rf"\b{_ITEM}\s*$", flat[max(0, m.start() - 12) : m.start()], re.I)
+    return m.start() - len(lead.group(0)) if lead else m.start()
+
+
+def _mention(flat: str, at: int) -> bool:
+    """An "Item N.NN" at `at` is a mention: after "under", "pursuant to", "set forth in", ... or
+    inside quotation marks ('the information set forth under "Item 5.02 Departure of ..."'); a
+    straight quote opens only after a space ('... of Directors." Item 7.01' closes one, round 3)."""
+    before = flat[max(0, at - 30) : at]
+    return bool(_BEFORE.search(before) or re.search(r"(?:[“‘]|(?:^|\s)[\"'])\s*$", before))
+
+
+def _item_end(rest: str, item: str) -> str:
+    """`rest` up to the next item's heading, a Form 8-K section heading or the signatures (F-091).
+    A repeat of the same item ("incorporated by reference into this Item 5.02(a). The business
+    background ...") never ends it, nor a mention: after "under"/"as described in"..., in quotation
+    marks, or mid-sentence ("as described under Item 9.01 below") unless the number is followed by
+    that item's official title ("... by reference ITEM 8.01. Other Events"), in any case."""
+    heads = rf"\b{_ITEM}\s*{_NUM}(?:\([a-z]\))?[.:]?|(?<![\d.$]){_NUM}[.:]?\s*(?=[A-Z])"
+    end = len(rest)
+    for nxt in re.finditer(heads, rest, re.I):
+        num = (nxt.group(1) or nxt.group(2)).replace(" ", "")
+        if num == item or num not in ITEM_TITLES:
+            continue
+        after = rest[nxt.end() :]
+        titled = re.match(rf"{_ALSO}\W{{0,4}}{_NEXT_TITLE[num]}", after, re.I)
+        if nxt.group(2) and not titled:
+            continue  # a bare number is a heading only with its title ("8.01: Other Events")
+        if _mention(rest, nxt.start()):
+            continue
+        before = rest[max(0, nxt.start() - 30) : nxt.start()]
+        if not titled and (re.match(_REF, after, re.I) is None or _MID.search(before)):
+            continue  # "Item 9.01 of this report", "and Item 9.01" (round 2's _REF, kept)
+        end = nxt.start()
+        break
+    for sec in _SECTION.finditer(rest, 0, end):
+        if not _mention(rest, sec.start()):
+            end = sec.start()
+            break
+    return _signed(rest[:end])
+
+
+def _signed(text: str) -> str:
+    """`text` up to the signature block: "SIGNATURES" in capitals (letter-spaced too),
+    "Signature(s)" before the block's sentence, a page number or "Page" (an index line), or the
+    sentence alone ("Pursuant to the requirements of the Securities Exchange Act of 1934, the
+    registrant has duly caused ..."). Never a name ("Vistana Signature Experiences", "American
+    Signature, Inc.") or a mid-sentence word. A heading word left at the end goes ("Item.",
+    "Table of Contents")."""
+    for s in _SIGNED.finditer(text):
+        word = s.group(0).replace(" ", "")
+        if len(word) < 11 and not word.isupper():
+            after = text[s.end() : s.end() + 12]
+            before = text[max(0, s.start() - 30) : s.start()]
+            if word[0] != "S" or _MID.search(before) or not re.match(
+                    r"\W{0,3}(?:pursuant\b|page\b|\d|$)", after, re.I):  # fmt: skip
+                continue  # "the signature page thereto", a name
+        # the block's sentence after a "Signature" heading the rule above let pass ("... in euro
+        # Signature Pursuant to ..."): the heading word goes too
+        text = re.sub(r"\s*\bS ?I ?G ?N ?A ?T ?U ?R ?E ?S?\W*$", "", text[: s.start()], flags=re.I)
+        break
+    return _STRAY.sub("", text)
 
 
 # the caption an item's text starts with, up to its first sentence (AV-14 gate, 8 Dec: after

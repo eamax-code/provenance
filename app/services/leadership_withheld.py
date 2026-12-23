@@ -165,14 +165,32 @@ def load(path: Path = DATA) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def _confirmed_day(ov: dict) -> str:
+    """A hand-confirmed line's confirmed_by date ("QA 2026-12-23" -> "2026-12-23"), or ""."""
+    return ((ov.get("confirmed_by") or "").split() or [""])[-1]
+
+
 def withheld(db, cik: str, role: str, owner_cik: str, last_titled: str) -> dict | None:
     """The withhold for a slot, read from the leadership_withheld table on each request (so every
     worker sees the nightly replace at once), while the person's last titled form (ISO date) is on
     or before the date it was decided after: a newer titled Form 3/4/5 lifts it."""
     from app.db.models import LeadershipWithheld
+    from app.services.leadership import slot_overrides
 
     row = db.get(LeadershipWithheld, (cik, role, owner_cik))
-    if row is None or last_titled > row.after.isoformat():
+    ov = slot_overrides().get((cik, role)) or {}
+    meant = ov.get("owner_cik") if ov.get("action") == "withhold" else None
+    if row is None and meant and meant != owner_cik \
+            and last_titled <= _confirmed_day(ov):  # fmt: skip
+        # F-094 (QA and PM, 23 Dec): the leaver's exit form made the slot fall back to an older
+        # holder with no form since the line was confirmed: not a new holder, still withheld
+        row = db.get(LeadershipWithheld, (cik, role, meant))
+    if row is None:
+        return None
+    if last_titled > row.after.isoformat() and meant != row.owner_cik:
+        # F-094: the person a hand-confirmed line names stays withheld whatever they file later
+        # (a leaver's routine Form 4); only another person's newer form, or the line's removal,
+        # lifts it
         return None
     return {"reason": row.reason, "filing_date": row.filing_date.isoformat(),
             "source_url": row.source_url}  # fmt: skip
@@ -202,7 +220,10 @@ def usable(t: str | None) -> bool:
     if not t or len(" ".join(t.split())) < MIN_TEXT:
         return False
     flat = " ".join(t.split())
-    return not (len(flat) < 600 and _ONLY_XREF.search(flat))
+    from app.services.announcements import title_only
+
+    # F-091: the item's title alone (a bare heading, or an index line's) is not its text
+    return not (len(flat) < 600 and (_ONLY_XREF.search(flat) or title_only(flat)))
 
 
 def text_of(db, cik: str, acc: str, docs: str | None = None) -> str | None:
@@ -280,8 +301,16 @@ def build_rows(db, today: date, docs: str | None = None,
             ov = slot_overrides().get((cik, role)) or {}
             confirmed = (ov.get("confirmed_by") or "").split()[-1:] or [""]
             starts = ov.get("from") or ""  # a dated change: withheld from that day (PM, 23 Dec)
-            if ov.get("action") == "withhold" and slot["filing_date"] > confirmed[0]:
-                stats.setdefault("override_stale", []).append(f"{cik} {role}")  # a newer form
+            # F-094 (PM, 23 Dec): a line names the person it withholds (owner_cik). That person's
+            # own later forms (a leaver's routine Form 4) never cancel it; another person shown in
+            # the slot does: the line is stale, the forms are served and the refresh reports it.
+            # A line without owner_cik keeps the date rule: any form newer than confirmed_by
+            # An older holder the slot falls back to (the leaver's exit form) has no form since
+            # confirmed_by and is not a new holder: the line still applies (QA and PM, 23 Dec)
+            meant = ov.get("owner_cik") or ""
+            newer = slot["filing_date"] > confirmed[0]
+            if ov.get("action") == "withhold" and (owner != meant and newer if meant else newer):
+                stats.setdefault("override_stale", []).append(f"{cik} {role}")
             elif ov.get("action") == "withhold" and starts and today.isoformat() < starts:
                 stats.setdefault("override_pending", []).append(f"{cik} {role} from {starts}")
             elif ov.get("action") == "withhold":  # F-088: read by hand, announced before it
@@ -306,8 +335,11 @@ def build_rows(db, today: date, docs: str | None = None,
                 seen[acc] = (filed.isoformat(), bool(t), cik)
                 if not t:
                     stats["no text"] += 1
-                    if acc not in leadership.read_no_change():  # read by a person: no change
-                        unread = unread or (acc, filed)
+                # read by a person: no change to this slot (F-109: with or without a text)
+                if leadership.no_change(acc, role, owner):
+                    continue
+                if not t:
+                    unread = unread or (acc, filed)
                     continue
                 why = reason(t, rif[owner]["name_as_filed"], role, today, own)
                 if why:
@@ -519,7 +551,13 @@ def refresh(db, now, today: date | None = None) -> dict:
            "new_unreadable": new_unreadable,
            "share": round(share, 4), "trailing_share": trailing, "threshold": th,
            "since": since, "applied": False}  # fmt: skip
+    # rows built from an 8-K's text only: a hand-confirmed `withhold` line's 8-K may hold only a
+    # pointer to another item (Ontrak's) or no held text at all; it was read by a person
+    from app.services.leadership import slot_overrides
+
+    by_hand = {k for k, v in slot_overrides().items() if v.get("action") == "withhold"}
     gone = [(r.cik, r.role, r.owner_cik) for r in old if r.reason != "filing_unread"
+            and (r.cik, r.role) not in by_hand
             and text_of(db, r.cik, r.accession_number) is None]  # fmt: skip
     if gone:
         return {**out, "refused": f"{len(gone)} rows' 8-K text is gone",

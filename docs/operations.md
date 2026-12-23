@@ -298,6 +298,12 @@ kill -- -"$(cat $L/srv8771.pid)"                  # stop it and anything it star
   where it stopped. Pass an explicit `--since`/`--until` when resuming, so `--days` does not move
   the window.
 - Before saying a job is running, check `ps -o pgid` shows its own process group.
+- **Keep the machine awake: `--awake`.** This Mac idle-sleeps after a minute (pmset `sleep 1`,
+  the owner's setting): on 23 Dec a detached SEC re-read stalled about 15 minutes at a time, 48 of
+  its first 56 minutes, and each wake broke its connection. Every long job (gates, reader passes,
+  rebuilds, `VACUUM FULL`, the leadership dry run and refresh, P3-final) starts with
+  `scripts/detach.sh NAME $L --awake -- ...`, which runs it under `caffeinate -i -s` until it
+  ends; for a job started otherwise, `caffeinate -i -s -w <pid> &`. Nothing changes pmset (PM).
 
 ## Monitoring
 

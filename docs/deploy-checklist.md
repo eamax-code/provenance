@@ -58,16 +58,28 @@ launch records, not in the repository.
 
 ## C. Data (the full-size proof, on this server)
 
-1. [ ] P3-final taken from the deployed commit's DB state, immediately before deploy (PM, 18 Dec):
-       after the flag run (`flag_implausible.py --record <file>`: exit `__`, then `--dry-run`
-       `{"companies": 0}`) and the last full `build_marts.py` (exit `__`, finished `__:__Z`):
-       folder `p3final-________`, commit `________`, alembic `________`, rows `________`; the same
-       verification (manifest, `sha256sum -c` all OK). Then copied, and `sha256sum -c` finds no file
-       other than OK (runbook 5.3–5.4). `p3final-2026-12-14T2300Z` is a rehearsal artifact: it does
+1. [ ] P3-final taken from the deployed commit's DB state, immediately before deploy (PM, 18 Dec),
+       in this order, from a clean export with absolute paths, each exit code checked (runbook
+       5.3.1; PM 23 Dec, QA F-102 to F-104):
+       - export: commit `________` (the hash printed at export), at `__:__Z`; `alembic heads` =
+         `alembic current` = `________`, one head;
+       - approved data writes after QA's "Block 0 saved": rows `______`, guard misses `0`, at
+         `__:__Z`;
+       - leadership `refresh --dry-run`: exit `__`; `refresh`: exit `__`, `"applied": true`,
+         `__:__Z`, `__` min; QA Block L passed at `__:__Z`;
+       - flag run (`flag_implausible.py --record <file>`): exit `__`, `__` min, then `--dry-run`
+         `{"companies": 0}`;
+       - the last full `build_marts.py`: exit `__`, finished `__:__Z`, `__` min, disk `__` GB
+         before / `__` GB after; QA Block M passed at `__:__Z`; QA's data re-tests passed;
+       - `p3final_dump.py`: exit `__`, `__` min: folder `p3final-________`, alembic `________`,
+         rows `________`; `shasum -a 256 -c --quiet SHA256SUMS` exit `__` (manifest.json
+         included); `VACUUM FULL` only after this, if needed.
+       Then copied, and `sha256sum -c --quiet SHA256SUMS` exits `0` on the server (runbook 5.4). `p3final-2026-12-14T2300Z` is a rehearsal artifact: it does
        not hold the stored data landed since (e.g. K-02c's 22,156 remarks rows, 18 Dec).
 2. [ ] `pg_restore --jobs 4` done. Restore time: `________` (runbook 5.5).
 3. [ ] `verify_restore.py` ok: every table equals the manifest, the schema-only tables are empty,
-       alembic and the row total as in C.1. Rows: `________` (runbook 5.6).
+       alembic and the row total as in C.1. Rows: `________`. Then `vacuumdb --analyze` done
+       (runbook 5.6).
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
 5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________`;
        expected: the values measured on the database P3-final was taken from, written here at C.1
