@@ -549,9 +549,11 @@ function combo(input, listId, pick) {
     clearTimeout(t); const q = input.value.trim(); if (q.length < 2) { items = []; paint(); return; }
     t = setTimeout(async () => {
       const m = ++my;
-      const r = key() ? await api('/v1/graph/nodes?limit=8&q=' + encodeURIComponent(q)) : await api('/v1/public/companies/search?view=compact&limit=8&q=' + encodeURIComponent(q));
-      if (m !== my || !r.ok) return;
-      items = key() ? r.b.data || [] : (r.b.data || []).filter((c) => c.cik).map((c) => ({ id: 'company:' + String(c.cik).padStart(10, '0'), kind: 'company', label: c.display_name || c.name || c.legal_name }));
+      // the public search takes no limit (a limit answered 422 and the box stayed empty: QA F-072): the first 8 here
+      const r = key() ? await api('/v1/graph/nodes?limit=8&q=' + encodeURIComponent(q)) : await api('/v1/public/companies/search?view=compact&q=' + encodeURIComponent(q));
+      if (m !== my) return;
+      if (!r.ok) { items = []; act = -1; box.replaceChildren(el('li', { class: 'gx-none', role: 'option', 'aria-disabled': 'true', text: r.status === 429 ? 'Too many searches just now; try again in a minute' : 'Search is unavailable right now' })); box.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
+      items = key() ? r.b.data || [] : (r.b.data || []).filter((c) => c.cik).slice(0, 8).map((c) => ({ id: 'company:' + String(c.cik).padStart(10, '0'), kind: 'company', label: c.display_name || c.name || c.legal_name }));
       act = -1; paint();
     }, 180);
   });
