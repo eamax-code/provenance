@@ -144,15 +144,59 @@ NOTE = ("Weighted shares as filed are about 1,000 or 1,000,000 times below the s
         "and screens.")  # fmt: skip
 
 
+def siblings(db: Session, base: list[dict], flagged: bool = False) -> list[dict]:
+    """F-001 (QA, 23 Dec): the same proven-wrong count filed again in another filing (a later
+    10-K's comparative column, a 10-Q/A): every fact with the same CIK, metric, period end, unit
+    and value as one in `base`, in any filing and year and of any status, not itself in `base`.
+    Without them the site fell back to that other filing's row, showing the same wrong value (747
+    periods). Each carries the rule and note of the fact it repeats. Reads only."""
+    if not base:
+        return []
+    f = FinancialFact
+    want = {(b["cik"], b["metric"], b["period_end"], b["value"]): b for b in base}
+    seen = {b["id"] for b in base}
+    ciks = sorted({b["cik"] for b in base})
+    out = []
+    for k in range(0, len(ciks), 500):
+        q = select(f.id, f.cik, f.accession_number, f.metric, f.period_class, f.period_end,
+                   f.value, f.unit, f.quality_status).where(
+            f.cik.in_(ciks[k : k + 500]), f.metric.in_(CHECKED),
+            f.value.is_not(None))  # fmt: skip
+        if not flagged:  # any status but the flag itself (ambiguous_mapping rows came back too)
+            q = q.where(f.quality_status != STATUS)
+        for r in db.execute(q):
+            b = want.get((r.cik, r.metric, r.period_end.isoformat(), float(r.value)))
+            if b is None or str(r.id) in seen or currency(r.unit) is not None:
+                continue
+            out.append({"id": str(r.id), "cik": r.cik, "accession": r.accession_number,
+                        "metric": r.metric, "period_class": r.period_class,
+                        "period_end": r.period_end.isoformat(), "value": float(r.value),
+                        "rule": b["rule"], "factor": b["factor"], "note": b["note"],
+                        "was": r.quality_status, "repeats": b["id"]})  # fmt: skip
+    return out
+
+
+def candidates(db: Session, ciks: list[str] | None = None) -> list[dict]:
+    """What apply sets unit_doubtful: each ok or partial count the rules find, and each repeat,
+    of any status, of a found or already flagged count in another filing."""
+    every = find(db, ciks, flagged=True)
+    fresh = [x for x in every if x["was"] in ("ok", "partial")]
+    return fresh + siblings(db, every)
+
+
 def apply(db: Session, ciks: list[str] | None = None, found: list[dict] | None = None) -> int:
-    """Set unit_doubtful on each found fact that is ok or partial; returns how many changed."""
+    """Set unit_doubtful on each candidate (a found count, ok or partial; a repeat, any status);
+    returns how many changed."""
     from sqlalchemy import update
 
     if found is None:
-        found = find(db, ciks)
+        found = candidates(db, ciks)
     import uuid
 
-    ids = [uuid.UUID(i) for i in sorted({f["id"] for f in found if f["was"] in ("ok", "partial")})]
+    def changes(f: dict) -> bool:
+        return f["was"] != STATUS and ("repeats" in f or f["was"] in ("ok", "partial"))
+
+    ids = [uuid.UUID(i) for i in sorted({f["id"] for f in found if changes(f)})]
     for k in range(0, len(ids), 1000):
         db.execute(update(FinancialFact).where(FinancialFact.id.in_(ids[k : k + 1000]))
                    .values(quality_status=STATUS))  # fmt: skip

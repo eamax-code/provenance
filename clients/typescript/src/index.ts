@@ -2609,6 +2609,7 @@ export interface OverviewResponse {
   history?: OverviewResponseHistory | null;
   key_figures: Array<OverviewResponseKeyFigure>;
   years: Array<OverviewResponseYear>;
+  latest_annual_not_in_feed?: OverviewResponseLatestAnnualNotInFeed | null;
   statements: OverviewResponseStatements;
   cover: OverviewResponseCover;
   filings: Array<OverviewResponseFiling>;
@@ -3031,6 +3032,13 @@ export interface OverviewResponseKeyFigureTtmInput {
   accession_number: string | null;
   source_url: string | null;
   derived: boolean | null;
+}
+
+export interface OverviewResponseLatestAnnualNotInFeed {
+  form: string;
+  period_end: string;
+  filed_at: string | null;
+  archives_url: string;
 }
 
 export interface OverviewResponseLeadership {
@@ -5227,7 +5235,7 @@ export class ProvenanceClient {
     return this.request("DELETE", `/v1/developer/api-keys/${seg(keyId)}`, undefined, undefined, "json") as Promise<ApiKeyOut>;
   }
 
-  /** Save the theme chat and the Explorer use for this key (PATCH /v1/developer/profile) */
+  /** Save the theme the Explorer uses for this key (PATCH /v1/developer/profile) */
   developerUpdateProfile(body: ProfileUpdate): Promise<ProfileOut> {
     return this.request("PATCH", `/v1/developer/profile`, undefined, body, "json") as Promise<ProfileOut>;
   }

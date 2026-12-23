@@ -64,10 +64,14 @@ change in this role", or "Not confirmed: the latest Form 4, filed <date>, no lon
 officer role". The 8-K decisions live in the `leadership_withheld` table, read on every request: seeded from the
 reviewed app/data/leadership_withheld.csv (the C1 census read data to 7 Dec 2026) and rebuilt once
 a UTC day by the poller (F-038) with the same rule on current data, reading each 8-K's item 5.02
-text from filing_sections or `leadership_8k_text`. The nightly replace is one transaction and is
-refused, keeping the old rows, when more 8-Ks lack text than at the seed or when a row would drop
-without a reason (a newer titled form, or the 8-K no longer reading as a change). A withhold also
-lapses by itself when the person files a newer Form 3/4/5 naming the role.
+text from filing_sections or `leadership_8k_text`. A company with an 8-K whose text no source holds
+keeps its rows as they were (counted and logged); every other company is rebuilt. The whole night's
+refresh is refused, every row kept, only when a row's 8-K text that existed is gone, when a row
+would drop without a reason (a newer titled form, or the 8-K no longer reading as a change), or when
+the share of new 8-Ks without text jumps (above 10%, or above twice the last 7 runs', once at least
+3 lack text). A later departure is therefore withheld after the next nightly refresh that can read
+its filing. A withhold also lapses by itself when the person files a newer Form 3/4/5 naming the
+role.
 
 `/v1/companies/{cik}/insiders`: `current` (and the default list, without `former`) is any role in
 force by the same rule, not "a filing within two years". The role flags stay as filed on the

@@ -79,7 +79,7 @@ from app.db.session import (
     session_factory,
 )
 from app.services import showcase_cache
-from app.services.usage import record_usage
+from app.services.usage import REFUSED, record_usage
 
 # DX-4 phase 4: what each tag of the API reference covers
 OPENAPI_TAGS = [
@@ -448,6 +448,15 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         if request.headers.get(MCP_CHANNEL_HEADER) == "mcp":
             route_template += " (mcp)"  # calls an agent made through the MCP server (GH #22)
         api_key_id = getattr(request.state, "api_key_id", None)
+        decision = getattr(request.state, "rate_limit", None)
+        bucket = getattr(request.state, "rate_bucket", None)
+        if bucket and decision is not None and decision.allowed and response.status_code in REFUSED:
+            try:  # F-044: a request refused after the rate check gives its slot back
+                from app.api.dependencies import rate_limiter
+
+                rate_limiter.refund(bucket)
+            except Exception:  # noqa: BLE001 - never break a response
+                logger.exception("rate refund failed")
         if api_key_id is not None:
             try:
                 length = response.headers.get("content-length")

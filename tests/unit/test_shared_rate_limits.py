@@ -33,7 +33,7 @@ def test_two_replicas_share_one_limit(engine, db, store):
     assert a.check("k2", 5, now=now).remaining == 4
     assert b.check("k1", 5, now=now + 60).allowed
     row = db.scalar(select(RateLimitCounter).where(RateLimitCounter.key == "key-minute:k1"))
-    assert row.count == 7
+    assert row.count == 5  # F-044: the two refused were not counted
 
 
 def test_memory_store_counts_per_process(engine, store):
@@ -115,3 +115,23 @@ def test_rate_limits_and_metering_never_wait_behind_request_sessions(store, monk
         dbs._dispose_control()
         main.dispose()
     assert dbs.CONTROL_POOL["pool_timeout"] <= 5  # an exhausted control pool fails fast too
+
+
+@pytest.mark.parametrize("name", ["database", "memory"])
+def test_refused_requests_are_not_counted_and_a_refund_gives_a_slot_back(engine, store, name):
+    # F-044 (QA, 23 Dec): a request over the rate adds nothing; a request refused later gives back
+    store(name)
+    lim = FixedWindowRateLimiter(60, name="f044")
+    lim.reset()
+    now = 1_800_000_010.0
+    assert [lim.check("k", 2, now=now).allowed for _ in range(5)] == [
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+    assert lim.peek("k", now=now) == 2
+    lim.refund("k", now=now)
+    assert lim.peek("k", now=now) == 1 and lim.check("k", 2, now=now).allowed
+    lim.reset()

@@ -68,8 +68,8 @@ class FixedWindowRateLimiter:
         engine = _engine()
         if engine is not None:
             try:
-                count = self._count_in_db(engine, key, window_start, current)
-                if count > limit:
+                count = self._count_in_db(engine, key, window_start, current, limit)
+                if count is None:  # F-044: a refused request is not counted
                     return RateDecision(False, limit, 0, retry_after)
                 return RateDecision(True, limit, limit - count, 0)
             except SQLAlchemyError as exc:
@@ -99,7 +99,10 @@ class FixedWindowRateLimiter:
             start, count = self._counters.get(key, (window_start, 0))
             return count if start == window_start else 0
 
-    def _count_in_db(self, engine, key: str, window_start: int, current: float) -> int:
+    def _count_in_db(self, engine, key: str, window_start: int, current: float,
+                     limit: int | None = None) -> int | None:  # fmt: skip
+        """Add this request to the window's count and return it; None, adding nothing, when the
+        count already reached the limit (F-044, QA 23 Dec: refused requests are not counted)."""
         from sqlalchemy import delete
 
         from app.db.models import RateLimitCounter
@@ -114,18 +117,45 @@ class FixedWindowRateLimiter:
         stmt = stmt.on_conflict_do_update(
             index_elements=["key", "window_start"],
             set_={"count": RateLimitCounter.count + 1},
+            where=(RateLimitCounter.count < limit) if limit is not None else None,
         ).returning(RateLimitCounter.count)
         global _checks
         _checks += 1
         with engine.begin() as conn:
-            count = conn.execute(stmt).scalar_one()
+            count = conn.execute(stmt).scalar_one_or_none()
             if _checks % CLEANUP_EVERY == 0:
                 conn.execute(
                     delete(RateLimitCounter).where(
                         RateLimitCounter.window_start < int(current) - KEEP_SECONDS
                     )
                 )
-        return int(count)
+        return None if count is None else int(count)
+
+    def refund(self, key: str, now: float | None = None) -> None:
+        """Take back one counted request in the current window (F-044: a request the API went on to
+        refuse, 403 or 429 for the quota, does not use up the rate)."""
+        current = now if now is not None else time.time()
+        window_start = int(current // self.window_seconds) * self.window_seconds
+        engine = _engine()
+        if engine is not None:
+            try:
+                from sqlalchemy import update
+
+                from app.db.models import RateLimitCounter
+
+                with engine.begin() as conn:
+                    conn.execute(update(RateLimitCounter).where(
+                        RateLimitCounter.key == f"{self.name}:{key}",
+                        RateLimitCounter.window_start == window_start,
+                        RateLimitCounter.count > 0,
+                    ).values(count=RateLimitCounter.count - 1))  # fmt: skip
+                return
+            except SQLAlchemyError as exc:
+                _warn_outage(exc)
+        with self._lock:
+            start, count = self._counters.get(key, (window_start, 0))
+            if start == window_start and count > 0:
+                self._counters[key] = (start, count - 1)
 
     def _check_memory(self, key: str, limit: int, window_start: int, retry_after: int):
         with self._lock:

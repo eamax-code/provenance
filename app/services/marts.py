@@ -24,7 +24,7 @@ from app.db.models import (
     MartFilingActivity,
     MartFinancial,
 )
-from app.services import fiscal_years, periods
+from app.services import balance_identity, fiscal_years, periods
 from app.services.intel import financial_report
 
 REGISTRATION_FORMS = ("S-1", "F-1")
@@ -147,7 +147,8 @@ def build_company_marts(db: Session, ciks: list[str] | None = None) -> int:
     ipo = _first_filing(db, IPO_PROSPECTUS_FORMS, scope)
     annual_report = _latest_filing(db, ANNUAL_REPORT_FORMS, scope)
     currency = reporting_currencies(db, ciks)
-    metrics = _annual_metrics(db, scope, currency, fiscal_years.left_out(db, ciks))
+    metrics = _annual_metrics(db, scope, currency, fiscal_years.left_out(db, ciks),
+                              balance_identity.overrides(db, ciks))  # fmt: skip
 
     rows = []
     for cik, name, ticker, exchange, sic, sic_desc in companies:
@@ -273,12 +274,13 @@ def _latest_filing(db: Session, forms, scope) -> dict[str, dict]:
 
 
 def _annual_metrics(
-    db: Session, scope, currency: dict[str, str], gone: set = frozenset()
+    db: Session, scope, currency: dict[str, str], gone: set = frozenset(), identity=None
 ) -> dict[str, dict[str, list[dict]]]:
     """Up to HISTORY_YEARS reported annual values per company and metric, newest first, one per
     period (the latest-filed observation), each with the filing it came from, in the company's
     reporting currency (D-04: a convenience translation in another currency is left out).
-    gone: (cik, period type, unit, end, metric) of figures not in a fiscal year's column (S-07b)."""
+    gone: (cik, period type, unit, end, metric) of figures not in a fiscal year's column (S-07b).
+    identity: balance_identity.overrides(), the balance identity's figures as a set (F-014)."""
     f = FinancialFact
     per_period = (
         func.row_number()
@@ -336,6 +338,9 @@ def _annual_metrics(
         .where(ranked.c.k <= 2 * HISTORY_YEARS)  # room for the periods S-07b leaves out
         .order_by(ranked.c.cik, ranked.c.metric, ranked.c.k)
     ):
+        r = (identity or {}).get((r.cik, "annual", r.unit, r.period_end, r.metric), r)
+        if r is None:
+            continue  # F-014: left blank beside a restated figure
         figure = (r.cik, r.period_type, r.unit, r.period_end, r.metric)
         if r.unit != currency.get(r.cik) or figure in gone:
             continue
@@ -448,6 +453,7 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
         )
     }
     gone = fiscal_years.left_out(db, ciks)  # S-07b: one annual period per fiscal year end
+    identity = balance_identity.overrides(db, ciks)  # F-014: the balance identity as a set
     if ciks:
         db.execute(delete(MartFinancial).where(MartFinancial.cik.in_(ciks)))
         db.execute(delete(MartCompanyPeriod).where(MartCompanyPeriod.cik.in_(ciks)))
@@ -461,6 +467,10 @@ def build_financial_marts(db: Session, ciks: list[str] | None = None, log=None) 
         execution_options={"yield_per": FINANCIAL_BATCH},
     )
     for r in result:
+        swap = identity.get((r.cik, r.period_class, r.unit, r.period_end, r.metric), r)
+        if swap is None:
+            continue  # F-014: left blank beside a restated figure
+        r = swap
         figure = (r.cik, r.period_type, r.unit, r.period_end, r.metric)
         if r.period_class == "annual" and figure in gone:
             continue
@@ -523,6 +533,24 @@ INACTIVE_NOTE = ("By default, companies with no 10-K, 10-Q, 20-F or 40-F of thei
                  "include_inactive=true lists them.")  # fmt: skip
 
 
+def newest_filing_date(db: Session) -> date | None:
+    """The newest filing date held, read once per transaction (F-042, PM 23 Dec): with no index on
+    filings.filing_date it is a scan of the table, 1.4 to 1.7 s, and an as_of screen asked for it
+    twice per request. Forgotten when the session's transaction ends, so a long-lived job session
+    reads it again after each commit or rollback."""
+    if "newest_filing_date" not in db.info:
+        if not db.info.get("newest_filing_date_listener"):
+            from sqlalchemy import event
+
+            def forget(session, transaction):
+                session.info.pop("newest_filing_date", None)
+
+            event.listen(db, "after_transaction_end", forget)
+            db.info["newest_filing_date_listener"] = True
+        db.info["newest_filing_date"] = db.scalar(select(func.max(Filing.filing_date)))
+    return db.info["newest_filing_date"]
+
+
 def periodic_status(db: Session, ciks: set[str], as_of: date | None = None) -> dict[str, bool]:
     """D-01 per company, by the same rule as periodic_only: today from mart_company, as_of from the
     filings up to that date (no look-ahead). A company without a mart row is left out."""
@@ -531,7 +559,7 @@ def periodic_status(db: Session, ciks: set[str], as_of: date | None = None) -> d
     if as_of is None:
         return dict(db.execute(select(MartCompany.cik, MartCompany.periodic_active)
                                .where(MartCompany.cik.in_(ciks))).all())  # fmt: skip
-    newest = db.scalar(select(func.max(Filing.filing_date)))
+    newest = newest_filing_date(db)
     since = min(as_of, newest or as_of) - timedelta(days=PERIODIC_DAYS)
     live = set(db.scalars(select(Filing.cik).where(
         Filing.cik.in_(ciks), Filing.form_type.in_(PERIODIC_FORMS), Filing.filing_date <= as_of,
@@ -546,7 +574,7 @@ def periodic_only(col, as_of: date | None = None, db: Session | None = None):
     does)."""
     if as_of is None:
         return col.not_in(select(MartCompany.cik).where(MartCompany.periodic_active.is_(False)))
-    newest = db.scalar(select(func.max(Filing.filing_date))) if db is not None else None
+    newest = newest_filing_date(db) if db is not None else None
     since = min(as_of, newest or as_of) - timedelta(days=PERIODIC_DAYS)
     return col.in_(select(Filing.cik).where(
         Filing.form_type.in_(PERIODIC_FORMS), Filing.filing_date <= as_of,

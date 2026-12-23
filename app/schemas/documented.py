@@ -875,6 +875,13 @@ class OverviewResponseIdentity(_Documented):
     isins: list[str]
 
 
+class OverviewResponseLatestAnnualNotInFeed(_Documented):
+    form: str = Field(description="20-F or 40-F")
+    period_end: str = Field(description="The fiscal year end the report covers (ISO date)")
+    filed_at: str | None = Field(description="The day it was filed (ISO date)")
+    archives_url: str = Field(description="The filing on sec.gov (Archives)")
+
+
 class OverviewResponse(_Documented):
     company: OverviewResponseCompany
     as_of: str | None
@@ -885,6 +892,11 @@ class OverviewResponse(_Documented):
     )
     key_figures: list[OverviewResponseKeyFigure]
     years: list[OverviewResponseYear]
+    latest_annual_not_in_feed: OverviewResponseLatestAnnualNotInFeed | None = Field(
+        None,
+        description="F-051: the latest annual report, filed but whose figures are not yet "
+        "in SEC's data feed (SEC's companyfacts has only its cover facts); null otherwise",
+    )
     statements: OverviewResponseStatements
     cover: OverviewResponseCover
     filings: list[OverviewResponseFiling]

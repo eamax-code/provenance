@@ -83,3 +83,32 @@ def test_screen_rows_say_whether_the_company_still_files(client, auth, db):
     # as of a date, by the filings up to it: OLD's 2016 10-K made it active then (no look-ahead)
     assert marts.periodic_status(db, {OLD, LIVE}, date(2016, 6, 1)) == {OLD: True, LIVE: False}
     assert marts.periodic_status(db, {OLD}) == {OLD: False}
+
+
+def test_the_newest_filing_date_is_read_once_per_transaction(db):
+    # F-042 (PM, 23 Dec): an as_of screen asked for max(filings.filing_date), a scan of the
+    # table, twice per request
+    from datetime import date
+
+    from sqlalchemy import event
+
+    from app.db.models import Company
+    from app.services import marts
+
+    seen = []
+
+    def count(conn, cursor, statement, params, context, executemany):
+        if "max(filings.filing_date)" in statement:
+            seen.append(statement)
+
+    bind = db.get_bind()
+    event.listen(bind, "before_cursor_execute", count)
+    try:
+        marts.periodic_only(Company.cik, date(2025, 6, 30), db)
+        marts.periodic_status(db, {"0000320193"}, date(2025, 6, 30))
+        assert len(seen) == 1
+        db.commit()  # a new transaction reads it again (a job's long-lived session)
+        marts.periodic_only(Company.cik, date(2025, 6, 30), db)
+        assert len(seen) == 2
+    finally:
+        event.remove(bind, "before_cursor_execute", count)

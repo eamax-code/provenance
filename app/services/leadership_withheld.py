@@ -163,8 +163,12 @@ def withheld(db, cik: str, role: str, owner_cik: str, last_titled: str) -> dict 
 
 # ---- building and the nightly refresh (F-038, PM 23 Dec) -------------------------------------
 
-BASELINE = "leadership_withheld.no_text_baseline"
-REFRESHED = "leadership_withheld.refreshed_on"
+REFRESHED = "leadership_withheld.refreshed_on"  # the UTC day the poller last ran it
+LAST_DAY = "leadership_withheld.data_through"  # the day the table's rows were last built to
+HISTORY = "leadership_withheld.no_text_history"  # the last 7 applied runs' new 8-Ks, no-text counts
+THRESHOLD = "leadership_withheld.no_text_threshold"  # {"share": 0.10, "min": 3}
+SEED_DATA_DATE = "2026-12-07"  # the reviewed CSV read the 8-Ks filed to this day (census C1)
+DEFAULT_THRESHOLD = {"share": 0.10, "min": 3}
 
 
 def text_of(db, cik: str, acc: str, docs: str | None = None) -> str | None:
@@ -209,6 +213,8 @@ def build_rows(db, today: date, docs: str | None = None,
         InsiderFiling.filing_date >= date.fromisoformat(since))  # fmt: skip
     ciks = list(db.scalars(issuers.order_by(InsiderFiling.issuer_cik)))
     rows, stats = [], {"companies": len(ciks), "slots": 0, "withheld": 0, "8-Ks": 0, "no text": 0}
+    seen: dict[str, tuple[str, bool]] = {}  # accession -> (filing date, has text), each 8-K once
+    blocked: set[str] = set()  # companies with an examined 8-K no source has the text of
     for cik in ciks:
         rif = leadership.roles_in_force(db, cik)
         display = {o["owner_cik"]: o["name"] for o in insiders.roles(db, cik)}
@@ -231,8 +237,10 @@ def build_rows(db, today: date, docs: str | None = None,
             ).order_by(Filing.filing_date, Filing.accession_number)):  # fmt: skip
                 stats["8-Ks"] += 1
                 t = text_of(db, cik, acc, docs)
+                seen[acc] = (filed.isoformat(), bool(t))
                 if not t:
                     stats["no text"] += 1
+                    blocked.add(cik)
                     continue
                 why = reason(t, rif[owner]["name_as_filed"], role, today, own)
                 if why:
@@ -243,6 +251,8 @@ def build_rows(db, today: date, docs: str | None = None,
                     stats["withheld"] += 1
                     break
     rows.sort(key=lambda r: (r["cik"], r["role"]))
+    stats["blocked"] = sorted(blocked)
+    stats["examined"] = seen
     return rows, stats
 
 
@@ -252,33 +262,69 @@ def builder_sha() -> str:
     return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]
 
 
-def replace_rows(db, rows: list[dict], now) -> None:
-    """Every row replaced in one transaction (the caller commits)."""
+def _row(r: dict, now, sha: str):
+    from app.db.models import LeadershipWithheld
+
+    return LeadershipWithheld(
+        cik=r["cik"], role=r["role"], owner_cik=r["owner_cik"], reason=r["reason"],
+        after=date.fromisoformat(r["after"]), filing_date=date.fromisoformat(r["filing_date"]),
+        accession_number=r["accession_number"], source_url=r["source_url"], built_at=now,
+        builder_sha=sha)  # fmt: skip
+
+
+def replace_rows(db, rows: list[dict], now, keep: set[str] | frozenset = frozenset()) -> None:
+    """Every company's rows replaced in one transaction (the caller commits), except the companies
+    in `keep`, whose rows stay exactly as they are."""
     from sqlalchemy import delete
 
     from app.db.models import LeadershipWithheld
 
     sha = builder_sha()
-    db.execute(delete(LeadershipWithheld))
+    stmt = delete(LeadershipWithheld)
+    if keep:
+        stmt = stmt.where(LeadershipWithheld.cik.not_in(sorted(keep)))
+    db.execute(stmt)
     for r in rows:
-        db.add(LeadershipWithheld(
-            cik=r["cik"], role=r["role"], owner_cik=r["owner_cik"], reason=r["reason"],
-            after=date.fromisoformat(r["after"]), filing_date=date.fromisoformat(r["filing_date"]),
-            accession_number=r["accession_number"], source_url=r["source_url"], built_at=now,
-            builder_sha=sha))  # fmt: skip
+        if r["cik"] not in keep:
+            db.add(_row(r, now, sha))
 
 
-def seed(db, now, baseline: int) -> int:
-    """Load the reviewed CSV into the table and record its build's no-text count as the baseline
-    the nightly refresh must not exceed."""
+def _state(db, name: str, default):
+    import json
+
     from app.db.models import JobState
 
+    row = db.get(JobState, name)
+    return json.loads(row.value) if row is not None and row.value else default
+
+
+def _set_state(db, name: str, value, now) -> None:
+    import json
+
+    from app.db.models import JobState
+
+    db.merge(JobState(name=name, value=json.dumps(value), updated_at=now))
+
+
+def seed(db, now, through: str = SEED_DATA_DATE) -> int:
+    """Load the reviewed CSV into the table; its data date starts the nightly refresh's count of
+    new 8-Ks. The threshold is left as it is (set_threshold changes it alone)."""
     rows = load()
     replace_rows(db, rows, now)
-    state = db.get(JobState, BASELINE) or JobState(name=BASELINE, value="0")
-    state.value, state.updated_at = str(baseline), now
-    db.merge(state)
+    _set_state(db, LAST_DAY, through, now)
+    _set_state(db, HISTORY, [], now)
     return len(rows)
+
+
+def set_threshold(db, now, share: float | None = None, minimum: int | None = None) -> dict:
+    """Change the refusal threshold alone, without touching the rows (QA, 23 Dec)."""
+    cur = {**DEFAULT_THRESHOLD, **_state(db, THRESHOLD, {})}
+    if share is not None:
+        cur["share"] = float(share)
+    if minimum is not None:
+        cur["min"] = int(minimum)
+    _set_state(db, THRESHOLD, cur, now)
+    return cur
 
 
 def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
@@ -305,52 +351,82 @@ def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
         name = rif.get(row.owner_cik, {}).get("name_as_filed", "")
         if t and name and reason(t, name, row.role, today, own):
             out.append(key)
-        elif not t:
-            out.append(key)  # its text is gone: never drop on missing evidence
     return out
 
 
 def refresh(db, now, today: date | None = None) -> dict:
-    """The nightly replace (F-038): the frozen builder on current data, applied only when the
-    no-text count is not above the seeded baseline and every dropped row has a reason; otherwise
-    the old rows stay and the refusal is logged for the operator alert."""
+    """The nightly refresh (F-038; QA and PM, 23 Dec), company by company:
+
+    - a company with an examined 8-K item 5.02 that no source has the text of keeps its rows
+      unchanged (counted and logged); every other company gets the builder's rows;
+    - the whole run is refused, every row kept, only when a row's 8-K text that existed is gone,
+      when a row would drop with no reason, or when the new 8-Ks (filed after the last applied
+      run's data day) lacking text are at least the threshold's minimum and their share is above
+      the threshold (10%) or above twice the share over the last 7 applied runs."""
     from sqlalchemy import select
 
-    from app.db.models import JobState, LeadershipWithheld
+    from app.db.models import LeadershipWithheld
 
     today = today or now.date()
     rows, stats = build_rows(db, today)
-    base = db.get(JobState, BASELINE)
-    baseline = int(base.value) if base else 0
+    blocked = set(stats.pop("blocked"))
+    examined = stats.pop("examined")
     old = list(db.scalars(select(LeadershipWithheld)))
-    out = {**stats, "baseline_no_text": baseline, "before": len(old), "applied": False}
-    if stats["no text"] > baseline:
-        return {**out, "refused": f"no text for {stats['no text']} 8-Ks (baseline {baseline})"}
-    drops = unexplained_drops(db, old, rows, today)
+    since = _state(db, LAST_DAY, SEED_DATA_DATE)
+    new = [has for filed, has in examined.values() if filed > since]
+    new_no_text = sum(1 for has in new if not has)
+    share = new_no_text / len(new) if new else 0.0
+    hist = _state(db, HISTORY, [])
+    h_new, h_none = sum(h["new"] for h in hist), sum(h["no_text"] for h in hist)
+    trailing = h_none / h_new if h_new else None
+    th = {**DEFAULT_THRESHOLD, **_state(db, THRESHOLD, {})}
+    out = {**stats, "before": len(old), "kept_companies": len(blocked),
+           "kept": sorted(blocked)[:50], "new_8ks": len(new), "new_no_text": new_no_text,
+           "share": round(share, 4), "trailing_share": trailing, "threshold": th,
+           "since": since, "applied": False}  # fmt: skip
+    gone = [(r.cik, r.role, r.owner_cik) for r in old
+            if text_of(db, r.cik, r.accession_number) is None]  # fmt: skip
+    if gone:
+        return {**out, "refused": f"{len(gone)} rows' 8-K text is gone",
+                "unexplained": [list(g) for g in gone[:20]]}  # fmt: skip
+    if new_no_text >= th["min"] and (
+            share > th["share"] or (trailing and share > 2 * trailing)):  # fmt: skip
+        why = (f"no text for {new_no_text} of {len(new)} new 8-Ks (share {share:.0%}; "
+               f"threshold {th['share']:.0%}, trailing {trailing})")  # fmt: skip
+        return {**out, "refused": why}
+    drops = unexplained_drops(db, [r for r in old if r.cik not in blocked], rows, today)
     if drops:
         return {**out, "refused": f"{len(drops)} rows would drop with no reason",
                 "unexplained": [list(d) for d in drops[:20]]}  # fmt: skip
-    replace_rows(db, rows, now)
-    return {**out, "applied": True, "after": len(rows)}
+    replace_rows(db, rows, now, keep=blocked)
+    _set_state(db, HISTORY, (hist + [{"day": today.isoformat(), "new": len(new),
+                                      "no_text": new_no_text}])[-7:], now)  # fmt: skip
+    _set_state(db, LAST_DAY, today.isoformat(), now)
+    after = sum(r["cik"] not in blocked for r in rows) + sum(r.cik in blocked for r in old)
+    return {**out, "applied": True, "after": after}
 
 
 def maybe_refresh(db, now) -> dict | None:
     """Once a UTC day, from the poller: refresh, commit when applied, roll back when refused (the
-    refusal logged at ERROR for the operator alert)."""
+    refusal logged at ERROR for the operator alert); companies kept for want of a text are logged
+    at WARNING."""
     import logging
 
     from app.db.models import JobState
 
+    log = logging.getLogger("app.leadership")
     state = db.get(JobState, REFRESHED)
     if state is not None and state.value == now.date().isoformat():
         return None
     out = refresh(db, now)
     if out["applied"]:
         db.commit()
+        if out["kept_companies"]:
+            log.warning("leadership_withheld refresh kept %d companies' rows: an 8-K without text "
+                        "(%s)", out["kept_companies"], ", ".join(out["kept"]))  # fmt: skip
     else:
         db.rollback()
-        logging.getLogger("app.leadership").error("leadership_withheld refresh refused: %s",
-                                                  out.get("refused"))  # fmt: skip
+        log.error("leadership_withheld refresh refused: %s", out.get("refused"))
     state = db.get(JobState, REFRESHED) or JobState(name=REFRESHED, value="")
     state.value, state.updated_at = now.date().isoformat(), now
     db.merge(state)

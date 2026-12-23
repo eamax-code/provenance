@@ -105,3 +105,41 @@ def test_a_quarters_count_is_judged_against_its_10q_cover_and_the_quarters_eps(d
     assert [(f["metric"], f["period_class"], f["rule"]) for f in flags] == [
         ("shares_diluted_weighted", "quarterly", "SQ")
     ]
+
+
+def test_a_wrong_count_repeated_in_another_filing_is_flagged_in_both(db):
+    # F-001 (QA, 23 Dec): ConocoPhillips FY2019 basic shares 1,117,260 in two filings; flagging
+    # one left the other's ok row on the site with the same wrong value
+    from sqlalchemy import select
+
+    from app.db.models import FinancialFact
+
+    later = "0000000904-25-000001"
+    flags = _setup(db, [
+        _nf("shares_diluted_weighted", 716.4, "shares", "WeightedAverageNumberOfDilutedShares"),
+        _nf("eps_diluted", 11.95, "USD/shares", "EarningsPerShareDiluted"),
+        _nf("net_income", 8_563_000_000, "USD", "NetIncomeLoss"),
+        _nf("shares_outstanding", 710_398_642, "shares", "EntityCommonStockSharesOutstanding",
+            ptype="instant"),
+    ])  # fmt: skip
+    assert len(flags) == 1
+    # the next year's filing repeats the year as a comparative, without the cover to judge it by
+    import dataclasses
+
+    again = _nf("shares_diluted_weighted", 716.4, "shares", "WeightedAverageNumberOfDilutedShares")
+    again = dataclasses.replace(
+        again,
+        accession_number=later,
+        filed_date=date(2025, 3, 1),
+        quality_status="ambiguous_mapping",
+    )  # any status (QA, 23 Dec)
+    upsert_facts(db, CIK, [again], datetime.now(UTC))
+    db.commit()
+    assert implausible.apply(db, [CIK]) == 2
+    db.commit()
+    f = FinancialFact
+    rows = db.execute(select(f.accession_number, f.quality_status).where(
+        f.cik == CIK, f.metric == "shares_diluted_weighted")).all()  # fmt: skip
+    assert sorted(rows) == [(ACC, "unit_doubtful"), (later, "unit_doubtful")]
+    # a right count of the same period in another filing is left alone
+    assert implausible.candidates(db, [CIK]) == []

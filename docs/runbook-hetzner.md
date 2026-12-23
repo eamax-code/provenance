@@ -231,7 +231,10 @@ Never copy it off the server. If it is lost, it refills from SEC.
    (`p3final-2026-12-14T2300Z`) was a rehearsal; its numbers below are examples only.
    1. **ENGINEERING, on the machine that holds the local database** (not this server), with the
       owner's go, from a checkout of the deployed commit. The code's `alembic heads` and the local
-      database's `alembic current` must print the same revision. Take it clear of the local nightly dump (the script
+      database's `alembic current` must print the same revision. **Take it only after the data
+      runs that production inherits** (PM, 23 Dec): `scripts/flag_implausible.py --record` (rules S
+      and S-Q; a `--dry-run` must then report 0 to change), and after them the last full
+      `scripts/build_marts.py` (its log's last line `rc=0`). Take it clear of the local nightly dump (the script
       refuses to start under 20 GB free, and stops itself at 03:45 local time or when free disk
       falls under 20 GB), with `DATABASE_URL` in the environment (never printed) and
       `P3_PG_CONTAINER` if the local Postgres container is not `provenance-local-pg`:
@@ -586,8 +589,10 @@ in step 8.6.
    alert came. `systemctl list-timers 'provenance-*'` shows the next runs. The scheduler also
    rebuilt the leadership withheld slots (once a UTC day; the tables came with the dump, seeded):
    `dc logs --since 24h scheduler | grep -c 'leadership_withheld refresh refused'` should print
-   `0`. A refusal keeps yesterday's rows and names its reason (more 8-Ks without text than at the
-   seed, or rows that would drop without one): send it to the developer; nothing is lost.
+   `0`. A refusal keeps yesterday's rows and names its reason (a row's 8-K text gone, a row that
+   would drop without a reason, or too many new 8-Ks without text): send it to the developer;
+   nothing is lost. A WARNING line "kept N companies' rows" is normal: those companies have an
+   8-K whose text could not be read yet, and their rows wait for it.
 
 ## Updating to a new commit
 

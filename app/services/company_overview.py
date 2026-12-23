@@ -30,6 +30,7 @@ from app.db.models import (
 )
 from app.schemas.companies import CompanyOut
 from app.services import (
+    annual_gap,
     auditors,
     documents,
     identity,
@@ -618,6 +619,11 @@ def _card_fields(db: Session, cik: str, key_figures: list[dict], years: list[dic
         }
 
 
+FIGURES_NOTE = ("Figures are as reported in the company's annual reports; each links to its filing "
+                "on sec.gov. Missing values mean no mappable figure was filed, not that there is "
+                "none.")  # fmt: skip
+
+
 def build(
     db: Session, cik: str, today: date | None = None, as_of: date | None = None
 ) -> dict | None:
@@ -635,6 +641,7 @@ def build(
         key_figures = _key_figures(mart, periods.convention(company))
         years = _years(db, cik, periods.convention(company))
     _card_fields(db, cik, key_figures, years)
+    gap = annual_gap.latest_annual_not_in_feed(db, cik, as_of)  # F-051
     trailing = ttm.compute(db, company, list(METRICS), as_of=as_of, today=today)
     for kf in key_figures:
         if kf["metric"] in trailing:
@@ -647,6 +654,7 @@ def build(
         "history": _history(mart),
         "key_figures": key_figures,
         "years": years,
+        "latest_annual_not_in_feed": gap,
         "statements": statements.build(db, company, as_of),
         "cover": cover_service.cover(db, company, as_of),
         "filings": _filings(db, cik, as_of),
@@ -668,8 +676,7 @@ def build(
         "listings": _listings(db, company),
         "identity": identity.for_company(db, cik),
         "notes": [
-            "Figures are as reported in the company's annual reports; each links to its filing "
-            "on sec.gov. Missing values mean no mappable figure was filed, not that there is none.",
+            annual_gap.NOTE if gap else FIGURES_NOTE,
             "Ratios are derived here from two reported figures of the same fiscal year and list "
             "their inputs.",
             "Events say what a filing is, from its form and declared 8-K items: information, "

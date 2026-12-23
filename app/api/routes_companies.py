@@ -395,7 +395,7 @@ def facts(
         stmt = known_by(stmt, as_of)
     rows = db.scalars(stmt).all()
     if ratio is not None:
-        return _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of)
+        return _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of, db)
 
     notes = [
         "Values are as reported by the issuer to the SEC; period_class is derived from the "
@@ -411,6 +411,12 @@ def facts(
             "One observation per metric/unit/period is returned (latest filed, preferred tag). "
             "Set include_all_observations=true to see restatements and alternate tags."
         )
+        if not form_type:
+            from app.services import balance_identity
+
+            selected, moved = _identity_sets(db, selected, [cik], cik, as_of)
+            if moved:
+                notes.append(balance_identity.NOTE)
 
     if include_derived and period in ("quarterly", "all"):
         from app.services.fact_normalizer import NormalizedFact
@@ -551,6 +557,36 @@ def _select_latest(rows: list[FinancialFact]) -> list[FactOut]:
     return out
 
 
+def _identity_sets(db: Session, chosen: list[FactOut], ciks: list[str], own: str,
+                   as_of: date | None) -> tuple[list[FactOut], bool]:  # fmt: skip
+    """F-014: total assets, total liabilities and equity as app.services.balance_identity
+    chooses them, the same on every surface. Returns the figures and whether any changed."""
+    from app.services import balance_identity as bi
+
+    if not any(f.metric in bi.IDENTITY and f.period_class in bi.CLASSES and not f.derived
+               for f in chosen):  # fmt: skip
+        return chosen, False
+    picked = bi.picks(db, ciks, own, as_of)
+    out, changed = [], False
+    for f in chosen:
+        group = picked.get((f.period_class, f.unit, f.period_end), {})
+        if f.derived or f.metric not in bi.IDENTITY or f.metric not in group:
+            out.append(f)
+            continue
+        p = group[f.metric]
+        if p is None:
+            changed = True  # left blank: no filing restated it beside a restated figure
+        elif p.cik != f.cik:
+            out.append(f)  # K-05d: a section-period is one registrant's figures
+        elif (p.accession_number, p.value, p.source_tag) == (f.accession_number, f.value,
+                                                             f.source_tag):  # fmt: skip
+            out.append(f)
+        else:
+            out.append(_to_fact_out(p, f.revision_count, True))
+            changed = True
+    return out, changed
+
+
 def _row_to_normalized(r: FinancialFact):
     from app.services.fact_normalizer import NormalizedFact
 
@@ -577,10 +613,14 @@ def _row_to_normalized(r: FinancialFact):
     )
 
 
-def _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of) -> FactList:
+def _derived_page(
+    cik, company, metric, ratio, rows, limit, offset, as_of, db: Session | None = None
+) -> FactList:
     """A derived figure (D-03) per period from the latest preferred observations of its inputs."""
     base = _select_latest([r for r in rows if r.quality_status in ("ok", "partial")
                            and r.form_type not in PROXY_FORMS])  # F-011  # fmt: skip
+    if db is not None:
+        base, _ = _identity_sets(db, base, [cik], cik, as_of)  # F-014: ratios follow the set
     nums = [f for f in base if f.metric == ratio.numerator]
     dens = [f for f in base if f.metric == ratio.denominator]
     out = []
@@ -733,7 +773,7 @@ def statement(
     rows, dropped = statements_service.own_section_periods(
         db.scalars(stmt).all(), cik,
         lambda r: periods_service.label(r.period_end, period, conv))  # fmt: skip
-    chosen = _select_latest(rows)
+    chosen, identity_moved = _identity_sets(db, _select_latest(rows), ciks, cik, as_of)  # F-014
     if include_derived and period == "quarterly":
         base = select(FinancialFact).where(
             FinancialFact.cik.in_(ciks), FinancialFact.derived.is_(False),
@@ -884,7 +924,8 @@ def statement(
             recon[(x["accession_number"], eps_reconcile.PAIRS[x["metric"]], x["period_end"])] = n
         from app.services import implausible  # F-001: share counts 1,000 times below the cover
 
-        for x in implausible.find(db, flagged_ciks, flagged=True):
+        found = implausible.find(db, flagged_ciks, flagged=True)
+        for x in found + implausible.siblings(db, found, flagged=True):
             recon[(x["accession"], x["metric"], date.fromisoformat(x["period_end"]))] = \
                 implausible.NOTE  # fmt: skip
         for x in eps_reconcile.find_off(db, flagged_ciks):
@@ -978,6 +1019,10 @@ def statement(
     notes = ["Values are as reported in each filing, in the company's reporting currency; "
              "nothing is converted. Derived rows and quarters say derived and list their "
              "inputs."]  # fmt: skip
+    if identity_moved:
+        from app.services import balance_identity
+
+        notes.append(balance_identity.NOTE)
 
     reviewed = statements_service.reviewed_splits()
     labels = [c.key for c in columns]

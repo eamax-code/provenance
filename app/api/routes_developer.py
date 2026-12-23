@@ -114,7 +114,7 @@ def get_profile(key: ApiKey = Depends(require_api_key)):
     "/profile",
     response_model=ProfileOut,
     responses=_ERRORS,
-    summary="Save the theme chat and the Explorer use for this key",
+    summary="Save the theme the Explorer uses for this key",
 )
 def update_profile(
     body: ProfileUpdate, db: Session = Depends(db_session), key: ApiKey = Depends(require_api_key)

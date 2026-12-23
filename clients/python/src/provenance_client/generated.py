@@ -2551,6 +2551,7 @@ class OverviewResponse(TypedDict, total=False):
     history: OverviewResponseHistory | None
     key_figures: list[OverviewResponseKeyFigure]
     years: list[OverviewResponseYear]
+    latest_annual_not_in_feed: OverviewResponseLatestAnnualNotInFeed | None
     statements: OverviewResponseStatements
     cover: OverviewResponseCover
     filings: list[OverviewResponseFiling]
@@ -2965,6 +2966,13 @@ class OverviewResponseKeyFigureTtmInput(TypedDict, total=False):
     accession_number: str | None
     source_url: str | None
     derived: bool | None
+
+
+class OverviewResponseLatestAnnualNotInFeed(TypedDict, total=False):
+    form: str
+    period_end: str
+    filed_at: str | None
+    archives_url: str
 
 
 class OverviewResponseLeadership(TypedDict, total=False):
@@ -5431,7 +5439,7 @@ class Operations:
         return self._call("DELETE", f"/v1/developer/api-keys/{_seg(key_id)}", {})
 
     def developer_update_profile(self, *, body: ProfileUpdate) -> ProfileOut:
-        """Save the theme chat and the Explorer use for this key
+        """Save the theme the Explorer uses for this key
 
         PATCH /v1/developer/profile"""
         return self._call("PATCH", "/v1/developer/profile", {}, body)

@@ -67,3 +67,34 @@ def test_the_usage_page_shows_the_owners_month(client, db, settings, monkeypatch
         client.get("/v1/companies/search?q=x", headers=a)
     used = client.get(path, headers=b).json()["plan"]["monthly_requests_used"]
     assert used >= 3  # a's three requests count on b's page too
+
+
+def test_refused_requests_do_not_use_up_the_quota(client, db, settings, monkeypatch):
+    # F-044 (QA, 23 Dec): 12 refused calls on a spent key made the same owner's next key refused
+    _limits(monkeypatch, quota=2)
+    _, a = _key(db, settings)
+    _, b = _key(db, settings)
+    assert [client.get("/v1/companies/search?q=x", headers=a).status_code for _ in range(2)] == \
+        [200, 200]  # fmt: skip
+    for _ in range(12):
+        assert client.get("/v1/companies/search?q=x", headers=a).status_code == 429
+    _limits(monkeypatch, quota=3)  # one more request in the plan: only the two served count
+    assert client.get("/v1/companies/search?q=x", headers=b).status_code == 200
+    assert client.get("/v1/companies/search?q=x", headers=b).status_code == 429
+
+
+def test_refused_requests_do_not_use_up_the_rate(client, db, settings, monkeypatch):
+    import types
+
+    from app.core import rate_limits
+
+    monkeypatch.setattr(rate_limits, "time", types.SimpleNamespace(time=lambda: 1_800_000_010.0))
+    _limits(monkeypatch, rate=4, quota=1)
+    _, a = _key(db, settings)
+    assert client.get("/v1/companies/search?q=x", headers=a).status_code == 200
+    for _ in range(3):  # refused for the quota: their rate slots are given back
+        assert client.get("/v1/companies/search?q=x", headers=a).json()["error"]["code"] == \
+            "quota_exceeded"  # fmt: skip
+    _limits(monkeypatch, rate=4, quota=100)
+    codes = [client.get("/v1/companies/search?q=x", headers=a).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]  # 1 + 3 served in the minute; the rate is 4

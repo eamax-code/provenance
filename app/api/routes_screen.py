@@ -16,7 +16,7 @@ from app.core.errors import APIError
 from app.db.models import Company, FinancialFact, MartFinancial
 from app.schemas.common import ErrorEnvelope, PageMeta
 from app.schemas.public import LatestRevenueCard
-from app.services import ratios
+from app.services import balance_identity, ratios
 from app.services.fact_normalizer import MAPPING_VERSION, SUPPORTED_METRICS, default_unit
 from app.services.intel import ANNUAL_FORMS
 from app.services.notes import detail, dev
@@ -449,7 +449,7 @@ def _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, o
     first_month, last_month = (1, 12) if quarter is None else (3 * quarter - 2, 3 * quarter)
     start, stop = date(year, first_month, 1), _month_after(year, last_month)
     if ratio is not None and as_of is None and _marts_ready(db):
-        return _screen_derived_mart(  # F-042: one chosen figure per period, as the marts hold
+        return _screen_derived_mart(  # F-042: the marts hold F-014's chosen figures
             db, metric, ratio, year, period, quarter, unit, order, limit, offset, start, stop,
             only,
         )  # fmt: skip
@@ -482,7 +482,7 @@ def _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, o
         stmt = stmt.where(only(FinancialFact.cik))
     if as_of:
         stmt = known_by(stmt, as_of)
-    rows = db.scalars(stmt).all()
+    rows = balance_identity.narrow_latest(db, db.scalars(stmt).all(), as_of)  # F-014, F-042
     # Per company: the latest period ending in the year, then the latest-filed observation.
     best: dict[str, FinancialFact] = {}
     for f in rows:
@@ -538,7 +538,7 @@ def _best(rows: list[FinancialFact]) -> dict[str, FinancialFact]:
 def _screen_derived_mart(db, metric, ratio, year, period, quarter, unit, order, limit, offset,
                          start, stop, only=None):  # fmt: skip
     """F-042: a derived figure across companies from mart_financials (one chosen figure per
-    company, metric and period, as the marts' rebuild picked it):
+    company, metric and period, F-014's balance identity included once the marts are rebuilt):
     each company's latest numerator period in the window, paired in SQL with the denominator of
     the same period (per share: of the same filing), computed and ranked here, and only the page
     shown read in full. Pairing and arithmetic are _screen_derived's."""
@@ -647,12 +647,12 @@ def _screen_derived(
         num_stmt, den_stmt = known_by(num_stmt, as_of), known_by(den_stmt, as_of)
     if only:
         num_stmt = num_stmt.where(only(FinancialFact.cik))
-    best = _best(db.scalars(num_stmt).all())
+    best = _best(balance_identity.narrow_latest(db, db.scalars(num_stmt).all(), as_of))
     if not best:
         return _result(metric, year, period, quarter, ratios.unit_of(ratio, unit), as_of, [],
                        limit, offset, 0)  # fmt: skip
     # F-042: only the denominators that can pair with each company's chosen numerator (its
-    # period, or per share its filing), read in chunks
+    # period, or per share its filing), read in chunks, then narrowed to F-014's set
     want = {(n.cik, n.accession_number if ratio.kind == "per_share" else n.period_end)
             for n in best.values()}  # fmt: skip
     ciks, dens = list(best), []
@@ -663,6 +663,7 @@ def _screen_derived(
                 {best[c].accession_number for c in ciks[i : i + 500]}))  # fmt: skip
         dens += [x for x in db.scalars(q) if (x.cik, x.accession_number
                  if ratio.kind == "per_share" else x.period_end) in want]  # fmt: skip
+    dens = balance_identity.narrow(db, dens, as_of)  # F-014: the same set as /facts
     paired, by_cik = [], {}
     for x in dens:
         by_cik.setdefault(x.cik, []).append(x)

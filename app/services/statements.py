@@ -2,7 +2,9 @@
 
 One cell per metric and fiscal year: the figure reported in the annual report for that year (an
 annual report over a proxy's repeat of it), the latest filed, and with `as_of` only what had
-been filed by that date. Ratios are derived here from the cells and list their inputs.
+been filed by that date. Ratios are derived here from the cells and list their inputs. Total
+assets, total liabilities and equity at one period end are a set that holds together (F-014,
+app/services/balance_identity.py), not each figure's own latest filing.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Company, FinancialFact
-from app.services import periods, ratios, successions
+from app.services import balance_identity, periods, ratios, successions
 from app.services.fact_normalizer import CONCEPT_MAP, currency_from_unit, default_unit
 from app.services.intel import ANNUAL_FORMS, financial_report
 from app.services.point_in_time import known_by
@@ -93,9 +95,11 @@ def annual_cells(
     registrant's figures continue with its predecessors' (K-05), each fact under its own CIK."""
     wanted = metrics or tuple(m for m, s in CONCEPT_MAP.items() if s["statement"] != "cover")
     ciks = [company.cik] + [p.predecessor_cik for p in successions.predecessors(db, company.cik)]
+    # F-014: the balance identity's figures are chosen with net income and each other
+    context = balance_identity.FETCH if set(wanted) & set(balance_identity.IDENTITY) else ()
     stmt = select(FinancialFact).where(
         FinancialFact.cik.in_(ciks),
-        FinancialFact.metric.in_(wanted),
+        FinancialFact.metric.in_(set(wanted) | set(context)),
         FinancialFact.period_class == "annual",
         FinancialFact.derived.is_(False),
         FinancialFact.quality_status.in_(["ok", "partial"]),
@@ -110,7 +114,13 @@ def annual_cells(
         rows, company.cik, lambda r: periods.label(r.period_end, "annual", conv)
     )
     if gaps is not None:
-        gaps.update(dropped)
+        for k, v in dropped.items():
+            if mine := {(m, c) for m, c in v if m in wanted}:
+                gaps[k] = mine
+    chosen = (balance_identity.choose(rows, company.cik,
+                                      elsewhere=balance_identity.db_elsewhere(db, as_of))
+              if context else {})  # fmt: skip
+    rows = [r for r in rows if r.metric in wanted]
     # one unit per metric: the one with the most fiscal years (the reporting currency; IFRS
     # filers add a USD convenience translation for the latest year only), USD on a tie
     units: dict[str, str] = {}
@@ -129,6 +139,13 @@ def annual_cells(
         cur = best.setdefault(r.metric, {}).get(r.period_end)
         if cur is None or _pref(r, company.cik) > _pref(cur, company.cik):
             best[r.metric][r.period_end] = r
+    for (_, unit, end), picked in chosen.items():  # F-014: one choice for every surface
+        for m, f in picked.items():
+            if m in wanted and units.get(m) == unit:
+                if f is None:
+                    best.get(m, {}).pop(end, None)
+                else:
+                    best.setdefault(m, {})[end] = f
     by_label: dict[str, dict[str, FinancialFact]] = {}
     ends: dict[str, date] = {}
     for m, per_end in best.items():

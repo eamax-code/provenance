@@ -37,6 +37,11 @@ def record_usage(
     db.commit()
 
 
+# F-044 (QA, 23 Dec): requests the API refused (no access, plan feature not included, over the rate
+# or the quota) are recorded for the usage page's error counts but never count toward the quota
+REFUSED = (401, 403, 429)
+
+
 def month_start(now: datetime | None = None) -> datetime:
     now = now or datetime.now(UTC)
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -46,7 +51,9 @@ def requests_this_month(db: Session, api_key_id: uuid.UUID, now: datetime | None
     return int(
         db.scalar(
             select(func.coalesce(func.sum(ApiUsage.units), 0)).where(
-                ApiUsage.api_key_id == api_key_id, ApiUsage.occurred_at >= month_start(now)
+                ApiUsage.api_key_id == api_key_id,
+                ApiUsage.occurred_at >= month_start(now),
+                ApiUsage.http_status.not_in(REFUSED),
             )
         )
         or 0
@@ -73,7 +80,9 @@ def owner_requests_this_month(
     return int(
         db.scalar(
             select(func.coalesce(func.sum(ApiUsage.units), 0)).where(
-                ApiUsage.api_key_id.in_(ids), ApiUsage.occurred_at >= month_start(now)
+                ApiUsage.api_key_id.in_(ids),
+                ApiUsage.occurred_at >= month_start(now),
+                ApiUsage.http_status.not_in(REFUSED),
             )
         )
         or 0

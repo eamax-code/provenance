@@ -92,7 +92,13 @@ launch records, not in the repository.
        (public and keyed) and fund holders: `________`. If one is over by less than 10%, re-run the
        mix once; if it's still over, or over by 10% or more, it's a finding and DNS waits (PM, 18
        Dec). The other endpoints noted: `________`. The seed and the drawn companies noted
-       (`--seed` repeats the run): `________` (runbook 6.4).
+       (`--seed` repeats the run): `________` (runbook 6.4). Before the load test, on a server
+       idle for at least 2 minutes, time two cold reads once each (F-048, F-049; 23 Dec: 9.5 s and
+       5.9 s cold on the developer's laptop under load, 0.2 to 0.4 s warm):
+       `curl -s -o /dev/null -w '%{time_total}\n' https://<domain>/v1/public/ipos/pipeline`:
+       `________`, and the nonprofit search for "american national red cross society of america"
+       on /nonprofits/: `________`. Over 3 s on either is not a DNS blocker; it makes the TODO's
+       background cache refresher (F-049) or search fix (F-048) a priority after deploy.
 6. [ ] The temporary load-test key revoked, and its file deleted (runbook 6.4).
 7. [ ] A sign-in email sent to the owner's address arrived, not in spam (runbook 6.5).
 8. [ ] Full UI audit through the tunnel at production's per-minute limits (`--rpm`), the demo

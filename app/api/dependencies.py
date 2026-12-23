@@ -50,10 +50,11 @@ def require_api_key(
 
     limits = plan_limits(key.plan, settings)
     # F-032: one bucket per owner, so a second key does not double the plan's rate
-    decision = rate_limiter.check(owner_bucket(key.owner_email, key.id),
-                                  limits["rate_limit_per_minute"])  # fmt: skip
+    bucket = owner_bucket(key.owner_email, key.id)
+    decision = rate_limiter.check(bucket, limits["rate_limit_per_minute"])
     request.state.api_key_id = key.id
     request.state.rate_limit = decision
+    request.state.rate_bucket = bucket  # F-044: refunded when the request is refused later
     if not decision.allowed:
         raise APIError(
             429,
