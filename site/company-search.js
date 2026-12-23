@@ -9,7 +9,9 @@
     (kids || []).forEach(function (c) { if (c != null) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return n;
   };
-  var get = function (q, scope) { return fetch('/v1/public/companies/search?view=compact&scope=' + scope + '&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : { data: [] }; }); };
+  var get = function (q, scope) { return fetch('/v1/public/companies/search?view=compact&scope=' + scope + '&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) { var e = new Error('search ' + r.status); e.status = r.status; throw e; } return r.json(); }); };
+  // a failed search is said, never shown as "no match" (QA sweep, 23 Dec: a 5xx read as an empty answer)
+  var failed = function (e) { return 'Search could not load right now' + (e && e.status === 429 ? '; try again in a minute.' : '.'); };
   document.querySelectorAll('form[data-company-search]').forEach(function (form) {
     var input = form.querySelector('input'), list = form.parentNode.querySelector('[data-results]'), timer = null, seq = 0, first = null;
     if (!input || !list) return;
@@ -41,7 +43,7 @@
       var q = input.value.trim(), mine = ++seq;
       if (q.length < 2) { list.replaceChildren(); first = null; return; }
       get(q, 'all').then(function (d) { if (mine === seq) render(d.data || [], q); })
-        .catch(function () { if (mine === seq) list.replaceChildren(el('li', { class: 'cs-empty', text: 'Search is unavailable right now.' })); });
+        .catch(function (e) { if (mine === seq) list.replaceChildren(el('li', { class: 'cs-empty', text: failed(e) })); });
     };
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 220); });
     form.addEventListener('submit', function (e) { e.preventDefault(); if (first) location.href = first; else search(); });
@@ -57,12 +59,13 @@
       timer = setTimeout(function () {
         get(q, 'us').then(function (d) {
           if (mine !== seq) return;
+          if (!(d.data || []).length) { list.replaceChildren(el('li', { class: 'cs-empty', text: 'No company matches.' })); return; }
           list.replaceChildren.apply(list, (d.data || []).slice(0, 6).map(function (r) {
             var b = el('button', { type: 'button', class: 'cs-pick' }, [el('b', { text: r.name }), el('span', { class: 'cs-meta', text: ' ' + [r.ticker, 'CIK ' + parseInt(r.cik, 10)].filter(Boolean).join(' · ') })]);
             b.addEventListener('click', function () { pick(r); });
             return el('li', {}, [b]);
           }));
-        }).catch(function () {});
+        }).catch(function (e) { if (mine === seq) list.replaceChildren(el('li', { class: 'cs-empty', text: failed(e) })); });
       }, 220);
     });
   });

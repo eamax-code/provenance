@@ -139,4 +139,4 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 #scr-mode { margin-bottom: 10px; }
 #scr-mode { justify-self: start; }
 .ask { font-size: .75rem; white-space: nowrap; }
-main.app { min-height: calc(100svh - var(--bar-h, 68px)); }
+main.app { min-height: calc(100svh - var(--bar-h, 68px)); align-content: start; }

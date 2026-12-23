@@ -173,6 +173,30 @@
     return b;
   };
   /* #figure=revenue opens the view on load, so it can be shared. */
+  // a lazy section's 429, server error or lost answer, said under its heading (Key statistics, Earnings, Shares and
+  // splits); 403 (the demo key's showcase wall), 404 and no rows leave it hidden, as before (QA sweep, 23 Dec)
+  P.down = function (host, id, title, r) {
+    var s = r ? r.status : 0;
+    if (s && s !== 429 && s < 500) return false;
+    host.hidden = false;
+    host.replaceChildren(P.el('h2', { id: id, text: title }), P.el('p', { class: 'muted', text: title + ' could not load right now. ' + (s === 429 ? 'Try again in a minute.' : 'Reload the page to try again.') }));
+    return true;
+  };
+  // the statement and segment tab rows (here and in the Explorer's Segments, which loads this file): arrow keys move
+  // along the row, Home and End to its ends, and the newly selected tab takes the focus as the row redraws (QA F-073)
+  if (!window.__prvTabRows) {
+    window.__prvTabRows = true;
+    document.addEventListener('keydown', function (e) {
+      var t = e.target, row = t && t.closest && t.closest('#fin-tabs, #seg-kinds');
+      if (!row || t.getAttribute('role') !== 'tab') return;
+      var list = [].slice.call(row.querySelectorAll('[role="tab"]')), i = list.indexOf(t), j = -1;
+      if (e.key === 'ArrowRight') j = (i + 1) % list.length; else if (e.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length;
+      else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = list.length - 1;
+      if (j < 0) return;
+      e.preventDefault(); list[j].click();
+      var sel = document.querySelector('#' + row.id + ' [aria-selected="true"]'); if (sel) sel.focus();
+    });
+  }
   P.openFromHash = function (d) {
     var m = (location.hash.match(/^#figure=([a-z_]+)$/) || [])[1];
     if (m && P.LABELS[m] && rowsFor(d, m).length) P.openFigure(d, m);

@@ -30,7 +30,8 @@
 // Per page: selfOnly (no request to another origin), reqMust / reqNot (request URLs that must / must not appear, as
 // regexes), gzBudget {match, max} (every same-origin file the view requested whose path matches, gzipped at level 9 as
 // test_page_budgets.py does, summed; over max fails, and the list is printed), dpr (the device pixel ratio emulated) and
-// cpuThrottle (Chrome's CPU slowdown factor, for a phone that cannot keep up).
+// cpuThrottle (Chrome's CPU slowdown factor, for a phone that cannot keep up). cut: the page's HTML served only up to
+// the end of that text, as a slow network delivers it part way; only the view's own expectations are checked.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -383,6 +384,19 @@ async function view(page, theme, width) {
         if (sl) { sl.hit = true; setTimeout(go, sl.ms); } else go();
       } });
     }
+    if (page.cut) {
+      // the document cut where the text ends (QA F-050: the Explorer with its HTML up to the opening tag of #explore)
+      if (page.stubs) res0.push('cut and stubs cannot be combined');
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }, sessionId);
+      listeners.push({ session: sessionId, method: 'Fetch.requestPaused', fn: async (ev) => {
+        try {
+          const got = await send('Fetch.getResponseBody', { requestId: ev.requestId }, sessionId);
+          const html = got.base64Encoded ? Buffer.from(got.body, 'base64').toString() : got.body, at = html.indexOf(page.cut);
+          if (at < 0) { res0.push('cut: text not in the page: ' + page.cut); send('Fetch.continueRequest', { requestId: ev.requestId }, sessionId).catch(() => {}); return; }
+          send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: ev.responseStatusCode, responseHeaders: ev.responseHeaders, body: Buffer.from(html.slice(0, at + page.cut.length)).toString('base64') }, sessionId);
+        } catch { send('Fetch.continueRequest', { requestId: ev.requestId }, sessionId).catch(() => {}); }
+      } });
+    }
     if (page.stubs) {
       // a stub either replaces a response (body) or adds fields to the real one (merge, at the response stage)
       await send('Fetch.enable', { patterns: [{ urlPattern: '*/v1/*', requestStage: 'Request' }, { urlPattern: '*/v1/*', requestStage: 'Response' }, { urlPattern: '*/openapi.json*', requestStage: 'Request' }, { urlPattern: '*/openapi.json*', requestStage: 'Response' }, { urlPattern: '*/plans.json*', requestStage: 'Request' }, { urlPattern: '*/plans.json*', requestStage: 'Response' }] }, sessionId);
@@ -443,7 +457,8 @@ async function view(page, theme, width) {
       const why = ok && ok.result ? ok.result.value : 'could not be read';
       if (why) res0.push(`reveal: ${page.reveal} did not load (${why})`);
     }
-    const r = await send('Runtime.evaluate', { expression: `(${audit})()`, returnByValue: true }, sessionId);
+    // a cut page is half a page by design: the page-wide rules (one main, the footer, headings) are not asked of it
+    const r = page.cut ? { result: { value: { fail: [], warn: [] } } } : await send('Runtime.evaluate', { expression: `(${audit})()`, returnByValue: true }, sessionId);
     const res = r.result?.value || { fail: ['audit crashed: ' + (r.exceptionDetails?.exception?.description || '?')], warn: [] };
     res.fail.unshift(...res0);
     const want = page.status || 200;
@@ -546,8 +561,9 @@ async function view(page, theme, width) {
       // press: {focus, key}: focus that element and press a real key (keyboard access, which a scripted click cannot prove)
       if (ex.press) {
         await send('Runtime.evaluate', { expression: `(document.querySelector(${JSON.stringify(ex.press.focus)})||{focus(){}}).focus()` }, sessionId);
-        const k = ex.press.key || 'Enter', code = k === 'Enter' ? 13 : k === ' ' ? 32 : 0;
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: code, text: k === 'Enter' ? '\r' : k }, sessionId);
+        // a named key (arrows, Home, End, Escape, Tab) is sent without text (QA F-073: tab rows by keyboard)
+        const k = ex.press.key || 'Enter', code = { Enter: 13, ' ': 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, Escape: 27, Tab: 9 }[k] || 0;
+        await send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: code }, k === 'Enter' ? { text: '\r' } : k.length === 1 ? { text: k } : {}), sessionId);
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: code }, sessionId);
       }
       for (let t = 0; t < 20 && !okEx; t++) {

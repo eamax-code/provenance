@@ -762,7 +762,9 @@ table.pr-table { min-width: 900px; }
 .ws-ds-pop p { margin: 0; }
 /* the Explorer fills the screen from the first paint, so the footer starts below the fold and cannot jump when the
    company or the landing draws (QA F-050, 22 Dec: a 0.194 layout shift once at 1440) */
-main.app { min-height: calc(100svh - var(--bar-h, 68px)); }
+/* its rows start at the top: while only the HTML up to #explore has arrived, the grid stretched the toolbar to fill the
+   height (58 to 395 px) and it snapped back as the rest came in (QA F-050 reopened, 23 Dec: 0.225 once in 19 loads) */
+main.app { min-height: calc(100svh - var(--bar-h, 68px)); align-content: start; }
 
 /* the trading plans and Form 144 tables, now under Ownership, wrap their cells as they did on People (the Ownership
    pane keeps its own tables on one line) */

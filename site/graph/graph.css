@@ -14,6 +14,9 @@
 .gx-opts { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--shadow-lg); max-height: 320px; overflow: auto; }
 .gx-opts li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 0 8px; border-radius: 3px; cursor: pointer; }
 .gx-opts li[aria-selected="true"], .gx-opts li:hover { background: var(--surface-2); }
+/* the one-line state (searching, no match, failed) has no icon column: a plain line, never a word per row (QA F-075) */
+.gx-opts .gx-none { display: block; padding-block: 8px; color: var(--soft); cursor: default; }
+.gx-opts .gx-none:hover { background: none; }
 .gx-ctl { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; }
 .gx-depth { display: flex; gap: 10px; align-items: center; border: 0; margin: 0; padding: 0; }
 .gx-depth label, .gx-kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }

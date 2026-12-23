@@ -545,16 +545,19 @@ function combo(input, listId, pick) {
   const close = () => { box.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); act = -1; };
   const paint = () => { box.replaceChildren(...items.map((it, i) => el('li', { id: listId + '-' + i, role: 'option', 'aria-selected': String(i === act), on: { mousedown: (e) => { e.preventDefault(); choose(i); } } }, [shapeSvg((KINDS[it.kind] || KINDS.org).shape, 12, 'currentColor'), el('span', { text: it.label }), el('span', { class: 'gx-sub', text: (KINDS[it.kind] || {}).name || it.kind })]))); box.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length)); if (act > -1) input.setAttribute('aria-activedescendant', listId + '-' + act); };
   const choose = (i) => { const it = items[i]; if (!it) return; input.value = it.label; close(); pick(it); };
+  // one disabled line in place of the options: searching, no match, or why the search failed (QA F-072, F-074)
+  const say = (text) => { items = []; act = -1; input.removeAttribute('aria-activedescendant'); box.replaceChildren(el('li', { class: 'gx-none', role: 'option', 'aria-disabled': 'true', text })); box.hidden = false; input.setAttribute('aria-expanded', 'true'); };
   input.addEventListener('input', () => {
     clearTimeout(t); const q = input.value.trim(); if (q.length < 2) { items = []; paint(); return; }
+    say('Searching…');
     t = setTimeout(async () => {
       const m = ++my;
       // the public search takes no limit (a limit answered 422 and the box stayed empty: QA F-072): the first 8 here
       const r = key() ? await api('/v1/graph/nodes?limit=8&q=' + encodeURIComponent(q)) : await api('/v1/public/companies/search?view=compact&q=' + encodeURIComponent(q));
       if (m !== my) return;
-      if (!r.ok) { items = []; act = -1; box.replaceChildren(el('li', { class: 'gx-none', role: 'option', 'aria-disabled': 'true', text: r.status === 429 ? 'Too many searches just now; try again in a minute' : 'Search is unavailable right now' })); box.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
+      if (!r.ok) { say(r.status === 429 ? 'Search could not load right now; try again in a minute' : 'Search could not load right now'); return; }
       items = key() ? r.b.data || [] : (r.b.data || []).filter((c) => c.cik).slice(0, 8).map((c) => ({ id: 'company:' + String(c.cik).padStart(10, '0'), kind: 'company', label: c.display_name || c.name || c.legal_name }));
-      act = -1; paint();
+      act = -1; if (items.length) paint(); else say('No matches');
     }, 180);
   });
   input.addEventListener('keydown', (e) => {

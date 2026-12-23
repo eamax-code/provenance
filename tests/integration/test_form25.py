@@ -137,7 +137,10 @@ class FakeClient:
         return SimpleNamespace(data=self.docs[url])
 
 
-def test_load_stores_the_issuer_and_the_classes_once(db):
+def test_load_stores_the_issuer_and_the_classes_once(db, monkeypatch):
+    # machine-independent (23 Dec: a gate on a laptop under 10 GB free stored 0): the low-disk stop
+    # has its own test below
+    monkeypatch.setattr(form25, "low_disk", lambda path=".": False)
     acc = "0001354457-26-001146"
     for cik, name in (("0001354457", "Nasdaq Stock Market LLC"), ("0001844862", "Solid Power"),
                       ("0000999999", "Old Paper Co")):  # fmt: skip

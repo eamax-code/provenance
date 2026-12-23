@@ -88,7 +88,7 @@
     t.appendChild(tb);
     var pc = Object.keys(predCiks);
     box.replaceChildren(t);
-    if (tab === 'income') { var dh = el('section', { class: 'dv', 'aria-label': 'Dividends' }); box.appendChild(dh); dv().then(function (D) { return D.load(P.cik, { asOf: d.as_of }).then(function (r) { if (!dh.isConnected) return; D.block(dh, r, { cols: idx.map(function (i) { return st.fiscal_years[i]; }), basis: 'as_reported', period: 'annual', newestFirst: narrow.matches }); anchor(dh); }); }).catch(function () {}); }
+    if (tab === 'income') { var dh = el('section', { class: 'dv', 'aria-label': 'Dividends' }); box.appendChild(dh); dv().then(function (D) { return D.load(P.cik, { asOf: d.as_of }).then(function (r) { if (!dh.isConnected) return; D.block(dh, r, { cols: idx.map(function (i) { return st.fiscal_years[i]; }), basis: 'as_reported', period: 'annual', newestFirst: narrow.matches }); anchor(dh); }); }).catch(function () { if (dh.isConnected && P.lost) P.lost(dh); }); }
     // K-05d: a year the successor reports keeps its own figures only; a figure it left out is blank, and the note says
     // where the predecessor's as-filed figure is (the API's words, its name linking its page)
     var gaps = sec.gap_notes || [];

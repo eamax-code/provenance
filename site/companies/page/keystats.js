@@ -12,6 +12,7 @@
     return n;
   }
   var key = function () { try { return localStorage.getItem('prv_api_key') || 'demo'; } catch (e) { return 'demo'; } };
+  var down = function (host, id, title, r) { return window.CompanyPage.down(host, id, title, r); };
   var GROUPS = [
     ['Income', ['revenue', 'gross_profit', 'operating_income', 'net_income', 'eps_diluted']],
     ['Margins and returns', ['gross_margin', 'operating_margin', 'net_margin', 'return_on_assets', 'return_on_equity', 'debt_to_equity', 'current_ratio', 'book_value_per_share']],
@@ -45,8 +46,9 @@
   function mount(host, cik, o) {
     o = o || {};
     var url = '/v1/companies/' + parseInt(cik, 10) + '/overview?view=compact' + (o.asOf ? '&as_of=' + o.asOf : '');
-    return fetch(url, { headers: { Accept: 'application/json', 'X-API-Key': key() } }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); }).then(function (r) {
+    return fetch(url, { headers: { Accept: 'application/json', 'X-API-Key': key() } }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); }).then(function (r) {
       var b = r.b || {}, rows = b.rows || [], by = {};
+      if (!r.ok && down(host, 't-ks', 'Key statistics', r)) return;
       if (!r.ok || !rows.length) { host.hidden = true; return; }
       rows.forEach(function (x) { by[x.field] = x; });
       var cur = b.reporting_currency || 'USD', lfy = b.latest_fiscal_year || {};
@@ -60,7 +62,7 @@
           window.prvCsv ? window.prvCsv('key-statistics-' + parseInt(cik, 10), url, b.notes) : null]),
         el('div', { class: 'ks-grid' }, groups),
         b.not_provided_reason ? el('p', { class: 'muted small ks-np', text: 'No market figures (price, market cap, P/E): ' + b.not_provided_reason.replace(/ Use \/v1\S+ .*$/, '') + ' Type a price in "Value it at your price" below.' }) : null].filter(Boolean));
-    }).catch(function () { host.hidden = true; });
+    }).catch(function () { down(host, 't-ks', 'Key statistics', null); });
   }
   window.prvKeyStats = { mount: mount };
 })();

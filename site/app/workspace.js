@@ -1355,7 +1355,7 @@
     pal = el('div', { class: 'pal-back', on: { click: function (e) { if (e.target === pal) closePal(); } } }, [el('div', { class: 'pal', role: 'dialog', 'aria-modal': 'true', 'aria-label': cmpMode ? 'Add to comparison' : 'Command palette' }, [input, list, el('p', { class: 'muted small', text: '↑ ↓ to choose · Enter to open · Esc to close' })])]);
     document.body.appendChild(pal); input.focus();
     function render() {
-      list.replaceChildren.apply(list, items.map(function (it, i) { var li = el('li', { role: 'option', id: 'pal-' + i, 'aria-selected': String(i === sel) }, [el('span', { text: it.label }), el('span', { class: 'muted small', text: it.hint || '' })]); li.addEventListener('click', function () { sel = i; run(); }); return li; }));
+      list.replaceChildren.apply(list, items.map(function (it, i) { var li = el('li', it.fn ? { role: 'option', id: 'pal-' + i, 'aria-selected': String(i === sel) } : { role: 'option', id: 'pal-' + i, 'aria-selected': String(i === sel), 'aria-disabled': 'true', class: 'pal-none' }, [el('span', { text: it.label }), el('span', { class: 'muted small', text: it.hint || '' })]); li.addEventListener('click', function () { sel = i; run(); }); return li; }));
       input.setAttribute('aria-activedescendant', items.length ? 'pal-' + sel : '');
     }
     function local(q) {
@@ -1385,14 +1385,16 @@
       timer = setTimeout(function () {
         var path = (X.hasKey() ? '/v1/companies/search?view=compact&scope=us&limit=8&q=' : '/v1/public/companies/search?view=compact&scope=us&q=') + encodeURIComponent(q.trim()); // AV-10
         X.raw(path).then(function (r) {
-          if (!r.ok || input.value !== q) return;
+          if (input.value !== q) return;
+          // a failed company search is said, as one line under the local rows; a 403 is a key wall, said as before (QA sweep)
+          if (!r.ok) { items = (palMode === 'compare' ? [] : local(q)).concat(r.status === 403 ? [] : [{ label: 'Company search could not load right now' + (r.status === 429 ? '; try again in a minute' : ''), hint: '' }]); sel = 0; render(); return; }
           var cos = (r.body.data || []).filter(function (c) { return X.hasKey() || c.is_public_page !== false; }).slice(0, 8).map(function (c) { var nm = c.name || c.display_name || c.legal_name, fm = c.matched_former_name || (/former/.test(c.match_type || '') ? c.matched_name : null); return { label: nm ? orgName(nm) : 'CIK ' + c.cik, hint: [c.ticker, c.exchange, 'CIK ' + parseInt(c.cik, 10)].filter(Boolean).join(' · ') + (fm ? ' · formerly ' + orgName(fm) : ''), fn: function () { var ck = String(parseInt(c.cik, 10)); if (palMode === 'compare') { if (ck !== S.cik && S.cmp.indexOf(ck) < 0 && S.cmp.length < 4) S.cmp.push(ck); go('compare'); return; } apply(Object.assign({}, S, { cik: ck, tab: 'overview', as_of: S.as_of }), true); } }; });
           if (!X.hasKey() && !cos.length && /\S/.test(q)) cos.push({ label: 'Connect a key to search every company', hint: 'without a key the Explorer opens the showcase', fn: function () { var k = $('key-input'); if (k) k.focus(); } });
-          items = palMode === 'compare' ? cos : cos.concat(local(q)); sel = 0; render();
+          items = palMode === 'compare' ? cos : cos.concat(local(q)); if (!items.length) items = [{ label: 'No matches', hint: '' }]; sel = 0; render();
         });
       }, 140);
     }
-    function run() { var it = items[sel]; if (!it) return; closePal(); it.fn(); }
+    function run() { var it = items[sel]; if (!it || !it.fn) return; closePal(); it.fn(); }
     input.addEventListener('input', function () { search(input.value); });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); render(); e.preventDefault(); }

@@ -10,7 +10,8 @@
     return n;
   }
   var key = function () { try { return localStorage.getItem('prv_api_key') || 'demo'; } catch (e) { return 'demo'; } };
-  var get = function (url) { return fetch(url, { headers: { Accept: 'application/json', 'X-API-Key': key() } }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); }); };
+  var get = function (url) { return fetch(url, { headers: { Accept: 'application/json', 'X-API-Key': key() } }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); }); };
+  var down = function (host, id, title, r) { return window.CompanyPage.down(host, id, title, r); };
   var MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   var day = function (s) { var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(s || ''); return m ? (m[3] ? +m[3] + ' ' : '') + MON[m[2] - 1] + ' ' + m[1] : s || ''; };
   var link = function (url, text, title) { return url && ARCHIVE.test(url) ? el('a', { href: url, target: '_blank', rel: 'noopener', title: title, text: text }) : el('span', { title: title, text: text }); };
@@ -25,6 +26,7 @@
     var url = '/v1/companies/' + cik + '/earnings?limit=8' + (o.asOf ? '&as_of=' + o.asOf : '');
     return get(url).then(function (r) {
       var b = r.b || {}, rows = b.data || [], cur = b.currency || 'USD';
+      if (!r.ok && down(host, 't-earn', 'Earnings', r)) return;
       if (!r.ok || !rows.length) { host.hidden = true; return; }
       host.hidden = false;
       host.replaceChildren(el('h2', { id: 't-earn', text: 'Earnings' }),
@@ -39,7 +41,7 @@
             el('td', { class: 'n', title: rel.time_basis || null, text: TIME[rel.time_of_day] || '' })]);
         }))])]),
         el('p', { class: 'small' }, [csv('earnings-' + cik, url, b), ' ', note(b)]));
-    }).catch(function () { host.hidden = true; });
+    }).catch(function () { down(host, 't-earn', 'Earnings', null); });
   }
 
   function basis(x) {
@@ -51,6 +53,7 @@
     var q = o.asOf ? '?as_of=' + o.asOf : '', url = '/v1/companies/' + cik + '/shares?period=annual' + (o.asOf ? '&as_of=' + o.asOf : '');
     return Promise.all([get(url), get('/v1/companies/' + cik + '/splits' + q)]).then(function (rs) {
       var b = rs[0].b || {}, rows = (b.data || []).slice(), sp = rs[1].ok ? (rs[1].b.data || []) : [];
+      if (!rs[0].ok && down(host, 't-shares', 'Shares and splits', rs[0])) return;
       if (!rs[0].ok || !rows.length) { host.hidden = true; return; }
       rows.sort(function (a, c) { return a.date < c.date ? 1 : a.date > c.date ? -1 : 0; });
       // a split marker sits where it took effect, between the figures around it, quoting the filing that states it
@@ -75,7 +78,7 @@
         el('div', { class: 'tw' }, [el('table', { class: 'fin h-shares' }, [th(['Date', 'Figure', 'Shares', 'Basis']), el('tbody', {}, body)])]),
         cl && cl.length ? el('p', { class: 'small' }, ['Classes on the latest cover (', link(b.latest_cover_classes.source_url, (b.latest_cover_classes.form || 'filing') + ' filed ' + day(b.latest_cover_classes.filed_date)), '): ' + cl.map(function (c) { return (c.class || c.title || c.name) + ' ' + count(c.shares != null ? c.shares : c.value); }).join(' · ') + (b.latest_cover_classes.scale ? ' (cover in ' + b.latest_cover_classes.scale + ')' : '')]) : null,
         el('p', { class: 'small' }, [csv('shares-' + cik, url, b), ' ', note(b)])].filter(Boolean));
-    }).catch(function () { host.hidden = true; });
+    }).catch(function () { down(host, 't-shares', 'Shares and splits', null); });
   }
   window.prvHistory = { earnings: earnings, shares: shares };
 })();

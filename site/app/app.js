@@ -217,7 +217,11 @@
     var tabs = [$('wl-tab-lists'), $('wl-tab-alerts')]; if (!tabs[0]) return;
     tabs.forEach(function (b, i) {
       b.addEventListener('click', function () { wlTab(i ? 'alerts' : 'lists'); showView('watchlists', true); });
-      b.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var o = tabs[1 - i]; o.focus(); o.click(); } });
+      // arrow keys to the other tab, Home and End to the first and last (QA F-073)
+      b.addEventListener('keydown', function (e) {
+        var o = e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? tabs[1 - i] : e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[1] : null;
+        if (!o) return; e.preventDefault(); o.focus(); o.click();
+      });
     });
   })();
   $('profile-usage').addEventListener('click', function () { setProfile(false); if (state.key) showView('console', true); else { $('gate-status').textContent = 'Usage and keys need a key. Connect a free key above.'; $('key-input').focus(); } });

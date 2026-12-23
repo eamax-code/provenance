@@ -174,10 +174,14 @@ BUDGETS = {
     # Q-05 fund holders (1 Dec, PM-approved): the shared lazy module, 4.0 KB gzipped at launch
     "fund holders module": (["app/funds.js"], 4_500),
     # Key statistics on the company page (11b, AV-8), loaded only when shown: 2.1 KB
-    "key statistics module": (["companies/page/keystats.js"], 2_600),
+    # 2.7 KB once a 429, a server error or no answer is said under the heading (QA sweep, 23 Dec;
+    # PM-approved, pv signed off)
+    "key statistics module": (["companies/page/keystats.js"], 2_750),
     # Earnings, and Shares and splits on the company page (UI-C, AV-5..7), loaded only when shown:
     # 3.1 KB
-    "company history module": (["companies/page/history.js"], 3_200),
+    # 3.3 KB once Earnings and Shares and splits say a 429, a server error or no answer under
+    # their headings (QA sweep, 23 Dec; PM-approved, pv signed off)
+    "company history module": (["companies/page/history.js"], 3_350),
     # the brief (P2-1, in place of the Dossier layout), loaded only when someone downloads it: 2.5
     # KB
     "company brief (loaded on click)": (["companies/page/brief.js"], 2_800),
@@ -193,7 +197,9 @@ BUDGETS = {
     "csv helper": (["csv.js"], 1_300),
     # find a company by ticker or name (P1-5, 6 Dec): /companies/ and the search filter (pick mode):
     # 1.7 KB
-    "company search": (["company-search.js"], 1_900),
+    # 2.0 KB once a failed search says so instead of "no match" (QA sweep, 23 Dec; PM-approved, pv
+    # signed off)
+    "company search": (["company-search.js"], 2_120),
     # G-2 the knowledge graph (/graph/): the page, its controller and styles: 16.4 KB at launch;
     # declutter (PM, 10 Dec): 18.7 KB;
     # with the G-1b history strip (11 Dec): 23.3 KB. /graph/ is a feature page, its files loaded
@@ -201,7 +207,9 @@ BUDGETS = {
     # there: 24.2 KB at fa64e26 after G-1g, Exhibit 21 and G-1f venues; raised to 26 KB (PM, 17
     # Dec),
     # split graph.js past that
-    "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 26_000),
+    # 26.2 KB with the search box's Searching..., No matches and failure lines (QA F-074, F-075, 23
+    # Dec; PM-approved, pv signed off)
+    "graph page": (["graph/index.html", "graph/graph.css", "graph/graph.js"], 26_950),
     # site/trace/trace.js: the home hero's filing sheet (owner and PM, 22 Dec), loaded by dynamic
     # import() only after the home page has loaded and gone idle, and only with tr-on; it shares the
     # vendored three.js (site/vendor/three/0.187.0), counted on its own line below. 8.4 KB at

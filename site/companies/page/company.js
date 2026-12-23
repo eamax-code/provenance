@@ -149,6 +149,10 @@
 
   // dividends (Q-04), lazy; a deep link below re-anchors once drawn
   var dvP; function dv() { return dvP || (dvP = new Promise(function (ok, no) { if (window.prvDividends) return ok(window.prvDividends); var sc = document.createElement('script'); sc.src = '/app/dividends.js'; sc.onload = function () { window.prvDividends ? ok(window.prvDividends) : no(); }; sc.onerror = function () { dvP = null; no(); }; document.head.appendChild(sc); })); }
+  // a lazy section whose script or answer never came (a network drop, the file not loading): one line under its heading,
+  // never a heading over nothing; its own API errors are said by the section itself (QA sweep, 23 Dec)
+  function lost(h) { if (!h || h.querySelector('.co-lost')) return; h.hidden = false; h.appendChild(el('p', { class: 'muted co-lost', text: 'This section could not load right now. Reload the page to try again.' })); }
+  P.lost = lost;
   // lazy sections (11b, UI-C)
   var lazy = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }, mods = {};
   function mod(src, run) { (mods[src] = mods[src] || (window.prvCsv ? Promise.resolve() : lazy('/csv.js')).then(function () { return lazy(src); })).then(run).then(function () { anchor(); }).catch(function () {}); }
@@ -177,20 +181,20 @@
   // Q-05 fund holders, lazy near the screen
   // Connections (G-3): the graph's depth-1 families, its SVG view only, loaded when the section nears the screen
   function conn(d) {
-    var h = $('connections'), go = function () { import('/companies/page/connections.js').then(function (M) { if (data === d) return M.mount(h, P.cik, d.as_of); }).catch(function () {}); };
+    var h = $('connections'), go = function () { import('/companies/page/connections.js').then(function (M) { if (data === d) return M.mount(h, P.cik, d.as_of); }).catch(function () { lost(h); }); };
     $('co-graph-open').href = '/graph/?node=company:' + String(P.cik).padStart(10, '0') + (d.as_of ? '&as_of=' + d.as_of : '');
     h.hidden = false; if (!window.IntersectionObserver) return go();
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '400px 0px' }); io.observe(h);
   }
   function funds(d) {
-    var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () {}); };
+    var h = $('funds'), head = h.firstElementChild, at = { asOf: d.as_of }, go = function (sort) { at.sort = sort; lzs('/app/funds.js', 'prvFunds').then(function (F) { return F.load(P.cik, at).then(function (r) { if (data === d) F.block(h, r, { head: head, sort: sort, onSort: go, name: P.orgName, more: function (off) { return F.load(P.cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); }); }).catch(function () { lost(h); }); };
     if (!window.IntersectionObserver) return go('value');
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go('value'); } }, { rootMargin: '800px 0px' });
     h.hidden = false; io.observe(h);
   }
   // AV-14 announcements (docs/contracts/announcements.md), lazy near the screen; a server without the route leaves it hidden
   function news(d) {
-    var h = $('news'), at = { asOf: d.as_of }, go = function () { lzs('/companies/page/announcements.js', 'prvNews').then(function (N) { return N.load(P.cik, at).then(function (r) { if (data === d) { N.mount(h, r, { more: function (off) { return N.load(P.cik, Object.assign({}, at, { offset: off })); } }); anchor(h); } }); }).catch(function () {}); };
+    var h = $('news'), at = { asOf: d.as_of }, go = function () { lzs('/companies/page/announcements.js', 'prvNews').then(function (N) { return N.load(P.cik, at).then(function (r) { if (data === d) { N.mount(h, r, { more: function (off) { return N.load(P.cik, Object.assign({}, at, { offset: off })); } }); anchor(h); } }); }).catch(function () { lost(h); }); };
     if (!window.IntersectionObserver) return go();
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '800px 0px' });
     io.observe(h.previousElementSibling);
