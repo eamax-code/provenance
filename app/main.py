@@ -27,6 +27,7 @@ from starlette.types import ASGIApp
 from app.api import (
     routes_account,
     routes_activists,
+    routes_billing,
     routes_calendar,
     routes_changes,
     routes_chat,
@@ -49,6 +50,7 @@ from app.api import (
     routes_news,
     routes_nonprofits,
     routes_notifications,
+    routes_oauth,
     routes_ownership,
     routes_people,
     routes_private_raises,
@@ -60,6 +62,7 @@ from app.api import (
     routes_stats,
     routes_timeline,
     routes_type_watches,
+    routes_upgrade,
     routes_valuation,
     routes_watchlists,
 )
@@ -674,6 +677,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_site.router)
     app.include_router(routes_mcp.router)
     app.include_router(routes_account.router)
+    app.include_router(routes_billing.router)  # off without a provider: 503 billing_not_enabled
+    app.include_router(routes_upgrade.router)  # /account/upgrade, whatever OAuth's setting
+    if settings.oauth_on:  # MCP sign-in (docs/contracts/mcp-auth.md)
+        from app.services.oauth.clients import CimdFetcher
+
+        app.state.cimd_fetcher = CimdFetcher()
+        app.include_router(routes_oauth.router)
 
     @app.get("/healthz", tags=["operations"], summary="Process liveness")
     def healthz():

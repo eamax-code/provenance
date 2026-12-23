@@ -25,9 +25,18 @@ REHEARSAL = {
 }  # fmt: skip
 
 
-def test_the_trim_is_the_18_schema_only_tables_and_each_is_a_table():
-    assert set(p3.SCHEMA_ONLY) == REHEARSAL and len(p3.SCHEMA_ONLY) == 18
+PAYMENTS = {
+    "billing_customers", "billing_subscriptions", "billing_checkouts", "billing_webhook_events",
+    "oauth_clients", "oauth_authorization_codes", "oauth_tokens", "oauth_device_codes",
+}  # fmt: skip
+
+
+def test_the_trim_is_the_rehearsals_18_plus_the_8_payments_tables_and_each_is_a_table():
+    # F-063 (QA, 23 Dec): none of the payments tables was trimmed; the account-linked test below
+    # caught six, not billing_webhook_events or oauth_clients
+    assert set(p3.SCHEMA_ONLY) == REHEARSAL | PAYMENTS and len(p3.SCHEMA_ONLY) == 26
     assert set(p3.SCHEMA_ONLY) <= set(Base.metadata.tables)
+    assert {"billing_webhook_events", "oauth_clients"} <= set(p3.SCHEMA_ONLY)
 
 
 def test_every_table_holding_users_data_is_trimmed():

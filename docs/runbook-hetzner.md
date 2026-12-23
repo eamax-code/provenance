@@ -113,9 +113,11 @@ Conventions:
    signed with the secret, so new values would lock out every customer's key and break every
    signature. Step 4.2 keeps them offline; a restore on a new server writes them back ("Restore
    after data loss", step 0) instead of running these two lines.
-3. Fill in the rest with an editor (`nano deploy/.env.prod`). **At launch leave `BILLING_PROVIDER`
-   and `OAUTH_ENABLED` empty** (billing off: every billing route answers 503
-   billing_not_enabled; OAuth off in production) until the owner and PM switch them on. Each name's comment in the file
+3. Fill in the rest with an editor (`nano deploy/.env.prod`). **At launch leave `BILLING_PROVIDER`,
+   `OAUTH_ENABLED` and `MCP_ANONYMOUS_DEMO` empty** (billing off: every billing route answers 503
+   billing_not_enabled; OAuth off in production; the keyless MCP demo on) until the owner and PM
+   switch them ("Billing, MCP sign-in and the keyless MCP demo", with each way back). Each name's
+   comment in the file
    says what it is:
    - `APP_IMAGE_TAG`: set it from the checkout, so the tag and the image always agree:
      `sed -i "s|^APP_IMAGE_TAG=.*|APP_IMAGE_TAG=$(git rev-parse --short=7 HEAD)|" deploy/.env.prod`.
@@ -365,6 +367,14 @@ Never copy it off the server. If it is lost, it refills from SEC.
      python scripts/backfill_sec16_box.py --from-file /data/sec16_box_xml.csv
    dc up -d app scheduler current8k
    ```
+
+   `migrate` must finish before any container of the new commit starts (PM, 23 Dec): `app`,
+   `scheduler` and `current8k` read the new schema at once (since 1b8bf8fe9688 every query that
+   loads an API key selects `api_keys.billing_plan`). Compose already orders it (each depends on
+   `migrate` completing), so never start them first, or with `--no-deps`, on a commit whose
+   migrations have not run. 1b8bf8fe9688 adds that nullable column to `api_keys` (no default, so
+   no rewrite) under a brief exclusive lock, which waits behind any open transaction on the table:
+   here nothing else is running yet.
 
    The backfill reads the "no longer subject to Section 16" box onto the insider filings the dump
    holds (G-1d). It downloads the 20 quarterly insider data sets the dump was loaded from, one at
@@ -701,6 +711,74 @@ in step 8.6.
    `withhold` line no longer applies because another person's newer Form 3/4/5 now holds the slot.
    Each one is served from the forms; send the list to the developer, who checks the new holder
    against the company's 8-Ks and updates or removes the line (app/data/leadership_slot_overrides.csv).
+
+## Billing, MCP sign-in and the keyless MCP demo
+
+**At launch** (PM, 23 Dec): billing **off** (`BILLING_PROVIDER` empty), OAuth sign-in for MCP
+clients **off** (`OAUTH_ENABLED` empty, which is off in production) and the keyless MCP demo **on**
+(`MCP_ANONYMOUS_DEMO` empty, which is on). `curl -s https://<domain>/v1/stats | python3 -c "import
+json,sys; print(json.load(sys.stdin)['features'])"` shows the three as `'billing': False, 'oauth':
+False, 'mcp_anonymous_demo': True`, and the site hides checkout and sign-in from them. Each switch
+below is the owner's and the PM's call, one at a time, and each has its way back. Every step that
+edits `deploy/.env.prod` ends with `dc up -d app scheduler`, so both read the new value.
+
+### Switching billing on
+
+1. The migration `1b8bf8fe9688` (the billing and OAuth tables and the nullable
+   `api_keys.billing_plan` column) is already applied: it came with the
+   commit. `dc run --rm migrate alembic current` prints the head, which comes after it.
+2. The Stripe account, products, prices, launch coupons, customer portal and webhook endpoint exist
+   in live mode (PAYMENTS_HANDOFF.md, "Runbook lines for go-live", steps 1 to 3; the owner's).
+3. In `deploy/.env.prod`: `BILLING_PROVIDER=stripe`, `STRIPE_SECRET_KEY` (the live key),
+   `STRIPE_WEBHOOK_SECRET`, **all six** `BILLING_PRICE_*` and the three `BILLING_LAUNCH_COUPON_*`.
+   With a provider named and any of the six prices missing, the app refuses to start and names the
+   missing variables (QA F-079); a missing launch coupon starts but logs a WARNING naming it (that
+   plan's launch customers would pay list).
+4. `dc run --rm --no-deps -T app python scripts/billing_catalog.py` must print
+   `catalog matches plans.py` and exit 0 (2: billing is still off, and the line says why; 1: a
+   mismatch, each one printed).
+5. `dc up -d app scheduler`, then check: `dc logs --since 5m app | grep -i 'launch coupon'` prints
+   nothing; `/readyz` answers 200; `/v1/stats` shows `'billing': True`.
+6. Smoke: one real checkout on the cheapest plan with the owner's card, the key's plan changes,
+   cancel in the portal, refund by hand (PAYMENTS_HANDOFF.md step 8).
+
+**Way back:** blank `BILLING_PROVIDER` and `dc up -d app scheduler`. Every billing route answers 503
+`billing_not_enabled` again and `/v1/stats` shows `'billing': False`. Customers' rows and their
+keys' plans stay as they are. Stripe retries webhooks it could not deliver for up to three days, so
+a switch back on within that time catches up; past it, run
+`dc run --rm --no-deps -T app python scripts/billing_reconcile.py` after switching on (exit 0: all
+read back).
+
+### Switching MCP sign-in (OAuth) on
+
+1. QA has passed OAuth on this commit (the PM says so in writing).
+2. `OAUTH_ENABLED=true` in `deploy/.env.prod`, `dc up -d app scheduler`.
+3. Check: `curl -s https://<domain>/.well-known/oauth-protected-resource` answers 200 with
+   `"resource": "https://<domain>/mcp"`; `/v1/stats` shows `'oauth': True`. Sign in once from a
+   real MCP client (Claude Code: `claude mcp add --transport http provenance https://<domain>/mcp`,
+   then sign in when asked), call one tool, and revoke the agents' key on `/account/` afterwards.
+4. Add llms.txt's OAuth section (ui's text) in the next deploy.
+
+**Way back:** blank `OAUTH_ENABLED`, `dc up -d app scheduler`. Agents signed in by OAuth lose access
+until it is on again; API keys and the demo work as before. Remove llms.txt's OAuth section with
+it (ui's file).
+
+### Ending the keyless MCP demo
+
+Only together with the change to `site/llms.txt`'s `POST /mcp` line, in **one deploy**: that line
+says a call without a key gets the demo key (ui owns the file and has the replacement text).
+
+1. Commit ui's llms.txt change; build and deploy that commit (Updating to a new commit).
+2. In the same deploy, `MCP_ANONYMOUS_DEMO=false` in `deploy/.env.prod`, `dc up -d app scheduler`.
+3. Check a keyless call: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domain>/mcp -H
+   'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` prints
+   `401`: with OAuth on it carries the sign-in challenge (`WWW-Authenticate: Bearer
+   resource_metadata=...`); with OAuth off it is `missing_api_key` (QA F-083). The same call with
+   `-H 'X-API-Key: demo'` still answers 200 (the demo key itself stays). `/v1/stats` shows
+   `'mcp_anonymous_demo': False`.
+
+**Way back:** blank `MCP_ANONYMOUS_DEMO`, `dc up -d app scheduler`, and put llms.txt's demo sentence
+back in the next deploy.
 
 ## Updating to a new commit
 

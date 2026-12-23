@@ -1,7 +1,8 @@
 # AV-15 MCP v2: toolsets, `company` by any identifier, structured results
 
 Status: **contract** (2026-12-08). The MCP server at `POST /mcp` (JSON-RPC 2.0, Streamable HTTP,
-no OAuth yet: the API key goes in `X-API-Key` or `Authorization: Bearer`, else the demo key).
+an OAuth access token (see [mcp-auth.md](mcp-auth.md)), or the API key in `X-API-Key` or
+`Authorization: Bearer`, else the demo key).
 
 ## Toolsets
 

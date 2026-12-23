@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.27,<1",
     "psycopg[binary]>=3.2,<4",
     "python-multipart>=0.0.9",
+    "authlib==1.9.12",  # OAuth 2.1 for the MCP server (owner approved 22 Dec; 1.9.12 per PM 23 Dec)
 ]
 
 [project.optional-dependencies]

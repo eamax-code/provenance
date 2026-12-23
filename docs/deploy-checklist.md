@@ -81,7 +81,8 @@ launch records, not in the repository.
        alembic and the row total as in C.1. Rows: `________`. Then `vacuumdb --analyze` done
        (runbook 5.6).
 4. [ ] `/srv/p3` deleted after the check. Free disk: `________` (runbook 5.6).
-5. [ ] `migrate` done. Section 16 backfill: `box_read` `________`, `box_ticked` `________`;
+5. [ ] `migrate` done, before `app`, `scheduler` and `current8k` of this commit started; `dc run
+       --rm migrate alembic current` = the commit's head `________` (runbook 5.7). Section 16 backfill: `box_read` `________`, `box_ticked` `________`;
        expected: the values measured on the database P3-final was taken from, written here at C.1
        `________` / `________` (P3-final carries the box already; rehearsal 648,422 and 27,132)
        (runbook 5.3, 5.7).

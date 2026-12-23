@@ -4374,6 +4374,9 @@ export interface StatsResponseFactsByQuality {
 
 export interface StatsResponseFeatures {
   chat: boolean;
+  billing: boolean;
+  oauth: boolean;
+  mcp_anonymous_demo: boolean;
 }
 
 export interface StatsResponseFilings {

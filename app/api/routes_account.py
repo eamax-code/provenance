@@ -56,9 +56,11 @@ _ERRORS = {
 
 
 def _same_origin(request: Request) -> None:
-    """Refuse a cookie-authenticated change sent from another site."""
+    """Refuse a cookie-authenticated change sent from another site. Browsers send Origin on
+    every POST, PATCH and DELETE, so one with neither Origin nor Referer is refused too
+    (payments stage 1 review: it was let through before)."""
     origin = request.headers.get("origin") or request.headers.get("referer")
-    if origin and urlsplit(origin).netloc != request.url.netloc:
+    if not origin or urlsplit(origin).netloc != request.url.netloc:
         raise APIError(403, "forbidden", "Requests must come from this site.")
 
 
@@ -206,7 +208,10 @@ def create_key(
     settings: Settings = Depends(settings_dep),
 ):
     _same_origin(request)
+    from app.services.billing import service as billing
+
     account = found[0]
+    # the agents' key (MCP sign-in) counts like any other (QA F-019)
     active = [k for k in accounts.account_keys(db, account) if k.is_active]
     # keys per account follow the account's best plan (G-01), never above the site-wide cap
     max_keys = min(
@@ -219,10 +224,13 @@ def create_key(
             "key_limit_reached",
             f"At most {max_keys} active keys on this plan. Revoke one first.",
         )
+    # Free, or the plan the account pays for (billing's signed webhooks set it, never a client)
+    plan = billing.new_key_plan(db, account)
     key, raw = create_key_record(
-        db, settings, account.email, "free", body.label, actor=f"account:{account.id}"
+        db, settings, account.email, plan, body.label, actor=f"account:{account.id}"
     )
     key.ui_theme = account.ui_theme
+    key.billing_plan = None if plan == "free" else plan  # billing's to move later (QA F-027)
     db.commit()
     return KeyCreated(**AccountKey.model_validate(key).model_dump(), api_key=raw)
 

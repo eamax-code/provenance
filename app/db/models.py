@@ -263,6 +263,9 @@ class ApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # The reader's theme in chat and the Explorer (GH #12); null means the site's dark theme.
     ui_theme: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The plan billing set on this key (payments, QA F-027): billing moves only such keys (and
+    # Free ones), so a plan an operator set by hand is never changed; null: not billing's.
+    billing_plan: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ApiUsage(Base):
@@ -1554,6 +1557,187 @@ class AccountSession(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+# ---- Billing (payments stage 1, 22 Dec 2026): app/services/billing ------------------------------
+
+
+class BillingCustomer(Base):
+    """An account's customer record at the billing provider (Stripe or Polar)."""
+
+    __tablename__ = "billing_customers"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_customer_id", name="uq_billing_customers_provider"),
+        UniqueConstraint("account_id", "provider", name="uq_billing_customers_account"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("accounts.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)  # stripe | polar
+    provider_customer_id: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class BillingSubscription(Base):
+    """A subscription as the provider's signed webhooks last described it. The plan comes from the
+    price the provider says was bought (mapped by our configuration), never from a client."""
+
+    __tablename__ = "billing_subscriptions"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "provider_subscription_id", name="uq_billing_subscriptions_provider"
+        ),
+        Index("ix_billing_subscriptions_account", "account_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("accounts.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_customer_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    plan: Mapped[str] = mapped_column(Text, nullable=False)  # analyst | builder | team
+    interval: Mapped[str] = mapped_column(Text, nullable=False)  # monthly | yearly
+    # the provider's status, normalised: active, trialing, past_due, unpaid, canceled, incomplete
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    current_period_end: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    launch_offer: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    launch_offer_ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # a failed payment keeps the plan until then; past it, the account is on Free
+    grace_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # it was active or trialing at least once: only such a subscription ever moves keys down, and
+    # only an account that never had one gets the launch offer (QA F-021, F-024)
+    was_entitled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # when the provider's state last applied was read (our clock, before the read): an older read
+    # finishing later is never saved over a newer one (QA F-028)
+    state_read_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # the provider's creation time of the last event applied: an older event never overwrites
+    last_event_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class BillingCheckout(Base):
+    """A hosted checkout this server opened: an account has at most one open at a time (a second
+    request for the same plan reuses it; another plan expires it first), so two tabs cannot pay
+    twice (QA F-023)."""
+
+    __tablename__ = "billing_checkouts"
+    __table_args__ = (Index("ix_billing_checkouts_account", "account_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("accounts.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    session_id: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    plan: Mapped[str] = mapped_column(Text, nullable=False)
+    interval: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="open")  # open|done|expired
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class BillingWebhookEvent(Base):
+    """Each provider event processed once: the unique (provider, event_id) row is written in the
+    same transaction as its effects, so a second delivery (even a concurrent one) changes
+    nothing."""
+
+    __tablename__ = "billing_webhook_events"
+    __table_args__ = (
+        UniqueConstraint("provider", "event_id", name="uq_billing_webhook_events_event"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    event_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    outcome: Mapped[str] = mapped_column(Text, nullable=False)  # applied | ignored | stale
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+# ---- OAuth 2.1 for the MCP server (app/services/oauth) -------------------------------------------
+
+
+class OAuthClient(Base):
+    """A client that may ask for MCP access: a Client ID Metadata Document (client_id is its https
+    URL, the document cached here) or a dynamically registered client (deprecated fallback)."""
+
+    __tablename__ = "oauth_clients"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    client_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)  # cimd | dcr
+    client_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False)  # JSON, as validated
+    fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # cimd
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class OAuthAuthorizationCode(Base):
+    """An authorization code: its hash only, minutes long, used once, with its PKCE challenge."""
+
+    __tablename__ = "oauth_authorization_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    client_id: Mapped[str] = mapped_column(Text, nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("accounts.id"), nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    resource: Mapped[str] = mapped_column(Text, nullable=False)
+    code_challenge: Mapped[str] = mapped_column(Text, nullable=False)
+    code_challenge_method: Mapped[str] = mapped_column(Text, nullable=False)  # S256 only
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class OAuthToken(Base):
+    """An access token and its refresh token, hashes only. Each grant acts through an API key of
+    the account made for it (never shown to anyone), so limits, quotas and metering are the key's.
+    Refresh tokens rotate: a used one is kept (rotated_at) so a second use revokes its family."""
+
+    __tablename__ = "oauth_tokens"
+    __table_args__ = (
+        Index("ix_oauth_tokens_family", "family_id"),
+        Index("ix_oauth_tokens_account", "account_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    family_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    client_id: Mapped[str] = mapped_column(Text, nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("accounts.id"), nullable=False)
+    api_key_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("api_keys.id"), nullable=False)
+    access_token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    refresh_token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    resource: Mapped[str] = mapped_column(Text, nullable=False)  # the audience (RFC 8707)
+    access_expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    refresh_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class OAuthDeviceCode(Base):
+    """A device authorization (RFC 8628): hashes of the device code and the user code."""
+
+    __tablename__ = "oauth_device_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    device_code_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    user_code_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    client_id: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    resource: Mapped[str] = mapped_column(Text, nullable=False)
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("accounts.id"), nullable=True
+    )
+    approved: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # None while pending
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    last_polled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 # Search structures that exist only on PostgreSQL. The migrations f1b7c3a9d2e5 and b9d4e2f7a6c1

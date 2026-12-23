@@ -215,3 +215,32 @@ def test_company_overview_is_the_overview_and_the_profile_has_its_own_tool(
     assert o["rows"][0]["source_url"].startswith("https://www.sec.gov/Archives/")
     p = data(call(client, "company_profile", {"cik": "320193"}, headers=auth))
     assert "view" not in p and p != o
+
+
+def test_f083_keyless_mcp_is_refused_with_the_demo_and_oauth_off(client, settings, monkeypatch):
+    # QA F-083: with OAuth off the route skipped authentication, so MCP_ANONYMOUS_DEMO=false
+    # still served keyless calls on the demo key (200)
+    monkeypatch.setattr(settings, "oauth_enabled", False)
+    assert rpc(client, "tools/list").status_code == 200  # the demo, as published
+    monkeypatch.setattr(settings, "mcp_anonymous_demo", False)
+    r = rpc(client, "tools/list")
+    assert r.status_code == 401, r.text[:300]
+    assert r.json()["error"]["code"] == "missing_api_key"
+    assert "resource_metadata" not in r.headers.get("www-authenticate", "")  # no OAuth to offer
+    assert rpc(client, "tools/list", headers={"X-API-Key": "demo"}).status_code == 200
+
+
+def test_f096_a_header_that_carries_no_key_is_keyless_too(client, settings, monkeypatch):
+    # QA F-096: with the demo and OAuth off, a Basic or an empty Bearer Authorization header
+    # still ran on the demo key; only a key the caller sent counts
+    monkeypatch.setattr(settings, "oauth_enabled", False)
+    monkeypatch.setattr(settings, "mcp_anonymous_demo", False)
+    for headers in ({"Authorization": "Basic dXNlcjpwYXNz"}, {"Authorization": "Bearer "},
+                    {"Authorization": "Bearer"}, {"X-API-Key": ""}):  # fmt: skip
+        r = rpc(client, "tools/list", headers=headers)
+        assert r.status_code == 401, (headers, r.text[:200])
+        assert r.json()["error"]["code"] == "missing_api_key", headers
+    assert rpc(client, "tools/list", headers={"Authorization": "Bearer demo"}).status_code == 200
+    monkeypatch.setattr(settings, "oauth_enabled", True)  # the OAuth path refuses them as well
+    for headers in ({"Authorization": "Basic dXNlcjpwYXNz"}, {"Authorization": "Bearer "}):
+        assert rpc(client, "tools/list", headers=headers).status_code == 401, headers

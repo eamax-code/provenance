@@ -50,6 +50,10 @@ SCHEMA_ONLY = (
     "watchlist_companies", "company_watches", "listing_watches", "type_watches",
     "notification_deliveries", "key_requests", "chat_sessions", "chat_messages", "audit_events",
     "rate_limit_counters", "data_quality_snapshots", "ingestion_runs",
+    # payments (F-063, QA 23 Dec): customers, subscriptions, checkouts, webhook events and every
+    # OAuth client, code, token and device code start empty in production
+    "billing_customers", "billing_subscriptions", "billing_checkouts", "billing_webhook_events",
+    "oauth_clients", "oauth_authorization_codes", "oauth_tokens", "oauth_device_codes",
 )  # fmt: skip
 GB = 1024**3
 MARGIN = 5 * GB  # free disk needed beyond the estimated dump to start (PM, 23 Dec)

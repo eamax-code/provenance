@@ -4305,6 +4305,9 @@ class StatsResponseFactsByQuality(TypedDict, total=False):
 
 class StatsResponseFeatures(TypedDict, total=False):
     chat: bool
+    billing: bool
+    oauth: bool
+    mcp_anonymous_demo: bool
 
 
 class StatsResponseFilings(TypedDict, total=False):

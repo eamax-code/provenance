@@ -145,6 +145,22 @@ def maybe_purge(db: Session, settings: Settings, last_day, now=None):
     if not settings.retention_enabled or last_day == today:
         return last_day
     counts = retention.purge(db, settings)
+    from app.services.billing.service import expire_grace
+    from app.services.oauth.tokens import purge_expired
+
+    counts.update(purge_expired(db))  # payments stage 1: spent OAuth codes and tokens
+    counts["billing_grace_checked"] = expire_grace(db)  # unpaid past the grace: back to Free
+    db.commit()
+    if settings.billing_enabled:  # QA F-028: every live subscription read back once a day
+        from app.services.billing import get_provider
+        from app.services.billing.service import reconcile
+
+        try:
+            out = reconcile(db, settings, get_provider(settings))
+            counts.update({f"billing_reconcile_{k}": v for k, v in out.items()})
+        except Exception:  # noqa: BLE001 - the purge's other work is done; the next day retries
+            db.rollback()
+            logger.exception("billing reconcile failed")
     log_event(logger, logging.INFO, "retention purge", **counts)
     return today
 

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Generator
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, Request
@@ -23,6 +25,9 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False, scheme_name="A
 admin_token_header = APIKeyHeader(name="X-Admin-Token", auto_error=False, scheme_name="AdminToken")
 
 rate_limiter = FixedWindowRateLimiter(window_seconds=60, name="key-minute")
+# The API key an MCP call made with an OAuth token acts as (routes_mcp sets it around the calls
+# it replays in process). A context variable, so no header or parameter can claim it.
+oauth_key_id: ContextVar[uuid.UUID | None] = ContextVar("oauth_key_id", default=None)
 
 
 def db_session() -> Generator[Session, None, None]:
@@ -39,12 +44,16 @@ def require_api_key(
     db: Session = Depends(db_session),
     settings: Settings = Depends(settings_dep),
 ) -> ApiKey:
-    if not raw_key:
-        raise APIError(401, "missing_api_key", "Provide your API key in the X-API-Key header.")
-    if len(raw_key) > 200:
-        raise APIError(401, "invalid_api_key", "The API key is invalid.")
-    key_hash = hash_api_key(raw_key, settings.api_key_pepper)
-    key = db.scalar(select(ApiKey).where(ApiKey.key_hash == key_hash))
+    bound = oauth_key_id.get() if not raw_key else None
+    if bound is not None:
+        key = db.get(ApiKey, bound)
+    else:
+        if not raw_key:
+            raise APIError(401, "missing_api_key", "Provide your API key in the X-API-Key header.")
+        if len(raw_key) > 200:
+            raise APIError(401, "invalid_api_key", "The API key is invalid.")
+        key_hash = hash_api_key(raw_key, settings.api_key_pepper)
+        key = db.scalar(select(ApiKey).where(ApiKey.key_hash == key_hash))
     if key is None or not key.is_active or key.revoked_at is not None:
         raise APIError(401, "invalid_api_key", "The API key is invalid or has been revoked.")
 
@@ -210,7 +219,9 @@ def require_reader(
     never accepted from the query string.
     """
     is_demo = raw_key == DEMO_KEY or (
-        not raw_key and request.query_params.get("api_key") == DEMO_KEY
+        not raw_key
+        and oauth_key_id.get() is None
+        and request.query_params.get("api_key") == DEMO_KEY
     )
     if not is_demo:
         return require_api_key(request, raw_key, db, settings)

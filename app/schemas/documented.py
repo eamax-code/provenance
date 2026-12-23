@@ -2775,6 +2775,13 @@ class StatsResponseQualitySnapshot(_Documented):
 class StatsResponseFeatures(_Documented):
     chat: bool = Field(description="Chat (/v1/chat and the /chat/ page) is offered; off at "
                        "launch, when its routes answer 404")  # fmt: skip
+    billing: bool = Field(
+        description="Paid plans can be bought: BILLING_PROVIDER is stripe or polar and "
+        "configured; off at launch (billing answers 503)")  # fmt: skip
+    oauth: bool = Field(description="OAuth sign-in for MCP clients is on (the resolved "
+                        "OAUTH_ENABLED; off in production unless set)")  # fmt: skip
+    mcp_anonymous_demo: bool = Field(description="/mcp answers without a key on the demo key "
+                                     "and its limits (MCP_ANONYMOUS_DEMO)")  # fmt: skip
 
 
 class StatsResponse(_Documented):

@@ -24,12 +24,14 @@ Successful keyed responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `
 | `missing_api_key` | 401 | No key in `X-API-Key` |
 | `invalid_api_key` | 401 | The key is unknown or revoked |
 | `unauthorized` | 401 | Not authenticated |
+| `invalid_token` | 401 | The OAuth access token is unknown, expired, revoked or for another server (`/mcp`; see `WWW-Authenticate`) |
 | `not_signed_in` | 401 | An account page without a session |
 | `invalid_link` | 401 | A sign-in link that is unknown, used or expired |
 | `forbidden` | 403 | Not allowed (for example a wrong admin token) |
 | `demo_scope` | 403 | The demo key covers the showcase companies only |
 | `key_required` | 403 | This needs your own key, not the demo key |
 | `plan_upgrade_required` | 403 | Not on this key's plan |
+| `insufficient_scope` | 403 | The MCP tool needs a higher plan (`required_plan`, `required_scope`, `checkout_url`) |
 | `semantic_needs_key` | 403 | Meaning-based search needs your own key |
 | `sessions_need_key` | 403 | Saved chats need your own key |
 | `not_found` | 404 | No such path |
@@ -47,6 +49,7 @@ Successful keyed responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `
 | `nonprofit_not_found` | 404 | No US exempt organization with that EIN |
 | `charity_not_found` | 404 | No Canadian registered charity with that BN |
 | `api_key_not_found` | 404 | No such key on the account |
+| `no_billing_account` | 404 | The account has not subscribed yet (no billing portal) |
 | `watch_not_found` | 404 | No such watch |
 | `watchlist_not_found` | 404 | No such watchlist |
 | `method_not_allowed` | 405 | The path does not take that method |
@@ -55,6 +58,7 @@ Successful keyed responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `
 | `payload_too_large` | 413 | The request body is too large |
 | `export_limit_exceeded` | 413 | More rows than an export allows |
 | `bad_request` | 400 | Malformed request |
+| `invalid_signature` | 400 | A billing webhook whose signature or timestamp does not verify |
 | `invalid_parameter` | 422 | A parameter's value is not accepted (`param`) |
 | `unknown_parameter` | 422 | A parameter the endpoint does not take (`param`) |
 | `invalid_query` | 422 | The search query cannot be used |
@@ -72,3 +76,4 @@ Successful keyed responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `
 | `admin_endpoint_disabled` | 503 | Admin operations are off on this deployment |
 | `model_busy` | 503 | The model is answering other questions; retry after `Retry-After` |
 | `service_unavailable` | 503 | A dependency is not answering |
+| `billing_not_enabled` | 503 | Billing is not enabled on this deployment |

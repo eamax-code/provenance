@@ -32,6 +32,8 @@ renamed before it is built, and ui is told when it is.
 | [listing-changes.md](listing-changes.md) | `change` on `/v1/markets/events` and `/v1/public/listings/events` | P1-12 |
 | [screen-columns.md](screen-columns.md) | `GET /v1/facts/screen?columns=` | P1-17 |
 | [nonprofits.md](nonprofits.md) | `/v1/nonprofits*`, `/v1/charities*` (behind `NONPROFITS_ENABLED`) | NP-4 |
+| [billing.md](billing.md) | `/v1/account/billing`, `/checkout`, `/portal`; `POST /v1/billing/webhooks/{provider}` | Payments stage 1 |
+| [mcp-auth.md](mcp-auth.md) | OAuth 2.1 for `/mcp`: `/.well-known/*`, `/oauth/*`, `/account/upgrade`, 401/403 on `/mcp` | Payments stage 1 |
 
 Typed responses (DX-4, from 6 Dec): an endpoint whose 200 response is documented in the OpenAPI
 by a model (`app/schemas/fundamentals.py`, `app/schemas/documented.py`) returns that shape.

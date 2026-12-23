@@ -208,6 +208,43 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_use_tls: bool = True
 
+    # Billing (payments stage 1, 22 Dec): off unless a provider and its keys are set; off, the
+    # billing endpoints answer 503 billing_not_enabled. Stripe is the primary provider; Polar (a
+    # merchant of record) the fallback behind the same interface (app/services/billing).
+    billing_provider: Literal["none", "stripe", "polar"] = "none"
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_api_version: str = ""  # optional Stripe-Version pin; empty: the account's default
+    polar_access_token: str = ""
+    polar_webhook_secret: str = ""
+    polar_server: Literal["sandbox", "production"] = "sandbox"
+    # The provider's id for each paid plan and interval (a Stripe price, a Polar product); the
+    # amounts are set at the provider from app/core/plans.py (scripts/billing_catalog.py checks)
+    billing_price_analyst_monthly: str = ""
+    billing_price_analyst_yearly: str = ""
+    billing_price_builder_monthly: str = ""
+    billing_price_builder_yearly: str = ""
+    billing_price_team_monthly: str = ""
+    billing_price_team_yearly: str = ""
+    # the launch offer, one per plan (a Stripe coupon, a Polar discount): list minus launch price
+    # off, for LAUNCH_MONTHS months, monthly only; applied only while plans.py says it runs
+    billing_launch_coupon_analyst: str = ""
+    billing_launch_coupon_builder: str = ""
+    billing_launch_coupon_team: str = ""
+    billing_grace_days: int = Field(7, ge=0, le=30)  # a failed payment keeps the plan this long
+    billing_webhook_tolerance_seconds: int = Field(300, ge=30, le=900)
+
+    # OAuth 2.1 for the MCP server (agents sign in; the Free plan at once). Unset (or blank) means
+    # off in production and on elsewhere (PM, 23 Dec: off at launch until QA passes it). Off: no
+    # metadata, the /oauth routes are not mounted, and /mcp takes API keys only, as before.
+    oauth_enabled: bool | None = None
+    # /mcp without any credential: the demo key, as published on /developers/ (true), or 401 with
+    # WWW-Authenticate so MCP clients start the OAuth sign-in (false: the go-live choice).
+    mcp_anonymous_demo: bool = True
+    oauth_access_token_seconds: int = Field(3600, ge=60, le=3600)  # at most an hour
+    oauth_refresh_token_days: int = Field(30, ge=1, le=90)
+    oauth_dcr_enabled: bool = True  # dynamic client registration, deprecated by MCP 2026-07-28
+
     # Where rate-limit counters live: "auto" (the database on PostgreSQL, so replicas share
     # them), "memory" (per process) or "database".
     rate_limit_store: str = "auto"
@@ -232,9 +269,35 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.app_env == "production"
 
+    def billing_problem(self) -> str | None:
+        """Why billing is off with a provider named (no secret values); None when it is usable or
+        when no provider is named."""
+        if self.billing_provider == "stripe":
+            if not (self.stripe_secret_key and self.stripe_webhook_secret):
+                return "BILLING_PROVIDER=stripe needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET"
+        elif self.billing_provider == "polar":
+            if not (self.polar_access_token and self.polar_webhook_secret):
+                return "BILLING_PROVIDER=polar needs POLAR_ACCESS_TOKEN and POLAR_WEBHOOK_SECRET"
+        else:
+            return None
+        names = [f"billing_price_{p}_{i}" for p in ("analyst", "builder", "team")
+                 for i in ("monthly", "yearly")]  # fmt: skip
+        missing = [n.upper() for n in names if not getattr(self, n)]
+        if missing:  # QA F-079: every plan and interval the pricing page sells, not any one
+            return "billing needs all six prices; missing: " + ", ".join(missing)
+        return None
+
+    @property
+    def billing_enabled(self) -> bool:
+        return self.billing_provider != "none" and self.billing_problem() is None
+
     @property
     def chat_on(self) -> bool:
         return (not self.is_production) if self.chat_enabled is None else self.chat_enabled
+
+    @property
+    def oauth_on(self) -> bool:
+        return (not self.is_production) if self.oauth_enabled is None else self.oauth_enabled
 
     def startup_warnings(self) -> list[str]:
         """Logged at startup in production: settings that are safe only if they match the
@@ -252,6 +315,19 @@ class Settings(BaseSettings):
             out.append("NEWS_ENABLED is on while CHAT_ENABLED is off: headlines feed only chat, "
                        "so news fetches serve nothing; turning news on also needs the "
                        "data-sources page to name GDELT again")  # fmt: skip
+        if self.billing_provider == "stripe" and self.stripe_secret_key.startswith("sk_test_"):
+            out.append("STRIPE_SECRET_KEY is a test-mode key: checkout takes no real payments")
+        if self.billing_provider == "polar" and self.polar_server == "sandbox":
+            out.append("POLAR_SERVER=sandbox: checkout takes no real payments")
+        if self.billing_enabled:  # QA F-079: without its coupon a launch customer pays list
+            from app.core import plans
+
+            gaps = [f"BILLING_LAUNCH_COUPON_{n.upper()}" for n in ("analyst", "builder", "team")
+                    if plans.PLANS[n].launch_price_usd_per_month
+                    and not getattr(self, f"billing_launch_coupon_{n}")]  # fmt: skip
+            if gaps:
+                out.append("billing is on without a launch coupon for: " + ", ".join(gaps)
+                           + "; those plans' launch customers would pay list")  # fmt: skip
         return out
 
     def fatal_problems(self) -> list[str]:
@@ -328,6 +404,8 @@ class Settings(BaseSettings):
             problems.append("NEWS_PROVIDER=google_rss is non-commercial; use gdelt in production")
         if self.is_production and self.email_provider == "console":
             problems.append("EMAIL_PROVIDER=console is for development; use smtp in production")
+        if p := self.billing_problem():
+            problems.append(p)
         return problems
 
 

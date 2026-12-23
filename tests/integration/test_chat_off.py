@@ -48,7 +48,7 @@ def test_production_answers_404_for_chat_and_lists_it_nowhere(settings, monkeypa
         assert not [p for p in spec["paths"] if p.startswith("/v1/chat")]
         assert "chat" not in {t["name"] for t in spec.get("tags", [])}
         assert "/chat/" not in c.get("/sitemap.xml").text
-        assert c.get("/v1/stats").json()["features"] == {"chat": False}
+        assert c.get("/v1/stats").json()["features"]["chat"] is False
 
 
 def test_production_with_chat_enabled_serves_it(settings, monkeypatch, auth):
@@ -61,7 +61,7 @@ def test_production_with_chat_enabled_serves_it(settings, monkeypatch, auth):
         assert 404 not in _chat_status(c, auth).values()
         assert c.get("/chat/").status_code == 200
         assert "/chat/" in c.get("/sitemap.xml").text
-        assert c.get("/v1/stats").json()["features"] == {"chat": True}
+        assert c.get("/v1/stats").json()["features"]["chat"] is True
 
 
 def test_development_keeps_chat_on_unless_turned_off(client, settings, monkeypatch, auth):
@@ -71,7 +71,7 @@ def test_development_keeps_chat_on_unless_turned_off(client, settings, monkeypat
 
     assert settings.chat_enabled is None and settings.chat_on is True
     assert 404 not in _chat_status(client, auth).values()
-    assert client.get("/v1/stats").json()["features"] == {"chat": True}
+    assert client.get("/v1/stats").json()["features"]["chat"] is True
     monkeypatch.setattr(settings, "chat_enabled", False)
     with TestClient(create_app(settings)) as c:
         assert set(_chat_status(c, auth).values()) == {404}
@@ -153,3 +153,26 @@ def test_production_warns_when_news_is_on_while_chat_is_off(settings):
                    {"app_env": "development"}):  # fmt: skip
         quiet = prod.model_copy(update=update)
         assert not [w for w in quiet.startup_warnings() if "NEWS_ENABLED" in w], update
+
+
+def test_stats_features_report_billing_oauth_and_the_mcp_demo_both_ways(
+    client, settings, monkeypatch
+):
+    # the site shows billing and sign-in only on an explicit true (ui, PM 23 Dec)
+    monkeypatch.setattr(settings, "billing_provider", "none")
+    monkeypatch.setattr(settings, "oauth_enabled", False)
+    monkeypatch.setattr(settings, "mcp_anonymous_demo", True)
+    first = client.get("/v1/stats").json()
+    f = first["features"]
+    assert (f["billing"], f["oauth"], f["mcp_anonymous_demo"]) == (False, False, True)
+    monkeypatch.setattr(type(settings), "billing_enabled", property(lambda s: True))
+    monkeypatch.setattr(settings, "oauth_enabled", True)
+    monkeypatch.setattr(settings, "mcp_anonymous_demo", False)
+    from app.api import routes_stats
+
+    # QA F-080: the stub is a whole stats payload (the documented-model check reads every
+    # response), the first answer without its features
+    snapshot = {k: v for k, v in first.items() if k != "features"}
+    monkeypatch.setattr(routes_stats, "cached_stats", lambda db, s: snapshot)
+    f = client.get("/v1/stats").json()["features"]
+    assert (f["billing"], f["oauth"], f["mcp_anonymous_demo"]) == (True, True, False)

@@ -5,6 +5,14 @@ responses: JSON-RPC 2.0 for `initialize`, `ping`, `tools/list` and `tools/call`.
 call to the documented REST endpoint, made in process with the caller's own key and address,
 so the same authentication, demo limits, quotas and usage metering apply, and every result keeps
 the filing URL and accession number an agent needs to cite it.
+
+Authentication (payments stage 1, docs/contracts/mcp-auth.md): an OAuth access token
+(Authorization: Bearer pvat_...) issued for this endpoint, or an API key (X-API-Key, or as a
+bearer token), or nothing for the demo key while MCP_ANONYMOUS_DEMO is on. A bad OAuth token, or no
+credential with the demo off, is a 401 whose WWW-Authenticate names the protected resource
+metadata, so an MCP client starts the sign-in. A tool above the token's plan is a 403
+insufficient_scope with a checkout_url for a person to pay. An OAuth call acts through the grant's
+own key (app/api/dependencies.oauth_key_id), so the agent never holds an API key.
 """
 
 from __future__ import annotations
@@ -16,8 +24,10 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 
-from app.api.dependencies import DEMO_KEY, client_ip
+from app.api.dependencies import DEMO_KEY, client_ip, oauth_key_id, public_origin
+from app.core.errors import APIError
 from app.services import nport
 from app.services.fact_normalizer import SUPPORTED_METRICS
 from app.services.ratios import DERIVED_METRICS
@@ -1081,13 +1091,19 @@ def _result(rid: Any, result: dict[str, Any]) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": rid, "result": result}
 
 
-def _caller_key(request: Request) -> str:
-    """The caller's key from X-API-Key or a bearer token; the public demo key otherwise."""
+def _sent_key(request: Request) -> str:
+    """The key the caller sent, from X-API-Key or a bearer token; "" when none (a Basic or an
+    empty Bearer header carries no key, QA F-096)."""
     key = request.headers.get("x-api-key")
     auth = request.headers.get("authorization", "")
     if not key and auth.lower().startswith("bearer "):
         key = auth[7:].strip()
-    return key or DEMO_KEY
+    return key or ""
+
+
+def _caller_key(request: Request) -> str:
+    """The caller's key from X-API-Key or a bearer token; the public demo key otherwise."""
+    return _sent_key(request) or DEMO_KEY
 
 
 def _dumps(payload: Any) -> str:
@@ -1176,7 +1192,9 @@ async def call_tool(request: Request, name: str, args: dict[str, Any]) -> dict[s
     params.update(tool.get("fixed") or {})  # always sent (company_overview: view=compact)
     transport = httpx.ASGITransport(app=request.app, client=(client_ip(request), 0))
     async with httpx.AsyncClient(transport=transport, base_url="http://mcp.internal") as http:
-        headers = {"X-API-Key": _caller_key(request), "X-Provenance-Channel": "mcp"}
+        headers = {"X-Provenance-Channel": "mcp"}
+        if getattr(request.state, "mcp_principal", None) is None:
+            headers["X-API-Key"] = _caller_key(request)  # OAuth: the grant's key, by context
         r = await http.get(path, params=params, headers=headers)
     try:
         body = r.json()
@@ -1237,6 +1255,8 @@ async def handle(request: Request, msg: Any) -> dict[str, Any] | None:
                                  "structuredContent": body, "isError": False})  # fmt: skip
         if name not in TOOLS:
             return _rpc_error(rid, -32602, f"Unknown tool: {name}")
+        if (short := await _plan_short(request, name)) is not None:
+            return _result(rid, short)
         args = params.get("arguments") or {}
         if not isinstance(args, dict):
             return _rpc_error(rid, -32602, "arguments must be an object")
@@ -1263,8 +1283,159 @@ MAX_BODY = 256 * 1024  # a JSON-RPC message is small; refuse anything larger bef
 MAX_BATCH = 20  # SEC-01 L-2: each call replays an API request; a batch is not a bulk channel
 
 
+# Tools that need a paid plan: an OAuth caller below it gets a 403 insufficient_scope with a
+# checkout_url (step-up), an API-key caller an error result naming the plan. Empty at launch:
+# every tool is on every plan, and the plans differ in limits (owner's call to change).
+TOOL_PLANS: dict[str, str] = {}
+
+
+def _rank(plan: str) -> int:
+    from app.core.plans import PLAN_RANK
+
+    return PLAN_RANK.index(plan) if plan in PLAN_RANK else -1  # demo: below Free
+
+
+class _NeedsPlan(Exception):
+    def __init__(self, plan: str):
+        self.plan = plan
+
+
+def _metadata_url(request: Request) -> str:
+    origin = public_origin(request, request.app.state.settings)
+    return origin + "/.well-known/oauth-protected-resource"
+
+
+def _challenge(
+    request: Request, error: str | None = None, scope: str = "mcp", description: str | None = None
+) -> str:
+    parts = [f'resource_metadata="{_metadata_url(request)}"', f'scope="{scope}"']
+    if error:
+        parts.insert(0, f'error="{error}"')
+    if description:
+        parts.append(f'error_description="{description}"')
+    return "Bearer " + ", ".join(parts)
+
+
+def _authenticate(request: Request):
+    """The OAuth principal, None for the API-key and demo paths, or an APIError (401)."""
+    from app.db.session import session_factory
+    from app.services.oauth.tokens import ACCESS_PREFIX, REFRESH_PREFIX, validate_access
+
+    settings = request.app.state.settings
+    auth = request.headers.get("authorization", "")
+    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if bearer.startswith((ACCESS_PREFIX, REFRESH_PREFIX)):  # a refresh token is no access
+        db = session_factory()()
+        try:
+            resource = public_origin(request, settings) + "/mcp"
+            principal, why = validate_access(db, settings, bearer, resource)
+            db.commit()  # the agents' key follows the account's plan (QA F-022)
+        finally:
+            db.close()
+        if principal is None:
+            return APIError(
+                401,
+                "invalid_token",
+                "The access token is invalid, expired or not for this server; sign in again.",
+                headers={"WWW-Authenticate": _challenge(request, "invalid_token", description=why)},
+            )
+        return principal
+    if bearer or request.headers.get("x-api-key") or settings.mcp_anonymous_demo:
+        return None  # an API key (checked by each replayed call), or the demo key
+    return APIError(
+        401,
+        "unauthorized",
+        "Sign in: this MCP server takes OAuth access tokens (or an API key in X-API-Key).",
+        headers={"WWW-Authenticate": _challenge(request)},
+    )
+
+
+def _key_plan(request: Request) -> str:
+    """The plan of the API key an MCP call came with (demo: below every plan)."""
+    from sqlalchemy import select
+
+    from app.core.security import hash_api_key
+    from app.db.models import ApiKey
+    from app.db.session import session_factory
+
+    raw = _caller_key(request)
+    if raw == DEMO_KEY or len(raw) > 200:
+        return "demo"
+    db = session_factory()()
+    try:
+        pepper = request.app.state.settings.api_key_pepper
+        key = db.scalar(select(ApiKey).where(ApiKey.key_hash == hash_api_key(raw, pepper)))
+    finally:
+        db.close()
+    return key.plan if key is not None and key.is_active else "demo"
+
+
+async def _plan_short(request: Request, name: str) -> dict[str, Any] | None:
+    """None when the caller's plan has the tool; an error result for an API key below it; for
+    an OAuth caller below it, _NeedsPlan (the route answers 403)."""
+    need = TOOL_PLANS.get(name)
+    if need is None:
+        return None
+    principal = getattr(request.state, "mcp_principal", None)
+    if principal is not None:
+        if f"mcp:{need}" in principal.scope and _rank(principal.plan) >= _rank(need):
+            return None
+        raise _NeedsPlan(need)
+    if _rank(await run_in_threadpool(_key_plan, request)) >= _rank(need):
+        return None
+    from app.api.routes_upgrade import checkout_page_url
+
+    url = checkout_page_url(public_origin(request, request.app.state.settings), need)
+    text = f"plan_upgrade_required: {name} needs the {need} plan or above. Upgrade at {url}"
+    return {"content": [{"type": "text", "text": text}], "isError": True}
+
+
+def _step_up(request: Request, need: str) -> APIError:
+    from app.api.routes_upgrade import checkout_page_url
+    from app.services.oauth.tokens import scopes_for_plan
+
+    principal = request.state.mcp_principal
+    origin = public_origin(request, request.app.state.settings)
+    paid = _rank(principal.plan) >= _rank(need)  # the plan is there; the token predates it
+    then = (
+        "Sign in again to refresh the agent's access."
+        if paid
+        else "A person on the account can upgrade at checkout_url, then sign the agent in again."
+    )
+    return APIError(
+        403,
+        "insufficient_scope",
+        f"This tool needs the {need} plan. {then}",
+        headers={
+            "WWW-Authenticate": _challenge(
+                request,
+                "insufficient_scope",
+                " ".join(scopes_for_plan(need)),
+                f"needs the {need} plan",
+            )
+        },
+        details={
+            "required_plan": need,
+            "required_scope": f"mcp:{need}",
+            "checkout_url": None if paid else checkout_page_url(origin, need),
+        },
+    )
+
+
 @router.post("/mcp")
 async def mcp(request: Request):
+    principal = None
+    settings = request.app.state.settings
+    if settings.oauth_on:
+        found = await run_in_threadpool(_authenticate, request)
+        if isinstance(found, APIError):
+            raise found
+        principal = found
+    elif not settings.mcp_anonymous_demo and not _sent_key(request):
+        # QA F-083/F-096: the demo flag holds with OAuth off too; a call that sent no key (none,
+        # or a header that carries none) would run on the demo key
+        raise APIError(401, "missing_api_key", "Provide your API key in the X-API-Key header.")
+    request.state.mcp_principal = principal
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > MAX_BODY:
         return JSONResponse(_rpc_error(None, -32600, "Request too large"), status_code=413)
@@ -1277,13 +1448,23 @@ async def mcp(request: Request):
         payload = json.loads(body or b"null")
     except ValueError:
         return JSONResponse(_rpc_error(None, -32700, "Parse error"), status_code=400)
-    if isinstance(payload, list):
-        if not payload or len(payload) > MAX_BATCH:
-            message = f"A batch holds 1 to {MAX_BATCH} messages; send more in separate requests."
-            return JSONResponse(_rpc_error(None, -32600, message), status_code=400)
-        answers = [a for a in [await handle(request, m) for m in payload] if a is not None]
-        return JSONResponse(answers) if answers else Response(status_code=202)
-    answer = await handle(request, payload)
+    # an OAuth call's replayed requests act as the grant's key (never a key the agent holds)
+    bound = oauth_key_id.set(principal.api_key_id) if principal is not None else None
+    try:
+        if isinstance(payload, list):
+            if not payload or len(payload) > MAX_BATCH:
+                message = (
+                    f"A batch holds 1 to {MAX_BATCH} messages; send more in separate requests."
+                )
+                return JSONResponse(_rpc_error(None, -32600, message), status_code=400)
+            answers = [a for a in [await handle(request, m) for m in payload] if a is not None]
+            return JSONResponse(answers) if answers else Response(status_code=202)
+        answer = await handle(request, payload)
+    except _NeedsPlan as need:
+        raise _step_up(request, need.plan) from None
+    finally:
+        if bound is not None:
+            oauth_key_id.reset(bound)
     return JSONResponse(answer) if answer is not None else Response(status_code=202)
 
 

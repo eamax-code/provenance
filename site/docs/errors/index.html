@@ -122,6 +122,7 @@
       <div class="fl" id="missing_api_key"><dt><code>missing_api_key</code> <span class="er-st">401</span></dt><dd><p>No key in <code>X-API-Key</code></p></dd></div>
       <div class="fl" id="invalid_api_key"><dt><code>invalid_api_key</code> <span class="er-st">401</span></dt><dd><p>The key is unknown or revoked</p></dd></div>
       <div class="fl" id="unauthorized"><dt><code>unauthorized</code> <span class="er-st">401</span></dt><dd><p>Not authenticated</p></dd></div>
+      <div class="fl" id="invalid_token"><dt><code>invalid_token</code> <span class="er-st">401</span></dt><dd><p>The OAuth access token is unknown, expired, revoked or for another server (<code>/mcp</code>; see <code>WWW-Authenticate</code>)</p></dd></div>
       <div class="fl" id="not_signed_in"><dt><code>not_signed_in</code> <span class="er-st">401</span></dt><dd><p>An account page without a session</p></dd></div>
       <div class="fl" id="invalid_link"><dt><code>invalid_link</code> <span class="er-st">401</span></dt><dd><p>A sign-in link that is unknown, used or expired</p></dd></div>
     </dl>
@@ -133,6 +134,7 @@
       <div class="fl" id="demo_scope"><dt><code>demo_scope</code> <span class="er-st">403</span></dt><dd><p>The demo key covers the showcase companies only</p></dd></div>
       <div class="fl" id="key_required"><dt><code>key_required</code> <span class="er-st">403</span></dt><dd><p>This needs your own key, not the demo key</p></dd></div>
       <div class="fl" id="plan_upgrade_required"><dt><code>plan_upgrade_required</code> <span class="er-st">403</span></dt><dd><p>Not on this key&#x27;s plan</p></dd></div>
+      <div class="fl" id="insufficient_scope"><dt><code>insufficient_scope</code> <span class="er-st">403</span></dt><dd><p>The MCP tool needs a higher plan (<code>required_plan</code>, <code>required_scope</code>, <code>checkout_url</code>)</p></dd></div>
       <div class="fl" id="semantic_needs_key"><dt><code>semantic_needs_key</code> <span class="er-st">403</span></dt><dd><p>Meaning-based search needs your own key</p></dd></div>
       <div class="fl" id="sessions_need_key"><dt><code>sessions_need_key</code> <span class="er-st">403</span></dt><dd><p>Saved chats need your own key</p></dd></div>
     </dl>
@@ -155,6 +157,7 @@
       <div class="fl" id="nonprofit_not_found"><dt><code>nonprofit_not_found</code> <span class="er-st">404</span></dt><dd><p>No US exempt organization with that EIN</p></dd></div>
       <div class="fl" id="charity_not_found"><dt><code>charity_not_found</code> <span class="er-st">404</span></dt><dd><p>No Canadian registered charity with that BN</p></dd></div>
       <div class="fl" id="api_key_not_found"><dt><code>api_key_not_found</code> <span class="er-st">404</span></dt><dd><p>No such key on the account</p></dd></div>
+      <div class="fl" id="no_billing_account"><dt><code>no_billing_account</code> <span class="er-st">404</span></dt><dd><p>The account has not subscribed yet (no billing portal)</p></dd></div>
       <div class="fl" id="watch_not_found"><dt><code>watch_not_found</code> <span class="er-st">404</span></dt><dd><p>No such watch</p></dd></div>
       <div class="fl" id="watchlist_not_found"><dt><code>watchlist_not_found</code> <span class="er-st">404</span></dt><dd><p>No such watchlist</p></dd></div>
     </dl>
@@ -168,6 +171,7 @@
       <div class="fl" id="payload_too_large"><dt><code>payload_too_large</code> <span class="er-st">413</span></dt><dd><p>The request body is too large</p></dd></div>
       <div class="fl" id="export_limit_exceeded"><dt><code>export_limit_exceeded</code> <span class="er-st">413</span></dt><dd><p>More rows than an export allows</p></dd></div>
       <div class="fl" id="bad_request"><dt><code>bad_request</code> <span class="er-st">400</span></dt><dd><p>Malformed request</p></dd></div>
+      <div class="fl" id="invalid_signature"><dt><code>invalid_signature</code> <span class="er-st">400</span></dt><dd><p>A billing webhook whose signature or timestamp does not verify</p></dd></div>
       <div class="fl" id="invalid_parameter"><dt><code>invalid_parameter</code> <span class="er-st">422</span></dt><dd><p>A parameter&#x27;s value is not accepted (<code>param</code>)</p></dd></div>
       <div class="fl" id="unknown_parameter"><dt><code>unknown_parameter</code> <span class="er-st">422</span></dt><dd><p>A parameter the endpoint does not take (<code>param</code>)</p></dd></div>
       <div class="fl" id="invalid_query"><dt><code>invalid_query</code> <span class="er-st">422</span></dt><dd><p>The search query cannot be used</p></dd></div>
@@ -195,6 +199,7 @@
       <div class="fl" id="admin_endpoint_disabled"><dt><code>admin_endpoint_disabled</code> <span class="er-st">503</span></dt><dd><p>Admin operations are off on this deployment</p></dd></div>
       <div class="fl" id="model_busy"><dt><code>model_busy</code> <span class="er-st">503</span></dt><dd><p>The model is answering other questions; retry after <code>Retry-After</code></p></dd></div>
       <div class="fl" id="service_unavailable"><dt><code>service_unavailable</code> <span class="er-st">503</span></dt><dd><p>A dependency is not answering</p></dd></div>
+      <div class="fl" id="billing_not_enabled"><dt><code>billing_not_enabled</code> <span class="er-st">503</span></dt><dd><p>Billing is not enabled on this deployment</p></dd></div>
     </dl>
   </section>
   <p class="fg-note">See also: the <a href="/docs/">API reference</a> and <a href="/developers/">the developer guide</a>.</p>

@@ -38,5 +38,12 @@ def stats(
         "Too many requests to /v1/stats from this address.",
     )
     response.headers["Cache-Control"] = f"public, max-age={CACHE_TTL_SECONDS}"
-    # P7: what this deployment offers, for the site to hide what is off (chat at launch)
-    return {**cached_stats(db, settings), "features": {"chat": settings.chat_on}}
+    # P7: what this deployment offers, for the site to hide what is off (chat at launch; billing
+    # and OAuth sign-in until switched on; the keyless MCP demo, ui 23 Dec)
+    features = {
+        "chat": settings.chat_on,
+        "billing": settings.billing_enabled,
+        "oauth": settings.oauth_on,
+        "mcp_anonymous_demo": settings.mcp_anonymous_demo,
+    }
+    return {**cached_stats(db, settings), "features": features}
