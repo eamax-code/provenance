@@ -69,6 +69,23 @@ def surname(name_as_filed: str) -> str | None:
     return words[0] if words and len(words[0]) >= 2 else None
 
 
+def effective_between(text: str, role: str, after: date, today: date) -> bool:
+    """A sentence about the role states an effective date after `after` and by `today` (F-088: a
+    change announced before the slot's evidence, taking effect after it)."""
+    role_re = re.compile(ROLE_WORDS[role], re.I)
+    for s in sentences(text):
+        if not role_re.search(s):
+            continue
+        for m, d, y in (x.groups() for x in _EFFECTIVE.finditer(s)):
+            try:
+                day = datetime.strptime(f"{m} {d} {y}", "%B %d %Y").date()
+            except ValueError:
+                continue
+            if after < day <= today:
+                return True
+    return False
+
+
 def _effective_later(sentence: str, today: date) -> bool:
     """The sentence's stated effective dates are all after today (a change not yet in force)."""
     found = [datetime.strptime(f"{m} {d} {y}", "%B %d %Y").date()
@@ -171,6 +188,23 @@ SEED_DATA_DATE = "2026-12-07"  # the reviewed CSV read the 8-Ks filed to this da
 DEFAULT_THRESHOLD = {"share": 0.10, "min": 3}
 
 
+MIN_TEXT = 60  # characters: a blank or a fragment (" of Form 8-K. ") is not a held text (F-077)
+
+
+# the item only points elsewhere ("The information in Item 8.01 of this report relating to the
+# termination of ... is incorporated by reference"): not the item's own text (hand-read, Ontrak)
+_ONLY_XREF = re.compile(r"^\W*(?:departure of directors[^.]*\.)?\s*(?:the\s+)?information\s+"
+                        r"(?:set\s+forth\s+)?(?:in|under)\s+item\s+\d\.\d\d\b.{0,300}?"
+                        r"incorporated\s+(?:herein\s+)?by\s+reference", re.I | re.S)  # fmt: skip
+
+
+def usable(t: str | None) -> bool:
+    if not t or len(" ".join(t.split())) < MIN_TEXT:
+        return False
+    flat = " ".join(t.split())
+    return not (len(flat) < 600 and _ONLY_XREF.search(flat))
+
+
 def text_of(db, cik: str, acc: str, docs: str | None = None) -> str | None:
     """An 8-K's item 5.02 text: filing_sections, then leadership_8k_text, then (a local build only)
     a folder of fetched documents. None when no source has it: counted, never guessed."""
@@ -185,18 +219,19 @@ def text_of(db, cik: str, acc: str, docs: str | None = None) -> str | None:
     t = db.scalar(select(FilingSection.text).where(
         FilingSection.accession_number == acc, FilingSection.item == "5.02",
         FilingSection.status == "ok"))  # fmt: skip
-    if t:
+    if usable(t):
         return t
     t = db.scalar(select(Leadership8kText.text).where(
         Leadership8kText.accession_number == acc, Leadership8kText.item == "5.02"))  # fmt: skip
-    if t:
+    if usable(t):
         return t
     if docs:
         path = os.path.join(docs, f"{cik}_{acc}.html")
         if os.path.exists(path):
             raw = open(path, errors="ignore").read()
             raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
-            return item_text(html.unescape(re.sub(r"<[^>]+>", " ", raw)), "5.02")
+            t = item_text(html.unescape(re.sub(r"<[^>]+>", " ", raw)), "5.02")
+            return t if usable(t) else None
     return None
 
 
@@ -207,6 +242,7 @@ def build_rows(db, today: date, docs: str | None = None,
 
     from app.db.models import Filing, InsiderFiling
     from app.services import insiders, leadership
+    from app.services.leadership import slot_overrides
     from app.services.sec_client import filing_index_url
 
     issuers = select(InsiderFiling.issuer_cik).distinct().where(
@@ -214,7 +250,6 @@ def build_rows(db, today: date, docs: str | None = None,
     ciks = list(db.scalars(issuers.order_by(InsiderFiling.issuer_cik)))
     rows, stats = [], {"companies": len(ciks), "slots": 0, "withheld": 0, "8-Ks": 0, "no text": 0}
     seen: dict[str, tuple[str, bool, str]] = {}  # accession -> (filed, has text, cik), each once
-    blocked: set[str] = set()  # companies with an examined 8-K no source has the text of
     for cik in ciks:
         rif = leadership.roles_in_force(db, cik)
         display = {o["owner_cik"]: o["name"] for o in insiders.roles(db, cik)}
@@ -229,6 +264,37 @@ def build_rows(db, today: date, docs: str | None = None,
                          None)  # fmt: skip
             if owner is None:
                 continue
+            unread = None  # the first later 8-K item 5.02 no source has a usable text of
+            slot_day = date.fromisoformat(slot["filing_date"])
+            gone = _not_standing(db, cik, owner, rif[owner]["name_as_filed"], slot_day, today) \
+                if role == "chair" else None  # fmt: skip
+            if gone:  # F-089: did not stand for re-election; the annual meeting has passed
+                acc, filed = gone
+                rows.append({"cik": cik, "role": role, "owner_cik": owner,
+                             "reason": "departure_filed", "after": slot["filing_date"],
+                             "filing_date": filed.isoformat(), "accession_number": acc,
+                             "source_url": filing_index_url(cik, acc)})  # fmt: skip
+                stats["withheld"] += 1
+                stats["not_standing"] = stats.get("not_standing", 0) + 1
+                continue
+            ov = slot_overrides().get((cik, role)) or {}
+            confirmed = (ov.get("confirmed_by") or "").split()[-1:] or [""]
+            starts = ov.get("from") or ""  # a dated change: withheld from that day (PM, 23 Dec)
+            if ov.get("action") == "withhold" and slot["filing_date"] > confirmed[0]:
+                stats.setdefault("override_stale", []).append(f"{cik} {role}")  # a newer form
+            elif ov.get("action") == "withhold" and starts and today.isoformat() < starts:
+                stats.setdefault("override_pending", []).append(f"{cik} {role} from {starts}")
+            elif ov.get("action") == "withhold":  # F-088: read by hand, announced before it
+                acc = ov["accession"]
+                filed = db.scalar(select(Filing.filing_date).where(
+                    Filing.cik == cik, Filing.accession_number == acc)) or slot_day  # fmt: skip
+                rows.append({"cik": cik, "role": role, "owner_cik": owner,
+                             "reason": ov["withheld_reason"], "after": slot["filing_date"],
+                             "filing_date": filed.isoformat(), "accession_number": acc,
+                             "source_url": filing_index_url(cik, acc)})  # fmt: skip
+                stats["withheld"] += 1
+                stats["override"] = stats.get("override", 0) + 1
+                continue
             for acc, filed in db.execute(select(Filing.accession_number, Filing.filing_date).where(
                 Filing.cik == cik, Filing.form_type.in_(("8-K", "8-K/A")),
                 Filing.items.like("%5.02%"),
@@ -240,7 +306,8 @@ def build_rows(db, today: date, docs: str | None = None,
                 seen[acc] = (filed.isoformat(), bool(t), cik)
                 if not t:
                     stats["no text"] += 1
-                    blocked.add(cik)
+                    if acc not in leadership.read_no_change():  # read by a person: no change
+                        unread = unread or (acc, filed)
                     continue
                 why = reason(t, rif[owner]["name_as_filed"], role, today, own)
                 if why:
@@ -250,10 +317,72 @@ def build_rows(db, today: date, docs: str | None = None,
                                  "source_url": filing_index_url(cik, acc)})  # fmt: skip
                     stats["withheld"] += 1
                     break
+            else:
+                if unread:  # F-078 (PM, 23 Dec): fail closed, never shown past an unread 8-K
+                    acc, filed = unread
+                    rows.append({"cik": cik, "role": role, "owner_cik": owner,
+                                 "reason": "filing_unread", "after": slot["filing_date"],
+                                 "filing_date": filed.isoformat(), "accession_number": acc,
+                                 "source_url": filing_index_url(cik, acc)})  # fmt: skip
+                    stats["unread"] = stats.get("unread", 0) + 1
     rows.sort(key=lambda r: (r["cik"], r["role"]))
-    stats["blocked"] = sorted(blocked)
+    stats["blocked"] = []  # F-078 replaced keeping a company's rows with withholding the slot
     stats["examined"] = seen
     return rows, stats
+
+
+def departure_after(
+    db, cik: str, name_as_filed: str, role: str, last_titled: str, today: date, own: set[str]
+) -> dict | None:
+    """F-086 (PM, 23 Dec): the slots' own departure detection for one person: the first 8-K item
+    5.02 filed after their last Form 3/4/5 naming the role (by `today`) whose text reports them
+    leaving it (reason() gives departure_filed; an effective date still ahead does not count)."""
+    from sqlalchemy import select
+
+    from app.db.models import Filing
+    from app.services.sec_client import filing_index_url
+
+    for acc, filed in db.execute(select(Filing.accession_number, Filing.filing_date).where(
+        Filing.cik == cik, Filing.form_type.in_(("8-K", "8-K/A")), Filing.items.like("%5.02%"),
+        Filing.filing_date > date.fromisoformat(last_titled), Filing.filing_date <= today,
+    ).order_by(Filing.filing_date, Filing.accession_number)):  # fmt: skip
+        t = text_of(db, cik, acc)
+        if t and reason(t, name_as_filed, role, today, own) == "departure_filed":
+            return {"reason": "departure_filed", "filing_date": filed.isoformat(),
+                    "source_url": filing_index_url(cik, acc)}  # fmt: skip
+    return None
+
+
+def _not_standing(db, cik: str, owner: str, name_as_filed: str, slot_day: date, today: date):
+    """F-089 (PM, 23 Dec; blank-only): the chair did not stand for re-election, by R3's own reading
+    (filed_ends._r3): an 8-K item 5.02 not_standing_for_reelection event naming them, and the
+    annual meeting a later annual 5.07 reports (within 15 months; in the year the 5.02 names; a
+    special meeting never counts; the 5.07 not naming them) held after the slot's evidence and by
+    today: (5.02 accession, filed), or None. A board seat only: never a CEO or CFO slot."""
+    from sqlalchemy import select
+
+    from app.db.models import Filing, FilingSection, OfficerChange
+    from app.services import filed_ends
+
+    changes = list(db.scalars(select(OfficerChange).where(
+        OfficerChange.cik == cik,
+        OfficerChange.change_type == "not_standing_for_reelection")))  # fmt: skip
+    if not changes:
+        return None
+    votes = db.execute(select(FilingSection.accession_number, FilingSection.text).where(
+        FilingSection.cik == cik, FilingSection.item == "5.07",
+        FilingSection.status == "ok")).all()  # fmt: skip
+    dates = dict(db.execute(select(Filing.accession_number, Filing.filing_date).where(
+        Filing.accession_number.in_([v[0] for v in votes]))).all()) if votes else {}  # fmt: skip
+    meetings = sorted((dates[a], a, t) for a, t in votes if a in dates)
+    for c in sorted(changes, key=lambda c: c.filing_date or date.min, reverse=True):
+        if c.filing_date is None:
+            continue
+        for end in filed_ends._r3(c, {owner: name_as_filed}, meetings, ("is_director",),
+                                  "not_standing"):  # fmt: skip
+            if end.owner == owner and slot_day < end.stated <= today:
+                return c.accession_number, c.filing_date
+    return None
 
 
 def builder_sha() -> str:
@@ -357,8 +486,9 @@ def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
 def refresh(db, now, today: date | None = None) -> dict:
     """The nightly refresh (F-038; QA and PM, 23 Dec), company by company:
 
-    - a company with an examined 8-K item 5.02 that no source has the text of keeps its rows
-      unchanged (counted and logged); every other company gets the builder's rows;
+    - a slot with a later 8-K item 5.02 that no source has a usable text of is withheld as
+      filing_unread (F-078, PM 23 Dec: fail closed), counted and logged; every company gets the
+      builder's rows;
     - the whole run is refused, every row kept, only when a row's 8-K text that existed is gone,
       when a row would drop with no reason, or when the new 8-Ks (filed after the last applied
       run's data day) lacking text are at least the threshold's minimum and their share is above
@@ -373,7 +503,11 @@ def refresh(db, now, today: date | None = None) -> dict:
     examined = stats.pop("examined")
     old = list(db.scalars(select(LeadershipWithheld)))
     since = _state(db, LAST_DAY, SEED_DATA_DATE)
-    new = [has for filed, has, _ in examined.values() if filed > since]
+    dropped = given_up(db)  # F-070: unreadable after GIVE_UP_AFTER days, counted apart
+    new = [has for acc, (filed, has, _) in examined.items() if filed > since
+           and acc not in dropped]  # fmt: skip
+    new_unreadable = sum(1 for acc, (filed, has, _) in examined.items() if filed > since
+                         and acc in dropped and not has)  # fmt: skip
     new_no_text = sum(1 for has in new if not has)
     share = new_no_text / len(new) if new else 0.0
     hist = _state(db, HISTORY, [])
@@ -382,10 +516,11 @@ def refresh(db, now, today: date | None = None) -> dict:
     th = {**DEFAULT_THRESHOLD, **_state(db, THRESHOLD, {})}
     out = {**stats, "before": len(old), "kept_companies": len(blocked),
            "kept": sorted(blocked)[:50], "new_8ks": len(new), "new_no_text": new_no_text,
+           "new_unreadable": new_unreadable,
            "share": round(share, 4), "trailing_share": trailing, "threshold": th,
            "since": since, "applied": False}  # fmt: skip
-    gone = [(r.cik, r.role, r.owner_cik) for r in old
-            if text_of(db, r.cik, r.accession_number) is None]  # fmt: skip
+    gone = [(r.cik, r.role, r.owner_cik) for r in old if r.reason != "filing_unread"
+            and text_of(db, r.cik, r.accession_number) is None]  # fmt: skip
     if gone:
         return {**out, "refused": f"{len(gone)} rows' 8-K text is gone",
                 "unexplained": [list(g) for g in gone[:20]]}  # fmt: skip
@@ -407,43 +542,74 @@ def refresh(db, now, today: date | None = None) -> dict:
 
 
 FETCH_CAP = 300  # SEC reads a night at most (about 200 new 8-K 5.02s a day)
+UNREADABLE = "leadership_withheld.unreadable"  # accession -> [tries, last UTC day] (F-070)
+GIVE_UP_AFTER = 3  # an 8-K whose 5.02 text could not be read this many days is left alone
+
+
+def unreadable(db) -> dict:
+    """The 8-Ks read but without an item 5.02 text, with how many days they were tried."""
+    return _state(db, UNREADABLE, {})
+
+
+def given_up(db) -> set[str]:
+    return {a for a, (tries, _) in unreadable(db).items() if tries >= GIVE_UP_AFTER}
 
 
 def fetch_missing_texts(db, sec, today: date, cap: int = FETCH_CAP) -> dict:
     """F-061 (QA, 23 Dec): read the item 5.02 text of each 8-K the builder would examine that no
     source has (the days between the dump and go-live, and any 8-K current8k missed), from the
     filing's full submission text, rules only (no model), into leadership_8k_text. One serial
-    reader, `cap` reads at most; stops on SEC's halt or a 403 and keeps what it read."""
+    reader, `cap` reads at most; stops on SEC's halt or a 403 and keeps what it read.
+
+    F-069 (QA, 23 Dec): each text is saved as it is read, in its own commit, and a text another
+    run stored meanwhile is skipped, never a duplicate key that loses the run's work. F-070: an 8-K
+    read without an item 5.02 text is tried once a day and left alone after GIVE_UP_AFTER days
+    (counted as `unreadable`, out of `missing`)."""
     import html
 
     from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
 
-    from app.db.models import Leadership8kText
+    from app.db.models import Filing, Leadership8kText
     from app.services.announcements import item_text
-    from app.services.sec_client import SecHalted, SecNotFound
+    from app.services.sec_client import SecClientError, SecHalted, SecNotFound
 
     _, stats = build_rows(db, today)
-    todo = sorted((cik, acc) for acc, (_, has, cik) in stats["examined"].items() if not has)
-    out = {"missing": len(todo), "read": 0, "added": 0, "no_item_text": 0, "not_found": 0,
-           "stopped": None}  # fmt: skip
-    have = set(db.scalars(select(Leadership8kText.accession_number).where(
-        Leadership8kText.accession_number.in_([a for _, a in todo]))))  # fmt: skip
+    tried = unreadable(db)
+    day = today.isoformat()
+    lacking = sorted((cik, acc) for acc, (_, has, cik) in stats["examined"].items() if not has)
+    gave_up = {a for _, a in lacking if tried.get(a, [0, ""])[0] >= GIVE_UP_AFTER}
+    todo = [(c, a) for c, a in lacking if a not in gave_up and tried.get(a, [0, ""])[1] != day]
+    out = {"missing": len(lacking) - len(gave_up), "unreadable": len(gave_up), "read": 0,
+           "added": 0, "replaced": 0, "already": 0, "raced": 0, "no_item_text": 0,
+           "not_found": 0, "too_large": 0, "stopped": None}  # fmt: skip
     now = datetime.now(UTC)
     for cik, acc in todo[:cap]:
-        if acc in have:
+        held = db.get(Leadership8kText, (acc, "5.02"))
+        if held is not None and usable(held.text):  # another run stored a usable text
+            out["already"] += 1
             continue
-        url = (f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/"
-               f"{acc}.txt")  # fmt: skip
+        # the 8-K's own document when the filing names it (an 8-K's full submission text can carry
+        # exhibits past the client's size limit), else the full submission text
+        doc = db.scalar(select(Filing.primary_document).where(Filing.accession_number == acc))
+        base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc.replace('-', '')}/"
+        url = base + (doc if doc else f"{acc}.txt")
         try:
             raw = sec.get_text(url, store=False).data
         except SecNotFound:
             out["read"] += 1
             out["not_found"] += 1
+            _tried(db, tried, acc, day, now)
             continue
         except SecHalted as exc:
             out["stopped"] = f"halted: {str(exc)[:120]}"
             break
         except Exception as exc:  # noqa: BLE001 - a 403 or an outage: stop, keep what was read
+            if isinstance(exc, SecClientError) and "size limit" in str(exc):
+                out["read"] += 1  # too large to read: unreadable, not a reason to stop (23 Dec)
+                out["too_large"] += 1
+                _tried(db, tried, acc, day, now)
+                continue
             if getattr(exc, "status_code", None) == 403:
                 out["stopped"] = "403"
                 break
@@ -452,14 +618,36 @@ def fetch_missing_texts(db, sec, today: date, cap: int = FETCH_CAP) -> dict:
         out["read"] += 1
         raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw or "")
         t = item_text(html.unescape(re.sub(r"<[^>]+>", " ", raw)), "5.02")
-        if not t:
+        if not usable(t):
             out["no_item_text"] += 1
+            _tried(db, tried, acc, day, now)
             continue
-        db.add(Leadership8kText(accession_number=acc, item="5.02", cik=cik, text=t,
-                                source="refresh-read", fetched_at=now))  # fmt: skip
-        out["added"] += 1
+        if held is not None:  # a blank or fragment stored before F-077: replaced
+            held.text, held.source, held.fetched_at = t, "refresh-read", now
+        else:
+            db.add(Leadership8kText(accession_number=acc, item="5.02", cik=cik, text=t,
+                                    source="refresh-read", fetched_at=now))  # fmt: skip
+        try:
+            db.commit()  # each text kept as soon as it is read
+            out["replaced" if held is not None else "added"] += 1
+        except IntegrityError:  # stored by a run alongside since the check: keep theirs
+            db.rollback()
+            out["raced"] += 1  # read, but the other run's text is kept
     db.commit()
     return out
+
+
+def _tried(db, tried: dict, acc: str, day: str, now) -> None:
+    """Count one more try for `acc`, merged into the record as stored now (a run alongside may have
+    written other accessions since this run read it; production runs one scheduler)."""
+    db.expire_all()
+    current = unreadable(db)
+    tries = max(current.get(acc, [0, ""])[0], tried.get(acc, [0, ""])[0]) + 1
+    current[acc] = [tries, day]
+    tried.clear()
+    tried.update(current)
+    _set_state(db, UNREADABLE, current, now)
+    db.commit()
 
 
 def maybe_refresh(db, now, settings=None) -> dict | None:
@@ -489,9 +677,12 @@ def maybe_refresh(db, now, settings=None) -> dict | None:
     out["fetched"] = fetched
     if out["applied"]:
         db.commit()
-        if out["kept_companies"]:
-            log.warning("leadership_withheld refresh kept %d companies' rows: an 8-K without text "
-                        "(%s)", out["kept_companies"], ", ".join(out["kept"]))  # fmt: skip
+        if out.get("override_stale"):
+            log.warning("leadership slot overrides contradicted by a newer Form 3/4/5 (review the "
+                        "line): %s", ", ".join(out["override_stale"]))  # fmt: skip
+        if out.get("unread"):
+            log.warning("leadership_withheld refresh withheld %d slots as filing_unread: a later "
+                        "8-K item 5.02 could not be read", out["unread"])  # fmt: skip
     else:
         db.rollback()
         log.error("leadership_withheld refresh refused: %s", out.get("refused"))

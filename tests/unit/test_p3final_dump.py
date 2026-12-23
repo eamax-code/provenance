@@ -91,3 +91,19 @@ def test_a_run_below_the_floor_stops_before_any_work(tmp_path, monkeypatch, caps
                                          ("04:15", False)])  # fmt: skip
 def test_the_nightly_window_is_kept_clear(hhmm, inside):
     assert p3.in_nightly_window(hhmm) is inside
+
+
+def test_an_aborted_p3final_folder_does_not_lower_the_estimate(tmp_path):
+    # F-071 (QA, 23 Dec): a newer partial folder without its manifest gave too low an estimate
+    G = 1024**3
+    nightly = tmp_path / "provenance-2026-12-22T2245Z.dump"
+    nightly.write_bytes(b"")
+    os.truncate(nightly, int(6.6 * G))
+    partial = tmp_path / "p3final-2026-12-23T0100Z"
+    partial.mkdir()
+    (partial / "toc.dat").write_bytes(b"x" * 1024)
+    os.utime(nightly, (1, 1))  # the partial is the newest
+    out = str(tmp_path / "p3final-new")
+    assert p3.estimated_bytes(out) == int(int(6.6 * G) * 1.10)
+    (partial / "manifest.json").write_text("{}")  # finished: now it counts
+    assert p3.estimated_bytes(out) == int((1024 + 2) * 1.10)  # toc.dat + manifest.json

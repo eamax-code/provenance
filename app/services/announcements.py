@@ -273,16 +273,36 @@ def excerpt(text: str, title: str | None = None) -> str | None:
     return cut.rstrip(",;:") + "…"
 
 
+# a mention ("Item 5.01 of this report", "Item 5.02 of Form 8-K"), not a heading
+_REF = (r"(?!\s*(?:\.\s*)?(?:of\s+(?:this|the|our|form)\b|above|below|herein|hereof|is\b|are\b|"
+        r"and\b|through\b|to\s+this\b|,))")  # fmt: skip
+# words before a mention ("under Item 5.02", "pursuant to Item 5.02", "as set forth in Item 5.02")
+_BEFORE = re.compile(r"(?:under|pursuant\s+to|in\s+response\s+to|required\s+by|see|in|into|"
+                     r"set\s+forth\s+in|described\s+in|reported\s+in|by)\s*$", re.I)  # fmt: skip
+# an item's own title words, after its number: a heading, not a mention (F-077, QA 23 Dec)
+TITLES = {"5.02": r"\W{0,4}(?:departure|election|appointment|compensatory)\b"}
+
+
 def item_text(body: str, item: str) -> str | None:
-    """An 8-K's own text for one item ("Item 5.02 Departure of ..." up to the next item)."""
+    """An 8-K's own text for one item ("Item 5.02 Departure of ..." up to the next item). The
+    heading, not a mention: every "Item N.NN" is tried; one followed by the item's own title wins,
+    else the first that is neither followed by "of Form 8-K"/"of this"/"above"... nor preceded by
+    "under"/"pursuant to"/"set forth in"... (Apple Hospitality's 8-K stored " of Form 8-K. ")."""
     flat = " ".join(body.split())
-    ref = r"(?!\s*(?:\.\s*)?(?:of\s+(?:this|the)\b|above|below|herein|hereof|is\b|are\b|and\b|"
-    ref += r"through\b|to\s+this\b|,))"  # a mention ("Item 5.01 of this report"), not a heading
-    m = re.search(rf"\bItem\s+{re.escape(item)}\b{ref}\.?", flat, re.I)
-    if not m:
+    # "Item 5.02", "Item5.02", "I tem 5.02" (a split letter in the filing's HTML); and, for an item
+    # whose title is known, a bare "5.02" or "5.02:" heading followed by that title (hand-reads of
+    # F-078's 13 "no item text" filings, 23 Dec: every one was such a heading)
+    pat = rf"\bI\s?tem\s*{re.escape(item)}\b{_REF}[.:]?"
+    title = TITLES.get(item)
+    if title:
+        pat += rf"|(?<![\d.$]){re.escape(item)}[.:]?(?={title})"
+    found = [m for m in re.finditer(pat, flat, re.I)
+             if not _BEFORE.search(flat[max(0, m.start() - 30) : m.start()])]  # fmt: skip
+    if not found:
         return None
+    m = next((x for x in found if title and re.match(title, flat[x.end() :], re.I)), found[0])
     rest = flat[m.end() :]
-    nxt = re.search(rf"\bItem\s+\d\.\d\d\b{ref}|\bSIGNATURES?\b", rest)
+    nxt = re.search(rf"\bI\s?tem\s*\d\.\d\d\b{_REF}|\bSIGNATURES?\b", rest)
     return rest[: nxt.start()] if nxt else rest
 
 

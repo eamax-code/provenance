@@ -3036,6 +3036,7 @@ class OverviewResponseLeadershipPeople(TypedDict, total=False):
     roles: list[OverviewResponseLeadershipRole]
     reporting_since: str | None
     events: list[OverviewResponseLeadershipPeopleEvent]
+    withheld: OverviewResponseLeadershipPeopleWithheld | dict[str, Any]
 
 
 class OverviewResponseLeadershipPeopleEvent(TypedDict, total=False):
@@ -3056,9 +3057,18 @@ class OverviewResponseLeadershipPeopleMatch(TypedDict, total=False):
     reporting_owner_cik: str | None
 
 
+class OverviewResponseLeadershipPeopleWithheld(TypedDict, total=False):
+    reason: str
+    filing_date: str
+    source_url: str
+    roles: list[str]
+    effective_date: str | None
+    role: str | None
+
+
 class OverviewResponseLeadershipRole(TypedDict, total=False):
     role: str
-    in_force: bool
+    in_force: bool | None
     title: str | None
     since: str | None
     last_seen: str | None

@@ -69,10 +69,12 @@ def _size(path: str) -> int:
 
 
 def estimated_bytes(out: str) -> int | None:
-    """The newest P3-final folder or nightly dump beside OUTDIR, times GROWTH; None if none."""
+    """The newest finished P3-final folder (with its manifest.json: an aborted one would give too
+    low an estimate, F-071) or nightly dump beside OUTDIR, times GROWTH; None if none."""
     parent = os.path.dirname(os.path.abspath(out.rstrip("/")))
     found = [os.path.join(parent, n) for n in os.listdir(parent)
-             if (n.startswith("p3final-") and os.path.isdir(os.path.join(parent, n)))
+             if (n.startswith("p3final-")  # a finished one only: its manifest is written last
+                 and os.path.isfile(os.path.join(parent, n, "manifest.json")))
              or (n.startswith("provenance-") and n.endswith(".dump"))] \
         if os.path.isdir(parent) else []  # fmt: skip
     if not found:

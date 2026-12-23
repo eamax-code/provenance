@@ -68,13 +68,19 @@ def test_the_census_cases_read_as_the_filings_show(db):
           "Tim Wyatt resigned as a member of the Board and the CMI SPA Committee.")  # fmt: skip
     db.commit()
     _, people = _people(db)
-    for owner in ("0000009101", "0000009102", "0000009103", "0000009104", "0000009105"):
+    for owner in ("0000009102", "0000009103", "0000009104", "0000009105"):
         p = people[owner]
         assert "status" not in p and "leaving_on" not in p, owner
         assert p["current"] is True, owner
         officer = next(r for r in p["roles"] if r["role"] == "officer_of")
         assert officer["in_force"] is True and officer["ended"] is None, owner
         assert p["events"][0]["accession_number"].startswith("0000320193-26-"), owner
+    # F-086 (PM, 23 Dec): Adams' retirement ("late 2026", no day: its filing date) is later than
+    # her last Form 3/4/5, so her entry reads not confirmed; the role is never shown as ended
+    adams = people["0000009101"]
+    assert adams["withheld"]["reason"] == "change_filed" and adams["current"] is None
+    officer = next(r for r in adams["roles"] if r["role"] == "officer_of")
+    assert officer["in_force"] is None and officer["ended"] is None
     wyatt = {r["role"]: r["in_force"] for r in people["0000009105"]["roles"]}
     assert wyatt == {"officer_of": True, "director_of": True}
 

@@ -1,0 +1,46 @@
+# Leadership slot overrides: hand-confirmed data, every line cited (PM, 23 Dec). Read at every
+# request (empty, keep) and at every nightly refresh (withhold), and reviewed at each refresh:
+# a line never outlives a newer Form 3/4/5 for the same role (the refresh reports it as stale
+# and serves the forms). Actions: empty (no one shown), keep (pick as before F-087), withhold
+# (the slot withheld with the reason and 8-K given), read_no_change (role *: an 8-K a person read
+# that changes no slot; it no longer withholds as filing_unread). from (optional, withhold only):
+# the day a dated change takes effect; the nightly refresh withholds from that day on.
+cik,role,action,accession,withheld_reason,note,confirmed_by,from
+0001985487,chair,empty,,,"F-087 census: substitute Lomtadze reads as chair of the management board, not the board of directors",QA 2026-12-23
+0001361538,cfo,empty,,,F-087 census: two later 8-K item 5.02 filings without text; substitute not confirmable,QA 2026-12-23
+0000889348,cfo,empty,,,F-087 census: a later 8-K item 5.02 without text; substitute not confirmable,QA 2026-12-23
+0001610853,cfo,empty,,,F-087 census: substitute's form over 12 months old and four 2025 8-K item 5.02 filings without text,QA 2026-12-23
+0000019745,cfo,withhold,0001628280-26-020829,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0000810332,ceo,withhold,0001193125-26-187618,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0000944745,ceo,withhold,0000944745-26-000001,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0001601046,cfo,withhold,0001601046-26-000038,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0001783032,ceo,withhold,0001104659-25-057620,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0002025410,ceo,withhold,0001193125-26-252483,appointment_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0000018230,chair,withhold,0001104659-26-001346,departure_filed,"F-088 census (QA 23 Dec): announced before the slot's evidence, effective after it; read by hand",QA 2026-12-23
+0001160308,cfo,withhold,0001193125-26-261770,departure_filed,"F-088 census: Savara CFO Lowrance leaves (8-K of 15 Jul 2026), announced before the slot's evidence",QA 2026-12-23
+0001737287,cfo,withhold,0001193125-26-379423,departure_filed,"F-088 census: Allogene CFO Parker leaves (8-K of 6 Nov 2026), announced before the slot's evidence",QA 2026-12-23
+0001047340,ceo,withhold,0001047340-26-000058,departure_filed,"F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer",QA 2026-12-23
+0001047340,chair,withhold,0001047340-26-000058,departure_filed,"F-088 census: Fresh Del Monte; the 8-K's year reads as a misprint: blank is safer",QA 2026-12-23
+0001606498,ceo,empty,,,"F-087 census: Avanos served ""Former Interim CEO"" as CEO",QA 2026-12-23
+0001936224,cfo,withhold,0001936224-26-000010,departure_filed,"Hand-read: Reeves out, Secore CFO from 30 Sep 2026",QA+PM 2026-12-23
+0001082733,ceo,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23
+0001082733,chair,withhold,0001654954-26-009481,departure_filed,"Hand-read: Paul R. Taylor resigned as Chairman, CEO and director on 26 Oct 2026 (8-K/A)",QA+PM 2026-12-23
+0001136174,cfo,withhold,0001437749-25-024061,departure_filed,"Hand-read: executive employment ended 31 Jul 2025 (Item 8.01, pointed to by 5.02)",QA+PM 2026-12-23
+0000709337,*,read_no_change,0001437749-26-006231,,"Hand-read: merger; two directors appointed; no CEO/CFO change",QA+PM 2026-12-23
+0000738214,*,read_no_change,0001437749-26-037911,,"Hand-read: discretionary bonuses; no change",QA+PM 2026-12-23
+0000876343,*,read_no_change,0001193125-26-493345,,"Hand-read: General Counsel leaves; no CEO/CFO change",QA+PM 2026-12-23
+0001676163,*,read_no_change,0001213900-26-126672,,"Hand-read: President's employment agreement; no CFO change",QA+PM 2026-12-23
+0001734713,*,read_no_change,0001104659-26-140088,,"Hand-read: Raether not standing at the 2027 meeting; no CEO/CFO change",QA+PM 2026-12-23
+0001754195,*,read_no_change,0001754195-26-000056,,"Hand-read: CAO position eliminated; no CFO change",QA+PM 2026-12-23
+0001836875,*,read_no_change,0001836875-26-000018,,"Hand-read: CFO's amended employment agreement; no change",QA+PM 2026-12-23
+0001936224,*,read_no_change,0001193125-26-237021,,"Hand-read: chairman not seeking re-election; no CEO change",QA+PM 2026-12-23
+0001939365,*,read_no_change,0001213900-26-003112,,"Hand-read: a director resigns; no CFO change",QA+PM 2026-12-23
+0002082119,*,read_no_change,0001140361-26-048062,,"Hand-read: a director resigns; no CFO change",QA+PM 2026-12-23
+0000038725,chair,withhold,0000038725-25-000088,departure_filed,"Unheld-read census: Franklin Electric chair Sengstack",QA 2026-12-23,
+0000047111,chair,withhold,0000047111-25-000095,departure_filed,"Unheld-read census: Hershey chair Buck",QA 2026-12-23,
+0000350894,chair,withhold,0000350894-25-000126,departure_filed,"Unheld-read census: SEI chair West",QA 2026-12-23,
+0000764180,cfo,withhold,0000764180-25-000133,departure_filed,"Unheld-read census: Altria; Mancuso is CEO now, not CFO",QA 2026-12-23,
+0000936395,chair,withhold,0000936395-24-000037,departure_filed,"Unheld-read census: Ciena chair Nettles",QA 2026-12-23,
+0001856236,cfo,withhold,0000950170-25-036810,departure_filed,"Unheld-read census: European Wax Center; Shirley shown, no longer CFO",QA 2026-12-23,
+0001611115,ceo,withhold,0001628280-26-054266,departure_filed,"Dated change: Omada's new CEO from 1 Jan 2027",QA 2026-12-23,2027-01-01
+0000823768,ceo,withhold,0001104659-26-101077,departure_filed,"Dated change: WM's new CEO from 4 Jan 2027",QA 2026-12-23,2027-01-04

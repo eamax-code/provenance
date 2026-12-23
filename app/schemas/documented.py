@@ -446,8 +446,10 @@ class OverviewResponseLeadershipRoleEnded(_Documented):
 
 class OverviewResponseLeadershipRole(_Documented):
     role: str = Field(description="officer_of, director_of or ten_pct_owner_of")
-    in_force: bool = Field(description="in force by the graph's rule (Forms 3/4/5, the Section 16 "
-                           "box, the 8-K ends R1-R3, the two-year rule)")  # fmt: skip
+    in_force: bool | None = Field(
+        description="in force by the graph's rule (Forms 3/4/5, the Section 16 box, the 8-K ends "
+        "R1-R3, the two-year rule); null when the role is withheld (the person's withheld)",
+    )  # fmt: skip
     title: str | None = Field(description="the officer title on the latest Form 3/4/5 showing it")
     since: str | None = Field(description="the first Form 3/4/5 showing the role")
     last_seen: str | None = Field(description="the latest Form 3/4/5 showing the role")
@@ -456,12 +458,40 @@ class OverviewResponseLeadershipRole(_Documented):
     )
 
 
+class OverviewResponseLeadershipWithheld(_Documented):
+    """A CEO, CFO or chair slot left empty (launch fix, 22 Dec): an 8-K item 5.02 filed after the
+    person's last Form 3/4/5 naming the role reports a change in it, or (CEO and CFO) the person's
+    latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now."""
+
+    reason: str = Field(
+        description="departure_filed, appointment_filed, officer_title_dropped or filing_unread "
+        "(a later 8-K item 5.02 that could not be read; F-078). A client treats any other value "
+        "as not confirmed, never dropping the role")  # fmt: skip
+    filing_date: str = Field(description="the 8-K's filing date, or the latest Form 4's")
+    source_url: str = Field(description="that filing on sec.gov/Archives")
+
+
+class OverviewResponseLeadershipPeopleWithheld(_Documented):
+    reason: str = Field(description="change_filed (F-086: an 8-K event in which the person leaves "
+                        "a role, effective by today, later than that role's last Form 3/4/5), or "
+                        "the slot's own reason for its holder (F-085)")  # fmt: skip
+    filing_date: str
+    source_url: str = Field(description="the 8-K on sec.gov/Archives")
+    roles: list[str] = Field(
+        description="the roles[] entries not confirmed (officer_of, director_of); a not-standing "
+        "event marks director_of only")  # fmt: skip
+    effective_date: str | None = Field(None, description="change_filed: the date used")
+    role: str | None = Field(None, description="F-085: the slot (ceo, cfo or chair)")
+
+
 class OverviewResponseLeadershipPeople(_Documented):
     name: str | None
     aliases: list[str]
     match: OverviewResponseLeadershipPeopleMatch | None
-    current: bool | None = Field(description="any role in force (roles); null when the person "
-                                 "matches no reporting owner")  # fmt: skip
+    current: bool | None = Field(
+        description="any role in force (roles); null when the person matches no reporting owner, "
+        "or when every role in force is withheld (F-085/F-086: not confirmed, never ended)",
+    )  # fmt: skip
     role: str | None
     roles: list[OverviewResponseLeadershipRole] = Field(
         description="K-02b: the matched reporting owner's roles at the issuer; 8-K news (events) "
@@ -469,16 +499,11 @@ class OverviewResponseLeadershipPeople(_Documented):
     )
     reporting_since: str | None
     events: list[OverviewResponseLeadershipPeopleEvent]
-
-
-class OverviewResponseLeadershipWithheld(_Documented):
-    """A CEO, CFO or chair slot left empty (launch fix, 22 Dec): an 8-K item 5.02 filed after the
-    person's last Form 3/4/5 naming the role reports a change in it, or (CEO and CFO) the person's
-    latest Form 3/4/5 no longer marks them an officer. Nothing says who holds the role now."""
-
-    reason: str = Field(description="departure_filed, appointment_filed or officer_title_dropped")
-    filing_date: str = Field(description="the 8-K's filing date, or the latest Form 4's")
-    source_url: str = Field(description="that filing on sec.gov/Archives")
+    withheld: OverviewResponseLeadershipPeopleWithheld | dict = Field(
+        default_factory=dict,
+        description="F-085/F-086: {} or {reason, filing_date, source_url, roles, effective_date?, "
+        "role?}: the roles[] entries (roles) this person's entry must not show in office",
+    )  # fmt: skip
 
 
 class OverviewResponseLeadership(_Documented):

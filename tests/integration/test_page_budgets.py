@@ -288,9 +288,13 @@ def test_every_file_a_page_loads_first_is_in_its_budget():
 
 
 def test_heavy_pages_stay_in_their_compressed_budget():
+    # every line over its budget is reported at once, not only the first (PM, 23 Dec)
+    over = []
     for name, (files, budget) in BUDGETS.items():
         size = sum(len(gzip.compress((SITE / f).read_bytes())) for f in files)
-        assert size < budget, f"{name} is {size} bytes compressed, over its {budget} budget"
+        if size >= budget:
+            over.append(f"{name} is {size} bytes compressed, over its {budget} budget")
+    assert not over, "; ".join(over)
 
 
 _N = r"\b(?:three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|\d+)\s+"

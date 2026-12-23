@@ -124,6 +124,9 @@ launch records, not in the repository.
        is still catching up on the days since the dump: check it again after the next hourly run
        (runbook 8.7).
 7. [ ] The first nightly at 02:30 UTC said `backup ok`, and no backup alert came (the next
-       morning; runbook 8.8).
+       morning; runbook 8.8). Before it, the gap's 8-K texts fetched (runbook, "The days between
+       the dump and go-live"): last run `missing ___`, `added ___`, `unreadable ___`, `stopped`
+       null. The morning after, the leadership refresh ran: 0 "refresh refused" lines, job_state
+       `refreshed_on` today and `data_through` `__________`, leadership_withheld rows `______`.
 8. [ ] Every route answers HEAD as it answers GET: the loop prints `200` for /healthz, /readyz,
        /v1/stats, /v1/public/plans, /companies/320193 and / (runbook 8.4).

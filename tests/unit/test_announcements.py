@@ -264,3 +264,31 @@ def test_real_letters_and_companies_named_for_quarters_stay(candidate):
 ])  # fmt: skip
 def test_more_broken_words_and_period_lines_are_not_titles(candidate):
     assert A.clean_title(candidate) is None
+
+
+def test_item_text_takes_the_heading_not_a_mention_of_form_8k():
+    # F-077 (QA, 23 Dec): Apple Hospitality's 8-K stored only " of Form 8-K. " (a mention in the
+    # cover's checkbox text); its real item 5.02 names a new principal accounting officer
+    from app.services.announcements import item_text
+
+    body = ("Check the appropriate box below if the Form 8-K filing is intended to satisfy the "
+            "filing obligation under Item 5.02 of Form 8-K. Item 5.02 Departure of Directors or "
+            "Certain Officers; Election of Directors; Appointment of Certain Officers. On December "
+            "1, 2026, the Board appointed Jane Roe as principal accounting officer. Item 9.01 "
+            "Financial Statements and Exhibits.")  # fmt: skip
+    got = item_text(body, "5.02")
+    assert got.startswith(" Departure of Directors") and "Jane Roe" in got
+    assert "Item 9.01" not in got
+
+
+def test_item_text_skips_a_cross_reference_that_would_start_mid_sentence():
+    # the first "Item 5.02" is inside a sentence ("pursuant to Item 5.02 the Company ..."); the
+    # stored text then began mid-sentence ("the Company entered into ...")
+    from app.services.announcements import item_text
+
+    body = ("Item 1.01 Entry into a Material Definitive Agreement. As reported pursuant to "
+            "Item 5.02 the Company entered into a separation agreement. Item 5.02 Departure of "
+            "Directors or Certain Officers. John Doe resigned as Chief Financial Officer effective "
+            "at once. SIGNATURES")  # fmt: skip
+    got = item_text(body, "5.02")
+    assert got.startswith(" Departure of Directors") and "John Doe resigned" in got

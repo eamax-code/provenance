@@ -3102,6 +3102,7 @@ export interface OverviewResponseLeadershipPeople {
   roles: Array<OverviewResponseLeadershipRole>;
   reporting_since: string | null;
   events: Array<OverviewResponseLeadershipPeopleEvent>;
+  withheld?: OverviewResponseLeadershipPeopleWithheld | Record<string, unknown>;
 }
 
 export interface OverviewResponseLeadershipPeopleEvent {
@@ -3122,9 +3123,18 @@ export interface OverviewResponseLeadershipPeopleMatch {
   reporting_owner_cik: string | null;
 }
 
+export interface OverviewResponseLeadershipPeopleWithheld {
+  reason: string;
+  filing_date: string;
+  source_url: string;
+  roles: Array<string>;
+  effective_date?: string | null;
+  role?: string | null;
+}
+
 export interface OverviewResponseLeadershipRole {
   role: string;
-  in_force: boolean;
+  in_force: boolean | null;
   title: string | null;
   since: string | null;
   last_seen: string | null;

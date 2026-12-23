@@ -93,6 +93,10 @@ def _other_cfo(db, day):
     db.commit()
 
 
+NEUTRAL = (
+    "The Board approved a new form of indemnification agreement for its directors; no "
+    "officer changed."
+)  # a usable text (60+ characters) that withholds no one
 LEAVES = "On that day, Mr. Person resigned as Chief Financial Officer of the Company."
 OTHER_LEAVES = "On that day, Mr. Other resigned as Chief Financial Officer of the Company."
 RECENT = TODAY - timedelta(days=2)  # after the seed's data date: a new 8-K
@@ -108,23 +112,40 @@ def test_refresh_applies_the_builders_rows(db):
     assert (row.reason, row.accession_number) == ("departure_filed", "0000320193-26-000101")
 
 
-def test_a_company_with_an_unreadable_8k_keeps_its_rows_and_the_others_refresh(db):
+def test_a_slot_past_an_unreadable_8k_is_withheld_and_the_others_refresh(db):
+    # F-078 (QA and PM, 23 Dec): fail closed. A CFO shown past an 8-K item 5.02 no source could
+    # read is withheld as filing_unread, with that 8-K linked; other companies refresh normally
     _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
-    _row(db, reason="appointment_filed")  # AAPL's row as seeded, its 8-K's text held
-    _eight_k(db, "0000320193-26-000099", TODAY - timedelta(days=10), "Ms. New was appointed "
-             "Chief Financial Officer of the Company.")  # fmt: skip
     _eight_k(db, "0000320193-26-000102", RECENT, None)  # AAPL: a new 8-K no source has text of
     _other_cfo(db, DAY)
     _eight_k(db, "0000789019-26-000103", RECENT, OTHER_LEAVES, cik=MSFT)
     for i in range(12):  # readable new 8-Ks elsewhere keep the no-text share under 10%
-        _eight_k(db, f"0000789019-26-0002{i:02d}", RECENT, "Nothing on officers.", cik=MSFT)
+        _eight_k(db, f"0000789019-26-0002{i:02d}", RECENT, NEUTRAL, cik=MSFT)
     out = W.refresh(db, NOW, TODAY)
     db.commit()
     assert out["applied"], out.get("refused")
-    assert out["kept_companies"] == 1 and out["kept"] == [AAPL]
-    kept = db.get(LeadershipWithheld, (AAPL, "cfo", OWNER))
-    assert (kept.reason, kept.builder_sha) == ("appointment_filed", "t")  # untouched
+    held = db.get(LeadershipWithheld, (AAPL, "cfo", OWNER))
+    assert (held.reason, held.accession_number) == ("filing_unread", "0000320193-26-000102")
     assert db.get(LeadershipWithheld, (MSFT, "cfo", "0000009501")).reason == "departure_filed"
+    people, _ = _people(db)
+    assert people["current_leadership"]["cfo"] is None
+    assert people["withheld"]["cfo"]["reason"] == "filing_unread"
+
+
+def test_a_blank_or_fragment_text_is_not_held(db):
+    # F-077: Apple Hospitality's 8-K stored " of Form 8-K. "; a blank passed `if t`
+    from app.db.models import Leadership8kText
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000111", RECENT, None)
+    db.add(Leadership8kText(accession_number="0000320193-26-000111", item="5.02", cik=AAPL,
+                            text=" of Form 8-K. ", source="local-read",
+                            fetched_at=NOW))  # fmt: skip
+    db.commit()
+    assert W.text_of(db, AAPL, "0000320193-26-000111") is None
+    got = W.fetch_missing_texts(db, _Sec({"000032019326000111": READABLE}), TODAY)
+    assert (got["replaced"], got["added"]) == (1, 0)  # re-read, and the fragment replaced
+    assert W.text_of(db, AAPL, "0000320193-26-000111").startswith(" Departure")
 
 
 def test_a_refused_company_does_not_stall_the_next_nights(db):
@@ -153,7 +174,7 @@ def test_refresh_refuses_a_jump_in_new_8ks_without_text(db):
     _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
     for i in range(3):
         _eight_k(db, f"0000320193-26-00030{i}", RECENT, None)
-    _eight_k(db, "0000320193-26-000310", RECENT, "Nothing on officers.")
+    _eight_k(db, "0000320193-26-000310", RECENT, NEUTRAL)
     out = W.refresh(db, NOW, TODAY)
     db.rollback()
     assert not out["applied"] and "no text for 3 of 4 new 8-Ks" in out["refused"]
@@ -170,7 +191,7 @@ def test_refresh_refuses_above_twice_the_trailing_share(db):
     for i in range(3):  # 3 of 30 = 10%: under the 50% threshold, above twice the trailing 2%
         _eight_k(db, f"0000320193-26-00040{i}", RECENT, None)
     for i in range(27):
-        _eight_k(db, f"0000320193-26-0005{i:02d}", RECENT, "Nothing on officers.")
+        _eight_k(db, f"0000320193-26-0005{i:02d}", RECENT, NEUTRAL)
     out = W.refresh(db, NOW, TODAY)
     db.rollback()
     assert not out["applied"] and out["trailing_share"] == 0.02
@@ -251,3 +272,286 @@ def test_the_fetch_stops_on_a_halt_and_keeps_nothing_it_did_not_read(db):
     _eight_k(db, "0000320193-26-000702", RECENT, None)
     got = W.fetch_missing_texts(db, _Sec({"000032019326000702": SecHalted("rate 403")}), TODAY)
     assert got["read"] == 0 and got["added"] == 0 and got["stopped"].startswith("halted")
+
+
+READABLE = (
+    "<html><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>On that day, Mr. "
+    "Person resigned as Chief Financial Officer of the Company.</p><p>Item 9.01 "
+    "Financial Statements and Exhibits.</p></html>"
+)
+
+
+def test_each_text_is_kept_as_it_is_read_and_a_halt_keeps_the_earlier_ones(db):
+    # F-069 (QA, 23 Dec): the go-live fetch saved only at the end
+    from app.db.models import Leadership8kText
+    from app.services.sec_client import SecHalted
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000801", RECENT, None)
+    _eight_k(db, "0000320193-26-000802", RECENT, None)
+    got = W.fetch_missing_texts(
+        db, _Sec({"000032019326000801": READABLE, "000032019326000802": SecHalted("rate")}), TODAY
+    )
+    db.rollback()  # what was read is already committed
+    assert got["added"] == 1 and got["stopped"].startswith("halted")
+    assert db.get(Leadership8kText, ("0000320193-26-000801", "5.02")) is not None
+
+
+def test_a_text_another_run_stored_meanwhile_is_not_a_lost_run(db):
+    # F-069: the scheduler's refresh and the go-live fetch read the same filing; the second used
+    # to hit a duplicate key and lose everything it had read
+    from sqlalchemy import insert
+
+    from app.db.models import Leadership8kText
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000803", RECENT, None)
+    _eight_k(db, "0000320193-26-000804", RECENT, None)
+
+    class Racing(_Sec):
+        def get_text(self, url, store=True):
+            if "000032019326000804" in url:  # the other run stores it while this one reads
+                db.execute(insert(Leadership8kText).values(
+                    accession_number="0000320193-26-000804", item="5.02", cik=AAPL,
+                    text="theirs", source="refresh-read", fetched_at=NOW))  # fmt: skip
+            return super().get_text(url, store)
+
+    sec = Racing({"000032019326000803": READABLE, "000032019326000804": READABLE})
+    got = W.fetch_missing_texts(db, sec, TODAY)
+    assert (got["added"], got["raced"], got["stopped"]) == (1, 1, None)
+    assert db.get(Leadership8kText, ("0000320193-26-000803", "5.02")) is not None
+
+
+def test_an_unreadable_8k_is_tried_once_a_day_then_left_out_of_the_share(db):
+    # F-070 (QA, 23 Dec): an unreadable filing was re-read every night and counted in the share
+    from datetime import timedelta as td
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000805", RECENT, None)
+    sec = _Sec({"000032019326000805": "<html>No items here.</html>"})
+    for d in range(W.GIVE_UP_AFTER):
+        got = W.fetch_missing_texts(db, sec, TODAY + td(days=d))
+        assert got["no_item_text"] == 1
+        again = W.fetch_missing_texts(db, sec, TODAY + td(days=d))  # same day: not re-read
+        assert again["read"] == 0
+    assert len(sec.urls) == W.GIVE_UP_AFTER
+    last = W.fetch_missing_texts(db, sec, TODAY + td(days=W.GIVE_UP_AFTER))
+    assert (last["missing"], last["unreadable"], last["read"]) == (0, 1, 0)
+    out = W.refresh(db, NOW, TODAY)
+    db.rollback()
+    assert out["new_no_text"] == 0 and out["new_unreadable"] == 1
+
+
+def test_a_filing_too_large_to_read_is_skipped_not_a_stop(db):
+    # 23 Dec, the real fetch: one 8-K's full submission text passed the client's size limit and
+    # the fetch stopped at read 350 of 486; it is now counted, tried again later, and skipped
+    from sqlalchemy import update
+
+    from app.db.models import Filing, Leadership8kText
+    from app.services.sec_client import SecClientError
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000901", RECENT, None)
+    _eight_k(db, "0000320193-26-000902", RECENT, None)
+    db.execute(update(Filing).where(Filing.accession_number == "0000320193-26-000902")
+               .values(primary_document="d902d8k.htm"))  # fmt: skip
+    db.commit()
+    sec = _Sec({"000032019326000901": SecClientError("SEC response exceeded size limit"),
+                "000032019326000902": READABLE})  # fmt: skip
+    got = W.fetch_missing_texts(db, sec, TODAY)
+    assert (got["too_large"], got["added"], got["stopped"]) == (1, 1, None)
+    assert any(u.endswith("/000032019326000902/d902d8k.htm") for u in sec.urls)  # its own doc
+    assert db.get(Leadership8kText, ("0000320193-26-000902", "5.02")) is not None
+
+
+@pytest.mark.parametrize("big", [0, 2, 4])  # first, middle, last (QA's batch 6 plan)
+def test_too_large_anywhere_is_skipped_the_rest_read_and_the_counts_add_up(db, big):
+    from app.services.sec_client import SecClientError
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    accs = [f"0000320193-26-0009{i:02d}" for i in range(10, 15)]
+    for a in accs:
+        _eight_k(db, a, RECENT, None)
+    bodies = {a.replace("-", ""): READABLE for a in accs}
+    bodies[accs[big].replace("-", "")] = SecClientError("SEC response exceeded size limit")
+    got = W.fetch_missing_texts(db, _Sec(bodies), TODAY)
+    assert (got["too_large"], got["added"], got["stopped"]) == (1, 4, None)
+    assert got["read"] == (got["added"] + got["replaced"] + got["raced"] + got["no_item_text"]
+                           + got["not_found"] + got["too_large"])  # fmt: skip
+    assert got["missing"] == 5 and got["unreadable"] == 0
+    again = W.fetch_missing_texts(db, _Sec(bodies), TODAY)  # same day: the big one waits
+    assert again["read"] == 0 and again["missing"] == 1
+
+
+# ---- F-085/F-086 (QA and PM, 23 Dec): the people list never shows a withheld role "in office" ----
+from tests.integration.test_leadership_k02b import _news  # noqa: E402
+
+
+def _ceo_handover(db, old_later_form=False, kind="departure", effective=""):
+    # the old CEO (also a director) leaves by an 8-K; the new CEO files a later Form 4 with the
+    # title (HubSpot's shape, 12 Nov 2026: Rangan out, Halligan in)
+    _filing(db, "0000009601", "OLD ANNA", DAY, title="Chief Executive Officer", director=True,
+            n=31)  # fmt: skip
+    _filing(db, "0000009602", "NEW BEN", RECENT, title="Chief Executive Officer", n=32)
+    if old_later_form:
+        _filing(db, "0000009601", "OLD ANNA", RECENT + timedelta(days=1),
+                title="Chief Executive Officer", director=True, n=33)  # fmt: skip
+    _news(db, "0000320193-26-000962", RECENT - timedelta(days=5), "Anna Old", kind,
+          "Chief Executive Officer", effective, "Anna Old left.")  # fmt: skip
+    _news(db, "0000320193-26-000963", RECENT - timedelta(days=5), "Ben New", "appointment",
+          "Chief Executive Officer", "", "Ben New appointed.")  # fmt: skip
+    db.commit()
+    return _people(db)
+
+
+def test_a_departed_ceo_reads_not_confirmed_while_the_new_one_stays_in_office(db):
+    # F-086 (PM's neutral rule, 23 Dec): a leaving event later than the role's last form
+    out, people = _ceo_handover(db)
+    old, new = people["0000009601"], people["0000009602"]
+    assert old["withheld"]["reason"] == "change_filed"
+    assert set(old["withheld"]["roles"]) == {"officer_of", "director_of"}
+    assert old["current"] is None
+    assert all(r["in_force"] is None for r in old["roles"])
+    assert new["withheld"] == {} and new["current"] is True  # an appointment never marks
+    assert out["current_leadership"]["ceo"]["name"]
+
+
+def test_a_later_form_naming_the_role_lifts_the_people_withhold(db):
+    _, people = _ceo_handover(db, old_later_form=True)
+    assert people["0000009601"]["withheld"] == {}
+
+
+def test_a_leaving_date_still_ahead_or_in_a_later_year_does_not_mark(db):
+    # JPMorgan's Barnum ("after Q1 2027 results"); Chevron's Pate (31 December 2026)
+    _, people = _ceo_handover(db, effective=f"after the first quarter {TODAY.year + 1} results")
+    assert people["0000009601"]["withheld"] == {}
+
+
+def test_not_standing_marks_only_the_board_seat(db):
+    # QA's trap: "CFO, Director" keeps its CFO part; only the director role is not confirmed
+    _filing(db, "0000009611", "SEAT CARL", DAY, title="Chief Financial Officer", director=True,
+            n=51)  # fmt: skip
+    _news(db, "0000320193-26-000981", RECENT, "Carl Seat", "not_standing_for_reelection",
+          "director", "", "Carl Seat will not stand.")  # fmt: skip
+    db.commit()
+    _, people = _people(db)
+    seat = people["0000009611"]
+    assert seat["withheld"]["roles"] == ["director_of"]
+    roles = {r["role"]: r["in_force"] for r in seat["roles"]}
+    assert roles == {"officer_of": True, "director_of": None} and seat["current"] is True
+
+
+def test_the_slot_holder_named_interim_is_withheld_in_the_people_list_too(db):
+    # 1630212's shape: the CEO slot is withheld, and the people list named the same person
+    # "Interim CEO", current, which both pages rendered "In office"
+    day = TODAY - timedelta(days=1)  # the newest titled form: Li holds the slot
+    _filing(db, OWNER, "LI MENG", day, title="Interim CEO", n=41)
+    _news(db, "0000320193-26-000971", day, "Meng Li", "appointment", "Interim CEO", "",
+          "Meng Li appointed.")  # fmt: skip
+    db.add(LeadershipWithheld(cik=AAPL, role="ceo", owner_cik=OWNER, reason="departure_filed",
+                              after=day, filing_date=TODAY,
+                              accession_number="0000320193-26-000972",
+                              source_url=ARCH + "x-index.htm", built_at=NOW,
+                              builder_sha="t"))  # fmt: skip
+    db.commit()
+    out, people = _people(db)
+    assert out["current_leadership"]["ceo"] is None and out["withheld"]["ceo"]
+    li = people[OWNER]
+    assert li["withheld"]["role"] == "ceo" and li["withheld"]["roles"] == ["officer_of"]
+    assert li["withheld"]["reason"] == out["withheld"]["ceo"]["reason"]
+    assert li["current"] is None  # no other role in force
+
+
+def test_a_deputy_cfo_is_not_the_cfo_in_the_people_list(db):
+    from app.services.leadership import holds_title
+
+    assert not holds_title("cfo", "Deputy CFO", set())
+    assert not holds_title("cfo", "Assistant Chief Financial Officer", set())
+    assert not holds_title("ceo", "Former CEO", set())
+    assert not holds_title("chair", "Vice Chairman", set())
+    assert not holds_title("chair", "Chair of the Audit Committee", set())
+    assert not holds_title("ceo", "CEO, Consumer Division", set())
+    assert holds_title("ceo", "Interim CEO", set()) and holds_title("ceo", "Acting CEO", set())
+    assert holds_title("ceo", "Co-Chief Executive Officer", set())
+
+
+def test_a_withhold_override_beats_the_pick_and_an_empty_one_leaves_no_one(db, monkeypatch):
+    # F-087/F-088 (PM, 23 Dec): hand-confirmed lines, applied at every refresh
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000991", DAY - timedelta(days=20), NEUTRAL)
+    monkeypatch.setattr(L, "slot_overrides", lambda: {
+        (AAPL, "cfo"): {"action": "withhold", "accession": "0000320193-26-000991",
+                        "withheld_reason": "departure_filed", "confirmed_by": f"QA {TODAY}"},
+        (AAPL, "chair"): {"action": "empty", "confirmed_by": f"QA {TODAY}"},
+    })  # fmt: skip
+    rows, stats = W.build_rows(db, TODAY)
+    held = next(r for r in rows if (r["cik"], r["role"]) == (AAPL, "cfo"))
+    assert (held["reason"], held["accession_number"]) == ("departure_filed", "0000320193-26-000991")
+    out, _ = _people(db)
+    assert out["current_leadership"]["chair"] is None and "chair" not in out["withheld"]
+
+
+def test_an_override_older_than_a_newer_form_is_reported_and_not_applied(db, monkeypatch):
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", TODAY - timedelta(days=1), title="Chief Financial Officer",
+            n=7)  # fmt: skip
+    db.commit()
+    monkeypatch.setattr(L, "slot_overrides", lambda: {
+        (AAPL, "cfo"): {"action": "withhold", "accession": "0000320193-26-000992",
+                        "withheld_reason": "departure_filed", "confirmed_by": "QA 2026-01-01"},
+    })  # fmt: skip
+    rows, stats = W.build_rows(db, TODAY)
+    assert not any((r["cik"], r["role"]) == (AAPL, "cfo") for r in rows), (rows, stats)
+    assert f"{AAPL} cfo" in stats.get("override_stale", []), stats
+
+
+def test_a_dated_withhold_applies_from_its_day_and_not_before(db, monkeypatch):
+    # PM, 23 Dec: a successor announced for a later day (Omada 1 Jan 2027, WM 4 Jan 2027): the
+    # holder is right until then; the nightly refresh withholds from that day on
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _eight_k(db, "0000320193-26-000993", DAY - timedelta(days=20), NEUTRAL)
+    starts = TODAY + timedelta(days=3)
+    monkeypatch.setattr(L, "slot_overrides", lambda: {
+        (AAPL, "cfo"): {"action": "withhold", "accession": "0000320193-26-000993",
+                        "withheld_reason": "departure_filed", "confirmed_by": f"QA {TODAY}",
+                        "from": starts.isoformat()},
+    })  # fmt: skip
+    rows, stats = W.build_rows(db, TODAY)
+    assert not any((r["cik"], r["role"]) == (AAPL, "cfo") for r in rows), rows
+    assert f"{AAPL} cfo from {starts.isoformat()}" in stats["override_pending"], stats
+    for day in (starts, starts + timedelta(days=1)):
+        rows, _ = W.build_rows(db, day)
+        held = next(r for r in rows if (r["cik"], r["role"]) == (AAPL, "cfo"))
+        assert held["accession_number"] == "0000320193-26-000993", day
+
+
+def test_a_chair_who_did_not_stand_is_withheld_after_the_annual_meeting(db):
+    # F-089: Netflix's chair (8-K of 16 Apr 2026: no re-election, chairman until the 4 Jun
+    # annual meeting; the 5.07 does not name him); CEO and CFO slots untouched
+    from app.db.models import Filing, FilingSection, utcnow
+
+    meeting = TODAY - timedelta(days=30)
+    _filing(db, OWNER, "HASTINGS REED", DAY, title="Chairman", director=True, n=61)
+    _news(db, "0000320193-26-000993", DAY + timedelta(days=10), "Reed Hastings",
+          "not_standing_for_reelection", "Chairman", f"{meeting.year} annual meeting",
+          "Reed Hastings will not stand for re-election.")  # fmt: skip
+    acc = "0000320193-26-000994"
+    db.add(Filing(cik=AAPL, accession_number=acc, form_type="8-K", items="5.07",
+                  filing_date=meeting + timedelta(days=2), source_url=ARCH + acc,
+                  first_detected_at=utcnow(), quality_status="ok"))  # fmt: skip
+    db.add(FilingSection(cik=AAPL, accession_number=acc, item="5.07", status="ok",
+                         source_url=ARCH + acc,
+                         text=f"The Company held its annual meeting of stockholders on "
+                              f"{meeting:%B} {meeting.day}, {meeting.year}. Directors elected: "
+                              "Jane Roe, John Doe."))  # fmt: skip
+    db.commit()
+    rows, stats = W.build_rows(db, TODAY)
+    chair = [r for r in rows if (r["cik"], r["role"]) == (AAPL, "chair")]
+    assert chair and chair[0]["accession_number"] == "0000320193-26-000993"
+    assert stats.get("not_standing") == 1
+    assert not any((r["cik"], r["role"]) in ((AAPL, "ceo"), (AAPL, "cfo")) for r in rows)

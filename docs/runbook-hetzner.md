@@ -235,10 +235,10 @@ Never copy it off the server. If it is lost, it refills from SEC.
       owner's go, from a checkout of the deployed commit. The code's `alembic heads` and the local
       database's `alembic current` must print the same revision. **Take it only after the data
       runs that production inherits** (PM, 23 Dec), each with its exit code checked:
-      `python3 scripts/flag_implausible.py --record ../provenance-backups/flags-$(date -u +%FT%H%MZ).jsonl;
+      `.venv/bin/python scripts/flag_implausible.py --record ../provenance-backups/flags-$(date -u +%FT%H%MZ).jsonl;
       echo "exit $?"` (rules S, S-Q and their repeats; it must print `exit 0`, and a following
-      `python3 scripts/flag_implausible.py --dry-run` must print `{"companies": 0}`), then the last
-      full `python3 scripts/build_marts.py; echo "exit $?"` (`exit 0`). Write both into checklist
+      `.venv/bin/python scripts/flag_implausible.py --dry-run` must print `{"companies": 0}`), then the last
+      full `.venv/bin/python scripts/build_marts.py; echo "exit $?"` (`exit 0`). Write both into checklist
       C.1. Take it clear of the local nightly dump. **Free disk:** the script refuses to start
       unless free disk is at least the estimated dump plus 5 GB (the newest P3-final or nightly
       dump beside it, times 1.10: about 12.3 GB for a 6.6 GB dump; 20 GB when there is none to
@@ -252,8 +252,8 @@ Never copy it off the server. If it is lost, it refills from SEC.
 
       ```bash
       P3=../provenance-backups/p3final-$(date -u +%Y-%m-%dT%H%MZ)   # must not exist yet
-      python3 scripts/p3final_dump.py --dry-run "$P3"   # the plan: free disk, the trim
-      python3 scripts/p3final_dump.py "$P3" > "$P3.log"
+      .venv/bin/python scripts/p3final_dump.py --dry-run "$P3"   # the plan: free disk, the trim
+      .venv/bin/python scripts/p3final_dump.py "$P3" > "$P3.log"
       ```
 
       About 8 minutes (453 s in the rehearsal). One repeatable-read snapshot: the row counts and
@@ -365,10 +365,17 @@ itself:
   the fails-to-deliver files published since its last run;
 - the nightly leadership refresh first reads, from SEC, the item 5.02 text of each 8-K it needs
   and no source holds (F-061; one reader, at most 300 a night, rules only). For the gap, run it
-  once by hand after step 5.7 and before the first nightly, so the first refresh is not refused
-  for missing texts: `dc run --rm --no-deps -T app python scripts/leadership_withheld_tables.py
-  fetch --cap 2000 | tail -1` (about one SEC read per 8-K; its JSON gives `missing`, `added` and
-  `stopped`, which must be `null`).
+  by hand before the first nightly, so the first refresh is not refused for missing texts. First
+  wait until the tracker has read the gap: `/v1/stats` `filings.latest_filing_date` is today (or
+  the last business day; step 8.7), since before that the gap's 8-Ks are not yet recorded and the
+  fetch would report `missing 0` falsely. Then, with no refresh running (the scheduler's daily
+  one starts with its first run after 00:00 UTC: `dc logs --since 10m scheduler | grep -c
+  leadership_withheld` prints `0`), repeat `dc run --rm --no-deps -T app python scripts/leadership_withheld_tables.py fetch
+  --cap 2000 | tail -1` until its JSON shows `missing` 0, or only filings that cannot be read are
+  left (`missing` no longer falls and `no_item_text` + `not_found` equal it); write `missing`,
+  `added`, `unreadable` and `stopped` (must be `null`) of the last run into checklist E.7. Each text
+  is saved as it is read, and a text stored by a run alongside is skipped (F-069); an 8-K without an
+  item 5.02 text is tried once a day and left alone after three days (`unreadable`, F-070).
 
 Not filled: officer changes from 8-K item 5.02. `current8k` reads only new 8-Ks as they are
 filed, and with the model off it extracts nothing anyway (docs/operations.md, "Chat and the

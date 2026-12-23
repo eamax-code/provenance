@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -98,6 +100,24 @@ def names_role(role: str, title: str, own: set[str]) -> bool:
         if not _qualified(tail, own):
             return True
     return False
+
+
+# not the holder: "Deputy CFO", "Assistant Chief Financial Officer", "Former CEO", "Vice Chair"
+# (QA's F-085 rules for the people list, 23 Dec)
+_NOT_HOLDER = re.compile(
+    r"\b(?:deputy|assistant|asst\.?|former|ex|vice|associate)"
+    r"(?:[\s-]+(?:interim|acting))?[\s-]*$",
+    re.I,
+)  # "Former Interim CEO"
+
+
+def holds_title(role: str, title: str | None, own: set[str]) -> bool:
+    """names_role, and the first mention of the role is not a deputy's, an assistant's, a former
+    holder's or a vice chair's (the people list's matching, F-085/F-086)."""
+    if not title or not names_role(role, title, own):
+        return False
+    m = ROLES[role].search(title)
+    return not (m and _NOT_HOLDER.search(title[: m.start()]))
 
 
 def own_words(db: Session, cik: str) -> set[str]:
@@ -372,10 +392,50 @@ def mark_current(db: Session, cik: str, owners: list[dict], as_of: date | None =
         o["current"] = bool(entry and any(r["in_force"] for r in entry["roles"]))
 
 
+OVERRIDES = Path(__file__).resolve().parents[1] / "data" / "leadership_slot_overrides.csv"
+
+
+@lru_cache(maxsize=1)
+def slot_overrides() -> dict[tuple[str, str], dict]:
+    """(cik, role) -> action from app/data/leadership_slot_overrides.csv: `empty` leaves the slot
+    empty (F-087, PM 23 Dec: a substitute QA could not confirm lands empty, one line per slot);
+    `keep` keeps today's pick (the title mapping before F-087); `withhold` withholds the slot with
+    the reason and 8-K given (F-088: announced before the slot's evidence, read by hand)."""
+    import csv
+
+    if not OVERRIDES.exists():
+        return {}
+    with open(OVERRIDES, newline="", encoding="utf-8") as fh:
+        lines = (line for line in fh if not line.startswith("#"))
+        return {(r["cik"], r["role"]): r for r in csv.DictReader(lines)
+                if r["action"] != "read_no_change"}  # fmt: skip
+
+
+@lru_cache(maxsize=1)
+def read_no_change() -> frozenset[str]:
+    """8-K accessions a person read and found to change no CEO, CFO or chair (hand-reads, 23 Dec):
+    they no longer withhold a slot as filing_unread; a newer unreadable 8-K still would."""
+    import csv
+
+    if not OVERRIDES.exists():
+        return frozenset()
+    with open(OVERRIDES, newline="", encoding="utf-8") as fh:
+        lines = (line for line in fh if not line.startswith("#"))
+        return frozenset(r["accession"] for r in csv.DictReader(lines)
+                         if r["action"] == "read_no_change")  # fmt: skip
+
+
 def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict | None:
     """The person in force whose filing showing the title is the most recent (PM, 11 Dec: an old
     CEO whose departure end is off and a new CEO's Form 3, the new one wins). A single value:
-    co-holders are a known limitation of the shape."""
+    co-holders are a known limitation of the shape. A deputy's, an assistant's, a former or ex-
+    holder's, a vice chair's or an associate's title never names the holder (F-087, PM 23 Dec:
+    blank-only; no other person is put in its place at launch)."""
+    action = (slot_overrides().get((cik, role)) or {}).get("action")
+    if action == "empty":
+        return None
+    # `keep`: the slot keeps today's pick (the title mapping before F-087); others: holds_title
+    qualifies = names_role if action == "keep" else holds_title
     best, chair = None, role == "chair"
     for owner, entry in rif.items():
         live = {r["flag"] for r in entry["roles"] if r["in_force"]}
@@ -385,8 +445,8 @@ def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict 
         fields = _CHAIR_FIELDS if chair else ("officer_title",)
         hits = [(r, t) for r in entry["rows"] if any(getattr(r, f, False) for f in flags)
                 for t in [next((getattr(r, f) for f in fields
-                                if getattr(r, f, None) and names_role(role, getattr(r, f), own)),
-                               None)]
+                                if getattr(r, f, None)
+                                and qualifies(role, getattr(r, f), own)), None)]
                 if t]  # fmt: skip
         if not hits:
             continue
@@ -452,11 +512,114 @@ def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = Non
     people.sort(key=lambda p: p["events"][0]["filing_date"] or "", reverse=True)
     own = own_words(db, cik)
     current = {role: _pick(cik, rif, display, role, own) for role in ROLES}
-    return {"current_leadership": current, "withheld": withhold(db, cik, rif, current),
-            "people": people[:PEOPLE_MAX]}  # fmt: skip
+    slot_owner: dict[str, str] = {}
+    withheld = withhold(db, cik, rif, current, slot_owner)
+    people = people[:PEOPLE_MAX]
+    people_withheld(db, cik, rif, people, withheld, slot_owner, own, as_of)
+    return {"current_leadership": current, "withheld": withheld, "people": people}
 
 
-def withhold(db: Session, cik: str, rif: dict, current: dict) -> dict:
+def people_withheld(
+    db: Session,
+    cik: str,
+    rif: dict,
+    people: list,
+    withheld: dict,
+    slot_owner: dict,
+    own: set[str],
+    as_of: date | None = None,
+) -> None:
+    """F-085/F-086 (QA and PM, 23 Dec): the people list never shows "in office" a person a later
+    8-K may have changed. Each entry gets `withheld` ({} when nothing applies):
+
+    - F-086 (neutral): an 8-K item 5.02 event naming the person whose date (its stated effective
+      date, else its filing date; never one still ahead) is after their latest Form 3/4/5:
+      {reason: "change_filed", filing_date, effective_date, source_url}; `current` and every role's
+      `in_force` become null. No direction is read from the text: not confirmed, never ended.
+    - F-085: otherwise, the slot's own withhold when this person holds that slot and the entry's
+      current title shows the role: {reason, filing_date, source_url, role}; that role's `in_force`
+      becomes null, `current` null when no other role is in force.
+    Matching is by the reporting owner and the builder's title mapping (holds_title)."""
+    today = as_of or date.today()
+    for p in people:
+        p["withheld"] = {}
+        oc = (p.get("match") or {}).get("reporting_owner_cik")
+        entry = rif.get(oc) if oc else None
+        if not entry:
+            continue
+        change = None
+        for ev in p["events"]:  # newest first
+            if ev.get("change") not in CHANGES_HOLDER:
+                continue
+            board = ev["change"] in BOARD_ONLY
+            # the roles it may leave unconfirmed: a board seat only, or every role in force; each
+            # compared with the person's last Form 3/4/5 showing that role, as served
+            hit = [r for r in p["roles"] if r["in_force"]
+                   and (not board or r["role"] == "director_of")]  # fmt: skip
+            eff = event_date(ev, today)
+            hit = [r for r in hit if eff and r.get("last_seen")
+                   and eff > date.fromisoformat(r["last_seen"])]  # fmt: skip
+            if hit:
+                stated = _stated_date(ev.get("effective"))  # none stated: show only the filed date
+                change = ({"reason": "change_filed", "filing_date": ev["filing_date"],
+                           "effective_date": stated.isoformat() if stated else None,
+                           "source_url": ev["source_url"],
+                           "roles": [r["role"] for r in hit]}, hit)  # fmt: skip
+                break
+        if change:
+            p["withheld"], hit = change
+            for r in hit:
+                r["in_force"] = None
+            p["current"] = True if any(r["in_force"] for r in p["roles"]) else None
+            continue
+        for role in ROLES:
+            shown = [r for r in p["roles"] if r["role"] == "officer_of" and r["in_force"]
+                     and holds_title(role, r.get("title"), own)]  # fmt: skip
+            if shown and slot_owner.get(role) == oc and role in withheld:
+                p["withheld"] = {**withheld[role], "role": role,
+                                 "roles": sorted({r["role"] for r in shown})}  # fmt: skip
+                for r in shown:
+                    r["in_force"] = None
+                p["current"] = True if any(r["in_force"] for r in p["roles"]) else None
+                break
+
+
+# the 8-K event kinds in which someone leaves a role (QA's simulation, PM 23 Dec): appointment and
+# election never mark (they marked ACI's incoming directors), nor compensation (5.02 e)
+CHANGES_HOLDER = ("departure", "retirement", "role_change", "not_standing_for_reelection")
+BOARD_ONLY = ("not_standing_for_reelection",)  # ends only a board seat: never an officer role
+_YEAR = re.compile(r"\b(20\d\d)\b")
+
+
+def event_date(ev: dict, today: date) -> date | None:
+    """The day an 8-K event takes effect, if it has by `today`: its full stated effective date
+    (none ahead of today); a stated future reference without a full date ("after Q1 2027", a later
+    year) counts as not yet; with no reference, the filing date (F-086, PM 23 Dec)."""
+    text = ev.get("effective") or ""
+    stated = _stated_date(text)
+    if stated:
+        return stated if stated <= today else None
+    if any(int(y) > today.year for y in _YEAR.findall(text)):
+        return None
+    return date.fromisoformat(ev["filing_date"]) if ev.get("filing_date") else None
+
+
+def _stated_date(text: str | None) -> date | None:
+    """A full date stated in an 8-K event's effective text ("November 12, 2026"); None otherwise
+    ("late 2026", "immediately")."""
+    from datetime import datetime
+
+    m = _DATE.search(text or "")
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1).replace(",", ""), "%B %d %Y").date()
+    except ValueError:
+        return None
+
+
+def withhold(db: Session, cik: str, rif: dict, current: dict,
+             slot_owner: dict | None = None) -> dict:  # fmt: skip
     """Launch fix D (census C0, 22 Dec): a slot an 8-K item 5.02 filed after the person's last
     titled Form 3/4/5 reports a change in (leadership_withheld) is emptied, and the reason, the
     8-K's date and link go in `withheld`; so is a CEO or CFO whose latest Form 3/4/5, filed after
@@ -477,6 +640,8 @@ def withhold(db: Session, cik: str, rif: dict, current: dict) -> dict:
         if held:
             current[role] = None
             out[role] = held
+            if slot_owner is not None:
+                slot_owner[role] = owner
     return out
 
 
