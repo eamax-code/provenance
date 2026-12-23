@@ -129,30 +129,31 @@
   </div>
 
   <section class="keybar" id="gate" aria-label="Connect a key">
+    <!-- once dismissed, the banner is one slim line (kept in this browser; owner and PM, 22 Dec) -->
+    <p class="keybar-slim" id="gate-slim" hidden><span class="muted">No key: the showcase companies open here.</span> <button type="button" class="linkish" id="gate-open" aria-expanded="false" aria-controls="gate-full">Connect a free key</button></p>
+    <div class="keybar-full" id="gate-full">
+    <button type="button" class="keybar-x" id="gate-x" aria-label="Make this note one line" title="Make this note one line">×</button>
     <p><b>Connect a free key to open any company.</b> <span class="muted">Without one, the showcase companies open here. The key stays in this browser and is sent as <code>X-API-Key</code>. <a href="/account/">Create one free</a>.</span></p>
     <form id="key-form" class="row">
       <label for="key-input" class="sr-only">API key</label>
       <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="prv_live_…" required>
       <button class="btn" type="submit">Connect</button>
     </form>
+    </div>
     <p class="muted small" id="gate-status" role="status" aria-live="polite"></p>
   </section>
 
   <section id="explore" class="view" hidden>
 
-    <section class="panel" id="ws-empty">
-      <div id="ws-landing" class="land"></div>
+    <section class="panel" id="ws-empty" aria-labelledby="ws-empty-h">
+      <h2 id="ws-empty-h" class="land-h">Open a company</h2>
       <form id="search-form" class="row">
         <label for="q" class="sr-only">Search</label>
         <input id="q" type="search" placeholder="Ticker, CIK or company name (e.g. AAPL, 320193, Microsoft)" autocomplete="off" required>
         <button class="btn" type="submit">Search</button>
       </form>
       <ul id="results" class="results" aria-live="polite"></ul>
-      <div id="gate-showcase" aria-labelledby="gate-showcase-title">
-        <h2 id="gate-showcase-title">Showcase companies</h2>
-        <p class="muted small">Open with no key: figures, statements, events, ownership and segments, each value linked to its filing.</p>
-        <ul class="results" id="gate-cards" aria-live="polite"><li class="muted">Loading the showcase companies…</li></ul>
-      </div>
+      <div id="ws-landing" class="land"></div>
     </section>
 
     <section id="company" class="company" hidden>
@@ -160,8 +161,8 @@
       <!-- six tabs, each with its sub-tabs; they choose among the panes below, whose ?tab= links all still open (owner and PM,
            22 Dec: the menu was not intuitive). Filled by workspace.js -->
       <div class="ws-tabs" id="ws-tabs">
-        <div class="tabs ws-top" role="tablist" aria-label="Company sections" id="ws-top"></div>
-        <div class="tabs ws-sub" role="tablist" id="ws-sub" hidden></div>
+        <div class="ws-row ws-row-top"><div class="tabs ws-top" role="tablist" aria-label="Company sections" id="ws-top"></div><button type="button" class="ws-more" data-more="ws-top" aria-label="More tabs" hidden>›</button></div>
+        <div class="ws-row"><div class="tabs ws-sub" role="tablist" id="ws-sub" hidden></div><button type="button" class="ws-more" data-more="ws-sub" aria-label="More sections" hidden>›</button></div>
         <div class="ws-tc" id="ws-tc"></div>
       </div>
       <section class="tabpane" id="pane-overview"></section>
@@ -267,7 +268,7 @@
       </section>
       <div id="alerts-panels">
     <section class="panel">
-      <h2>Company watches</h2>
+      <h3>Company watches</h3>
       <p class="muted small">Every new filing of one company, as a signed webhook or an email.</p>
       <form id="watch-form" class="controls">
         <label>CIK <input id="w-cik" required placeholder="320193" size="12"></label>
@@ -279,7 +280,7 @@
       <div id="con-watches"></div>
       </section>
       <section class="panel" id="tw-panel">
-      <div class="row" style="justify-content:space-between"><h2>Event-type watches</h2><span class="badge" id="tw-plan" hidden>Builder plan</span></div>
+      <div class="row" style="justify-content:space-between"><h3>Event-type watches</h3><span class="badge" id="tw-plan" hidden>Builder plan</span></div>
       <p class="muted small">An event type across many companies (any restatement, any auditor change), as a signed webhook. Narrow it by industry, exchange, filer size or a list of companies. Without a filter, busy types such as results arrive as one batch an hour; with one, every type arrives as filed.</p>
       <p class="small" id="tw-upgrade" hidden>Event-type watches come with Builder and higher plans. <a href="/#pricing">See the plans</a>.</p>
       <form id="twatch-form" class="controls">
@@ -295,7 +296,7 @@
       <div id="con-twatches"></div>
       </section>
       <section class="panel">
-      <h2>Listing watches</h2>
+      <h3>Listing watches</h3>
       <p class="muted small">New listings, delistings and suspensions on European and UK venues. Venues are listed at <code>GET /v1/markets/</code>; regions are europe and uk.</p>
       <form id="lwatch-form" class="controls">
         <label>Scope <select id="lw-scope"><option value="mic">Venue (MIC)</option><option value="country">Country</option><option value="region">Region</option></select></label>
@@ -341,8 +342,8 @@
 
   <section id="console" class="view" hidden aria-labelledby="con-h">
     <h2 id="con-h" class="sr-only">Usage and keys</h2>
-    <section class="panel"><div class="row" style="justify-content:space-between"><h2>Usage and plan</h2><label class="small">Window <select id="con-window"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div><div id="con-usage"></div></section>
-    <section class="panel"><h2>API keys</h2><div id="con-keys"></div></section>
+    <section class="panel"><div class="row" style="justify-content:space-between"><h3>Usage and plan</h3><label class="small">Window <select id="con-window"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div><div id="con-usage"></div></section>
+    <section class="panel"><h3>API keys</h3><div id="con-keys"></div></section>
   </section>
 
   <p class="page-note" id="page-note">Data from SEC EDGAR. Provenance is independent and not affiliated with the SEC. Values marked <code>derived</code> are computed by this service. Not investment advice. <a href="/developers/">Developer docs</a> · <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a></p>

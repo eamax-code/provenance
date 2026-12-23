@@ -46,7 +46,10 @@ input[type="search"], #key-input { flex: 1 1 320px; }
 .tab[aria-pressed="true"], .tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent-hi); }
 /* the company's six tabs and the row of sub-tabs under them (owner and PM, 22 Dec); a locked item says "free key" */
 .ws-tabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; margin-top: 8px; }
-.ws-top { grid-column: 1 / -1; min-width: 0; } .ws-sub { min-width: 0; }
+.ws-row { position: relative; min-width: 0; } .ws-row-top { grid-column: 1 / -1; } .ws-top, .ws-sub { min-width: 0; }
+/* a row with more past its right edge says so twice: the fade (sx-r) and a › button that scrolls it on (PM, 22 Dec) */
+.ws-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); min-width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--fg); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+@media (max-width: 600px) { .ws-tabs { position: sticky; top: var(--bar-h, 68px); z-index: 6; background: var(--bg); } }
 #pane-statements .st-kinds { display: none; } /* the Financials sub-tabs choose the statement now */
 .ws-top .tab { font-weight: 600; color: var(--fg-soft, var(--muted)); }
 .ws-top .tab[aria-selected="true"] { color: var(--fg); }
@@ -57,7 +60,6 @@ input[type="search"], #key-input { flex: 1 1 320px; }
 .tab-key { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .tab-lock { width: 10px; height: 10px; }
 .ws-acts [aria-pressed="true"] { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-.ins-also { margin-left: auto; margin-right: 12px; } .ins-also a { color: inherit; }
 #pane-ownership .own-nav { display: none; } /* the sub-tabs above name these sections now */
 .wl-tabs { margin: 0 0 12px; }
 .profile-links { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
@@ -465,6 +467,7 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 @media (min-width: 1600px) {
   #pane-ownership:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
   #pane-ownership #ownership { grid-row: span 2; }
+  #pane-ownership .ins-x { grid-column: 1 / -1; } /* the trading plans and Form 144 tables need the pane's width */
   #pane-ownership .ins-table .opt2 { display: none; } #pane-ownership .ins-table th, #pane-ownership .ins-table td { padding-left: 5px; padding-right: 5px; }
   #pane-ownership .own-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -519,7 +522,16 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .wl-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* the Explorer's landing (no company open) */
-#ws-landing:not(:empty) ~ #gate-showcase { display: none; }
+/* the landing's heading, the key banner's slim line and its dismiss (owner and PM, 22 Dec) */
+.land-h { font-family: var(--font-body); font-size: .95rem; font-weight: 600; margin: 0 0 8px; }
+#ws-empty #search-form { margin-bottom: 14px; }
+.keybar { display: block; } .keybar.is-slim { padding-block: 6px; }
+.keybar-full { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 420px) 32px; gap: 4px 16px; align-items: center; } .keybar-full[hidden] { display: none; }
+.keybar #gate-status { margin-top: 4px; }
+.keybar-x { order: 3; min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; border-radius: 4px; }
+@media (max-width: 900px) { .keybar-full { grid-template-columns: minmax(0, 1fr) 32px; } .keybar-full form { grid-column: 1 / -1; order: 4; } }
+.keybar-x:hover { background: var(--surface-2, rgba(127,127,127,.12)); color: var(--fg); } .keybar-slim { margin: 0; }
+#console .panel h3, #alerts-panels .panel h3 { font-size: 1.3rem; }
 /* UI-G (load-time layout shift): what the API fills keeps its space while it loads, so nothing in view moves: the
    Explorer's landing at its drawn height; the directory cards, the listings table and the coverage metrics a screen */
 #explore, #company { min-height: 100vh; align-content: start; }
@@ -743,3 +755,15 @@ table.pr-table { min-width: 900px; }
 .pr-f input.pr-wide { max-width: none; width: 15.5em; }
 /* a tab row that scrolls sideways fades its right edge while more lies past it (app.js scrollCue; PM, 18 Dec) */
 .sx-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+
+/* Data status: three lines under its header button (owner and PM, 22 Dec) */
+.ws-ds { position: relative; display: inline-flex; }
+.ws-ds-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: min(360px, 90vw); display: grid; gap: 6px; padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: .88rem; }
+.ws-ds-pop p { margin: 0; }
+/* the Explorer fills the screen from the first paint, so the footer starts below the fold and cannot jump when the
+   company or the landing draws (QA F-050, 22 Dec: a 0.194 layout shift once at 1440) */
+main.app { min-height: calc(100svh - var(--bar-h, 68px)); }
+
+/* the trading plans and Form 144 tables, now under Ownership, wrap their cells as they did on People (the Ownership
+   pane keeps its own tables on one line) */
+#pane-ownership .ins-x td, #pane-ownership .ins-x th { white-space: normal; }

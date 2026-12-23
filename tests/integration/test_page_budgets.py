@@ -115,8 +115,9 @@ BUDGETS = {
             "app/workspace.js",
             "shell/seal.js",
         ],
-        107_000,
-    ),  # P2-6: 97.1 KB after lazy views
+        110_000,
+    ),  # P2-6: 97.1 KB after lazy views; 108.7 KB with Explorer part (b): Data status, the slim key
+    # banner, plans and Form 144 under Ownership (23 Dec, PM-approved, pv signed off)
     # P2-6 (6 Dec): the Explorer's views load on first use; their total when moved, plus about 10%
     "explorer views (lazy)": (
         [

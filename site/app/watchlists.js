@@ -82,7 +82,7 @@
       el('ul', {}, S.lists.map(function (x) { return el('li', {}, [el('button', { type: 'button', class: 'wl-pick', 'aria-pressed': String(x.id === S.cur), on: { click: function () { S.cur = x.id; render(srv); } } }, [x.name, el('span', { class: 'muted small', text: ' ' + x.ciks.length })])]); })),
       el('form', { class: 'row wl-new', on: { submit: function (e) { e.preventDefault(); var n = e.target.querySelector('input').value.trim().slice(0, 80); if (!n) return; api.create(n).then(function (x) { S.cur = x.id; load(); }).catch(function (r) { X.toast(r && r.body && r.body.error ? r.body.error.message : 'Could not create the list.', 'error'); }); } } }, [el('label', { class: 'sr-only', for: 'wl-name', text: 'New list name' }), el('input', { id: 'wl-name', type: 'text', maxlength: '80', placeholder: 'New list, e.g. Energy majors' }), el('button', { type: 'submit', class: 'btn small', text: 'Create' })]),
       el('p', { class: 'muted small', text: srv ? 'Stored with your key on the server.' : X.hasKey() ? 'Stored in this browser until server lists are available.' : 'Stored in this browser. Connect a key to keep lists on the server.' })]);
-    var main = el('section', { class: 'wl-main' }, [l ? el('p', { class: 'muted', text: 'Loading…' }) : el('p', { class: 'muted', text: 'Create a list, then add companies from here or with "Add to watchlist" on any company.' })]);
+    var main = el('section', { class: 'wl-main' }, [l ? el('p', { class: 'muted', text: 'Loading…' }) : el('p', { class: 'muted', text: 'Create a list, then add companies from here or with "+ Watchlist" on any company.' })]);
     host.replaceChildren(el('div', { class: 'wl-grid' }, [side, main]));
     if (l) renderList(l, main, srv);
   }

@@ -75,7 +75,8 @@
     toast: function (m, k) { toast(m, k); },
     hasKey: function () { return !!state.key; },
     key: function () { return state.key; },
-    showExplore: function () { showView('explore', true); },
+    // a company opened from another view: the workspace pushes the company's own address, one history entry (QA F-052)
+    showExplore: function () { showView('explore', 'none'); },
     // a plain read for the workspace: no toast or sign-out, the caller words its own message
     raw: function (path, key) {
       var headers = { Accept: 'application/json' }; if (key || state.key) headers['X-API-Key'] = key || state.key;
@@ -106,7 +107,7 @@
   }
   function signOut(message) {
     state.key = null; storage(false, null); state.company = null;
-    $('gate').hidden = false; $('gate-showcase').hidden = false; $('signout').hidden = true; $('key-pill').classList.remove('on'); $('key-label').textContent = 'no key';
+    $('gate').hidden = false; $('signout').hidden = true; $('key-pill').classList.remove('on'); $('key-label').textContent = 'no key';
     $('profile-who').textContent = 'Not connected. Your theme is kept in this browser.';
     $('console').hidden = true; $('listings').hidden = true; $('explore').hidden = false;
     document.querySelectorAll('.view-btn').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === 'explore')); });
@@ -128,6 +129,14 @@
     }).catch(function () { state.key = null; if (!$('gate-status').textContent) $('gate-status').textContent = 'Could not verify the key.'; });
   });
   $('signout').addEventListener('click', function () { signOut('Signed out. The key was removed from this browser.'); });
+  /* the key banner: dismissed once, it stays one slim line in this browser (owner and PM, 22 Dec); storage can fail */
+  (function () {
+    var slim = false; try { slim = localStorage.getItem('prv-keybar') === 'slim'; } catch (e) {}
+    var set = function (on, keep) { $('gate-slim').hidden = !on; $('gate-full').hidden = on; $('gate').classList.toggle('is-slim', on); $('gate-open').setAttribute('aria-expanded', String(!on)); if (keep) { try { localStorage.setItem('prv-keybar', on ? 'slim' : 'full'); } catch (e) {} } };
+    set(slim, false);
+    $('gate-x').addEventListener('click', function () { set(true, true); $('gate-open').focus(); });
+    $('gate-open').addEventListener('click', function () { set(false, false); $('key-input').focus(); });
+  })();
 
   /* ---- profile: the theme, saved with the key when one is connected (#12) ---- */
   var pbtn = $('profile-btn'), pmenu = $('profile-menu');
@@ -181,7 +190,8 @@
     if (name === 'watchlists' && wlCur === 'alerts') alertsShow();
     // Company returns to the open company's own address; another view keeps the address it has, with its name
     var url = name === 'explore' ? (window.Workspace && window.Workspace.url && window.Workspace.url()) || location.pathname + location.search : location.pathname + location.search + '#' + (name === 'watchlists' && wlCur === 'alerts' ? 'alerts' : name);
-    if (push !== false && url !== location.pathname + location.search + location.hash) { try { history.pushState({ view: name }, '', url); } catch (e) {} }
+    if (push === 'none') {} // the caller writes the address (Workspace.open)
+    else if (push !== false && url !== location.pathname + location.search + location.hash) { try { history.pushState({ view: name }, '', url); } catch (e) {} }
     else if (push === false && url !== location.pathname + location.search + location.hash) { try { history.replaceState(history.state, '', url); } catch (e) {} }
     if (TITLES[name]) document.title = TITLES[name] + ' · Explorer · Provenance';
     else if (window.Workspace && window.Workspace.title) window.Workspace.title();
@@ -389,7 +399,12 @@
      PM, 18 Dec, as the company page's tables) ---- */
   (function scrollCue() {
     var SEL = 'nav.views, #ws-top, #ws-sub, .wl-tabs', pend = 0; // the six tabs and their sub-tabs (owner and PM, 22 Dec)
-    function cue(t) { t.classList.toggle('sx-r', t.scrollWidth - t.clientWidth - t.scrollLeft > 1); }
+    function cue(t) {
+      t.classList.toggle('sx-r', t.scrollWidth - t.clientWidth - t.scrollLeft > 1);
+      var m = t.id && document.querySelector('[data-more="' + t.id + '"]'); if (m) m.hidden = t.hidden || !t.classList.contains('sx-r');
+    }
+    document.addEventListener('click', function (e) { var m = e.target.closest && e.target.closest('.ws-more'); if (!m) return; var t = document.getElementById(m.getAttribute('data-more')); if (t) t.scrollBy({ left: Math.round(t.clientWidth * 0.7), behavior: reduceMotion() ? 'auto' : 'smooth' }); });
+    function reduceMotion() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
     function scan() {
       pend = 0;
       document.querySelectorAll(SEL).forEach(function (t) { if (!t.prvCue) { t.prvCue = 1; t.addEventListener('scroll', function () { cue(t); }, { passive: true }); } cue(t); });

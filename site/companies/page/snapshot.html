@@ -42,6 +42,7 @@ body { font-size: 16px; }
 .co-meta { color: var(--muted); font-size: 15px; }
 .co-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .co-actions .btn { min-height: 44px; font-size: 15px; }
+.co-actions .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .asof { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
 .asof label { font-weight: 600; }
 .asof input { min-height: 40px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; color-scheme: dark; }
@@ -246,6 +247,8 @@ table.seg tr.total th, table.seg tr.total td { font-weight: 800; border-top: 2px
       <p class="succession" id="succession" hidden></p>
     </div>
     <div class="co-actions">
+      <!-- the company in the Explorer, easy to see (owner and PM, 22 Dec); the Explorer's header links back here -->
+      <a class="btn primary" id="open-explorer" href="/app/">Open in Explorer</a>
       <a class="btn" id="ask" href="/chat/">Ask about this company</a>
       <button type="button" class="btn" id="api-btn" aria-expanded="false" aria-controls="api-panel">Get this via API</button>
       <a class="btn" id="edgar" target="_blank" rel="noopener">EDGAR filings</a>

@@ -200,21 +200,28 @@
   function render(pane, o) {
     var name = o.name || function (x) { return x; };
     var paySec = sec('pp-pay-h', 'Pay versus performance', [note('Loading the proxy figures…')], 'pp-paysec');
-    var planSec = sec('pp-plan-h', 'Trading plans (Rule 10b5-1)', [note('Loading…')]);
-    var saleSec = sec('pp-sale-h', 'Proposed sales (Form 144), then the sale (Form 4)', [note('Loading…')]);
     ASK = o.ask || null; CO = ((o.d.company || {}).display_name || name((o.d.company || {}).legal_name || 'the company')).replace(/\.$/, '');
-    var off = officers(o.d, name), secs = { officers: off, pay: paySec, plans: planSec, sales: saleSec };
+    var off = officers(o.d, name), secs = { officers: off, pay: paySec };
     // a short section list: each entry is a link (sec=), so a section can be shared and Back returns to it
-    var nav = el('nav', { class: 'pp-nav', 'aria-label': 'People sections' }, [['officers', 'Officers and directors'], ['pay', 'Pay versus performance'], ['plans', 'Trading plans'], ['sales', 'Form 144']].map(function (x) {
+    var nav = el('nav', { class: 'pp-nav', 'aria-label': 'People sections' }, [['officers', 'Officers and directors'], ['pay', 'Pay versus performance']].map(function (x) {
       return el('a', { href: '?c=' + parseInt(o.cik, 10) + '&tab=people&sec=' + x[0], 'aria-current': o.section === x[0] ? 'true' : null, text: x[1], on: { click: function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (o.onSection) o.onSection(x[0]); [].forEach.call(nav.children, function (a) { a.removeAttribute('aria-current'); }); e.currentTarget.setAttribute('aria-current', 'true'); if (secs[x[0]].isConnected) secs[x[0]].scrollIntoView({ block: 'start', behavior: 'smooth' }); } } });
     }));
-    pane.replaceChildren(el('p', { class: 'muted small', text: DISCLAIMER + ' Pay is as disclosed in the proxy; plans and notices are as filed.' }), nav, off, paySec, planSec, saleSec);
+    pane.replaceChildren(el('p', { class: 'muted small', text: DISCLAIMER + ' Pay is as disclosed in the proxy.' }), nav, off, paySec);
     if (o.section && secs[o.section]) setTimeout(function () { if (secs[o.section].isConnected) secs[o.section].scrollIntoView({ block: 'start' }); }, 1200); // after the figures load
     var put = function (s, kids) { s.replaceChildren.apply(s, [s.firstChild].concat(kids.filter(Boolean))); };
     o.has('/v1/companies/{cik}/executive-pay').then(function (yes) {
       if (!yes) { paySec.remove(); return; }
       o.load('/v1/companies/' + o.cik + '/executive-pay').then(function (r) { put(paySec, r && r.ok ? pay(r.body, name, paySec.clientWidth - 30, o.d) : [failed(r && Object.assign(r, { key: o.keyed }), 'Pay')]); });
     });
+  }
+  // Ownership > Insider trades: the trading plans (10b5-1) and Form 144 notices, as two sections in that host
+  function insiders(host, o) {
+    var name = o.name || function (x) { return x; };
+    ASK = o.ask || null; CO = ((o.d.company || {}).display_name || name((o.d.company || {}).legal_name || 'the company')).replace(/\.$/, '');
+    var planSec = sec('pp-plan-h', 'Trading plans (Rule 10b5-1)', [note('Loading…')]); planSec.id = 'plans';
+    var saleSec = sec('pp-sale-h', 'Proposed sales (Form 144), then the sale (Form 4)', [note('Loading…')]); saleSec.id = 'sales';
+    host.replaceChildren(planSec, saleSec);
+    var put = function (s, kids) { s.replaceChildren.apply(s, [s.firstChild].concat(kids.filter(Boolean))); };
     o.has('/v1/companies/{cik}/insider-plans').then(function (yes) {
       if (!yes) { planSec.remove(); saleSec.remove(); return; }
       o.load('/v1/companies/' + o.cik + '/insider-plans').then(function (r) {
@@ -225,5 +232,5 @@
       });
     });
   }
-  window.ProvenancePeople = { render: render, why: payWhy };
+  window.ProvenancePeople = { render: render, insiders: insiders, why: payWhy };
 })();

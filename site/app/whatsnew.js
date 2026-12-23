@@ -76,7 +76,7 @@
   function band(o) {
     var box = el('section', { class: 'wn', 'aria-labelledby': 'wn-h' }, [el('h3', { id: 'wn-h', class: 'sr-only', text: 'What’s new' })]);
     var specs = [['/v1/companies/{cik}/calendar', 'Next deadline', ['calendar', 'Calendar'], deadline], ['/v1/companies/{cik}/changes', 'Latest annual report', ['filings', 'What changed'], changed],
-      ['/v1/companies/{cik}/insider-plans', 'Insiders, last 90 days', ['people', 'People'], insiders], ['/v1/companies/{cik}/executive-pay', 'Pay versus performance', ['people', 'People'], pay]];
+      ['/v1/companies/{cik}/insider-plans', 'Insiders, last 90 days', ['insider-trades', 'Insider trades'], insiders], ['/v1/companies/{cik}/executive-pay', 'Pay versus performance', ['pay', 'People'], pay]];
     var row = el('div', { class: 'wn-row' }); box.appendChild(row);
     specs.forEach(function (s) {
       var c = cell(s[1], s[2], o.go); row.appendChild(c.node);

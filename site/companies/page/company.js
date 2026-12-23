@@ -87,6 +87,7 @@
     $('meta').textContent = [c.sic_description, P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) && 'incorporated in ' + P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation), c.fiscal_year_end_month && 'fiscal year ends ' + c.fiscal_year_end_month, addr && addr[addr.length - 1] !== P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) ? addr[addr.length - 1] : null, 'CIK ' + c.cik].filter(Boolean).join(DOT);
     $('ask').href = P.chatUrl(d);
     $('edgar').href = c.filings_url;
+    var ox = $('open-explorer'); if (ox) ox.href = '/app/?c=' + parseInt(c.cik, 10) + (d.as_of ? '&as_of=' + d.as_of : '');
   }
 
   $('api-btn').addEventListener('click', function () {

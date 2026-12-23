@@ -206,7 +206,10 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   /* UI-F: the button or "/" loads search.js once */
   var ssP = null;
+  // a page with its own company search (the Explorer's jump box) takes the button and "/" instead: one search per page,
+  // one listener, never two boxes (owner and PM, 22 Dec)
   function ss() {
+    if (window.prvSearchHook && window.prvSearchHook()) return;
     ssP = ssP || new Promise(function (ok, no) { var t = document.createElement('script'); t.src = '/shell/search.js'; t.onload = ok; t.onerror = function () { ssP = null; no(); }; document.head.appendChild(t); });
     ssP.then(function () { window.prvSiteSearch.open(); }, function () {});
   }

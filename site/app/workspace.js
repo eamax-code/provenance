@@ -50,7 +50,7 @@
   var X = window.ProvenanceExplorer;
   var TABS = ['overview', 'statements', 'chart', 'timeline', 'calendar', 'ownership', 'people', 'segments', 'compare', 'filings', 'connections', 'freshness', 'facts'];
   var KEYED = { filings: 1, connections: 1, freshness: 1, facts: 1 };
-  var SUBS = ['ownership', 'funds', 'above5', 'activists', 'insiders', 'ftd', 'changes', 'tree', 'subs', 'graph', 'dividends'];
+  var SUBS = ['ownership', 'funds', 'above5', 'activists', 'insiders', 'plans', 'sales', 'ftd', 'changes', 'tree', 'subs', 'graph', 'dividends'];
   var S = { sub: null, fst: 'income', cmp: [], cik: null, d: null, tab: 'overview', m: ['revenue', 'operating_margin'], p: 'annual', scale: 'linear', mk: ['8k', 'officer', 'auditor'], st: 'income', show: 'values', as_of: null, asofNote: '' };
 
   /* ---- one state, one URL (X-10). Every parameter is validated; a key never goes in a URL. ---- */
@@ -81,6 +81,8 @@
     o.sub = SUBS.indexOf(q.get('sub')) > -1 ? q.get('sub') : null;
     var hs = (location.hash || '').slice(1); if (!o.sub && o.tab === 'ownership' && ['ownership', 'funds', 'above5', 'activists', 'insiders', 'ftd'].indexOf(hs) > -1) o.sub = hs;
     o.fst = ['income', 'balance', 'cash_flow', 'ratios'].indexOf(q.get('fst')) > -1 ? q.get('fst') : 'income';
+    // the trading plans and Form 144 notices moved from People to Ownership > Insider trades: an old link goes there
+    if (o.tab === 'people' && (o.sec === 'plans' || o.sec === 'sales')) { o.tab = 'ownership'; o.sub = o.sec; o.sec = null; }
     var a = q.get('as_of'); o.as_of = null; o.asofNote = '';
     if (a) { if (/^\d{4}-\d{2}-\d{2}$/.test(a) && !isNaN(Date.parse(a)) && a >= '1993-01-01' && a <= new Date().toISOString().slice(0, 10)) o.as_of = a; else o.asofNote = 'The date "' + a.slice(0, 20) + '" in the link isn’t a valid past date, so this shows the latest data.'; }
     return o;
@@ -88,7 +90,9 @@
   function writeURL(push) {
     var q = query();
     if (priceHash && S.cik !== priceCik) priceHash = '';
-    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (/^#price=/.test(location.hash) && !priceHash ? '' : location.hash || '');
+    // the Company view's address carries no other view's name (#screener and the rest), so Back returns to that view
+    var hash = /^#(screener|watchlists|alerts|console)$/.test(location.hash) && !$('explore').hidden ? '' : location.hash || '';
+    var url = location.pathname + (q.toString() ? '?' + q.toString() : '') + (/^#price=/.test(hash) && !priceHash ? '' : hash);
     if (url === location.pathname + location.search + location.hash) return;
     try { history[push ? 'pushState' : 'replaceState']({ ws: 1 }, '', url); } catch (e) {}
   }
@@ -189,7 +193,7 @@
       el('a', { class: 'btn small', href: chatLink('Tell me about ' + (c.display_name || '')), text: 'Ask about ' + (c.ticker || 'this company') }),
       el('button', { type: 'button', class: 'btn small', text: '+ Watchlist', title: 'Add to your watchlist', on: { click: function () { X.need(['/app/calendar.js', '/app/watchlists.js']).then(function () { window.ProvenanceWatchlists.add(c.cik); }); } } }),
       el('button', { type: 'button', class: 'btn small', id: 'ws-compare', 'aria-pressed': String(S.tab === 'compare'), text: 'Compare', title: 'Compare with up to four other companies', on: { click: function () { go('compare'); } } }),
-      el('button', { type: 'button', class: 'btn small', id: 'ws-status', 'aria-pressed': String(S.tab === 'freshness'), title: 'When the SEC accepted each filing, when we read it and when we last checked', on: { click: function () { go('freshness'); } } }, ['Data status', lockMark('freshness')]),
+      el('span', { class: 'ws-ds' }, [el('button', { type: 'button', class: 'btn small', id: 'ws-status', 'aria-pressed': String(S.tab === 'freshness'), 'aria-expanded': 'false', 'aria-controls': 'ws-ds-pop', title: 'When the SEC accepted the latest filing, when we read it and when we last checked', on: { click: function (e) { dataStatus(e.currentTarget); } } }, ['Data status', lockMark('freshness')])]),
       el('a', { class: 'btn small', href: '/companies/' + parseInt(c.cik, 10) + (S.as_of ? '?as_of=' + S.as_of : ''), text: 'Company page' })
     ]);
     var strip = null;
@@ -207,6 +211,32 @@
       S.asofNote ? el('p', { class: 'ws-note', role: 'status', text: S.asofNote }) : null].filter(Boolean));
     var ai = $('ws-asof'); if (ai) ai.value = S.as_of || ''; var ab = $('ws-asof-btn'); if (ab) ab.lastChild.textContent = S.as_of ? day(S.as_of) : 'latest';
     document.title = (c.display_name || 'Company') + (c.ticker ? ' (' + c.ticker + ')' : '') + ' · Explorer · Provenance';
+  }
+  /* Data status (owner and PM, 22 Dec): three plain lines under the header button, from the company's freshness
+     record (a key reads it); "Full data status" opens the whole table. Esc or a click elsewhere closes it. */
+  function ago(iso) { var t = Date.parse(iso); if (!isFinite(t)) return null; var m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 90 ? m + ' minutes ago' : m < 36 * 60 ? Math.round(m / 60) + ' hours ago' : 'on ' + day(iso); }
+  function span(sec) { if (sec == null || !isFinite(sec) || sec < 0) return null; var m = Math.round(sec / 60); return m < 1 ? 'within a minute' : m < 90 ? m + (m === 1 ? ' minute' : ' minutes') + ' later' : Math.round(m / 60) + ' hours later'; }
+  function dataStatus(btn) {
+    var old = $('ws-ds-pop'); if (old) { old.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    var cik = S.cik, pop = el('div', { class: 'ws-ds-pop', id: 'ws-ds-pop', role: 'dialog', 'aria-label': 'Data status', tabindex: '-1' }, [el('p', { class: 'muted small', text: 'Reading the data status…' })]);
+    var full = el('button', { type: 'button', class: 'linkish', text: 'Full data status', on: { click: function () { close(); go('freshness'); } } });
+    var close = function () { pop.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('keydown', esc, true); document.removeEventListener('click', out, true); btn.focus(); };
+    var esc = function (e) { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    var out = function (e) { if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); };
+    btn.parentNode.appendChild(pop); btn.setAttribute('aria-expanded', 'true'); pop.focus();
+    document.addEventListener('keydown', esc, true); setTimeout(function () { document.addEventListener('click', out, true); }, 0);
+    if (!X.hasKey()) { pop.replaceChildren(el('p', { text: 'With a free key this says when the SEC accepted the company’s latest filing, how soon we read it, and when we last checked.' }), el('p', {}, [el('a', { href: '/account/', text: 'Create a free key' }), ' · ', full])); return; }
+    X.raw('/v1/companies/' + cik + '/freshness').then(function (r) {
+      if (!pop.isConnected || S.cik !== cik) return;
+      var d = r.ok && r.body, lf = d && d.latest_filing, lines = [];
+      if (!d) { pop.replaceChildren(el('p', { class: 'muted', text: 'The data status could not be read just now.' }), el('p', {}, [full])); return; }
+      if (lf) {
+        lines.push('The SEC accepted its latest filing, ' + (lf.form_type ? 'Form ' + lf.form_type : 'a filing') + ', ' + (ago(lf.accepted_at) || 'on ' + day(lf.filing_date)) + '.');
+        var sp = span(lf.acceptance_to_detection_seconds); if (sp) lines.push('We read it ' + sp + '.');
+      } else lines.push('No filing of this company has been read yet.');
+      var lc = ago(d.last_successful_fetch_at); lines.push(lc ? 'We last checked the SEC for it ' + lc + '.' : 'We have not checked the SEC for it yet.');
+      pop.replaceChildren.apply(pop, lines.map(function (t) { return el('p', { text: t }); }).concat([el('p', {}, [full])]));
+    }).catch(function () { if (pop.isConnected) pop.replaceChildren(el('p', { class: 'muted', text: 'The data status could not be read just now.' }), el('p', {}, [full])); });
   }
   // D-01: no 10-K, 10-Q, 20-F or 40-F of its own in 18 months, said quietly (approved copy; as the company pages say it),
   // with its successor: K-05's reviewed one first, else the one its own filings name (D-01b succeeded_by), quote in the tooltip
@@ -278,7 +308,7 @@
     if (t === 'statements') return ['financials', b === 'dividends' ? 'dividends' : STKEY[S.st] || 'income'];
     if (t === 'chart') return ['financials', STKEY[S.fst] || 'income'];
     if (t === 'segments' || t === 'facts') return ['financials', t];
-    if (t === 'ownership') return ['ownership', { funds: 'funds', above5: 'holders', activists: 'activists', insiders: 'insiders', ftd: 'ftd' }[b] || 'institutions'];
+    if (t === 'ownership') return ['ownership', { funds: 'funds', above5: 'holders', activists: 'activists', insiders: 'insiders', plans: 'insiders', sales: 'insiders', ftd: 'ftd' }[b] || 'institutions'];
     if (t === 'people') return S.sec === 'plans' || S.sec === 'sales' ? ['ownership', 'insiders'] : ['people', S.sec === 'pay' ? 'pay' : 'officers'];
     if (t === 'filings') return ['filings', S.sec === 'letters' ? 'letters' : S.sec === 'raises' ? 'raises' : b === 'changes' ? 'changed' : 'all'];
     if (t === 'timeline') return ['filings', 'timeline'];
@@ -524,7 +554,7 @@
     if (K) seg.appendChild(el('p', { class: 'ov-foot' }, [el('button', { type: 'button', class: 'linkish', text: 'All breakdowns and years', on: { click: function () { go('segments'); } } })]));
     // X-21: what's new from the newer data (calendar, What changed, insiders, pay), above the key figures
     var cikN = S.cik, nmN = (d.company || {}).display_name || orgName((d.company || {}).legal_name || 'This company');
-    var band = window.ProvenanceNew ? window.ProvenanceNew.band({ cik: cikN, asOf: S.as_of || '', keyed: X.hasKey(), has: apiHas, go: function (t) { if (S.cik === cikN) go(t); },
+    var band = window.ProvenanceNew ? window.ProvenanceNew.band({ cik: cikN, asOf: S.as_of || '', keyed: X.hasKey(), has: apiHas, go: function (t) { if (S.cik !== cikN) return; if (t === 'filings') subGo({ tab: 'filings', sec: null, sub: 'changes' }); else if (t === 'insider-trades') subGo({ tab: 'ownership', sub: 'plans' }); else if (t === 'pay') subGo({ tab: 'people', sec: 'pay' }); else go(t); },
       why: window.ProvenancePeople && window.ProvenancePeople.why ? window.ProvenancePeople.why(d, nmN, true) : null,
       load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cikN ? r : null; }); } }) : null;
     $('pane-overview').replaceChildren.apply($('pane-overview'), [band, el('div', { class: 'ov-grid' }, [figs, events, ownership, val, ch, seg, peersSection(d)])].filter(Boolean));
@@ -889,7 +919,7 @@
   }
 
   /* ---- X-05 timeline: the timeline endpoint (types, paging); the overview's events and filings otherwise ---- */
-  var TLT = [['filing', 'Filings'], ['8k_item', '8-K items'], ['officer_change', 'Officers'], ['auditor_change', 'Auditors'], ['ipo', 'IPO'], ['insider', 'Insider signals'], ['13f_quarter', '13F quarters']];
+  var TLT = [['filing', 'Filings'], ['8k_item', '8-K items'], ['officer_change', 'Officers'], ['auditor_change', 'Auditors'], ['ipo', 'IPO'], ['insider', 'Insider activity'], ['13f_quarter', '13F quarters']];
   var tl = { key: null, items: [], cursor: null, more: false, ok: null, types: TLT.map(function (t) { return t[0]; }).filter(function (t) { return t !== 'filing'; }) };
   function timelineTab() {
     var key = [S.cik, S.as_of || '', tl.types.join(','), X.hasKey() ? 'k' : 'd'].join('|');
@@ -1025,10 +1055,7 @@
       el('div', { class: 'ov-h' }, [el('h3', { id: 'own-h', text: 'Institutional holders (13F)' })]), el('p', { class: 'muted small', id: 'own-when' }),
       el('div', { class: 'own-nums', id: 'own-nums' }), el('p', { class: 'own-flag', id: 'own-flag', hidden: 'hidden' }),
       el('div', { class: 'tw' }, [el('table', { class: 'own-table', id: 'own-table' })]), el('p', { class: 'muted small', id: 'own-more', hidden: 'hidden' }), el('p', { class: 'notes small muted', id: 'own-notes' })]);
-    // Insider trades also holds the trading plans (10b5-1) and Form 144 notices, drawn on People for now (owner and PM, 22 Dec)
-    var insAlso = el('span', { class: 'ins-also small' }, ['Also: ', el('a', { href: '?c=' + cik + '&tab=people&sec=plans', on: { click: function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); subGo({ tab: 'people', sec: 'plans' }); } } }, ['Trading plans (10b5-1)']), ' · ',
-      el('a', { href: '?c=' + cik + '&tab=people&sec=sales', on: { click: function (e) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); subGo({ tab: 'people', sec: 'sales' }); } } }, ['Proposed sales (Form 144)'])]);
-    var ins = el('section', { id: 'insiders', class: 'ws-sec', 'aria-labelledby': 'ins-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'ins-h', text: 'Insider transactions (Forms 3, 4, 5)' }), insAlso, el('a', { class: 'linkish', href: '/insiders/', text: 'Screen all companies' })]), el('p', { class: 'muted small', text: 'Information, not signals. Not investment advice.' }), el('p', { class: 'muted', text: 'Loading…' })]);
+    var ins = el('section', { id: 'insiders', class: 'ws-sec', 'aria-labelledby': 'ins-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'ins-h', text: 'Insider transactions (Forms 3, 4, 5)' }), el('a', { class: 'linkish', href: '/insiders/', text: 'Screen all companies' })]), el('p', { class: 'muted small', text: 'Information, not signals. Not investment advice.' }), el('p', { class: 'muted', text: 'Loading…' })]);
     var big = el('section', { id: 'above5', class: 'ws-sec', 'aria-labelledby': 'big-h' }, [el('div', { class: 'ov-h' }, [el('h3', { id: 'big-h', text: 'Holders above 5% (Schedules 13D and 13G)' })]), el('p', { class: 'muted', text: 'Loading…' })]);
     // Q-07 activist stakes (Schedule 13D): a lazy module; hidden while the endpoint is not on the server
     var actHead = el('div', { class: 'ov-h' }, [el('h3', { id: 'act-h', text: 'Activist stakes (Schedule 13D)' }), el('a', { class: 'linkish', href: '/activists/', text: 'New stakes at all companies' })]);
@@ -1045,7 +1072,11 @@
     var fhHead = el('div', { class: 'ov-h' }, [el('h3', { id: 'fh-h', text: 'Fund holders (Form N-PORT)' })]);
     var fh = el('section', { id: 'funds', class: 'ws-sec', 'aria-labelledby': 'fh-h' }, [fhHead, el('p', { class: 'muted', text: 'Loading…' })]);
     var fhDraw = function (sort) { lz('/app/funds.js', 'prvFunds').then(function (F) { var at = { sort: sort, asOf: S.as_of }; return F.load(cik, at).then(function (r) { if (S.tab !== 'ownership' || S.cik !== cik) return; F.block(fh, r, { head: fhHead, sort: sort, onSort: fhDraw, name: orgName, onCount: function (n) { navCount('funds', n); }, more: function (off) { return F.load(cik, Object.assign({}, at, { offset: off, limit: 25 })); } }); navSync(); }); }).catch(function () { fh.hidden = true; navSync(); }); };
-    pane.replaceChildren(nav, own, ins, big, fh, act);
+    // Insider trades also holds the trading plans (10b5-1) and Form 144 notices (owner and PM, 22 Dec: from People)
+    var insX = el('div', { class: 'ins-x' });
+    pane.replaceChildren(nav, own, ins, insX, big, fh, act);
+    if (window.ProvenancePeople && window.ProvenancePeople.insiders) window.ProvenancePeople.insiders(insX, { cik: cik, d: d, keyed: X.hasKey(), has: apiHas, name: orgName, ask: chatLink,
+      load: function (path) { return keyedOrDemo(path + (S.as_of ? '?as_of=' + S.as_of : '')).then(function (r) { return S.cik === cik ? r : null; }); } });
     fhDraw('value');
     var actDraw = function (all) { ac().then(function (A) { return A.load('/v1/companies/' + cik + '/activists?status=' + (all ? 'all' : 'current') + (S.as_of ? '&as_of=' + S.as_of : '')).then(function (r) { if (S.tab !== 'ownership' || S.cik !== cik) return; A.block(act, r, { head: actHead, all: all, onAll: actDraw }); navSync(); if (actLink && !act.hidden) { actLink = false; anchor(act); } }); }).catch(function () { act.hidden = true; }); };
     // a deep link (#activists, from /activists/) keeps the section in view while the sections above it load, until the
@@ -1315,9 +1346,11 @@
   function palette(mode) {
     palMode = mode === 'compare' ? 'compare' : null;
     if (pal) { pal.querySelector('input').focus(); return; }
-    var input = el('input', { type: 'search', 'aria-label': 'Jump to a company, tab, metric or date', placeholder: 'Company, ticker or CIK · a tab · a metric · "as of 2024-06-30"', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'pal-list' });
+    // Compare's own picker says what it does and offers companies only (owner and PM, 22 Dec)
+    var cmpMode = palMode === 'compare';
+    var input = el('input', { type: 'search', 'aria-label': cmpMode ? 'Add a company to the comparison' : 'Jump to a company, tab, metric or date', placeholder: cmpMode ? 'Add to comparison: company, ticker or CIK' : 'Company, ticker or CIK · a tab · a metric · "as of 2024-06-30"', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'pal-list' });
     var list = el('ul', { id: 'pal-list', role: 'listbox' }), items = [], sel = 0, timer;
-    pal = el('div', { class: 'pal-back', on: { click: function (e) { if (e.target === pal) closePal(); } } }, [el('div', { class: 'pal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command palette' }, [input, list, el('p', { class: 'muted small', text: '↑ ↓ to choose · Enter to open · Esc to close' })])]);
+    pal = el('div', { class: 'pal-back', on: { click: function (e) { if (e.target === pal) closePal(); } } }, [el('div', { class: 'pal', role: 'dialog', 'aria-modal': 'true', 'aria-label': cmpMode ? 'Add to comparison' : 'Command palette' }, [input, list, el('p', { class: 'muted small', text: '↑ ↓ to choose · Enter to open · Esc to close' })])]);
     document.body.appendChild(pal); input.focus();
     function render() {
       list.replaceChildren.apply(list, items.map(function (it, i) { var li = el('li', { role: 'option', id: 'pal-' + i, 'aria-selected': String(i === sel) }, [el('span', { text: it.label }), el('span', { class: 'muted small', text: it.hint || '' })]); li.addEventListener('click', function () { sel = i; run(); }); return li; }));
@@ -1331,10 +1364,10 @@
         TABS.forEach(function (t) { var n = t === 'facts' ? 'observations' : t; if (q && n.indexOf(ql) === 0) out.push({ label: 'Go to ' + n.charAt(0).toUpperCase() + n.slice(1), hint: 'tab', fn: function () { go(t); } }); });
         // the newer views by name (polish): each lands on its section, with its state in the address
         var to = function (tab, patch) { return function () { Object.assign(S, patch); go(tab); }; };
-        [['What changed', 'risk factors and MD&A against the last 10-K', to('filings', { sec: null, cho: null })], ['Comment letters', 'SEC review letters', to('filings', { sec: 'letters' })],
+        [['What changed', 'Filings: risk factors and MD&A against the last 10-K', function () { S.cho = null; subGo({ tab: 'filings', sec: null, sub: 'changes' }); }], ['Comment letters', 'SEC review letters', to('filings', { sec: 'letters' })],
          ['Private raises', 'this company’s Form D offerings', to('filings', { sec: 'raises' })], ['Private raises screener', 'all Form D offerings, with filters', function () { location.href = '/app/?sv=raises#screener'; }],
-         ['Corporate tree', 'parents and subsidiaries', to('connections', {})], ['People', 'officers, pay, plans, Form 144', to('people', { sec: null })], ['Pay versus performance', 'People', to('people', { sec: 'pay' })],
-         ['Trading plans', 'People', to('people', { sec: 'plans' })], ['Form 144 notices', 'People', to('people', { sec: 'sales' })], ['Calendar', 'deadlines and dates', to('calendar', {})],
+         ['Corporate tree', 'Structure: parents and subsidiaries', function () { subGo({ tab: 'connections', sub: 'tree' }); }], ['People', 'officers and pay', to('people', { sec: null })], ['Pay versus performance', 'People', to('people', { sec: 'pay' })],
+         ['Trading plans', 'Ownership: insider trades', function () { subGo({ tab: 'ownership', sub: 'plans' }); }], ['Form 144 notices', 'Ownership: insider trades', function () { subGo({ tab: 'ownership', sub: 'sales' }); }], ['Calendar', 'deadlines and dates', to('calendar', {})],
          ['Split-adjusted ' + (S.adj === 'split' ? 'off' : 'on'), 'statements: shares and EPS ' + (S.adj === 'split' ? 'as reported' : 'on the later split basis'), to('statements', { adj: S.adj === 'split' ? 'filed' : 'split' })]]
           .forEach(function (c) { var l = c[0].toLowerCase(); if (q && (l.indexOf(ql) === 0 || (ql.length > 2 && l.indexOf(ql) > -1)) && !out.some(function (x) { return x.label.toLowerCase() === 'go to ' + l; })) out.push({ label: c[0], hint: c[1], fn: c[2] }); });
         var rows = statementRows(); Object.keys(YEARLY).concat(Object.keys(rows)).forEach(function (m) { var lab = YEARLY[m] || rows[m].label; if (q.length > 1 && lab.toLowerCase().indexOf(ql) > -1 && !out.some(function (o) { return o.m === m; })) out.push({ m: m, label: 'Chart ' + lab, hint: 'metric', fn: function () { S.m = S.m.indexOf(m) > -1 ? S.m : [m].concat(S.m).slice(0, 3); go('chart'); } }); });
@@ -1353,7 +1386,7 @@
           if (!r.ok || input.value !== q) return;
           var cos = (r.body.data || []).filter(function (c) { return X.hasKey() || c.is_public_page !== false; }).slice(0, 8).map(function (c) { var nm = c.name || c.display_name || c.legal_name, fm = c.matched_former_name || (/former/.test(c.match_type || '') ? c.matched_name : null); return { label: nm ? orgName(nm) : 'CIK ' + c.cik, hint: [c.ticker, c.exchange, 'CIK ' + parseInt(c.cik, 10)].filter(Boolean).join(' · ') + (fm ? ' · formerly ' + orgName(fm) : ''), fn: function () { var ck = String(parseInt(c.cik, 10)); if (palMode === 'compare') { if (ck !== S.cik && S.cmp.indexOf(ck) < 0 && S.cmp.length < 4) S.cmp.push(ck); go('compare'); return; } apply(Object.assign({}, S, { cik: ck, tab: 'overview', as_of: S.as_of }), true); } }; });
           if (!X.hasKey() && !cos.length && /\S/.test(q)) cos.push({ label: 'Connect a key to search every company', hint: 'without a key the Explorer opens the showcase', fn: function () { var k = $('key-input'); if (k) k.focus(); } });
-          items = cos.concat(local(q)); sel = 0; render();
+          items = palMode === 'compare' ? cos : cos.concat(local(q)); sel = 0; render();
         });
       }, 140);
     }
@@ -1372,9 +1405,11 @@
   function closePal() { if (pal) { pal.remove(); pal = null; var b = $('ws-k'); if (b) b.focus(); } }
   document.addEventListener('keydown', function (e) {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); palette(); }
-    else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') && !pal) { e.preventDefault(); palette(); }
+
   });
 
+  // the header's search button and "/" open this jump box on the Explorer (the shell's one listener asks first)
+  window.prvSearchHook = function () { if (!pal) palette(); else pal.querySelector('input').focus(); return true; };
   /* ---- wiring ---- */
   function init() {
     var k = $('ws-k'); if (k) k.addEventListener('click', palette);
