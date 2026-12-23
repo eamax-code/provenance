@@ -20,8 +20,8 @@ router = APIRouter(prefix="/v1/companies", tags=["companies"])
     "/{cik}/timeline",
     response_model=TimelineOut,
     responses=_ERRORS,
-    summary="Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals "
-    "and 13F quarters on one timeline",
+    summary="Filings, 8-K events, officer and auditor changes, IPO milestones, insider buying and "
+    "selling and 13F quarters on one timeline",
 )
 def get_timeline(
     cik: str = Path(max_length=13),

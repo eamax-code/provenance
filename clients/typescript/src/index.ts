@@ -5123,7 +5123,7 @@ export class ProvenanceClient {
     return this.request("GET", `/v1/companies/${seg(cik)}/statements/${seg(statement)}`, query, undefined, "json") as Promise<StatementOut>;
   }
 
-  /** Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals and 13F quarters on one timeline (GET /v1/companies/{cik}/timeline) */
+  /** Filings, 8-K events, officer and auditor changes, IPO milestones, insider buying and selling and 13F quarters on one timeline (GET /v1/companies/{cik}/timeline) */
   companiesTimeline(cik: string, query: { types?: string | null; from?: string | null; to?: string | null; as_of?: string | null; limit?: number; cursor?: string | null } = {}): Promise<TimelineOut> {
     return this.request("GET", `/v1/companies/${seg(cik)}/timeline`, query, undefined, "json") as Promise<TimelineOut>;
   }

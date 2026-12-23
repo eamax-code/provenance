@@ -203,7 +203,7 @@ curl -s "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;period=annual&amp
 
       <section id="citation" aria-labelledby="citation-h">
         <h2 id="citation-h">Read the citation</h2>
-        <p>One row of the response above, as the API returns it today:</p>
+        <p>One row of the response above, as the API returns it:</p>
         <div class="code"><pre><code>{
   "cik": "0000320193",
   "metric": "revenue",
@@ -350,7 +350,7 @@ curl -s "{{BASE}}/v1/facts/screen?metric=total_assets&amp;year=2024&amp;as_of=20
 
       <section id="timeline" aria-labelledby="timeline-h">
         <h2 id="timeline-h">Company timeline</h2>
-        <p><code>GET /v1/companies/{cik}/timeline</code> puts a company's history in one list, newest first: filings, 8-K items with an event type (results, auditor change, restatement and the like), officer changes from 8-K item 5.02, auditor changes, going-public steps and lock-up ends, insider buying and selling signals from Form 4, and each quarter's 13F holder count. Each item has a plain title and links its filing.</p>
+        <p><code>GET /v1/companies/{cik}/timeline</code> puts a company's history in one list, newest first: filings, 8-K items with an event type (results, auditor change, restatement and the like), officer changes from 8-K item 5.02, auditor changes, going-public steps and lock-up ends, insider buying and selling from Form 4, and each quarter's 13F holder count. Each item has a plain title and links its filing.</p>
         <div class="code"><pre><code>curl -s "{{BASE}}/v1/companies/320193/timeline?types=8k_item,officer_change&amp;limit=50" -H "X-API-Key: $PROVENANCE_API_KEY"
 curl -s "{{BASE}}/v1/companies/320193/timeline?cursor=NEXT_CURSOR" -H "X-API-Key: $PROVENANCE_API_KEY"
 
@@ -1008,7 +1008,7 @@ curl -s "{{BASE}}/v1/markets/instruments?q=Exosens&amp;region=europe" -H "X-API-
 
       <section id="agents" aria-labelledby="agents-h">
         <h2 id="agents-h">AI agents</h2>
-        <p>Agents read <a href="/llms.txt">llms.txt</a>, a plain-text summary of every endpoint, and <a href="/openapi.json">openapi.json</a>. Tell your model to cite <code>source_url</code> for every figure it states. The <a href="/chat/">Financial Chat</a> is built this way: each answer links the filings it used.</p>
+        <p>Agents read <a href="/llms.txt">llms.txt</a>, a plain-text summary of every endpoint, and <a href="/openapi.json">openapi.json</a>. Tell your model to cite <code>source_url</code> for every figure it states.<span data-chat> The <a href="/chat/">Financial Chat</a> is built this way: each answer links the filings it used.</span></p>
       </section>
 
       <section id="mcp" aria-labelledby="mcp-h">

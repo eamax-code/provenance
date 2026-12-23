@@ -5156,7 +5156,7 @@ class Operations:
         limit: int | None = None,
         cursor: str | None = None,
     ) -> TimelineOut:
-        """Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals and 13F quarters on one timeline
+        """Filings, 8-K events, officer and auditor changes, IPO milestones, insider buying and selling and 13F quarters on one timeline
 
         GET /v1/companies/{cik}/timeline"""
         return self._call("GET", f"/v1/companies/{_seg(cik)}/timeline", {"types": types, "from": from_, "to": to, "as_of": as_of, "limit": limit, "cursor": cursor})

@@ -484,7 +484,7 @@ Parameters:
 
 ## GET /v1/companies/{cik}/timeline
 
-Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals and 13F quarters on one timeline
+Filings, 8-K events, officer and auditor changes, IPO milestones, insider buying and selling and 13F quarters on one timeline
 
 Information, not signals. Built from the data stored here; every item links its filing (a 13F quarter points to /ownership, which lists each holder's filing).
 

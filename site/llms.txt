@@ -131,7 +131,7 @@ Cite values with their source_url. Data: SEC EDGAR (https://www.sec.gov). Review
 - GET /v1/companies/{cik}/splits  Stock splits: ratio, forward or reverse, effective date and the filing
 - GET /v1/companies/{cik}/statements/{statement}  A whole income statement, balance sheet or cash flow statement, 10+ years, each value with its filing
 - GET /v1/companies/{cik}/subsidiaries  Subsidiaries from the latest exhibit 21, with those new since the year before
-- GET /v1/companies/{cik}/timeline  Filings, 8-K events, officer and auditor changes, IPO milestones, insider signals and 13F quarters on one timeline
+- GET /v1/companies/{cik}/timeline  Filings, 8-K events, officer and auditor changes, IPO milestones, insider buying and selling and 13F quarters on one timeline
 - GET /v1/companies/{cik}/valuation-inputs  Filed figures for valuing the company at a price you supply
 - GET /v1/developer/api-keys  List keys owned by the caller's email
 - GET /v1/developer/profile  The caller's profile: key, plan and theme

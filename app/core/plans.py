@@ -199,7 +199,6 @@ PLANS: dict[str, Plan] = {
             "{max_watches:,} watches, {max_event_streams} live streams",
             "{monthly_request_quota:,} requests a month",
             "{max_keys} keys",
-            "Graph export",
         ),
         with_billing={"overage_usd_per_1000": 0.30},
     ),
@@ -227,7 +226,6 @@ PLANS: dict[str, Plan] = {
         features=(
             "Custom limits and terms",
             "Bulk snapshots after legal review",
-            "SSO",
             "Annual contract",
         ),
     ),

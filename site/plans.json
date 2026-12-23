@@ -166,12 +166,10 @@
         "Everything in Builder",
         "1,000 watches, 10 live streams",
         "3,000,000 requests a month",
-        "20 keys",
-        "Graph export"
+        "20 keys"
       ],
       "launch_price_usd_per_month": 299,
       "feature_requires": [
-        null,
         null,
         null,
         null,
@@ -210,12 +208,10 @@
       "features": [
         "Custom limits and terms",
         "Bulk snapshots after legal review",
-        "SSO",
         "Annual contract"
       ],
       "launch_price_usd_per_month": null,
       "feature_requires": [
-        null,
         null,
         null,
         null
