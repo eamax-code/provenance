@@ -11,6 +11,7 @@ from app.core.config import Settings, plan_limits
 from app.core.errors import APIError
 from app.db.models import ApiKey, Company, FinancialFact, MartCompanyPeriod
 from app.schemas.common import ErrorEnvelope
+from app.services import balance_identity
 from app.services.exports import (
     PERIOD_COLUMNS,
     export_filename,
@@ -84,8 +85,10 @@ def export_facts(
         FinancialFact.metric,
         FinancialFact.period_end.desc(),
         FinancialFact.filed_date.desc(),
-    ).limit(requested + 1)
-    rows = db.scalars(stmt).all()
+    ).limit(requested + 1 + 3 * len(balance_identity.hidden()))  # room for what is left out
+    # F-129: a listed balance sheet set (F-124) is left out, as /facts blanks it; before the row
+    # limit, so rows_returned and truncated count only what is sent
+    rows = [r for r in db.scalars(stmt).all() if not balance_identity.withheld(r)]
     truncated = len(rows) > requested
     rows = rows[:requested]
 
@@ -96,8 +99,12 @@ def export_facts(
     year_ends = {
         cik: (fye, off, parse_year_ends(ends))
         for cik, fye, off, ends in db.execute(
-            select(Company.cik, Company.fiscal_year_end, Company.fiscal_year_offset,
-                   Company.fiscal_year_ends).where(  # fmt: skip
+            select(
+                Company.cik,
+                Company.fiscal_year_end,
+                Company.fiscal_year_offset,
+                Company.fiscal_year_ends,
+            ).where(  # fmt: skip
                 Company.cik.in_({r.cik for r in rows})
             )
         )

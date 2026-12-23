@@ -396,6 +396,10 @@ def facts(
     rows = db.scalars(stmt).all()
     if ratio is not None:
         return _derived_page(cik, company, metric, ratio, rows, limit, offset, as_of, db)
+    if include_all_observations or form_type:  # F-129: these skip choose(); leave a listed set out
+        from app.services import balance_identity
+
+        rows = [r for r in rows if not balance_identity.withheld(r)]
 
     notes = [
         "Values are as reported by the issuer to the SEC; period_class is derived from the "

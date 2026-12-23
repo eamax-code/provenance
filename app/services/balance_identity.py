@@ -92,6 +92,14 @@ def _listed(picked: dict, cls: str, unit: str, end: date) -> bool:
                for f in picked.values())  # fmt: skip
 
 
+def withheld(f) -> bool:
+    """F-129 (QA, 24 Dec): a stored figure of a listed set, which the views that list stored
+    observations as they are (/facts with form_type or include_all_observations, the bulk export)
+    leave out, as the default view blanks it."""
+    return f.metric in IDENTITY and (f.cik, f.period_class, f.unit, f.period_end,
+                                     f.accession_number) in hidden()  # fmt: skip
+
+
 def key(f: FinancialFact, own: str = "") -> tuple:
     """The company's own filing over a predecessor's (K-05), an annual report's figure over
     another form's, ok over partial, then the latest filed; the observation key breaks ties
