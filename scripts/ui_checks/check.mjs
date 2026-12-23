@@ -33,7 +33,7 @@
 // cpuThrottle (Chrome's CPU slowdown factor, for a phone that cannot keep up). cut: the page's HTML served only up to
 // the end of that text, as a slow network delivers it part way; only the view's own expectations are checked.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync, statSync, readlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
@@ -75,12 +75,19 @@ if (!CHROME) { console.error('No Chrome found; set CHROME_PATH.'); process.exit(
 if (typeof WebSocket === 'undefined') { console.error('Node 22+ is required.'); process.exit(2); }
 
 // ---- a tiny CDP client ----
-const profile = mkdtempSync(join(tmpdir(), 'prv-ui-'));
+const PREFIX = 'prv-ui-', profile = mkdtempSync(join(tmpdir(), PREFIX));
 const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'] });
 const cleanup = () => { try { proc.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
 process.on('exit', cleanup);
+// a killed run (Ctrl-C, a timeout's SIGTERM, a closed terminal) removes its Chrome and profile too: 'exit' does not
+// fire on a signal; a SIGKILL cannot be caught, so the next run sweeps this prefix's leftovers older than 12 hours
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+// a folder a live Chrome still holds (its SingletonLock names host-pid, and that pid answers) is never swept,
+// however old: QA and the helper may keep a long session on this prefix (PM, 23 Dec)
+const held = (p) => { try { const pid = +readlinkSync(join(p, 'SingletonLock')).split('-').pop(); if (!pid) return false; process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
+try { const now = Date.now(); for (const n of readdirSync(tmpdir())) if (n.startsWith(PREFIX) && join(tmpdir(), n) !== profile) { const p = join(tmpdir(), n); try { if (now - statSync(p).mtimeMs > 12 * 3600e3 && !held(p)) rmSync(p, { recursive: true, force: true }); } catch {} } } catch {}
 const wsUrl = await new Promise((resolve, reject) => {
   let buf = ''; const t = setTimeout(() => reject(new Error('Chrome did not start')), 20000);
   proc.stderr.on('data', (d) => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });

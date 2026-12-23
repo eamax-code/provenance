@@ -43,11 +43,20 @@
     var notConfirmed = function (w) {
       if (w.reason === 'departure_filed' || w.reason === 'appointment_filed') return ['Not confirmed: an ', src('8-K filed ' + day(w.filing_date), w.source_url), ' reports a change in this role'];
       if (w.reason === 'officer_title_dropped') return ['Not confirmed: the latest ', src('Form 4, filed ' + day(w.filing_date), w.source_url), ', no longer names an officer role'];
-      return null;
+      // an 8-K event in which the person leaves a role, later than their last Form 3, 4 or 5 for it (QA F-086, PM's wording)
+      if (w.reason === 'change_filed') return ['Not confirmed: an ', src('8-K filed ' + day(w.filing_date), w.source_url), ' reports a change involving this person' + (w.effective_date ? ' (effective ' + day(w.effective_date) + ')' : '') + '; no later Form 3, 4 or 5 confirms the role'];
+      // a later Form 3, 4 or 5 names someone else in this role (hand-confirmed, pv dev8)
+      if (w.reason === 'newer_holder_filed') return ['Not confirmed: a later ', src('Form 4, filed ' + day(w.filing_date), w.source_url), ', names another holder of this role'];
+      // an 8-K item 5.02 whose text could not be read automatically (QA F-078)
+      if (w.reason === 'filing_unread') return ['Not confirmed: an ', src('8-K filed ' + day(w.filing_date), w.source_url), ' reports a change in officers that could not be read automatically'];
+      // a reason this page does not know yet: still not confirmed, the filing linked, the role kept (contract, pv 23 Dec)
+      if (w.filing_date) return ['Not confirmed: see the ', src('filing of ' + day(w.filing_date), w.source_url)];
+      return ['Not confirmed'];
     };
     var ROLE3 = { ceo: 'CEO', cfo: 'CFO', chair: 'Chair' };
-    var lead = ['ceo', 'cfo', 'chair'].filter(function (k) { return (cur[k] && cur[k].name) || (!cur[k] && held[k] && notConfirmed(held[k])); }).map(function (k) {
-      if (!(cur[k] && cur[k].name)) return el('li', { class: 'pp-held' }, [el('span', { class: 'pp-role', text: ROLE3[k] }), el('span', { class: 'small' }, notConfirmed(held[k]))]);
+    // a withheld slot fails closed (PM, 23 Dec): whatever its reason, its line and never a name
+    var lead = ['ceo', 'cfo', 'chair'].filter(function (k) { return held[k] || (cur[k] && cur[k].name); }).map(function (k) {
+      if (held[k]) return el('li', { class: 'pp-held' }, [el('span', { class: 'pp-role', text: ROLE3[k] }), el('span', { class: 'small' }, notConfirmed(held[k]))]);
       var c = cur[k];
       return el('li', {}, [el('span', { class: 'pp-role', text: { ceo: 'CEO', cfo: 'CFO', chair: 'Chair' }[k] }), el('b', { text: name(c.name) }),
         el('span', { class: 'muted small', text: (c.since ? ' since ' + day(c.since) : c.reporting_since ? ' reporting since ' + day(c.reporting_since) : '') + (c.basis ? ' · ' + c.basis : '') }), ARCHIVE.test(c.source_url || '') ? el('a', { href: c.source_url, target: '_blank', rel: 'noopener', text: 'source ↗' }) : null]);
@@ -61,11 +70,38 @@
       if (e.to_basis === 'two_years_without_filing') return n + 'taken as ended ' + day(e.to) + ' (two years without a filing)';
       return n + 'ended ' + day(e.to);
     };
+    // a person whose role is withheld (QA F-085, F-086; contract: people[i].withheld, one object {reason, filing_date, source_url, roles, role?} or {}):
+    // that role reads "Not confirmed" with its filing, never "In office"; "In office" names only the roles still in force.
+    // Without the field (an older answer) a current person whose title matches a withheld slot fails closed: no "In office"
+    var TITLE = { ceo: /\b(chief executive|ceo)\b/i, cfo: /\b(chief financial|cfo)\b/i, chair: /\bchair/i };
+    var heldOf = function (p) {
+      var W = p.withheld, label = function (r) { return r.title || (r.role === 'director_of' ? 'Director' : 'Officer'); };
+      if (W && typeof W === 'object' && !Array.isArray(W)) {
+        // the contract (pv, 23 Dec): one object or {}; roles names which of the entry's roles[] are not confirmed
+        if (!W.reason && !W.filing_date) return { field: true, list: [] };
+        var rs = (p.roles || []).filter(function (r) { return (W.roles || []).indexOf(r.role) > -1; });
+        var lab = W.role && ROLE3[W.role] ? ROLE3[W.role] : rs.length ? rs.map(label).join(', ') : 'This role';
+        return { field: true, list: [[lab, W]] };
+      }
+      var t = [p.role].concat((p.roles || []).map(function (r) { return r.title; })).filter(Boolean).join(' · ');
+      return { field: false, list: p.current === true ? ['ceo', 'cfo', 'chair'].filter(function (k) { return held[k] && TITLE[k].test(t); }).map(function (k) { return [ROLE3[k], held[k]]; }) : [] };
+    };
+    var inForce = function (p) { return (p.roles || []).filter(function (r) { return r.in_force === true; }).map(function (r) { return r.title || (r.role === 'director_of' ? 'Director' : 'Officer'); }); };
     // a role ended, never "left the company": each ended role, named
-    var status = function (p) { return p.current === true ? 'In office' : p.current === false ? (p.roles || []).filter(function (r) { return r.ended; }).map(endText).join(' · ') : ''; };
+    var status = function (p) {
+      var h = heldOf(p);
+      if (h.list.length) {
+        var kids = [];
+        h.list.forEach(function (x, i) { if (i) kids.push(el('br')); kids.push(x[0] + ': '); kids = kids.concat(notConfirmed(x[1])); });
+        var f = h.field && p.current === true ? inForce(p) : [];
+        if (f.length) kids.push(el('br'), 'In office as ' + f.join(', '));
+        return kids;
+      }
+      return [p.current === true ? 'In office' : p.current === false ? (p.roles || []).filter(function (r) { return r.ended; }).map(endText).join(' · ') : ''];
+    };
     var row = function (p) {
       var ev = (p.events || [])[0];
-      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted', text: status(p) }),
+      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted' }, status(p)),
         el('td', { class: 'muted', text: p.reporting_since ? day(p.reporting_since) : '—' }),
         el('td', {}, ev ? [el('span', { class: 'small', text: ev.change_label ? ev.change_label.charAt(0).toUpperCase() + ev.change_label.slice(1) + (ev.effective ? ', effective ' + ev.effective : '') + ' ' : '' }), ARCHIVE.test(ev.source_url || '') ? el('a', { href: ev.source_url, target: '_blank', rel: 'noopener', text: '8-K ' + day(ev.filing_date) + ' ↗' }) : null] : [el('span', { class: 'muted', text: '—' })])]);
     };

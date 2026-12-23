@@ -9,7 +9,7 @@
 // Every page whose HTML says <body class="data-page"> must have a line in cls-pages.json (the run fails otherwise),
 // so a new data page cannot ship outside this pass.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, readlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,9 +39,16 @@ if (unlisted.length) { console.error('data pages with no line in cls-pages.json:
 
 const CHROME = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && existsSync(p));
 if (!CHROME) { console.error('No Chrome found; set CHROME_PATH.'); process.exit(2); }
-const profile = mkdtempSync(join(tmpdir(), 'prv-cls-'));
+const PREFIX = 'prv-cls-', profile = mkdtempSync(join(tmpdir(), PREFIX));
 const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 process.on('exit', () => { try { proc.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} });
+// a killed run (Ctrl-C, a timeout's SIGTERM, a closed terminal) removes its Chrome and profile too: 'exit' does not
+// fire on a signal; a SIGKILL cannot be caught, so the next run sweeps this prefix's leftovers older than 12 hours
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+// a folder a live Chrome still holds (its SingletonLock names host-pid, and that pid answers) is never swept,
+// however old: QA and the helper may keep a long session on this prefix (PM, 23 Dec)
+const held = (p) => { try { const pid = +readlinkSync(join(p, 'SingletonLock')).split('-').pop(); if (!pid) return false; process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
+try { const now = Date.now(); for (const n of readdirSync(tmpdir())) if (n.startsWith(PREFIX) && join(tmpdir(), n) !== profile) { const p = join(tmpdir(), n); try { if (now - statSync(p).mtimeMs > 12 * 3600e3 && !held(p)) rmSync(p, { recursive: true, force: true }); } catch {} } } catch {}
 const wsUrl = await new Promise((resolve, reject) => {
   let buf = ''; const t = setTimeout(() => reject(new Error('Chrome did not start')), 20000);
   proc.stderr.on('data', (d) => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });

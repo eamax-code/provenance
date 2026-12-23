@@ -39,7 +39,9 @@ BUDGETS = {
     ),
     # the company seal (shell/seal.js, brand B-3, 24 Nov) is counted with each page that loads it
     # 9.0 KB with the leadership withheld line (23 Dec, PM-approved, pv signed off)
-    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 9_400),
+    # 10.0 KB (9,996) with the F-078/F-093 withheld-reason logic, PM 23 Dec (PM-approved, pv
+    # signed off)
+    "company page, lower sections (loaded later)": (["companies/page/company-lower.js"], 10_400),
     # the figure view (issue #10) left the first load on 24 Nov: page.js loads it on first open
     "company page, figure view (loaded on open)": (["companies/page/figure-view.js"], 5_500),
     # budget item 1 (8 Dec): the statements, events, filings and API panel, loaded once the first
@@ -115,9 +117,10 @@ BUDGETS = {
             "app/workspace.js",
             "shell/seal.js",
         ],
-        110_000,
+        113_600,
     ),  # P2-6: 97.1 KB after lazy views; 108.7 KB with Explorer part (b): Data status, the slim key
-    # banner, plans and Form 144 under Ownership (23 Dec, PM-approved, pv signed off)
+    # banner, plans and Form 144 under Ownership (23 Dec, PM-approved, pv signed off); 110.3 KB
+    # (110,339) with the F-078/F-093 withheld-reason logic, PM 23 Dec (PM-approved, pv signed off)
     # P2-6 (6 Dec): the Explorer's views load on first use; their total when moved, plus about 10%
     "explorer views (lazy)": (
         [
