@@ -87,6 +87,9 @@
     $('meta').textContent = [c.sic_description, P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) && 'incorporated in ' + P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation), c.fiscal_year_end_month && 'fiscal year ends ' + c.fiscal_year_end_month, addr && addr[addr.length - 1] !== P.state(c.incorporation ? c.incorporation.code : c.state_of_incorporation) ? addr[addr.length - 1] : null, 'CIK ' + c.cik].filter(Boolean).join(DOT);
     $('ask').href = P.chatUrl(d);
     $('edgar').href = c.filings_url;
+    // a 20-F or 40-F filed whose figures SEC's data feed does not carry yet (QA F-051): said, and the filing linked
+    var gap = d.latest_annual_not_in_feed, gb = $('fin-gap');
+    if (gb) { gb.hidden = !(gap && gap.period_end); if (!gb.hidden) gb.replaceChildren('The annual report for the year ended ' + P.date(gap.period_end) + (gap.filed_at ? ' was filed on ' + P.date(gap.filed_at) : ' was filed') + '; its figures are not yet in SEC’s data feed. ', srcLink('Form ' + (gap.form || 'annual report') + ' ↗', gap.archives_url, 'Opens the filing')); }
     var ox = $('open-explorer'); if (ox) ox.href = '/app/?c=' + parseInt(c.cik, 10) + (d.as_of ? '&as_of=' + d.as_of : '');
   }
 

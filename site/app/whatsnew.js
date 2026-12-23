@@ -40,6 +40,8 @@
     });
   }
   function changed(c, o) {
+    // a 20-F or 40-F filer: said without asking, as /changes reads 10-Ks only and would answer 404 (PM, 23 Dec)
+    if (/^(20|40)-F/.test(o.annualForm || '')) { c.set('Compared for 10-K annual reports only; this company files a ' + o.annualForm.slice(0, 4) + '.', 'muted'); return; }
     fetchOnce('chg' + o.cik + o.asOf, function () { return o.load('/v1/companies/' + o.cik + '/changes' + (o.asOf ? '?as_of=' + o.asOf : '')); }).then(function (r) {
       if (!r) return;
       if (!r.ok) { var why = ((r.body || {}).error || {}).reason; c.set({ not_read: 'Not compared yet.', prior_not_read: 'No earlier annual report to compare with yet.', not_split: 'Its risk factors can’t be split into headings.', not_annual_report: 'No annual report to compare.' }[why] || (r.status === 403 ? 'Needs a free key for this company.' : 'No annual report compared yet.'), 'muted'); return; }

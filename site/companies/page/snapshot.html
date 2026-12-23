@@ -43,6 +43,7 @@ body { font-size: 16px; }
 .co-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .co-actions .btn { min-height: 44px; font-size: 15px; }
 .co-actions .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.fin-gap { margin: 0 0 12px; max-width: 72ch; } /* the latest 20-F or 40-F not yet in SEC's data feed (QA F-051) */
 .asof { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
 .asof label { font-weight: 600; }
 .asof input { min-height: 40px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; color-scheme: dark; }
@@ -285,6 +286,7 @@ table.seg tr.total th, table.seg tr.total td { font-weight: 800; border-top: 2px
 
   <section class="co-sec" id="financials" aria-labelledby="t-fin" hidden>
     <div class="sec-head"><h2 id="t-fin">Financials</h2><p class="muted" id="fin-note"></p></div>
+    <p class="fin-gap" id="fin-gap" hidden></p>
     <div class="fin-tabs" id="fin-tabs" role="tablist" aria-label="Statement"></div>
     <div class="tw fin-wrap" id="fin-table" role="tabpanel" aria-labelledby="t-fin" tabindex="0"></div>
   </section>

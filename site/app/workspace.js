@@ -494,8 +494,10 @@
     });
     var ovDiv = el('p', { class: 'ov-div', hidden: 'hidden' }), ovCik = S.cik;
     dv().then(function (D) { return D.load(ovCik, { asOf: S.as_of }).then(function (r) { if (S.cik === ovCik) D.line(ovDiv, r); }); }).catch(function () {});
+    // a 20-F or 40-F filed whose figures SEC's data feed does not carry yet (QA F-051): said, and the filing linked
+    var gap = d.latest_annual_not_in_feed, gapP = gap && gap.period_end ? el('p', { class: 'ws-note ov-gap' }, ['The annual report for the year ended ' + day(gap.period_end) + (gap.filed_at ? ' was filed on ' + day(gap.filed_at) : ' was filed') + '; its figures are not yet in SEC’s data feed. ', ARCHIVE.test(gap.archives_url || '') ? el('a', { href: gap.archives_url, target: '_blank', rel: 'noopener', text: 'Form ' + (gap.form || 'annual report') + ' ↗' }) : null]) : null;
     var figs = el('section', { class: 'ov-figs', 'aria-labelledby': 'ov-figs-h' }, [
-      el('h3', { id: 'ov-figs-h', text: 'Key figures' }),
+      el('h3', { id: 'ov-figs-h', text: 'Key figures' }), gapP,
       el('div', { class: 'tw' }, [el('table', { class: 'ov-table' }, [el('thead', {}, [head]), el('tbody', {}, body)])]),
       el('p', { class: 'muted small ov-foot', text: 'In ' + cur + ', as reported. Click any figure for its filing, tag and mapping. Growth only between positive years; green and red only on flows.' }),
       ovDiv
@@ -554,7 +556,7 @@
     if (K) seg.appendChild(el('p', { class: 'ov-foot' }, [el('button', { type: 'button', class: 'linkish', text: 'All breakdowns and years', on: { click: function () { go('segments'); } } })]));
     // X-21: what's new from the newer data (calendar, What changed, insiders, pay), above the key figures
     var cikN = S.cik, nmN = (d.company || {}).display_name || orgName((d.company || {}).legal_name || 'This company');
-    var band = window.ProvenanceNew ? window.ProvenanceNew.band({ cik: cikN, asOf: S.as_of || '', keyed: X.hasKey(), has: apiHas, go: function (t) { if (S.cik !== cikN) return; if (t === 'filings') subGo({ tab: 'filings', sec: null, sub: 'changes' }); else if (t === 'insider-trades') subGo({ tab: 'ownership', sub: 'plans' }); else if (t === 'pay') subGo({ tab: 'people', sec: 'pay' }); else go(t); },
+    var band = window.ProvenanceNew ? window.ProvenanceNew.band({ cik: cikN, asOf: S.as_of || '', annualForm: ((d.history || {}).latest_annual_report || {}).form, keyed: X.hasKey(), has: apiHas, go: function (t) { if (S.cik !== cikN) return; if (t === 'filings') subGo({ tab: 'filings', sec: null, sub: 'changes' }); else if (t === 'insider-trades') subGo({ tab: 'ownership', sub: 'plans' }); else if (t === 'pay') subGo({ tab: 'people', sec: 'pay' }); else go(t); },
       why: window.ProvenancePeople && window.ProvenancePeople.why ? window.ProvenancePeople.why(d, nmN, true) : null,
       load: function (path) { return keyedOrDemo(path).then(function (r) { return S.cik === cikN ? r : null; }); } }) : null;
     $('pane-overview').replaceChildren.apply($('pane-overview'), [band, el('div', { class: 'ov-grid' }, [figs, events, ownership, val, ch, seg, peersSection(d)])].filter(Boolean));

@@ -22,7 +22,7 @@ d3-format 3.1.3, d3-time 3.1.1, d3-time-format 4.1.1, internmap 2.0.3 (ISC), d3-
 ColorBrewer schemes under Apache-2.0: stubbed on 23 Dec, QA F-055; the graph colours each kind by its own token). 38 packages in all; every one's
 integrity in package-lock.json matched the npm registry's dist.integrity (checked 22 Dec, 0 mismatches).
 
-Each shipped package's licence file is in LICENSES/ beside the bundle (24 files); three's is also in
+Each shipped package's licence file is in LICENSES/ beside the bundle (23 files; d3-scale-chromatic's left with its stub, QA F-055); three's is also in
 site/vendor/three/0.178.0/LICENSE.
 
 ## Build
@@ -55,4 +55,4 @@ The two three files are byte-identical to three@0.178.0's build/ folder as publi
 scripts/vendor_graph3d/package-lock.json sha256 3dae5143eac4a784d8bf5f2c6a48b2fd6f64d85b30c0fe0b7a6b0c5a6c4dccb0,
 package.json e2dd334885cd017612d6858a88d93cb8bf215c7d8b85030af2fb48e06e56f5af, entry.js
 a4a895bb3ba34724dfe0e182f3d1f002fa4e38463a93fb2690db2762b4f7588a. The LICENSES/ files are copied verbatim from
-each package (sha256 of each in the hand-off note, GRAPH3D_HANDOFF.md).
+each package as installed from that lockfile (QA F-068).

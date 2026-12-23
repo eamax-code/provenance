@@ -8,7 +8,7 @@ const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k i
 
 // each kind's size, in step with the 3D view's (fg3d.js SIZE, scaled to company = 1)
 const KS = { company: 1, person: 0.85, fund: 0.94, security: 0.81, venue: 0.85, place: 0.81, nonprofit: 0.88, org: 0.81 };
-export const sizeNote = 'Shape and colour show the kind, and size follows the kind only, never how connected or how large something is; every family ring is one size, its count in its name.';
+export const sizeNote = 'Shape and colour show the kind, and size follows the kind only, never how connected or how large something is; the one at the centre is drawn larger, and every family ring is one size, its count in its name.';
 export function mount(host, o) {
   const css = getComputedStyle(document.documentElement), tok = (n) => css.getPropertyValue(n).trim();
   const svg = mk('svg', { class: 'gx-svg', role: 'group' });
