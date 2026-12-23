@@ -142,3 +142,13 @@ launch records, not in the repository.
        `refreshed_on` today and `data_through` `__________`, leadership_withheld rows `______`.
 8. [ ] Every route answers HEAD as it answers GET: the loop prints `200` for /healthz, /readyz,
        /v1/stats, /v1/public/plans, /companies/320193 and / (runbook 8.4).
+9. [ ] The officer-change poller runs (F-119, PM 23 Dec; it was off on the developer's machine from
+       11 Dec, which is expected there, so only production proves it): the `current8k` service
+       (deploy/compose.prod.yml, `python scripts/poll_current_8k.py`, a poll every 45 s) shows
+       `Up` in `dc ps current8k`, and `dc logs --since 10m current8k | grep -c 'current 8-K poll'`
+       prints more than 0. By the evening (New York time) of the first EDGAR business day after
+       deploy, at least one new item 5.02 text arrived:
+       `dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*),
+       max(fetched_at) from filing_sections where item = '"'"'5.02'"'"' and fetched_at > now() -
+       interval '"'"'24 hours'"'"'"'` prints a count above 0: `________`. Item 5.02 8-Ks come in
+       daily on business days, so 0 means the poller is not reading; send its log to the developer.

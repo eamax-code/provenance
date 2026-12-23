@@ -267,3 +267,4 @@ cik,role,action,accession,withheld_reason,note,confirmed_by,from,owner_cik
 0001864163,ceo,empty,,,"F-115: title is for a subsidiary, unit, region or committee, not the company: Brazil Chief Executive Officer",QA 2026-12-23,,0001999532
 0001876183,ceo,empty,,,"F-115: title is for a subsidiary, unit, region or committee, not the company: EVP  IHS Nigeria CEO",QA 2026-12-23,,0002014864
 0001959994,chair,empty,,,"F-115: title is for a subsidiary, unit, region or committee, not the company: Audit committee chair",QA 2026-12-23,,0001584347
+0000912595,ceo,withhold,0000950170-25-047730,departure_filed,F-119: retired as CEO 31 Mar 2025 (Hill CEO from 1 Apr); forms to 6 Apr 2026 repeat the old title,QA 2026-12-23,,0001189265

@@ -216,7 +216,9 @@ def upload(path: Path, sub: str) -> None:
         raise Failed(f"refusing to upload an unencrypted file: {path.name}")
     with tempfile.TemporaryDirectory() as empty:  # make the folder, then send the file
         run([*rsync_base(), f"{empty}/", remote(sub)])
-    run([*rsync_base(), str(path), remote(sub)])
+    # F-120: --ignore-times, so a same-size file with the same mtime as the copy there is still
+    # sent (rsync's quick check skipped it and the check below then failed)
+    run([*rsync_base(), "--ignore-times", str(path), remote(sub)])
     left = run([*rsync_base(), "-c", "-n", "-i", str(path), remote(sub)]).stdout.strip()
     if left:
         raise Failed(f"{sub}/{path.name} differs on the Storage Box after upload")

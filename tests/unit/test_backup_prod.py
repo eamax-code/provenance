@@ -124,6 +124,22 @@ def test_a_rerun_on_the_same_day_replaces_that_days_copy(box, tmp_path):
     assert opened(copy, tmp_path) == b"the second dump of the day"
 
 
+def test_a_same_size_same_mtime_copy_is_still_sent(box, tmp_path):
+    # F-120 (PM, 23 Dec): rsync's quick check skips a file whose size and mtime match the copy
+    # there, so a same-day re-run that sealed a same-size file in the same second was not sent and
+    # the check after upload failed ("differs on the Storage Box"). The send ignores times.
+    local = tmp_path / "local"
+    local.mkdir(exist_ok=True)
+    path = local / "provenance-2026-12-11.dump.gpg"
+    path.write_bytes(b"first sealed copy")
+    bp.upload(path, "daily")
+    there = box / "daily" / path.name
+    path.write_bytes(b"other sealed copy")  # the same size
+    os.utime(path, ns=(there.stat().st_atime_ns, there.stat().st_mtime_ns))
+    bp.upload(path, "daily")
+    assert there.read_bytes() == b"other sealed copy"
+
+
 class _Hook(BaseHTTPRequestHandler):
     got: list = []
 
