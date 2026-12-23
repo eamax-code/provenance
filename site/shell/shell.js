@@ -188,6 +188,12 @@
           if (note) note.textContent = 'Live from /v1/stats, ' + d.generated_at.replace('T', ' ').slice(0, 16) + ' UTC. Latest filing ' + (d.filings.latest_filing_date || 'none') + '.';
           // one mapping version on every page: each [data-mapping] says what /v1/stats says
           document.documentElement.classList.toggle('chat-on', !!(d.features && d.features.chat));
+          // payments and agent sign-in (PM, 23 Dec): data-when="billing" shows only while /v1/stats says that switch is
+          // true, data-when="!mcp_anonymous_demo" only while it says false; data-unless hides on the same tests. A flag
+          // /v1/stats does not send (today) matches neither way, so the pages stay as written
+          var F = d.features || {}, is = function (x) { return x.charAt(0) === '!' ? F[x.slice(1)] === false : F[x] === true; };
+          document.querySelectorAll('[data-when]').forEach(function (e) { e.hidden = !is(e.getAttribute('data-when')); });
+          document.querySelectorAll('[data-unless]').forEach(function (e) { e.hidden = is(e.getAttribute('data-unless')); });
           Shell.last = d; document.querySelectorAll('[data-mapping]').forEach(function (e) { e.textContent = d.mapping_version; });
           document.dispatchEvent(new CustomEvent('shell:stats', { detail: d }));
         })
@@ -201,6 +207,8 @@
   /* data-origin: this host for {{BASE}} */
   function origins() {
     document.querySelectorAll('[data-origin]').forEach(function (el) { el.textContent = el.textContent.split('{{BASE}}').join(location.origin); });
+    // a sign-in link on the server-rendered sign-in pages (consent, device code, upgrade) returns here after the email link
+    document.querySelectorAll('a[data-next]').forEach(function (a) { a.href = '/account/?next=' + encodeURIComponent(location.pathname + location.search); });
   }
   function start() { header(); stats(); origins(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

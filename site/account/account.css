@@ -19,3 +19,25 @@
 #keys-table .mono { color: var(--ink); }
 #acct-theme .theme-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
 #acct-theme .theme-pick legend { grid-column: 1 / -1; }
+.acct-bill .grid { margin-bottom: 4px; }
+.acct-bill .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acct-bill .tag { font-size: .78rem; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; }
+.acct-bill .btn.primary .tag { background: var(--accent-ink); color: var(--accent); }
+.acct-alert { margin: 0 0 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--bad); color: var(--ink); }
+.acct-alert[hidden] { display: none; }
+#keys-table tr.is-agents td:nth-child(2) { font-weight: 600; }
+/* the server-rendered sign-in pages (consent, device code, upgrade: app/services/oauth/pages.py) in this page's look;
+   their markup is plain, so the rules name its elements */
+body.acct-flow-page main.app { align-content: start; } /* a short page: no stretched rows above the panel */
+.acct-flow { max-width: 44rem; display: grid; gap: 10px; }
+.acct-flow p, .acct-flow ul { margin: 0; }
+.acct-flow ul { padding-left: 1.1em; display: grid; gap: 4px; }
+.acct-flow code { overflow-wrap: anywhere; }
+.acct-flow form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.acct-flow label { display: grid; gap: 6px; font-weight: 600; }
+.acct-flow input:not([type="hidden"]) { min-height: 46px; font-size: 1rem; }
+.acct-flow button { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; }
+.acct-flow button:hover { border-color: var(--accent-hi); }
+.acct-flow button[type="submit"]:first-of-type, .acct-flow button[value="allow"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.acct-flow button[value="deny"] { background: var(--panel); color: var(--fg); border-color: var(--line); }
+.acct-bill a.btn { text-decoration: none; }

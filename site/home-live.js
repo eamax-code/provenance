@@ -129,6 +129,7 @@
       var paid = p.price_usd_per_month > 0, custom = p.price_usd_per_month == null, launch = p.launch_price_usd_per_month != null;
       var cta = p.name === 'free' ? node('a', { class: 'button quiet', href: '/account/', text: 'Get a free key' })
         : node('a', { class: 'button' + (p.featured ? '' : ' quiet'), href: '/contact/?plan=' + encodeURIComponent(p.name), text: custom ? 'Talk to us' : 'Ask for ' + p.label });
+      if (paid && !custom) { cta.setAttribute('data-buy', p.name); cta.setAttribute('data-label', p.label); }
       var big = function (t) { return node('b', { text: t }); }, long = (p.price_display || '').length > 5 ? ' is-long' : '';
       var monthly = custom ? [node('p', { class: 'tier-price' + long }, [big(p.price_display || ''), node('span', { text: 'a month, by contract' })]), node('p', { class: 'tier-year', text: 'Priced with you' })]
         : !paid ? [node('p', { class: 'tier-price' }, [big(p.price_display || usd(0)), node('span', { text: 'for ever' })]), node('p', { class: 'tier-year', text: 'No card needed' })]
@@ -171,7 +172,21 @@
     [].forEach.call(bt, function (b) { b.addEventListener('click', function () {
       tiers.setAttribute('data-bill', b.getAttribute('data-bill'));
       [].forEach.call(bt, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      buy();
     }); });
+    // online payment (PM, 23 Dec): while /v1/stats says billing is on, a paid plan's button opens its upgrade page
+    // (/account/upgrade, signed in or not: it states the price and the email before any payment), for the billing
+    // period shown; while it is off, or the stats do not answer, the button stays "Ask for <plan>" (today)
+    function buy() {
+      var on = !!(window.Shell && Shell.last && Shell.last.features && Shell.last.features.billing === true);
+      var interval = tiers.getAttribute('data-bill') === 'y' ? 'yearly' : 'monthly';
+      tiers.querySelectorAll('a[data-buy]').forEach(function (a) {
+        var plan = a.getAttribute('data-buy');
+        a.href = on ? '/account/upgrade?plan=' + encodeURIComponent(plan) + '&interval=' + interval : '/contact/?plan=' + encodeURIComponent(plan);
+        a.textContent = (on ? 'Choose ' : 'Ask for ') + a.getAttribute('data-label');
+      });
+    }
+    buy(); document.addEventListener('shell:stats', buy);
     var ROWS = [
       ['Use', function (p) { return p.use || ''; }],
       ['Requests a minute', function (p) { return int(p.rate_limit_per_minute); }],

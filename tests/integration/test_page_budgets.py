@@ -193,7 +193,9 @@ BUDGETS = {
     "company stub page (loaded when not public)": (["companies/page/stub.js"], 2_600),
     # + chat hidden unless /v1/stats says features.chat (11 Dec): 10.6 KB; 10.9 KB with the Data
     # menu's three columns and every dropdown's scroll backstop (23 Dec, PM-approved, pv signed off)
-    "shell": (["shell/shell.css", "shell/shell.js"], 11_200),
+    # 11.5 KB with the payments switches (data-when / data-unless from /v1/stats features) and the
+    # sign-in pages' data-next return (23 Dec, PM-approved, pv signed off)
+    "shell": (["shell/shell.css", "shell/shell.js"], 11_700),
     # the public pages' shared stylesheet (B-G1): 1.7 KB
     "public.css": (["public.css"], 2_000),
     # the Download CSV helper (P1-14, 6 Dec), loaded by search, ipos, managers and activists: 1.1 KB

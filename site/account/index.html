@@ -118,6 +118,7 @@
       </div>
       <p class="small muted">We send a link that works once, for 15 minutes. No password to remember. Keys issued to this email before are already on your account.</p>
       <p class="acct-msg" id="signin-msg" role="status" aria-live="polite"></p>
+      <p class="small muted" id="signin-next" hidden></p>
     </form>
   </section>
     <aside class="panel acct-gets" aria-labelledby="gets-h">
@@ -141,7 +142,16 @@
         <div class="kv"><span class="k">Requests this month</span><span class="v" id="acct-used"></span><div class="meter" aria-hidden="true"><div class="meter-fill" id="acct-meter"></div></div></div>
         <div class="kv"><span class="k">Active keys</span><span class="v" id="acct-count"></span></div>
       </div>
-      <p class="small muted" id="acct-upgrade">Need more requests, more watches or support? Paid plans are set up by hand until online billing launches: <a href="/contact/">tell us what you need</a> and the key appears here.</p>
+      <p class="small muted" id="acct-upgrade" data-unless="billing">Need more requests, more watches or support? Paid plans are set up by hand until online billing launches: <a href="/contact/">tell us what you need</a> and the key appears here.</p>
+    </section>
+
+    <!-- plan and billing (payments, PM 23 Dec): shown only when GET /v1/account/billing answers, never while billing is off -->
+    <section class="panel acct-bill" id="billing" aria-labelledby="billing-h" hidden>
+      <div class="acct-row-head"><h2 id="billing-h">Plan and billing</h2></div>
+      <p class="acct-alert" id="billing-grace" role="alert" hidden></p>
+      <div class="grid" id="billing-kv"></div>
+      <div class="row" id="billing-actions"></div>
+      <p class="acct-msg" id="billing-msg" role="status" aria-live="polite"></p>
     </section>
 
     <section class="panel" aria-labelledby="keys-h">

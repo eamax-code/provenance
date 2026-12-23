@@ -182,7 +182,7 @@ data.forEach((f) =&gt; console.log(f.period_end, f.value, f.source_url));</code>
   {{BASE}}/mcp \
   --header "X-API-Key: $PROVENANCE_API_KEY"</code></pre>
 <!-- /shell:mcp -->
-<p class="mcp-ask">With no key set, the demo limits apply. Then ask: "What was Apple's revenue in each of the last three years, and which filings report it?"</p>
+<p class="mcp-ask"><span data-unless="!mcp_anonymous_demo">With no key set, the demo limits apply.</span><span data-when="!mcp_anonymous_demo" hidden>With no key set, the client asks you to sign in.</span> Then ask: "What was Apple's revenue in each of the last three years, and which filings report it?"</p>
 </div>
             </div>
             <p><a class="button-link" href="/playground/#company-facts:run">Run it here</a>, in the playground, without leaving the browser.</p>
@@ -1013,7 +1013,7 @@ curl -s "{{BASE}}/v1/markets/instruments?q=Exosens&amp;region=europe" -H "X-API-
 
       <section id="mcp" aria-labelledby="mcp-h">
         <h2 id="mcp-h">MCP server</h2>
-        <p>Claude, ChatGPT and agent frameworks that speak the Model Context Protocol can use Provenance as tools. Every result keeps the filing link and accession number, so the agent can cite it. Without a key, the demo key's limits apply.</p>
+        <p>Claude, ChatGPT and agent frameworks that speak the Model Context Protocol can use Provenance as tools. Every result keeps the filing link and accession number, so the agent can cite it. <span data-unless="!mcp_anonymous_demo">Without a key, the demo key's limits apply.</span><span data-when="!mcp_anonymous_demo" hidden>Without a key, the client asks you to sign in (below).</span></p>
         <div class="code" data-tabs>
           <div class="code-tabs" role="tablist" aria-label="Client">
             <button type="button" role="tab" aria-selected="true">Claude Code</button>
@@ -1043,6 +1043,13 @@ Auth       X-API-Key: YOUR_KEY   or   Authorization: Bearer YOUR_KEY
 Toolsets   {{BASE}}/mcp?toolsets=core,ownership   or   X-MCP-Toolsets: core,ownership</code></pre>
         </div>
         <p>Then ask, for example: "What was Microsoft's operating income in each of the last three fiscal years, and which filings report it?"</p>
+        <!-- MCP sign-in (payments stage 1, docs/contracts/mcp-auth.md): shown only while /v1/stats says OAuth is on -->
+        <div class="mcp-oauth" data-when="oauth" hidden>
+          <h3 id="mcp-oauth">Sign in with OAuth</h3>
+          <p>Claude, ChatGPT and other clients that support MCP sign-in need no key. Add the server address, <code data-origin>{{BASE}}/mcp</code>, with no header; on first use the client opens your browser, you sign in to your Provenance account and allow it, and it works on your account's plan.</p>
+<pre class="ui-code"><code data-origin>claude mcp add --transport http provenance {{BASE}}/mcp</code></pre>
+          <p>A command-line client with no browser shows a short code: open <code data-origin>{{BASE}}/oauth/device</code> on any device, sign in and enter it. Every agent you sign in shares one key, listed as Connected agents on <a href="/account/">your account page</a>; revoking it signs them all out.</p>
+        </div>
         <h3 id="mcp-toolsets">Toolsets</h3>
         <p>A connection lists the <b>core</b> tools unless it asks for more, so an agent's context starts at about 1,900 tokens. Every tool can be called by name whether it is listed or not, and <code>list_toolsets</code> (always listed) says what each set holds.</p>
         <div class="table-wrap"><table class="doc-table">

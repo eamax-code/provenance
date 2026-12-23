@@ -58,7 +58,7 @@ const widths = opt('widths', '') ? opt('widths').split(',').map(Number) : config
 const only = opt('only', '') ? new Set(opt('only').split(',')) : null;
 const out = opt('out', '');
 // --rpm "public=50,stats=100,demo=15": pace the views so the API requests the pages send stay inside a server's own
-// per-address limits (production: public 60/min, stats 120/min, the demo key 20/min and 300/day; PM, 15 Dec: the
+// per-address limits (production: public 60/min, stats 120/min, the demo key 60/min and 1,500/day as config.py has them (QA F-004); PM, 15 Dec: the
 // pre-DNS audit runs against production's own limits). Before each view, wait while a class's requests in the last
 // 60 s plus the most it has needed in one view so far would pass its budget. Off by default.
 const RPM = Object.fromEntries((opt('rpm', '') || '').split(',').filter(Boolean).map((kv) => kv.split('=')).map(([k, v]) => [k.trim(), +v]));
@@ -435,8 +435,9 @@ async function view(page, theme, width, slot = {}) {
     await Promise.race([loaded, sleep(20000)]);
     // live fetches and reveals: wait until a visible h1 is on the page (up to 8 s), then settle
     for (let t = 0; t < 32; t++) {
-      const r0 = await send('Runtime.evaluate', { expression: `[...document.querySelectorAll('h1')].some(h => h.getBoundingClientRect().height > 0 && getComputedStyle(h).visibility !== 'hidden')`, returnByValue: true }, sessionId);
-      if (r0.result?.value) break;
+      // a page that navigates itself (a redirect) answers "Inspected target navigated or closed" mid-evaluate: wait on
+      const r0 = await send('Runtime.evaluate', { expression: `[...document.querySelectorAll('h1')].some(h => h.getBoundingClientRect().height > 0 && getComputedStyle(h).visibility !== 'hidden')`, returnByValue: true }, sessionId).catch(() => null);
+      if (r0?.result?.value) break;
       await sleep(250);
     }
     // settle on a condition, not a clock (PM, 11 Dec): no API request unanswered and no finite animation running, for
