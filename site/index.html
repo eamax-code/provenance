@@ -47,10 +47,12 @@
 <!-- /shell:head -->
 <script>
 /* The hero's filing sheet (trace.js) runs only in a capable browser that has not scrolled yet, and the hero is
+   skipped on Save-Data and on a connection the browser rates 3g or slower (F-132, 24 Dec: three.js is ~413 KB over
+   the wire; browsers without navigator.connection still load it). The hero is
    set tall here, before first paint, so nothing moves when it arrives (CLS). Without it the hero is plain. */
 (function () { try {
   var c = navigator.connection || {};
-  if (window.WebGL2RenderingContext && !c.saveData && !/2g$/.test(c.effectiveType || '') && !/[?&]plain(=|&|$)/.test(location.search) && !window.scrollY) document.documentElement.classList.add('tr-on');
+  if (window.WebGL2RenderingContext && !c.saveData && !/^(slow-2g|2g|3g)$/.test(c.effectiveType || '') && !/[?&]plain(=|&|$)/.test(location.search) && !window.scrollY) document.documentElement.classList.add('tr-on');
 } catch (e) { /* plain */ } })();
 </script>
 <style>

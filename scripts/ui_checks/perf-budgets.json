@@ -1,8 +1,8 @@
 {
-  "_note": "Phone width, Fast 3G (150 ms, 1.6 Mbit/s), CPU 4x, cold cache. Set 2026-11-22 after fonts stopped blocking first paint (home LCP 3.9 s -> 0.95 s): / 106 KB, 0.95 s; company 104 KB, 1.0 s; chat 90 KB, 0.65 s; ipos 115 KB, 0.5 s. LCP on data pages depends on API speed.",
+  "_note": "Phone width, Fast 3G (150 ms, 1.6 Mbit/s), CPU 4x, cold cache. Set 2026-11-22 after fonts stopped blocking first paint (home LCP 3.9 s -> 0.95 s): / 106 KB, 0.95 s; company 104 KB, 1.0 s; chat 90 KB, 0.65 s; ipos 115 KB, 0.5 s. LCP on data pages depends on API speed. 24 Dec (PM, F-132/F-133): / raised to 590 KB, measured 580 KB, of which three.js for the hero's filing sheet is 413 KB, imported at idle after load, so LCP is unchanged; the scene is skipped on Save-Data and on connections rated 3g or slower (131 KB then), and this profile reads as 4g, so it still loads; a smaller three.js build is an owner item. /companies/320193 raised to 160 KB, measured 155 KB (page scripts grew since 22 Nov); cutting it is post-launch.",
   "pages": {
-    "/": { "transfer_kb": 120, "lcp_ms": 1500 },
-    "/companies/320193": { "transfer_kb": 120, "lcp_ms": 2000 },
+    "/": { "transfer_kb": 590, "lcp_ms": 1500 },
+    "/companies/320193": { "transfer_kb": 160, "lcp_ms": 2000 },
     "/chat/": { "transfer_kb": 100, "lcp_ms": 1200 },
     "/ipos/": { "transfer_kb": 130, "lcp_ms": 1200 }
   }

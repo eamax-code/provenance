@@ -123,6 +123,30 @@
    ]
   },
   {
+   "path": "/#trace-3g",
+   "widths": [
+    1440,
+    390
+   ],
+   "label": "Home hero on a connection rated 3g (F-132): the scene is skipped before first paint, three.js is never requested, the plain hero shows today's record card",
+   "init": "try{Object.defineProperty(Navigator.prototype,'connection',{configurable:true,get:function(){return {effectiveType:'3g',saveData:false}}})}catch(e){}",
+   "waitFor": "document.readyState==='complete'&&/^\\$[0-9,]+$/.test((document.getElementById('live-value')||{}).textContent||'')",
+   "expect": [
+    {
+     "label": "no tr-on or tr-live, the hero no taller than two screens, the card shown whole",
+     "js": "(function(){var d=document.documentElement,r=document.getElementById('live-record');return !d.classList.contains('tr-on')&&!d.classList.contains('tr-live')&&document.querySelector('.hero').getBoundingClientRect().height<2*innerHeight&&getComputedStyle(r).clipPath==='none'})()"
+    },
+    {
+     "label": "the card's figure is real and links its filing",
+     "js": "/^\\$[0-9,]+$/.test(document.getElementById('live-value').textContent)&&/^https:\\/\\/www\\.sec\\.gov\\/Archives\\//.test((document.querySelector('#live-rows a')||{}).href||'')"
+    }
+   ],
+   "reqNot": [
+    "/vendor/three/",
+    "/trace/trace\\.js"
+   ]
+  },
+  {
    "path": "/#trace-keys",
    "widths": [
     1440
