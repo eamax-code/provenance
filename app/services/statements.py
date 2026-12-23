@@ -117,7 +117,7 @@ def annual_cells(
         for k, v in dropped.items():
             if mine := {(m, c) for m, c in v if m in wanted}:
                 gaps[k] = mine
-    chosen = (balance_identity.choose(rows, company.cik,
+    chosen = (balance_identity.choose(rows + _other_class(db, ciks, rows, as_of), company.cik,
                                       elsewhere=balance_identity.db_elsewhere(db, as_of))
               if context else {})  # fmt: skip
     rows = [r for r in rows if r.metric in wanted]
@@ -139,9 +139,9 @@ def annual_cells(
         cur = best.setdefault(r.metric, {}).get(r.period_end)
         if cur is None or _pref(r, company.cik) > _pref(cur, company.cik):
             best[r.metric][r.period_end] = r
-    for (_, unit, end), picked in chosen.items():  # F-014: one choice for every surface
+    for (cls, unit, end), picked in chosen.items():  # F-014: one choice for every surface
         for m, f in picked.items():
-            if m in wanted and units.get(m) == unit:
+            if cls == "annual" and m in wanted and units.get(m) == unit:
                 if f is None:
                     best.get(m, {}).pop(end, None)
                 else:
@@ -157,6 +157,25 @@ def annual_cells(
             if lab not in ends or end > ends[lab]:
                 ends[lab] = end
     return by_label, units, ends
+
+
+def _other_class(db: Session, ciks: list[str], rows: list, as_of: date | None) -> list:
+    """F-057: the quarterly and other (8-K, 6-K, registration statement) figures of the three at
+    the annual rows' dates, so that a later filing that restates a year-end figure counts
+    against the annual row (the rule's candidates), with their parts (F-058: a liabilities-equity
+    pair in a filing that states cash is an adjustment column; 6c: a later total below its own
+    part in its filing is a slip, not a restatement)."""
+    ends = sorted({r.period_end for r in rows if r.metric in balance_identity.IDENTITY})
+    out = []
+    for i in range(0, len(ends), 500):
+        stmt = balance_identity.candidates(select(FinancialFact).where(
+            FinancialFact.cik.in_(ciks), FinancialFact.period_class.in_(("quarterly", "other")),
+            FinancialFact.metric.in_(balance_identity.IDENTITY + balance_identity.PARTS),
+            FinancialFact.period_end.in_(ends[i : i + 500])))  # fmt: skip
+        if as_of:
+            stmt = known_by(stmt, as_of)
+        out += db.scalars(stmt).all()
+    return out
 
 
 GAP_NOTE = (

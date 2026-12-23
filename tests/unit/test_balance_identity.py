@@ -297,6 +297,7 @@ XERIANT = "0001481504"  # FY2022 (June 30, 2022): its own filings show the same 
 
 
 def test_xeriant_fy2022_a_gap_its_own_filings_show_is_unchanged():
+    # 6c (PM and QA, 23 Dec): one filing's set is shown as filed whatever its gap
     f22, f23 = "0001477932-22-007622", "0001477932-23-007646"
     facts = [
         *filing(XERIANT, f22, "2022-10-13", {A: "1269676", L: "4231381", E: "-164094",
@@ -306,6 +307,141 @@ def test_xeriant_fy2022_a_gap_its_own_filings_show_is_unchanged():
     ]  # fmt: skip
     assert shown(XERIANT, facts) == {A: (Decimal("1269676"), f23), L: (Decimal("4231381"), f23),
                                      E: (Decimal("-164094"), f23)}  # fmt: skip
+
+
+def test_one_filings_set_with_a_negative_gap_within_its_assets_stays():
+    # constructed on Xeriant's assets: a negative gap smaller than total assets (negative
+    # minority interests, as at Hilton 2015) is kept as filed
+    f23 = "0001477932-23-007646"
+    facts = filing(XERIANT, f23, "2023-10-16", {A: "1269676", L: "1500000", E: "-100000"})
+    assert shown(XERIANT, facts) == {A: (Decimal("1269676"), f23), L: (Decimal("1500000"), f23),
+                                     E: (Decimal("-100000"), f23)}  # fmt: skip
+
+
+ORIGINCLEAR = "0001419793"
+KAYA = "0001530746"  # Kaya Holdings
+AMERICAN_OCEAN = "0000798528"  # American Ocean Minerals
+
+
+def test_originclear_q1_2023_a_positive_gap_larger_than_its_assets_stays():
+    # PM 23 Dec: assets above liabilities plus equity, even by more than the assets, is
+    # mezzanine or temporary equity (redeemable preferred), right as filed: shown
+    f = "0001213900-23-042005"
+    facts = _at(filing(ORIGINCLEAR, f, "2023-05-22", {A: "5477191", L: "22449665",
+                                                      E: "-26959246"}, "10-Q"),
+                date(2023, 3, 31), "quarterly")  # fmt: skip
+    assert shown(ORIGINCLEAR, facts) == {A: (Decimal("5477191"), f), L: (Decimal("22449665"), f),
+                                         E: (Decimal("-26959246"), f)}  # fmt: skip
+
+
+def test_kaya_and_american_ocean_negative_gaps_larger_than_their_assets_stay():
+    # 6c (QA, 23 Dec): liabilities plus equity above the assets, even by more than the assets,
+    # is a negative minority interest the filing does not tag: right as filed, shown
+    kf, af = "0001903596-25-000287", "0001193125-19-292364"
+    kaya = _at(filing(KAYA, kf, "2025-05-21", {A: "197289", L: "18994740", E: "-16659235"},
+                      "10-Q"), date(2025, 3, 31), "quarterly")  # fmt: skip
+    ocean = _at(filing(AMERICAN_OCEAN, af, "2019-11-14", {A: "4778568", L: "54537837",
+                                                          E: "-27030941"}, "10-Q"),
+                date(2019, 9, 30), "quarterly")  # fmt: skip
+    assert shown(KAYA, kaya) == {A: (Decimal("197289"), kf), L: (Decimal("18994740"), kf),
+                                 E: (Decimal("-16659235"), kf)}  # fmt: skip
+    assert shown(AMERICAN_OCEAN, ocean) == {A: (Decimal("4778568"), af),
+                                            L: (Decimal("54537837"), af),
+                                            E: (Decimal("-27030941"), af)}  # fmt: skip
+
+
+AI_ERA = "0001605331"
+
+
+def test_ai_era_2015_a_liabilities_equity_pair_beside_stated_cash_is_an_adjustment_column():
+    # 6c F-058 (QA, 23 Dec): the 10-K of 2016 gives liabilities 6,779 and equity -6,779 for
+    # August 31, 2015, but also cash of 5,857, so the pair is not a shell's balance sheet: it is
+    # the adjustment column 5R took it for, and the 2015 10-K's set stays
+    f15 = "0001605331-15-000013"
+    facts = [
+        *filing(AI_ERA, f15, "2015-10-01", {A: "15627", L: "22406", E: "-6779"}),
+        *filing(AI_ERA, "0001640334-16-002243", "2016-12-16",
+                {L: "6779", E: "-6779", "cash_and_equivalents": "5857"}),
+    ]  # fmt: skip
+    for f in facts:
+        f.period_end = date(2015, 8, 31)
+    assert shown(AI_ERA, facts) == {A: (Decimal("15627"), f15), L: (Decimal("22406"), f15),
+                                    E: (Decimal("-6779"), f15)}  # fmt: skip
+
+
+NEW_CONCEPT = "0000105744"  # New Concept Energy
+BOFA = "0000070858"  # Bank of America
+KOPIN = "0000771266"
+HB_FULLER = "0000039368"
+
+
+def _year_and_later_10q(cik, end, year: dict, later: list[tuple[str, str, dict]], twice=False):
+    """A 10-K's set for the year end (and, twice, the next 10-K's same set), then later 10-Qs'
+    figures for the same date (period class quarterly: F-057's other class)."""
+    facts = _at(filing(cik, f"{cik[-6:]}-K1", "2012-03-30", year), end)
+    if twice:
+        facts += _at(filing(cik, f"{cik[-6:]}-K2", "2013-03-29", year), end)
+    for acc, filed, figures in later:
+        facts += _at(filing(cik, acc, filed, figures, "10-Q"), end, "quarterly")
+    return facts
+
+
+def shown_year(cik: str, facts: list, end: date) -> dict:
+    """The annual row's three figures: value, or None for a blank."""
+    picked = bi.choose(facts, cik)[("annual", "USD", end)]
+    return {m: f.value if f is not None else None for m, f in picked.items()}
+
+
+def test_new_concept_energy_2011_a_later_figure_1000_times_off_and_outnumbered_is_a_slip():
+    # 6c (b): a later 10-Q's 13,450 against 13,450,000, which two 10-Ks state: the 10-Q's
+    # figure is the slip, the set stays
+    end = date(2011, 12, 31)
+    year = {A: "13450000", L: "3450000", E: "10000000"}
+    facts = _year_and_later_10q(
+        NEW_CONCEPT, end, year, [("NCE-Q1", "2013-05-15", {A: "13450"})], twice=True
+    )
+    assert shown_year(NEW_CONCEPT, facts, end) == {m: Decimal(v) for m, v in year.items()}
+
+
+def test_bank_of_america_2008_a_later_assets_tagged_zero_is_a_slip():
+    # 6c (a): a later figure of zero contradicts nothing
+    end = date(2008, 12, 31)
+    year = {A: "1817943000000", L: "1640891000000", E: "177052000000"}
+    facts = _year_and_later_10q(
+        BOFA, end, year, [("BAC-Q1", "2012-05-08", {A: "0", L: "1640891000000"})]
+    )
+    assert shown_year(BOFA, facts, end) == {m: Decimal(v) for m, v in year.items()}
+
+
+def test_kopin_2015_a_later_total_below_its_own_current_assets_is_a_slip():
+    # 6c (c): a later 10-Q tags total assets of 2.7M beside its own current assets of 98M: the
+    # 10-Q's total is the slip, the year's set stays
+    end = date(2015, 12, 26)
+    year = {A: "131532000", L: "20101000", E: "111431000"}
+    later = [("KOPN-Q1", "2016-05-10", {A: "2700000", "current_assets": "98000000"})]
+    facts = _year_and_later_10q(KOPIN, end, year, later)
+    assert shown_year(KOPIN, facts, end) == {m: Decimal(v) for m, v in year.items()}
+
+
+def test_hb_fuller_november_2013_the_shown_value_is_the_slip_and_stays_blank():
+    # 6c (b) the other way: the 10-K's 1,873,028 against 1,873,028,000 in two later 10-Qs;
+    # more filings state the scaled value, so the shown value is the slip: blank
+    end = date(2013, 11, 30)
+    year = {A: "1873028", L: "873028000", E: "1000000000"}
+    later = [("FUL-Q1", "2014-04-02", {A: "1873028000"}),
+             ("FUL-Q2", "2014-07-02", {A: "1873028000"})]  # fmt: skip
+    facts = _year_and_later_10q(HB_FULLER, end, year, later)
+    assert shown_year(HB_FULLER, facts, end) == {A: None, L: None, E: None}
+
+
+def test_a_same_class_slip_does_not_make_5s_show_what_5r_blanks():
+    # blank-only: the slips are 6c's (5S) only; a later 10-K's assets of zero contradict in 5R,
+    # which blanks the year, so 5S, which would let the zero pass, blanks it too
+    end = date(2008, 12, 31)
+    year = {A: "1817943000000", L: "1640891000000", E: "177052000000"}
+    facts = _year_and_later_10q(BOFA, end, year, [])
+    facts += _at(filing(BOFA, "BAC-K3", "2014-02-25", {A: "0", L: "1640891000000"}), end)
+    assert shown_year(BOFA, facts, end) == {A: None, L: None, E: None}
 
 
 # --- round 4 (PM 23 Dec, after QA's census of round 3) ---------------------------------------
@@ -349,17 +485,17 @@ def test_mitel_2013_a_revised_equity_one_filing_gives_blanks_the_period():
 MMP = "0001424328"  # Multimedia Platforms
 
 
-def test_multimedia_platforms_q2_2015_an_adjustment_column_is_a_proven_mistake():
-    # the 10-Q/A gives liabilities 9,966,174 and equity -9,966,174: one amount with opposite
-    # signs, the adjustment column (3b); the 10-Q's own set stands
+def test_multimedia_platforms_q2_2015_a_liabilities_equity_pair_proves_nothing():
+    # F-058: liabilities 9,966,174 and equity -9,966,174 in the 10-Q/A are no longer a proven
+    # adjustment column (liabilities = -equity is a shell with no assets): they contradict the
+    # 10-Q's set, and all three are blank (5R kept the 10-Q's set)
     f15 = "0001477932-15-005243"
     facts = _at([
         *filing(MMP, f15, "2015-08-14", {A: "2644844", L: "725620", E: "1919224"}, "10-Q"),
         *filing(MMP, "0001477932-15-007074", "2015-11-16", {L: "9966174", E: "-9966174"},
                 "10-Q/A"),
     ], date(2015, 6, 30), "quarterly")  # fmt: skip
-    assert shown(MMP, facts) == {A: (Decimal("2644844"), f15), L: (Decimal("725620"), f15),
-                                 E: (Decimal("1919224"), f15)}  # fmt: skip
+    assert shown(MMP, facts) == {A: None, L: None, E: None}
 
 
 STAR = "0001210708"  # Star Equity Holdings
@@ -494,3 +630,135 @@ def test_one_filings_figures_are_left_as_filed():
         f.period_end = date(2011, 4, 30)
     assert shown(MEDINNOV, only) == {A: (Decimal("580285"), "0001093248-14-000001"),
                                      E: (Decimal("-2244973"), "0001093248-14-000001")}  # fmt: skip
+
+
+TARGET = "0000027419"
+
+
+def test_target_january_2015_a_quarterly_row_a_later_10k_restates_is_blank():
+    # F-057: the 10-Qs of 2015 show assets 41,404M at January 31, 2015; the 10-K of March 2016
+    # restates them to 41,172M. A later filing of either period class contradicts: blank
+    end = date(2015, 1, 31)
+    q = _at(
+        [
+            *filing(
+                TARGET,
+                "0000027419-15-000018",
+                "2015-05-28",
+                {A: "41404000000", E: "13997000000"},
+                "10-Q",
+            ),
+            *filing(
+                TARGET,
+                "0000027419-15-000036",
+                "2015-11-25",
+                {A: "41404000000", E: "13997000000"},
+                "10-Q",
+            ),
+            fact(TARGET, E, "13997000000", "0000027419-16-000058", "2016-08-24", "10-Q"),
+        ],
+        end,
+        "quarterly",
+    )
+    a = _at([
+        *filing(TARGET, "0000027419-15-000012", "2015-03-13", {A: "41404000000",
+                                                                E: "13997000000"}),
+        *filing(TARGET, "0000027419-16-000043", "2016-03-11", {A: "41172000000",
+                                                                E: "13997000000"}),
+    ], end)  # fmt: skip
+    picked = bi.choose(q + a, TARGET)
+    assert picked[("quarterly", "USD", end)] == {A: None, E: None}
+
+
+TRILLIANT = "0001378948"
+
+
+def test_trilliant_december_2012_liabilities_and_equity_pair_proves_nothing():
+    # F-058: a later 10-Q gives liabilities 4,104,043 and equity -4,103,983 (a shell: assets 60);
+    # 5R took them for an adjustment column and kept the July 10-Q's set; now they contradict it
+    end = date(2012, 12, 31)
+    facts = _at([
+        *filing(TRILLIANT, "0001477932-13-003113", "2013-07-09",
+                {A: "60", L: "1649850", E: "-1649790"}, "10-Q"),
+        *filing(TRILLIANT, "0001477932-13-003827", "2013-08-16",
+                {L: "1649850", E: "-1649790"}, "10-Q"),
+        *filing(TRILLIANT, "0001477932-13-004863", "2013-10-28",
+                {L: "4104043", E: "-4103983"}, "10-Q"),
+    ], end, "quarterly")  # fmt: skip
+    assert shown(TRILLIANT, facts) == {A: None, L: None, E: None}
+
+
+AIG = "0000005272"
+
+
+def test_aig_2009_assets_an_8k_recast_restates_are_blank():
+    # F-057 with QA's reconciliation: an 8-K of May 2012 recasts December 31, 2009 total assets
+    # to 838,346M (the 10-K of 2011 gave 847,585M). An 8-K's figures (period class "other")
+    # are never shown, but a later one contradicts like a filing of another class
+    end = date(2009, 12, 31)
+    facts = [
+        *_at([fact(AIG, A, "847585000000", "0001047469-11-001283", "2011-02-24")], end),
+        *_at([fact(AIG, A, "838346000000", "0001047469-12-005364", "2012-05-04", "8-K")], end,
+             "other"),
+    ]  # fmt: skip
+    picked = bi.choose(facts, AIG)
+    assert picked == {("annual", "USD", end): {A: None}}
+
+
+SEYCHELLE = "0001056757"  # Seychelle Environmental Technologies, February 28, 2017
+
+
+def test_seychelle_q4_2017_5s_blanks_rather_than_showing_an_earlier_set():
+    # round 5R shows the July 2018 10-Q's set (4,301,115 / 619,534 / 3,681,581). The 10-K of
+    # May 2019, filed later, states equity 3,020,674 (F-057), which rules it out; the January
+    # 2018 10-Q's set would then pass. 5S only blanks: never a set 5R does not show
+    end = date(2017, 2, 28)
+    old = {A: "3615557", L: "594883", E: "3020674"}
+    q = _at(
+        [
+            *filing(SEYCHELLE, "0001079974-17-000340", "2017-07-17", old, "10-Q"),
+            *filing(SEYCHELLE, "0001079974-18-000014", "2018-01-12", old, "10-Q"),
+            *filing(
+                SEYCHELLE,
+                "0001079974-18-000378",
+                "2018-07-13",
+                {A: "4301115", L: "619534", E: "3681581"},
+                "10-Q",
+            ),
+            fact(SEYCHELLE, E, "3518494", "0001079974-19-000368", "2019-07-19", "10-Q"),
+        ],
+        end,
+        "quarterly",
+    )
+    a = _at([
+        *filing(SEYCHELLE, "0001079974-17-000313", "2017-06-14", old),
+        *filing(SEYCHELLE, "0001079974-18-000342", "2018-06-08", old),
+        fact(SEYCHELLE, E, "3020674", "0001079974-19-000303", "2019-05-29"),
+    ], end)  # fmt: skip
+    # the July 2018 and 2019 10-Qs' figures are other periods' values (shifted columns), so the
+    # January 2018 set passes once the 10-K rules out the July 2018 one
+    shifted = [
+        *_at(filing(SEYCHELLE, "0001079974-18-000378", "2018-07-13",
+                    {A: "4301115", L: "619534", E: "3681581"}, "10-Q"), date(2018, 5, 31),
+             "quarterly"),
+        *_at([fact(SEYCHELLE, E, "3518494", "0001079974-19-000368", "2019-07-19", "10-Q")],
+             date(2019, 5, 31), "quarterly"),
+    ]  # fmt: skip
+    picked = bi.choose([*q, *a, *shifted], SEYCHELLE)[("quarterly", "USD", end)]
+    assert picked == {A: None, L: None, E: None}
+
+
+CORNING = "0000024751"  # Corning Natural Gas
+
+
+def test_corning_2010_total_liabilities_below_current_liabilities_is_blank():
+    # F-059: the 10-K/A gives total liabilities 7,971,558 beside current liabilities 11,186,890
+    # for September 30, 2010: an impossible total, so the three are blank
+    f11, f12 = "0000024751-11-000060", "0000024751-12-000060"
+    facts = _at([
+        *filing(CORNING, f11, "2011-12-29", {A: "41491639", L: "7971558", E: "13676797",
+                                             "current_liabilities": "11186890",
+                                             "current_assets": "5759246"}, "10-K/A"),
+        fact(CORNING, E, "13676797", f12, "2012-12-28"),
+    ], date(2010, 9, 30))  # fmt: skip
+    assert shown(CORNING, facts) == {A: None, L: None, E: None}

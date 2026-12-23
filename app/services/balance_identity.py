@@ -55,9 +55,16 @@ CHANGES = IDENTITY + ("net_income",)  # what counts as "changes a different figu
 # same figure under another tag, not a change (SU Group's 20-F of 2026: FY2023 net income
 # 9,803,144, its profit_loss in the 20-Fs of 2024 and 2025)
 ALIASES = {"net_income": ("profit_loss",)}
-FETCH = CHANGES + ("profit_loss",)
+# F-059: a total below its own part, in the same filing, is impossible
+PARTS = ("current_assets", "current_liabilities", "cash_and_equivalents")
+PART_OF = {"total_liabilities": ("current_liabilities",),
+           "total_assets": ("current_assets", "cash_and_equivalents")}  # fmt: skip
+FETCH = CHANGES + ("profit_loss",) + PARTS
 TOLERANCE = Decimal("0.001")  # rounding (a later filing in thousands), never a change
 CLASSES = ("annual", "quarterly")
+# F-057: figures of an 8-K, 6-K or registration statement (period class "other") are never
+# shown here, but a later one for the same date contradicts like a filing of the other class
+CONTRADICTING = CLASSES + ("other",)
 NOTE = (  # reworded at landing (PM, 23 Dec)
     "Total assets, total liabilities and stockholders' equity at a period end are shown only as "
     "one filing's figures; otherwise blank (F-014)."
@@ -86,29 +93,47 @@ def _differs(a: Decimal, b: Decimal) -> bool:
 
 
 def choose_group(
-    cands: dict[str, list], rank, trace: dict | None = None, elsewhere=None
+    cands: dict[str, list],
+    rank,
+    trace: dict | None = None,
+    elsewhere=None,
+    other: dict[str, list] | None = None,
+    round_5r: bool | str = False,
 ) -> dict[str, FinancialFact | None]:
     """The rule above for one period end. cands: {metric: facts of one unit}, net income
     included where reported; rank: the preference key (key()), latest highest, its last element
     a tie-break between one filing's figures. Returns {identity metric: fact, or None for a
     figure left blank} for each identity metric with candidates.
     trace: a dict to fill with how the choice was made (for dry runs and reviews).
-    elsewhere(fact) -> bool: the same value is the metric's at another period end (3)."""
+    elsewhere(fact) -> bool: the same value is the metric's at another period end (3).
+    other: the other period class's candidates at the same date and unit (F-057: a later
+    filing of either class can contradict)."""
+    if not round_5r:
+        # 5S only blanks: where its checks would show something other than round 5R shows (an
+        # earlier set, after a later filing of the other class rules out the latest), blank
+        base = choose_group(cands, rank, None, elsewhere, round_5r=True)
+        result = choose_group(cands, rank, trace, elsewhere, other, round_5r="5S")
+        if any(f is not None for f in result.values()) and result != base:
+            if trace is not None:
+                trace["outcome"] = "5S: blank rather than a different set"
+            return {m: None for m in result}
+        return result
+    strict = round_5r == "5S"  # the 5S checks (F-057, F-058, F-059, the single-filing gap)
+    if not strict:
+        other = None
     ranked = {m: sorted(cands.get(m) or [], key=rank, reverse=True) for m in FETCH}
     present = [m for m in IDENTITY if ranked[m]]
     blank = {m: None for m in present}
     latest = {m: ranked[m][0] for m in present}
-    if len({_filing(f) for f in latest.values()}) <= 1:
-        # A: what each figure's latest filing shows is one filing's figures, so nothing is
-        # mixed and no later filing can contradict them: shown as filed, two of three or a set
-        # with a gap included (a wrong tag inside one filing is not F-014's to judge)
-        if trace is not None:
-            trace["outcome"] = "one filing: unchanged"
-        return latest
+    shown_filings = {_filing(f) for f in latest.values()}
 
     def filed(f) -> tuple:
         return rank(f)[:-1]  # the filing's place, without the tie-break between its figures
 
+    def dated(f) -> tuple:  # across period classes: by filing date (F-057)
+        return (f.filed_date or date.min, f.accession_number or "")
+
+    # every filing's figures for the period: this class's three, then the other class's (F-057)
     by_filing: dict[str, dict[tuple, FinancialFact]] = {m: {} for m in IDENTITY}
     for m in IDENTITY:
         for f in ranked[m]:
@@ -117,33 +142,107 @@ def choose_group(
     for m in IDENTITY:
         for k, f in by_filing[m].items():
             later_filings.setdefault(k, {})[m] = f
-    units: dict[tuple, Decimal] = {}  # each filing's rounding unit: its finest of the three here
+    cross: dict[tuple, dict[str, FinancialFact]] = {}
     for m in IDENTITY:
-        for f in ranked[m]:
+        for f in sorted((other or {}).get(m) or [], key=rank, reverse=True):
+            cross.setdefault(_filing(f), {}).setdefault(m, f)
+    units: dict[tuple, Decimal] = {}  # each filing's rounding unit: its finest of the three here
+    for figures in (*later_filings.values(), *cross.values()):
+        for f in figures.values():
             step = _step(f)
             k = _filing(f)
             if step and (k not in units or step < units[k]):
                 units[k] = step
+    # F-058 (6c, PM and QA 23 Dec): the filings that state total assets or cash for the period
+    with_assets = {
+        _filing(f)
+        for src in (cands, other or {})
+        for m in ("total_assets", "cash_and_equivalents")
+        for f in src.get(m) or []
+    }
+    parts: dict[tuple, dict[str, FinancialFact]] = {}
+    for m in PARTS:
+        for f in sorted(cands.get(m) or [], key=rank, reverse=True):
+            parts.setdefault(_filing(f), {}).setdefault(m, f)
+    # 6c slips (PM and QA, 23 Dec): every filing's figures for the period, of either class (a
+    # later figure's own parts; how many filings state a value)
+    all_parts: dict[tuple, dict[str, FinancialFact]] = {}
+    for src in (cands, other or {}):
+        for m in PARTS:
+            for f in sorted(src.get(m) or [], key=rank, reverse=True):
+                all_parts.setdefault(_filing(f), {}).setdefault(m, f)
+    stating: dict[str, dict[tuple, Decimal]] = {m: {} for m in IDENTITY}
+    for figures in (*later_filings.values(), *cross.values()):
+        for m, f in figures.items():
+            stating[m].setdefault(_filing(f), _amount(f))
 
     def same(f, g) -> bool:  # the same figure, within the coarser of the two filings' units
         unit = max(units.get(_filing(f), Decimal(1)), units.get(_filing(g), Decimal(1)))
         return abs(_amount(f) - _amount(g)) <= unit
 
+    def impossible(own: dict) -> bool:
+        """F-059: a shown filing states, for the period, total liabilities below its current
+        liabilities, or total assets below its current assets or its cash."""
+        for m, f in own.items():
+            if f is None:
+                continue
+            mine = parts.get(_filing(f), {})
+            unit = units.get(_filing(f), Decimal(1))
+            if any(p in mine and _amount(f) + unit < _amount(mine[p]) for p in PART_OF.get(m, ())):
+                return True
+        return False
+
+    def slip(m: str, f, shown) -> str | None:
+        """6c: a later figure that is itself a slip does not contradict: zero; exactly 1,000 or
+        1,000,000 times the shown figure (or a 1,000th or a millionth) where more filings state
+        the shown value than the scaled one (the other way round the shown value is the slip,
+        H.B. Fuller November 2013); below its own part in its filing (Kopin 2015)."""
+        a, b = _amount(f), _amount(shown)
+        if a == 0:
+            return "zero"
+        if b != 0 and any(a == b * r or b == a * r for r in (Decimal(1000), Decimal(1000000))):
+            n_shown = sum(1 for v in stating[m].values() if not _differs(v, b))
+            n_scaled = sum(1 for v in stating[m].values() if not _differs(v, a))
+            if n_shown > n_scaled:
+                return "scaled by 1,000s, outnumbered"
+        mine = all_parts.get(_filing(f), {})
+        unit = units.get(_filing(f), Decimal(1))
+        if any(p in mine and a + unit < _amount(mine[p]) for p in PART_OF.get(m, ())):
+            return "below its own part"
+        return None
+
     def contradicted(k: tuple, own: dict) -> tuple:
         """(1b) A later filing than k states another figure for one of own's metrics, beyond
-        the coarser rounding unit and not a proven mistake. Returns (the contradicting figure or
-        None, the later figures let pass: ("rounded" | proof, fact))."""
-        here = max(filed(f) for f in later_filings[k].values())
+        the coarser rounding unit and not a proven mistake; a filing of the other period class
+        counts when filed after k (F-057). Returns (the contradicting figure or None, the later
+        figures let pass: ("rounded" | proof, fact))."""
+        figures_k = later_filings.get(k) or {m: f for m, f in own.items() if f is not None}
+        here = max(filed(f) for f in figures_k.values())
+        here_date = max(dated(f) for f in figures_k.values())
         passed = []
-        for k2, figures in later_filings.items():
-            if k2 == k or max(filed(f) for f in figures.values()) <= here:
-                continue
-            pair = _adjustment_pair(figures)
+        candidates = [
+            (k2, figures)
+            for k2, figures in later_filings.items()
+            if k2 != k and max(filed(f) for f in figures.values()) > here
+        ]
+        candidates += [
+            (k2, figures)
+            for k2, figures in cross.items()
+            if k2 != k and max(dated(f) for f in figures.values()) > here_date
+        ]
+        for k2, figures in candidates:
+            # F-058: a liabilities-equity pair proves an adjustment column (5R) unless, in 5S,
+            # its filing states no assets and no cash (a shell's balance sheet: it contradicts)
+            pair = _adjustment_pair(figures, liabilities_equity=not strict or k2 in with_assets)
             for m, f in figures.items():
-                if m not in own or _amount(f) == _amount(own[m]):
+                if m not in own or own[m] is None or _amount(f) == _amount(own[m]):
                     continue
                 if same(f, own[m]):
                     passed.append(("rounded", f))
+                    continue
+                why = slip(m, f, own[m]) if strict else None
+                if why:
+                    passed.append((why, f))
                     continue
                 if elsewhere is not None and elsewhere(f):
                     passed.append(("another period's value", f))
@@ -152,6 +251,10 @@ def choose_group(
                 elif m in pair:
                     passed.append(("adjustment column", f))
                 else:
+                    if trace is not None:
+                        trace["by"] = ("other class" if k2 in cross and k2 not in later_filings
+                                       else "liabilities-equity pair" if _le_pair(figures)
+                                       else "same class")  # fmt: skip
                     return f, passed
         return None, passed
 
@@ -163,6 +266,25 @@ def choose_group(
             trace["mistakes"] = [(why, f) for why, f in passed if why != "rounded"]
             if k is not None:
                 trace["s"] = k
+
+    def show(own: dict, outcome: str, passed: list, k=None) -> dict:
+        if strict and impossible(own):  # F-059: blank-only
+            note("impossible total in the shown filing", passed)
+            return blank
+        note(outcome, passed, k)
+        return own
+
+    if len(shown_filings) <= 1:
+        # A: what each figure's latest filing shows is one filing's figures, so nothing is
+        # mixed: shown as filed, two of three or a set with a gap included (a wrong tag inside
+        # one filing is not F-014's to judge), unless a later filing of the other period class
+        # contradicts it (F-057) or it shows an impossible total (F-059)
+        (k,) = shown_filings
+        against, passed = contradicted(k, dict(latest))
+        if against is not None:
+            note("one filing, contradicted by a later filing of the other class", passed)
+            return blank
+        return show(latest, "one filing: unchanged", passed, k)
 
     # re-citation (PM and QA 23 Dec): the figures shown today all appear, with the same values
     # within the coarser rounding unit, in one filing: no real mix. The latest such filing is
@@ -181,14 +303,11 @@ def choose_group(
         if against is not None:
             continue
         if len(own) == len(IDENTITY) and not _closes(own):
-            gap = _amount(own[IDENTITY[0]]) - _amount(own[IDENTITY[1]]) - _amount(own[IDENTITY[2]])
-            if not (0 < gap <= _amount(own[IDENTITY[0]])):
+            if not _gap_kept(own):
                 note("re-cited set does not close, gap outside (0, assets]", passed)
                 return blank
-            note("re-cited to one filing, gap kept", passed, k)
-            return own
-        note("re-cited to one filing", passed, k)
-        return own
+            return show(own, "re-cited to one filing, gap kept", passed, k)
+        return show(own, "re-cited to one filing", passed, k)
     sets = set(by_filing[IDENTITY[0]]).intersection(*(by_filing[m] for m in IDENTITY[1:]))
     order = sorted(sets, key=lambda k: filed(by_filing[IDENTITY[0]][k]), reverse=True)
     if trace is not None:
@@ -206,8 +325,7 @@ def choose_group(
         if against is not None:
             reasons.append("a later filing states another figure")
             continue
-        note("shown" if k == order[0] else "shown, an earlier set", passed, k)
-        return own
+        return show(own, "shown" if k == order[0] else "shown, an earlier set", passed, k)
     note("; ".join(sorted(set(reasons))), last_passed)
     return blank
 
@@ -247,13 +365,29 @@ def _negated(f, old) -> bool:
     return x != 0 and not _differs(x, -e)
 
 
-def _adjustment_pair(figures: dict) -> set:
+def _gap_kept(own: dict) -> bool:
+    """5R's limit 3: a set that does not close is kept only with a gap (assets - liabilities -
+    equity) that is positive and at most total assets, as minority interests or temporary
+    equity outside equity would leave (none are stored to match it exactly)."""
+    gap = _amount(own[IDENTITY[0]]) - _amount(own[IDENTITY[1]]) - _amount(own[IDENTITY[2]])
+    return 0 < gap <= _amount(own[IDENTITY[0]])
+
+
+def _le_pair(figures: dict) -> bool:
+    """Liabilities and equity of one filing with the same amount and opposite signs (F-058)."""
+    a, b = figures.get("total_liabilities"), figures.get("stockholders_equity")
+    return bool(a and b and _amount(a) != 0 and not _differs(_amount(a), -_amount(b)))
+
+
+def _adjustment_pair(figures: dict, liabilities_equity: bool = False) -> set:
     """Metrics of a pair in one filing with the same amount and opposite signs (3b)."""
     out = set()
     items = list(figures.items())
     for i, (m1, f1) in enumerate(items):
         for m2, f2 in items[i + 1 :]:
             a, b = _amount(f1), _amount(f2)
+            if not liabilities_equity and {m1, m2} == {"total_liabilities", "stockholders_equity"}:
+                continue  # F-058: liabilities = -equity, no assets or cash stated: a shell
             if a != 0 and not _differs(a, -b):
                 out |= {m1, m2}
     return out
@@ -270,13 +404,18 @@ def choose(
         elsewhere = rows_elsewhere(rows)
     groups: dict[tuple, dict[str, list]] = {}
     for r in rows:
-        if r.metric in FETCH and r.period_class in CLASSES:
+        if r.metric in FETCH and r.period_class in CONTRADICTING:
             groups.setdefault((r.period_class, r.unit, r.period_end), {}).setdefault(
                 r.metric, []).append(r)  # fmt: skip
     out = {}
-    for k, cands in groups.items():
-        if any(cands.get(m) for m in IDENTITY):
-            out[k] = choose_group(cands, rank, elsewhere=elsewhere)
+    for (cls, unit, end), cands in groups.items():
+        if cls in CLASSES and any(cands.get(m) for m in IDENTITY):
+            twin: dict[str, list] = {}  # the same date's figures in the other classes (F-057)
+            for c in CONTRADICTING:
+                if c != cls:
+                    for m, fs in (groups.get((c, unit, end)) or {}).items():
+                        twin.setdefault(m, []).extend(fs)
+            out[(cls, unit, end)] = choose_group(cands, rank, elsewhere=elsewhere, other=twin)
     return out
 
 
@@ -319,7 +458,7 @@ def candidates(stmt):
     with a value, from a financial report (not a proxy statement, F-011)."""
     f = FinancialFact
     return stmt.where(
-        f.metric.in_(FETCH), f.period_class.in_(CLASSES), f.derived.is_(False),
+        f.metric.in_(FETCH), f.period_class.in_(CONTRADICTING), f.derived.is_(False),
         f.quality_status.in_(("ok", "partial")), f.value.is_not(None),
         f.form_type.is_(None) | f.form_type.not_in(PROXY_FORMS),
     )  # fmt: skip
@@ -390,7 +529,7 @@ def narrow(db: Session, rows: list, as_of: date | None = None, chunk: int = 500)
     f = FinancialFact
     from sqlalchemy import tuple_
 
-    classes = sorted({r.period_class for r in mine_rows} & set(CLASSES))
+    classes = list(CONTRADICTING)  # F-057: a later filing of any class can contradict
     pairs = sorted({(r.cik, r.period_end) for r in mine_rows})  # only the periods held
     cols = [f.id, *(getattr(f, c) for c in MART_COLUMNS)]
     decided: dict[tuple, dict] = {}

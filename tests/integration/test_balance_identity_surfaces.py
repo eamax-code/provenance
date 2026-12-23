@@ -10,12 +10,15 @@ from decimal import Decimal
 
 from app.services import balance_identity as bi
 from tests.unit.test_balance_identity import (  # noqa: F401
+    AI_ERA,
+    AMEX,
     GRINDR,
-    MMP,
+    KOPIN,
     NI,
     SU,
     SU24,
     SU_AMENDED,
+    TARGET,
     YADKIN,
     A,
     E,
@@ -158,32 +161,32 @@ def _facts(client, auth, cik, metric, **extra):
     return body["data"]
 
 
-def test_ratio_and_as_of_screens_match_facts_for_multimedia_q2_2015(db, client, auth):
+def test_ratio_and_as_of_screens_match_facts_for_american_express_q2_2015(db, client, auth):
     """Screens read stored facts themselves (ratios always, every metric with as_of) or the
-    marts: each takes the same set as /facts. Before, the mixed set's equity (-9,966,174) gave
-    no return on equity at all."""
+    marts: each takes the same set as /facts. Today the 2016 10-Q's rounded 22.0B equity is
+    shown beside the 2015 10-Q's liabilities; the 10-Q's exact 21,885M is shown instead."""
     end = date(2015, 6, 30)
-    f15 = "0001477932-15-005243"
+    f15 = "0001193125-15-267714"
     facts = _at([
-        *filing(MMP, f15, "2015-08-14", {A: "2644844", L: "725620", E: "1919224",
-                                         NI: "-1119453"}, "10-Q"),
-        *filing(MMP, "0001477932-15-007074", "2015-11-16", {L: "9966174", E: "-9966174"},
-                "10-Q/A"),
+        *filing(AMEX, f15, "2015-07-29", {A: "157152000000", L: "135267000000",
+                                          E: "21885000000", NI: "1473000000"}, "10-Q"),
+        *filing(AMEX, "0001193125-16-657869", "2016-07-26", {A: "157000000000",
+                                                             E: "22000000000"}, "10-Q"),
     ], end, "quarterly")  # fmt: skip
-    _store(db, MMP, "Multimedia Platforms Inc.", facts, fye="1231")
+    _store(db, AMEX, "American Express Co", facts, fye="1231")
     q = {"period": "quarterly", "quarter": 2}
-    (roe,) = [x for x in _facts(client, auth, MMP, "return_on_equity", period="quarterly")
+    (roe,) = [x for x in _facts(client, auth, AMEX, "return_on_equity", period="quarterly")
               if x["period_end"] == "2015-06-30"]  # fmt: skip
-    then = _screen(client, auth, "return_on_equity", 2015, as_of="2026-12-01", **q)[MMP]
-    eq = _screen(client, auth, E, 2015, as_of="2026-12-01", **q)[MMP]
-    assert Decimal(str(eq["value"])) == Decimal("1919224")
+    then = _screen(client, auth, "return_on_equity", 2015, as_of="2026-12-01", **q)[AMEX]
+    eq = _screen(client, auth, E, 2015, as_of="2026-12-01", **q)[AMEX]
+    assert Decimal(str(eq["value"])) == Decimal("21885000000")
 
     from app.services import marts
 
-    marts.build_financial_marts(db, [MMP])
-    now = _screen(client, auth, "return_on_equity", 2015, **q)[MMP]
-    assert float(now["value"]) == float(then["value"]) == float(roe["value"]) == -58.3
-    assert Decimal(now["derivation"]["inputs"][1]["value"]) == Decimal("1919224")
+    marts.build_financial_marts(db, [AMEX])
+    now = _screen(client, auth, "return_on_equity", 2015, **q)[AMEX]
+    assert float(now["value"]) == float(then["value"]) == float(roe["value"]) == 6.7
+    assert Decimal(now["derivation"]["inputs"][1]["value"]) == Decimal("21885000000")
 
 
 def test_ratio_and_as_of_screens_match_facts_for_grindr(db, client, auth):
@@ -242,3 +245,71 @@ def test_every_surface_refuses_yadkins_shifted_2010_column(db, client, auth):
     assert shown["2010-12-31"] == Decimal("147457000")
     row = _screen(client, auth, E, 2010, as_of="2026-12-01")[YADKIN]
     assert Decimal(str(row["value"])) == Decimal("147457000")
+
+
+def test_an_annual_row_a_later_10q_restates_is_blank_on_the_overview(db):
+    """F-057 the other way, through annual_cells (which reads the quarterly figures at its year
+    ends): constructed on Target's January 31, 2015 figures, a 10-K gives assets and equity, a
+    later 10-Q restates assets beyond the millions unit: the year's figures are blank."""
+    from sqlalchemy import select
+
+    from app.db.models import Company
+    from app.services import statements
+
+    end = date(2015, 1, 31)
+    facts = [
+        *_at(filing(TARGET, "0000027419-15-000012", "2015-03-13",
+                    {A: "41404000000", E: "13997000000"}), end),
+        *_at(filing(TARGET, "0000027419-15-000018", "2015-05-28",
+                    {A: "41172000000", E: "13997000000"}, "10-Q"), end, "quarterly"),
+    ]  # fmt: skip
+    _store(db, TARGET, "Target Corp", facts, fye="0131")
+    company = db.scalar(select(Company).where(Company.cik == TARGET))
+    cells, _, _ = statements.annual_cells(db, company)
+    assert not any(c.period_end == end for m in (A, E) for c in cells.get(m, {}).values())
+
+
+def test_an_annual_row_beside_a_later_10q_pair_with_cash_stays_on_the_overview(db):
+    """6c F-058 through annual_cells (which reads the quarterly figures and their cash at its
+    year ends): constructed on AI Era's August 31, 2015 figures, a later 10-Q gives liabilities
+    6,779 and equity -6,779 with cash 5,857, an adjustment column: the year's figures stay."""
+    from sqlalchemy import select
+
+    from app.db.models import Company
+    from app.services import statements
+
+    end, f15 = date(2015, 8, 31), "0001605331-15-000013"
+    facts = [
+        *_at(filing(AI_ERA, f15, "2015-10-01", {A: "15627", L: "22406", E: "-6779"}), end),
+        *_at(filing(AI_ERA, "0001640334-16-000101", "2016-01-14",
+                    {L: "6779", E: "-6779", "cash_and_equivalents": "5857"}, "10-Q"),
+             end, "quarterly"),
+    ]  # fmt: skip
+    _store(db, AI_ERA, "AI Era Corp", facts, fye="0831")
+    company = db.scalar(select(Company).where(Company.cik == AI_ERA))
+    cells, _, _ = statements.annual_cells(db, company)
+    got = {m: c.value for m in (A, L, E) for c in cells.get(m, {}).values() if c.period_end == end}
+    assert got == {A: Decimal("15627"), L: Decimal("22406"), E: Decimal("-6779")}
+
+
+def test_an_annual_row_beside_a_later_10q_total_below_its_own_part_stays_on_the_overview(db):
+    """6c (c) through annual_cells (which reads the quarterly figures and their parts at its year
+    ends): constructed on Kopin's 2015 year end, a later 10-Q tags total assets of 2.7M beside
+    its own current assets of 98M, a slip: the year's figures stay."""
+    from sqlalchemy import select
+
+    from app.db.models import Company
+    from app.services import statements
+
+    end = date(2015, 12, 26)
+    year = {A: "131532000", L: "20101000", E: "111431000"}
+    facts = [
+        *_at(filing(KOPIN, "0000771266-16-000010", "2016-03-04", year), end),
+        *_at(filing(KOPIN, "0000771266-16-000020", "2016-05-10",
+                    {A: "2700000", "current_assets": "98000000"}, "10-Q"), end, "quarterly"),
+    ]  # fmt: skip
+    _store(db, KOPIN, "Kopin Corp", facts, fye="1226")
+    company = db.scalar(select(Company).where(Company.cik == KOPIN))
+    cells, _, _ = statements.annual_cells(db, company)
+    got = {m: c.value for m in (A, L, E) for c in cells.get(m, {}).values() if c.period_end == end}
+    assert got == {m: Decimal(v) for m, v in year.items()}
