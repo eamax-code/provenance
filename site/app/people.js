@@ -101,7 +101,7 @@
     };
     var row = function (p) {
       var ev = (p.events || [])[0];
-      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted' }, status(p)),
+      return el('tr', {}, [el('th', { scope: 'row', text: name(p.name) }), el('td', { text: p.role || '—' }), el('td', { class: 'muted pp-status' }, status(p)),
         el('td', { class: 'muted', text: p.reporting_since ? day(p.reporting_since) : '—' }),
         el('td', {}, ev ? [el('span', { class: 'small', text: ev.change_label ? ev.change_label.charAt(0).toUpperCase() + ev.change_label.slice(1) + (ev.effective ? ', effective ' + ev.effective : '') + ' ' : '' }), ARCHIVE.test(ev.source_url || '') ? el('a', { href: ev.source_url, target: '_blank', rel: 'noopener', text: '8-K ' + day(ev.filing_date) + ' ↗' }) : null] : [el('span', { class: 'muted', text: '—' })])]);
     };

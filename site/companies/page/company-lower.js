@@ -148,7 +148,8 @@
       var tag = function (t) { head.appendChild(el('span', { class: 'vh', text: '. ' })); head.appendChild(el('span', { class: 'tag', text: t })); };
       var h = heldOf(p);
       if (h.list.length) {
-        h.list.forEach(function (x) { head.appendChild(el('span', { class: 'vh', text: '. ' })); head.appendChild(el('span', { class: 'now-held' }, [x[0] + ': '].concat(notConfirmed(x[1])))); });
+        // each not-confirmed role on its own line under the name and role, never run into them (QA F-100)
+        h.list.forEach(function (x) { head.appendChild(el('span', { class: 'vh', text: '. ' })); head.appendChild(el('br')); head.appendChild(el('span', { class: 'now-held' }, [x[0] + ': '].concat(notConfirmed(x[1])))); });
         var f = h.field && p.current === true ? inForce(p) : [];
         if (f.length) tag('In office as ' + f.join(', '));
       } else if (p.current === true) tag('In office');

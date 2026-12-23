@@ -330,12 +330,12 @@ async function pace() {
   }
   return 120000;
 }
-async function view(page, theme, width) {
+async function view(page, theme, width, slot = {}) {
     // every page view gets its own browser context, so storage set by one check never leaks into the next
-    const { browserContextId } = await send('Target.createBrowserContext', {});
+    const { browserContextId } = await send('Target.createBrowserContext', {}); slot.browserContextId = browserContextId;
     // a page's downloads (Download CSV) never reach the disk: the checks read what was saved from the page itself
     await send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }).catch(() => {});
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId }); slot.targetId = targetId;
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const errors = [], netErr = new Map(), res0 = []; let status = 0; // netErr: a resource-load error line -> its request (url, id)
     listeners.push({ session: sessionId, method: 'Runtime.exceptionThrown', fn: (p) => errors.push('JS: ' + (p.exceptionDetails.exception?.description || p.exceptionDetails.text).split('\n')[0]) });
@@ -713,17 +713,17 @@ function decodePng(b) {
 // ---- run ----
 // the anchors /docs/flags/ offers (its element ids), read once: every link to /docs/flags/#x on any view must name one
 // the mapping version the service states, read once: every page must show that one
-const statsMapping = await fetch(base + '/v1/stats').then((r) => r.json()).then((d) => d.mapping_version || null).catch(() => null);
+const statsMapping = await fetch(base + '/v1/stats', { signal: AbortSignal.timeout(15000) }).then((r) => r.json()).then((d) => d.mapping_version || null).catch(() => null);
 // each in-site link target, fetched once per run (path and query): its status and HTML
 const linkCache = new Map();
-const flagIds = await fetch(base + '/docs/flags/').then((r) => (r.ok ? r.text() : '')).then((t) => new Set([...t.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))).catch(() => new Set());
+const flagIds = await fetch(base + '/docs/flags/', { signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.text() : '')).then((t) => new Set([...t.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))).catch(() => new Set());
 const results = [];
 let failures = 0;
 const hasTestKey = (() => { try { return !!readFileSync(join(homedir(), '.config/provenance/ui-test-key'), 'utf8').trim(); } catch { return false; } })();
 let skipped = 0;
 // chat is off at launch (owner, 11 Dec): a check marked "chat": "on" runs only when /v1/stats says features.chat (or
 // has no features: an older server, chat on), one marked "off" only when it says false; skipped and said so otherwise
-const chatOn = await fetch(base + '/v1/stats').then((r) => r.json()).then((d) => !d.features || !!d.features.chat).catch(() => true);
+const chatOn = await fetch(base + '/v1/stats', { signal: AbortSignal.timeout(15000) }).then((r) => r.json()).then((d) => !d.features || !!d.features.chat).catch(() => true);
 let chatSkipped = 0, retries = 0;
 for (const page of config.pages) {
   if (only && !only.has(page.path)) continue;
@@ -739,7 +739,27 @@ for (const page of config.pages) {
       let paced = 0;
       for (let attempt = 0; attempt < 3; attempt++) {
         if (Object.keys(RPM).length) paced += await pace();
-        res = await view(page, theme, width);
+        // a view that never finishes (a hung page or browser, 23 Dec: an hour lost in a gate) fails with its URL after
+        // viewTimeoutMs (default 120 s); never retried. Its tab is closed, and a browser that no longer answers stops the run
+        const slot = {}, limit = page.viewTimeoutMs || 120000;
+        // a view that throws (a CDP call that timed out: 23 Dec, "timeout Page.enable" ended a run) fails as itself too
+        res = await Promise.race([view(page, theme, width, slot).catch((e) => ({ thrown: e })), sleep(limit).then(() => null)]);
+        if (res && res.thrown) {
+          res = { fail: [`view failed (${(res.thrown && res.thrown.message) || res.thrown}): ${base}${page.path}${theme ? ' [' + theme + ']' : ''} @${width}`], warn: [], api: [] };
+          if (slot.targetId) send('Target.closeTarget', { targetId: slot.targetId }).catch(() => {});
+          if (slot.browserContextId) send('Target.disposeBrowserContext', { browserContextId: slot.browserContextId }).catch(() => {});
+          const ok = await Promise.race([send('Browser.getVersion').then(() => true, () => false), sleep(10000).then(() => false)]);
+          if (!ok) { console.log(`FAIL ${page.path} @${width}: ${res.fail[0]}`); console.log('the browser stopped answering: the run stops here (exit 3), not hangs'); process.exit(3); }
+          break;
+        }
+        if (!res) {
+          res = { fail: [`view timed out after ${Math.round(limit / 1000)} s without finishing: ${base}${page.path}${theme ? ' [' + theme + ']' : ''} @${width}`], warn: [], api: [] };
+          if (slot.targetId) send('Target.closeTarget', { targetId: slot.targetId }).catch(() => {});
+          if (slot.browserContextId) send('Target.disposeBrowserContext', { browserContextId: slot.browserContextId }).catch(() => {});
+          const alive = await Promise.race([send('Browser.getVersion').then(() => true, () => false), sleep(10000).then(() => false)]);
+          if (!alive) { console.log(`FAIL ${page.path} @${width}: ${res.fail[0]}`); console.log('the browser stopped answering: the run stops here (exit 3), not hangs'); process.exit(3); }
+          break;
+        }
         const hit = res.fail.filter((f) => / 429 /.test(f));
         if (!hit.length || attempt === 2) break;
         retry.push(...hit.map((f) => (f.match(/\[([^\]]+)\]\s*$/) || [])[1] || 'the page'));

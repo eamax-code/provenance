@@ -1384,7 +1384,8 @@
       clearTimeout(timer); if (q.trim().length < 2 || /^\d{4}-/.test(q)) return; // compact search takes 2+ characters
       timer = setTimeout(function () {
         var path = (X.hasKey() ? '/v1/companies/search?view=compact&scope=us&limit=8&q=' : '/v1/public/companies/search?view=compact&scope=us&q=') + encodeURIComponent(q.trim()); // AV-10
-        X.raw(path).then(function (r) {
+        // a dropped connection rejects: said as a failed search too, never nothing (QA F-092)
+        X.raw(path).catch(function () { return { ok: false, status: 0, body: null }; }).then(function (r) {
           if (input.value !== q) return;
           // a failed company search is said, as one line under the local rows; a 403 is a key wall, said as before (QA sweep)
           if (!r.ok) { items = (palMode === 'compare' ? [] : local(q)).concat(r.status === 403 ? [] : [{ label: 'Company search could not load right now' + (r.status === 429 ? '; try again in a minute' : ''), hint: '' }]); sel = 0; render(); return; }

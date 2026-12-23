@@ -631,6 +631,9 @@ td.n, th.n, .ov-list time, .tl time { font-variant-numeric: tabular-nums; }
 .pp-lead li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .pp-role { font: 600 .75rem var(--font-body); letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
 table.pp-table { min-width: 640px; }
+/* the Status cell wraps: a "Not confirmed" line ran on one line and pushed the table to 1,832 px in a 1,191 px box,
+   cutting the line and the columns after it off screen (QA F-099) */
+.pp-table td.pp-status { white-space: normal; min-width: 12ch; max-width: 36ch; overflow-wrap: anywhere; }
 table.pp-pay { min-width: 980px; }
 .pp-table th[scope="row"] { font-weight: 600; text-align: left; }
 .pp-title { display: block; font-weight: 400; }
