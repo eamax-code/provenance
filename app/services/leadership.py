@@ -456,6 +456,29 @@ def no_change_for_person(accession: str, owner_cik: str) -> bool:
     return any(o == owner_cik for _, o in no_change_lines().get(accession, ()))
 
 
+# F-110: a reporting owner that is not a person (QA and PM, 23 Dec: Berkshire's chair served as
+# "of Warren E. Buffett, Deceased, Personal Corepresentatives Estate"): an entity form anywhere
+# (LLC, PLLC, Inc, Corp, Ltd, PLC), a partnership or company form at the end (L.P., S.A., N.V.;
+# never "(SA)"), a trust by its kind (living, family, revocable, irrevocable, or "dated"), an
+# estate, a deceased person's representatives or executor, a trustee, a foundation. A surname
+# alone is never one ("HOLDING FRANK B JR", "Trust Jane")
+_NOT_A_PERSON = re.compile(
+    r"\b(?:l\.?\s?l\.?\s?c|inc|corp|corporation|ltd|limited|plc|gmbh|pllc|lllp)\b\.?"
+    r"|\b(?:l\.?\s?p|s\.\s?a|n\.\s?v)\.?\s*$"
+    r"|\b(?:living|family|revocable|irrevocable)\s+trust\b|\btrust\s+(?:dated|dtd|u/?a)\b"
+    r"|\b(?:estate|deceased|co-?representatives?|corepresentatives?|executor|executrix|trustees?|"
+    r"foundation)\b",
+    re.I,
+)
+
+
+def not_a_person(name: str) -> bool:
+    """F-110: a name that reads as an entity, not a person (see _NOT_A_PERSON). Narrower than
+    insiders.is_entity, which also takes a surname like Holding or Trust for an entity: here a
+    match blanks a slot or drops a people entry, so only entity forms count."""
+    return bool(_NOT_A_PERSON.search(name or ""))
+
+
 def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict | None:
     """The person in force whose filing showing the title is the most recent (PM, 11 Dec: an old
     CEO whose departure end is off and a new CEO's Form 3, the new one wins). A single value:
@@ -489,6 +512,9 @@ def _pick(cik: str, rif: dict, display: dict, role: str, own: set[str]) -> dict 
         return None
     _, owner, title, first_r, last_r = best
     name = display.get(owner) or entry_name(rif[owner]["name_as_filed"])
+    # F-110, blank-only: the person who would be shown is not a person; no one in their place
+    if not_a_person(rif[owner]["name_as_filed"]) or not_a_person(name):
+        return None
     return {"name": name, "title": title, "since": first_r.filing_date.isoformat(),
             "basis": "Form 3/4/5", "reporting_since": rif[owner]["rows"][0].filing_date.isoformat(),
             "filing_date": last_r.filing_date.isoformat(),
@@ -512,7 +538,7 @@ def overview(db: Session, cik: str, owners: list[dict], as_of: date | None = Non
     groups: dict[tuple, list[OfficerChange]] = {}
     for c in changes(db, cik, as_of):
         k = key_from_text(c.person)
-        if k:
+        if k and not not_a_person(c.person):  # F-110: an entity is never listed as a person
             groups.setdefault(k, []).append(c)
     people = []
     for events in groups.values():

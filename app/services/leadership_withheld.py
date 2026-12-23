@@ -488,17 +488,30 @@ def set_threshold(db, now, share: float | None = None, minimum: int | None = Non
     return cur
 
 
-def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
-    """Rows in the table that the new build leaves out with no reason: the person has no newer
-    titled form (their slot's last titled date is not after the row's), and the 8-K's text still
-    gives the same reason."""
+def classify_drops(db, old: list, new: list[dict], today: date) -> tuple[list, list[dict]]:
+    """Each row in the table that the new build leaves out: (unexplained keys, explained drops).
+    A drop is explained by a newer titled form for the slot (newer_form), by its 8-K text no longer
+    giving the reason (text_no_longer_gives_reason), and since F-114 (PM, 23 Dec) by the same slot
+    still withheld under another holder (still_withheld: F-087 put the holder in a deputy's place)
+    or by the slot now blank, which is fail-closed: nothing is shown that the row withheld
+    (blank_empty_line, blank_not_a_person, blank_roles_ended, blank_no_titled_holder), or by a
+    read_no_change line on the row's own 8-K for this slot and person (read_no_change_line: QA's
+    F-109 lines lift such a slot by hand). Anything else is unexplained: the slot shows someone
+    with no newer form and the text gives the reason."""
     from app.services import insiders, leadership
 
     keep = {(r["cik"], r["role"], r["owner_cik"]) for r in new}
-    out, cache = [], {}
+    still = {(r["cik"], r["role"]): r["owner_cik"] for r in new}
+    unexplained, explained, cache = [], [], {}
     for row in old:
         key = (row.cik, row.role, row.owner_cik)
         if key in keep:
+            continue
+        item = {"cik": row.cik, "role": row.role, "owner_cik": row.owner_cik,
+                "reason": row.reason, "accession_number": row.accession_number}  # fmt: skip
+        if (row.cik, row.role) in still:
+            explained.append({**item, "why": "still_withheld",
+                              "now_owner_cik": still[(row.cik, row.role)]})  # fmt: skip
             continue
         if row.cik not in cache:
             rif = leadership.roles_in_force(db, row.cik)
@@ -506,13 +519,43 @@ def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
             cache[row.cik] = (rif, display, leadership.own_words(db, row.cik))
         rif, display, own = cache[row.cik]
         slot = leadership._pick(row.cik, rif, display, row.role, own)
-        if slot and slot["filing_date"] > row.after.isoformat():
-            continue  # a newer titled form: the withhold lapsed by design
+        if slot is None:
+            explained.append({**item, "why": _blank_cause(row, rif)})
+            continue
+        if slot["filing_date"] > row.after.isoformat():
+            explained.append({**item, "why": "newer_form", "shown": slot["name"]})
+            continue
+        if leadership.no_change(row.accession_number, row.role, row.owner_cik):
+            # F-114/F-109: a person read the row's own 8-K and found no change for this slot
+            explained.append({**item, "why": "read_no_change_line", "shown": slot["name"]})
+            continue
         t = text_of(db, row.cik, row.accession_number)
         name = rif.get(row.owner_cik, {}).get("name_as_filed", "")
         if t and name and reason(t, name, row.role, today, own):
-            out.append(key)
-    return out
+            unexplained.append(key)
+        else:
+            explained.append({**item, "why": "text_no_longer_gives_reason", "shown": slot["name"]})
+    return unexplained, explained
+
+
+def _blank_cause(row, rif: dict) -> str:
+    """Why a slot that had a row is blank now (F-114): an empty line, the row's person no longer
+    a person by name (F-110), their roles no longer in force, or no titled holder (F-087)."""
+    from app.services import leadership
+
+    if (leadership.slot_overrides().get((row.cik, row.role)) or {}).get("action") == "empty":
+        return "blank_empty_line"
+    entry = rif.get(row.owner_cik)
+    if entry and leadership.not_a_person(entry["name_as_filed"]):
+        return "blank_not_a_person"
+    if not entry or not any(r["in_force"] for r in entry["roles"]):
+        return "blank_roles_ended"
+    return "blank_no_titled_holder"
+
+
+def unexplained_drops(db, old: list, new: list[dict], today: date) -> list:
+    """Rows the new build would drop with no reason (classify_drops)."""
+    return classify_drops(db, old, new, today)[0]
 
 
 def refresh(db, now, today: date | None = None) -> dict:
@@ -567,10 +610,11 @@ def refresh(db, now, today: date | None = None) -> dict:
         why = (f"no text for {new_no_text} of {len(new)} new 8-Ks (share {share:.0%}; "
                f"threshold {th['share']:.0%}, trailing {trailing})")  # fmt: skip
         return {**out, "refused": why}
-    drops = unexplained_drops(db, [r for r in old if r.cik not in blocked], rows, today)
+    drops, explained = classify_drops(db, [r for r in old if r.cik not in blocked], rows, today)
+    out["explained_drops"] = explained  # F-114: each with its reason, read before a real run
     if drops:
         return {**out, "refused": f"{len(drops)} rows would drop with no reason",
-                "unexplained": [list(d) for d in drops[:20]]}  # fmt: skip
+                "unexplained": [list(d) for d in drops]}  # fmt: skip
     replace_rows(db, rows, now, keep=blocked)
     _set_state(db, HISTORY, (hist + [{"day": today.isoformat(), "new": len(new),
                                       "no_text": new_no_text}])[-7:], now)  # fmt: skip

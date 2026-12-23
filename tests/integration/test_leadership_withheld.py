@@ -755,3 +755,94 @@ def test_f109_the_people_list_no_longer_marks_the_named_person_from_that_8k(db, 
     _boreta(db, overrides_file, [(BORETA_8K, "ceo", BORETA)])
     _, people = _people(db)
     assert people[BORETA]["withheld"].get("reason") != "change_filed"
+
+
+# F-114 (PM, 23 Dec): a drop the refusal took for unexplained, explained by a blank slot or by the
+# same slot still withheld under another holder; a real unexplained drop still refuses
+def _old_row(db, owner=OWNER, acc="0000320193-26-000107"):
+    _eight_k(db, acc, DAY + timedelta(days=30), LEAVES)
+    db.add(LeadershipWithheld(cik=AAPL, role="cfo", owner_cik=owner, reason="departure_filed",
+                              after=DAY, filing_date=DAY + timedelta(days=30),
+                              accession_number=acc, source_url=ARCH + "x", built_at=NOW,
+                              builder_sha="t"))  # fmt: skip
+    db.commit()
+
+
+def test_f114_a_slot_blank_by_an_empty_line_explains_the_drop(db, monkeypatch):
+    from app.services import leadership as L
+
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db)
+    monkeypatch.setattr(L, "slot_overrides", lambda: {
+        (AAPL, "cfo"): {"action": "empty", "confirmed_by": f"QA {TODAY}"}})  # fmt: skip
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"], out.get("refused")
+    why = {(d["cik"], d["role"]): d["why"] for d in out["explained_drops"]}
+    assert why[(AAPL, "cfo")] == "blank_empty_line"
+    assert db.get(LeadershipWithheld, (AAPL, "cfo", OWNER)) is None
+
+
+def test_f114_a_slot_blank_by_the_entity_guard_explains_the_drop(db):
+    _filing(db, OWNER, "PERSON CAPITAL LLC", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db)
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"], out.get("refused")
+    assert [d["why"] for d in out["explained_drops"] if d["role"] == "cfo"] == [
+        "blank_not_a_person"
+    ]
+
+
+def test_f114_the_same_slot_still_withheld_under_another_holder_explains_the_drop(db, monkeypatch):
+    # F-087 put the CFO in place of the deputy the old row named; the 8-K still withholds the slot
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db, owner="0000009402")
+    row = {"cik": AAPL, "role": "cfo", "owner_cik": OWNER, "reason": "departure_filed",
+           "after": DAY.isoformat(), "filing_date": (DAY + timedelta(days=30)).isoformat(),
+           "accession_number": "0000320193-26-000107", "source_url": ARCH + "x"}  # fmt: skip
+    monkeypatch.setattr(W, "build_rows", lambda db, today: ([row], {
+        "companies": 1, "slots": 1, "withheld": 1, "8-Ks": 1, "no text": 0, "blocked": [],
+        "examined": {}}))  # fmt: skip
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"], out.get("refused")
+    assert [(d["why"], d["now_owner_cik"]) for d in out["explained_drops"]] == [
+        ("still_withheld", OWNER)
+    ]
+
+
+def test_f114_a_shown_slot_whose_text_still_gives_the_reason_still_refuses(db, monkeypatch):
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db)
+    monkeypatch.setattr(W, "build_rows", lambda db, today: ([], {
+        "companies": 1, "slots": 1, "withheld": 0, "8-Ks": 1, "no text": 0, "blocked": [],
+        "examined": {}}))  # fmt: skip
+    out = W.refresh(db, NOW, TODAY)
+    db.rollback()
+    assert not out["applied"] and out["unexplained"] == [[AAPL, "cfo", OWNER]]
+    assert out["explained_drops"] == []
+
+
+def test_f114_a_read_no_change_line_on_the_rows_own_8k_explains_the_drop(db, overrides_file):
+    # QA's F-109 lines lift a slot whose 8-K text reads as a departure (Boreta's shape)
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db)
+    overrides_file([("0000320193-26-000107", "cfo", OWNER)])
+    out = W.refresh(db, NOW, TODAY)
+    db.commit()
+    assert out["applied"], out.get("refused")
+    assert [d["why"] for d in out["explained_drops"]] == ["read_no_change_line"]
+
+
+def test_f114_a_line_on_another_8k_or_person_does_not_explain_it(db, overrides_file, monkeypatch):
+    _filing(db, OWNER, "PERSON CFO", DAY, title="Chief Financial Officer", n=7)
+    _old_row(db)
+    overrides_file([("0000320193-26-000199", "cfo", OWNER), ("0000320193-26-000107", "cfo",
+                                                             "0000009999")])  # fmt: skip
+    monkeypatch.setattr(W, "build_rows", lambda db, today: ([], {
+        "companies": 1, "slots": 1, "withheld": 0, "8-Ks": 1, "no text": 0, "blocked": [],
+        "examined": {}}))  # fmt: skip
+    out = W.refresh(db, NOW, TODAY)
+    db.rollback()
+    assert not out["applied"] and out["unexplained"] == [[AAPL, "cfo", OWNER]]

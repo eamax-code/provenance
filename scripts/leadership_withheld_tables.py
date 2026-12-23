@@ -23,7 +23,8 @@ LOCAL statement_timeout 45min, lock_timeout 30s), every Session.commit raises, a
 connection aborts the run; the refresh runs, its would-be rows are read inside the transaction,
 then it is rolled back. The row count and an md5 of leadership_withheld and of the
 leadership_withheld.* job_state rows, read before and after on fresh connections, must match.
-OUT.json gets the counts and every added, dropped and changed slot. Exit 0: identical and the
+OUT.json gets the counts, every added, dropped and changed slot, and every drop the refresh
+would make with its explanation, the unexplained ones listed too (F-114). Exit 0: identical and the
 refresh would apply; 3: it would refuse; 1: anything else (an exception, a mismatch).
 """
 
@@ -35,6 +36,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 
 from _bootstrap import bootstrap
@@ -150,8 +152,12 @@ def dry_run(url: str, out_path: str) -> int:
     stale_only = [k for k in added if new[k]["reason"] in ("departure_filed", "appointment_filed")
                   and last_run and texts_after.get(new[k]["accession_number"])
                   and texts_after[new[k]["accession_number"]] > last_run]  # fmt: skip
+    explained = out.get("explained_drops", [])
     res = {"db": want, "before": before, "after": after, "identical": before == after,
-           "refresh": {k: v for k, v in out.items() if k not in ("kept", "unexplained")},
+           "refresh": out,  # every key, "unexplained" and "explained_drops" included (F-114)
+           "unexplained": out.get("unexplained", []),
+           "explained_drops_by_why": dict(Counter(d["why"] for d in explained)),
+           "explained_roles_ended": [d for d in explained if d["why"] == "blank_roles_ended"],
            "last_refresh_state_at": str(last_run),
            "counts": {"old": len(old), "new": len(new), "added": len(added),
                       "dropped": len(dropped), "changed_reason": len(changed),
@@ -163,6 +169,8 @@ def dry_run(url: str, out_path: str) -> int:
     with open(out_path, "w") as fh:
         json.dump(res, fh, indent=1, default=str)
     print(json.dumps({"dry_run": True, "identical": res["identical"], "counts": res["counts"],
+                      "explained_drops": res["explained_drops_by_why"],
+                      "unexplained": len(res["unexplained"]),
                       "applied": out.get("applied"), "refused": out.get("refused")},
                      default=str))  # fmt: skip
     return 0 if out.get("applied") else 3
