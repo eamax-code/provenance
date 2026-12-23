@@ -4308,6 +4308,7 @@ class StatsResponseFeatures(TypedDict, total=False):
     billing: bool
     oauth: bool
     mcp_anonymous_demo: bool
+    dated_screen_blocked: list[str]
 
 
 class StatsResponseFilings(TypedDict, total=False):

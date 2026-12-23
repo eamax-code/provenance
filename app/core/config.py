@@ -142,6 +142,10 @@ class Settings(BaseSettings):
     # The chat routes and the /chat/ page (P7, owner 11 Dec: off at launch). Unset means off in
     # production and on elsewhere; off, they answer 404 and /v1/stats reports features.chat false.
     chat_enabled: bool | None = None
+    # F-042 (PM and QA, 23 Dec): metrics a point-in-time screen (/v1/facts/screen?as_of=) refuses
+    # at launch, as the metric or a column (comma list; production's in deploy/.env.prod.example).
+    # They failed QA's dated timing on the production box; empty (the default) refuses none
+    dated_screen_blocked: str = ""
     # Headlines for forecasts (Google News RSS; personal, non-commercial use only).
     news_enabled: bool = True
     # "google_rss" is personal, non-commercial use only (development); "gdelt" is the GDELT
@@ -290,6 +294,10 @@ class Settings(BaseSettings):
     @property
     def billing_enabled(self) -> bool:
         return self.billing_provider != "none" and self.billing_problem() is None
+
+    @property
+    def dated_screen_blocked_metrics(self) -> frozenset[str]:
+        return frozenset(m.strip() for m in self.dated_screen_blocked.split(",") if m.strip())
 
     @property
     def chat_on(self) -> bool:

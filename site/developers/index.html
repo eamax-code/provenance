@@ -233,12 +233,12 @@ curl -s "{{BASE}}/v1/companies/789019/facts?metric=revenue&amp;period=annual&amp
 
       <section id="as-of" aria-labelledby="as-of-h">
         <h2 id="as-of-h">Point in time with <code>as_of</code></h2>
-        <p>Backtests need what was known on a date, not what is known now. Add <code>as_of=YYYY-MM-DD</code> to facts, the screen or search and you get only observations filed by that date. A restatement filed later is invisible.</p>
+        <p>Backtests need what was known on a date, not what is known now. Add <code>as_of=YYYY-MM-DD</code> to facts, the screen or search and you get only observations filed by that date. A restatement filed later is invisible. Some metrics are not yet screened point in time: a dated screen of one answers 400 <code>as_of_unavailable</code>, &ldquo;Point-in-time screening is not yet available for this metric; GET /v1/stats lists the metrics in features.dated_screen_blocked. Today&#39;s screen and each company&#39;s dated statements are available.&rdquo;</p>
         <div class="code"><pre><code><span class="c"># revenue as it stood on 15 January 2024</span>
 curl -s "{{BASE}}/v1/companies/320193/facts?metric=revenue&amp;as_of=2024-01-15" -H "X-API-Key: $PROVENANCE_API_KEY"
 
-<span class="c"># the largest companies by total assets, as known on 31 March 2025</span>
-curl -s "{{BASE}}/v1/facts/screen?metric=total_assets&amp;year=2024&amp;as_of=2025-03-31" -H "X-API-Key: $PROVENANCE_API_KEY"</code></pre></div>
+<span class="c"># the largest companies by 2024 revenue, as known on 31 March 2025</span>
+curl -s "{{BASE}}/v1/facts/screen?metric=revenue&amp;year=2024&amp;as_of=2025-03-31" -H "X-API-Key: $PROVENANCE_API_KEY"</code></pre></div>
         <p>To see every observation of a period, including restatements and alternative tags, add <code>include_all_observations=true</code>.</p>
         <p>Why it matters: on the data loaded on 15 November 2026, a 2023 revenue screen has 4,895 companies, but only 3,563 had filed by 31 March 2024, and 288 have restated since. A backtest on today's data would have traded on 1,332 figures nobody had yet. <a href="https://github.com/eamax-code/provenance/blob/main/examples/point_in_time.py">examples/point_in_time.py</a> runs this comparison for any metric and date.</p>
       </section>

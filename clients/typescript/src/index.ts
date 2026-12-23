@@ -4377,6 +4377,7 @@ export interface StatsResponseFeatures {
   billing: boolean;
   oauth: boolean;
   mcp_anonymous_demo: boolean;
+  dated_screen_blocked: Array<string>;
 }
 
 export interface StatsResponseFilings {

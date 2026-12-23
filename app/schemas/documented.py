@@ -2782,6 +2782,9 @@ class StatsResponseFeatures(_Documented):
                         "OAUTH_ENABLED; off in production unless set)")  # fmt: skip
     mcp_anonymous_demo: bool = Field(description="/mcp answers without a key on the demo key "
                                      "and its limits (MCP_ANONYMOUS_DEMO)")  # fmt: skip
+    dated_screen_blocked: list[str] = Field(
+        description="Metrics /v1/facts/screen refuses with as_of at launch (400 "
+        "as_of_unavailable), as the metric or a column (DATED_SCREEN_BLOCKED)")  # fmt: skip
 
 
 class StatsResponse(_Documented):

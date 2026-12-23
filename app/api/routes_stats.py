@@ -45,5 +45,7 @@ def stats(
         "billing": settings.billing_enabled,
         "oauth": settings.oauth_on,
         "mcp_anonymous_demo": settings.mcp_anonymous_demo,
+        # F-042: metrics the point-in-time screen refuses at launch (the site does not offer them)
+        "dated_screen_blocked": sorted(settings.dated_screen_blocked_metrics),
     }
     return {**cached_stats(db, settings), "features": features}

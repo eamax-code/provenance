@@ -24,6 +24,12 @@ x-app: &app
     # IP, and a 403 halt written by one stops all (the 8 Dec failure; PM, P1)
     SEC_STATE_DIR: /var/lib/provenance/sec-state
     SEC_RATE_FILE: /var/lib/provenance/sec-state/sec-rate
+    # F-042 (PM and QA, 23 Dec): metrics /v1/facts/screen?as_of= refuses at launch (400
+    # as_of_unavailable), as the metric or a column; the site reads the list from /v1/stats.
+    # Each failed QA's dated timing on this box (first read over 5 s or a repeat over 1 s, 23 Dec).
+    # Pinned by tests/integration/test_dated_screen_blocked.py
+    DATED_SCREEN_BLOCKED: >-
+      total_assets,total_liabilities,stockholders_equity,return_on_assets,return_on_equity,debt_to_equity,book_value_per_share,free_cash_flow,gross_margin,net_income,long_term_debt
   restart: unless-stopped
   volumes:
     - seccache:/app/.sec_cache

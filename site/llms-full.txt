@@ -614,7 +614,7 @@ Parameters:
 - `order` (query, optional; string, one of asc|desc, pattern ^(asc|desc)$, default desc)
 - `limit` (query, optional; integer, min 1, max 200, default 50)
 - `offset` (query, optional; integer, min 0, max 1000000, default 0)
-- `as_of` (query, optional; string): Point in time: use only observations filed on or before this date
+- `as_of` (query, optional; string): Point in time: use only observations filed on or before this date. Not available at launch for the metrics /v1/stats lists in features.dated_screen_blocked: 400 as_of_unavailable
 - `include_inactive` (query, optional; boolean, default False): also companies with no 10-K, 10-Q, 20-F or 40-F of their own in 18 months (left out by default)
 - `columns` (query, optional; string, max length 200): P1-17: up to 5 more metrics (comma list), each row then carries them for the same company in the same window, by the same rule, in columns
 - `format` (query, optional; string, one of json|csv, default json): csv: the response's table as CSV with its citation columns (statements one row per cell); also Accept: text/csv

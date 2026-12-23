@@ -149,7 +149,8 @@
    "chat": true,
    "billing": false,
    "oauth": false,
-   "mcp_anonymous_demo": true
+   "mcp_anonymous_demo": true,
+   "dated_screen_blocked": []
   }
  }
 }

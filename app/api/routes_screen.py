@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Integer, cast, extract, func, select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import db_session, require_reader, strict_query
+from app.api.dependencies import db_session, require_reader, settings_dep, strict_query
+from app.core.config import Settings
 from app.core.errors import APIError
 from app.db.models import Company, FinancialFact, MartFinancial
 from app.schemas.common import ErrorEnvelope, PageMeta
@@ -370,7 +371,10 @@ def screen(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1_000_000),
     as_of: date | None = Query(
-        None, description="Point in time: use only observations filed on or before this date"
+        None,
+        description="Point in time: use only observations filed on or before this date. Not "
+        "available at launch for the metrics /v1/stats lists in features.dated_screen_blocked: "
+        "400 as_of_unavailable",
     ),
     include_inactive: bool = Query(
         False,
@@ -385,6 +389,7 @@ def screen(
     ),
     db: Session = Depends(db_session),
     _key=Depends(require_reader),
+    settings: Settings = Depends(settings_dep),
 ):
     from app.services.marts import periodic_only
 
@@ -398,11 +403,23 @@ def screen(
                        details={"param": "columns"})  # fmt: skip
     for c in extra:
         _check_metric(c, "columns")
+    blocked = [m for m in dict.fromkeys([metric, *extra]) if m in
+               settings.dated_screen_blocked_metrics] if as_of else []  # fmt: skip
+    if blocked:  # F-042: too slow dated on the production box (QA's timing), refused at launch
+        raise APIError(400, "as_of_unavailable", AS_OF_UNAVAILABLE,
+                       details={"param": "as_of", "metrics": blocked})  # fmt: skip
     result = _run(db, metric, year, period, quarter, unit, order, limit, offset, as_of, only)
     if extra:
         _attach_columns(db, result, [c for c in extra if c != metric], year, period, quarter,
                         as_of, only)  # fmt: skip
     return result
+
+
+AS_OF_UNAVAILABLE = (
+    "Point-in-time screening is not yet available for this metric; GET /v1/stats lists the "
+    "metrics in features.dated_screen_blocked. Today's screen and each company's dated "
+    "statements are available."
+)
 
 
 def _check_metric(metric: str, param: str) -> None:

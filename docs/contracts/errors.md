@@ -59,6 +59,7 @@ Successful keyed responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `
 | `export_limit_exceeded` | 413 | More rows than an export allows |
 | `bad_request` | 400 | Malformed request |
 | `invalid_signature` | 400 | A billing webhook whose signature or timestamp does not verify |
+| `as_of_unavailable` | 400 | A point-in-time screen (as_of) of a metric not offered dated at launch: /v1/stats lists them in features.dated_screen_blocked |
 | `invalid_parameter` | 422 | A parameter's value is not accepted (`param`) |
 | `unknown_parameter` | 422 | A parameter the endpoint does not take (`param`) |
 | `invalid_query` | 422 | The search query cannot be used |
