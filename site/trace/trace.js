@@ -97,16 +97,26 @@ const K = (o) => Object.assign({ ry: 0, rz: 0, curl: 0, lift: 0, thread: 0, fly:
 const SHOTS = {
   // desktop: the sheet lies in the record's column under the caption, its Revenue line curls up and lifts, then it
   // slides into the space between the copy and the column, its right edge under the card, as the card opens where
-  // the strip lands: a short thread from the slot to the figure
+  // the strip lands: a short thread from the slot to the figure. There its foot ends above the card's foot, so the
+  // call under the card ("The same figure from the API:", the code, Copy) stands on the desk, never on the paper
+  // (owner, 24 Dec, F-139: at 1440 the sheet had grown with the room beside the copy and its foot lay under that
+  // line). Tilted back 0.3 and seen from the lens, the sheet's foot lies about 0.65 w below its centre (centre at
+  // 0.62 w under the card's top + 24): 1.3 w in all, with 8 px for the lens and 16 px of desk left above the foot.
   wide(L) {
     const w0 = L.colW * 0.9, top0 = L.cardTop + L.capH + 10, h0 = w0 * 11 / 8.5;
-    const room = L.colL - L.copyR - 20, w2 = Math.max(120, Math.min(L.colW * 0.7, room + L.colW * 0.16));
+    const fit = (L.cardBot - L.cardTop - 24 - 8 - 16) / 1.3;
+    const room = L.colL - L.copyR - 20, w2 = Math.max(120, Math.min(L.colW * 0.7, room + L.colW * 0.16, fit));
+    // where the room is narrower than the smallest sheet, it slides further under the card rather than onto the
+    // copy's line ends (F-140, 24 Dec: at 1024 the 120 px floor laid it over "for the" and "filing it"); and where
+    // that would leave only a sliver of paper at the card's edge (under 32 px), it goes under the card whole
+    let x2 = Math.max(L.colL + L.colW * 0.16 - w2 / 2, L.copyR + 20 + w2 / 2);
+    if (L.colL - (x2 - w2 / 2) < 32) x2 = L.colL + w2 / 2;
     const at0 = { cx: L.colL + L.colW / 2, cy: top0 + h0 * 0.42, w: w0, rx: -0.42 };
     return [
       K(at0),
       K({ ...at0, curl: 1, lift: 1, thread: 1, hl: 1 }), // the sheet holds still under the caption while its line lifts
-      K({ cx: L.colL + L.colW * 0.16 - w2 / 2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, cap: 0, hl: 0.25 }),
-      K({ cx: L.colL + L.colW * 0.16 - w2 / 2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, cap: 0 }),
+      K({ cx: x2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, cap: 0, hl: 0.25 }),
+      K({ cx: x2, cy: L.cardTop + 24 + w2 * 0.62, w: w2, rx: -0.3, curl: 1, lift: 1, thread: 1, fly: 1, card: 1, rows: 1, code: 1, cap: 0 }),
     ];
   },
   // phone: one thing at a time. The sheet fills the width under the caption; once the strip has landed it folds
@@ -213,11 +223,11 @@ export async function mount(o) {
   let phone = null, host = null, W = 1, H = 1, frustH = 1, dirty = true, drawn = -1;
   const grid = layer.parentElement, copy = hero.querySelector('.hero-copy');
   const wrap = () => (phone ? live : hero), pin = () => (phone ? stage : grid);
-  // the page's layout in the stage's pixels: the record's column, the card's top, the caption's height, and on
+  // the page's layout in the stage's pixels: the record's column, the card's top and foot, the caption's height, and on
   // desktop the right edge of the copy's text (its lines, not its boxes), which the sheet never crosses
   function layout() {
     const s = host.getBoundingClientRect(), c = stage.getBoundingClientRect(), up = phone ? parseFloat(hero.style.getPropertyValue('--tr-up')) || 0 : 0;
-    const L = { W, H, colL: c.left - s.left, colW: c.width, cardTop: card.getBoundingClientRect().top - s.top + up, capH: cap.offsetHeight, copyR: 0 };
+    const L = { W, H, colL: c.left - s.left, colW: c.width, cardTop: card.getBoundingClientRect().top - s.top + up, cardBot: card.getBoundingClientRect().bottom - s.top + up, capH: cap.offsetHeight, copyR: 0 };
     if (!phone && copy) {
       const shift = new DOMMatrix(getComputedStyle(copy).transform).m41 || 0, rg = document.createRange();
       const tw = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);

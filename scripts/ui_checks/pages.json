@@ -275,6 +275,333 @@
    ]
   },
   {
+   "path": "/#trace-over",
+   "widths": [
+    1440,
+    390
+   ],
+   "label": "Home hero filing sheet (owner and QA, 24 Dec: F-139, the API's line lay on the sheet at 1320 and wider; F-140, the copy's line ends on it at 1024; F-141, the caption at rest under 4.5:1 on a phone): with each of the six picks, at twelve points along the track, every text line in the record's stage and the copy that has no backdrop of its own is read against the canvas's real pixels under it (the view's init keeps the WebGL drawing buffer to read them; the shipped page does not). A line fails where 15% of it, or half of any 24 px of it, is under 4.5:1 (3:1 for large text). The caption while it fades out is F-142, after launch, and is not read. About 90 s a view (72 points), so the view's limit is 240 s",
+   "viewTimeoutMs": 240000,
+   "init": "// #trace-over (F-139/F-140/F-141, 24 Dec). The view keeps the WebGL drawing buffer, so the canvas's real pixels can\n// be read; the shipped page does not (trace.js is unchanged in this).\n(function () { var g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, a) { if (/webgl/.test(t)) a = Object.assign({}, a, { preserveDrawingBuffer: true }); return g.call(this, t, a); }; })();\n// every text line in the record's stage and the copy with no backdrop of its own, read against the canvas under it\n// where it is the topmost thing on screen (so text clipped shut or covered is not read). A line fails where 15% of its\n// points, or half of any 24 px of it (a word), are under 4.5:1 (3:1 for large text). The caption while it fades out\n// is F-142, after launch, and is not read. Returns the failing lines.\nwindow.__f139 = function () {\n  var cv = document.querySelector('.tr-canvas'), st = document.getElementById('tr-stage'), bad = [];\n  if (!cv || !st) return ['no canvas or stage'];\n  var cr = cv.getBoundingClientRect(), sx = cv.width / cr.width, sy = cv.height / cr.height, o = document.createElement('canvas');\n  o.width = cv.width; o.height = cv.height;\n  var g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0);\n  var px = g.getImageData(0, 0, o.width, o.height).data;\n  var lin = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };\n  var lum = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); };\n  var op = function (e) { var a = 1; for (var x = e; x; x = x.parentElement) a *= +getComputedStyle(x).opacity; return a; };\n  var capF = parseFloat(getComputedStyle(document.querySelector('.hero')).getPropertyValue('--tr-cap')), rg = document.createRange();\n  [st, document.querySelector('.hero-copy')].forEach(function (box) {\n    if (!box) return;\n    var backed = function (e) { for (var x = e; x && x !== box.parentElement; x = x.parentElement) { var m = getComputedStyle(x).backgroundColor.match(/[\\d.]+/g); if (m && (m[3] == null || +m[3] >= 0.9)) return true; } return false; };\n    var tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);\n    for (var n = tw.nextNode(); n; n = tw.nextNode()) {\n      if (!n.data.trim()) continue;\n      var e = n.parentElement, cs = getComputedStyle(e);\n      if (cs.visibility === 'hidden' || backed(e)) continue;\n      if (e.closest('.tr-cap') && capF > 0.001 && capF < 0.999) continue;\n      var m = cs.color.match(/[\\d.]+/g).map(Number), a = op(e) * (m[3] == null ? 1 : m[3]);\n      if (a < 0.05) continue;\n      var floor = parseFloat(cs.fontSize) >= 24 || (+cs.fontWeight >= 700 && parseFloat(cs.fontSize) >= 18.66) ? 3 : 4.5;\n      rg.selectNodeContents(n);\n      var rs = rg.getClientRects();\n      for (var i = 0; i < rs.length; i++) {\n        var r = rs[i], cnt = 0, low = 0, worst = 99, cols = [];\n        if (r.width < 3 || r.height < 3) continue;\n        for (var x = r.left + 1; x < r.right - 1; x += 3) {\n          var col = { n: 0, low: 0 };\n          for (var k = 0; k < 3; k++) {\n            var y = r.top + r.height * (0.3 + 0.2 * k);\n            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;\n            var h = document.elementFromPoint(x, y);\n            if (!h || !(h === e || e.contains(h))) continue;\n            var cx = Math.floor((x - cr.left) * sx), cy = Math.floor((y - cr.top) * sy);\n            if (cx < 0 || cy < 0 || cx >= o.width || cy >= o.height) continue;\n            var j = (cy * o.width + cx) * 4, b = [px[j], px[j + 1], px[j + 2]], t = [0, 1, 2].map(function (q) { return b[q] + (m[q] - b[q]) * a; });\n            var l1 = lum(t), l2 = lum(b), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n            cnt++; col.n++; if (ratio < floor) { low++; col.low++; } if (ratio < worst) worst = ratio;\n          }\n          cols.push(col);\n        }\n        var word = 0;\n        for (var c0 = 0; c0 + 8 <= cols.length; c0++) { var wn = 0, wl = 0; for (var c1 = c0; c1 < c0 + 8; c1++) { wn += cols[c1].n; wl += cols[c1].low; } if (wn >= 12 && wl / wn > word) word = wl / wn; }\n        if (cnt >= 6 && (low / cnt >= 0.15 || word >= 0.5)) bad.push('\"' + n.data.trim().slice(0, 32) + '\" ' + low + '/' + cnt + ' under ' + floor + ':1, a word ' + Math.round(word * 100) + '% under, worst ' + worst.toFixed(2));\n      }\n    }\n  });\n  return bad;\n};\n// the sweep: the six picks in turn, each at twelve points along the track (QA's, 0.65 and the end among them), one\n// step per poll; window.__f139run(K) is true once points 3K to 3K+2 are read and none of them failed\nwindow.__f139run = function (K) {\n  var P = ['MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NFLX', 'BRK-B'], T = [0, 0.1, 0.2, 0.287, 0.4, 0.5, 0.573, 0.65, 0.72, 0.79, 0.86, 1], N = 3;\n  var S = window.__f139S = window.__f139S || { p: 0, i: 0, ph: 'pick', t: 0, done: 0, bad: [], prev: '' };\n  var need = Math.min(P.length * T.length, (K + 1) * N), now = performance.now(), h = document.querySelector('.hero');\n  window.__trBad = S.bad;\n  var scroll = function () { var d = innerWidth > 1000, w = document.querySelector(d ? '.hero' : '.hero-live'), p = d ? document.querySelector('.hero-grid') : document.getElementById('tr-stage'), r = w.getBoundingClientRect(), top = scrollY + r.top - parseFloat(getComputedStyle(p).top), span = r.height - p.offsetHeight; scrollTo({ top: Math.round(top + span * T[S.i]), behavior: 'instant' }); S.t = now; S.ph = 'read'; };\n  if (S.done < need) {\n    if (S.ph === 'pick') {\n      scrollTo({ top: 0, behavior: 'instant' });\n      if (S.p > 0) { var bt = [].filter.call(document.querySelectorAll('.pick button'), function (x) { return x.textContent.trim() === P[S.p]; })[0]; if (bt) bt.click(); }\n      S.t = now; S.ph = 'load';\n    } else if (S.ph === 'load') {\n      var v = document.getElementById('live-value').textContent.replace(/[^0-9]/g, '');\n      if (h.dataset.trValue && h.dataset.trValue === v && (S.p === 0 || v !== S.prev) && now - S.t > 300) { S.prev = v; S.i = 0; scroll(); }\n      else if (now - S.t > 15000) { S.bad.push({ k: S.done, m: P[S.p] + ': the sheet never matched the card' }); S.done += T.length; S.p++; S.ph = 'pick'; }\n    } else if (S.ph === 'read' && now - S.t >= 700) {\n      var r = window.__f139();\n      if (r.length) S.bad.push({ k: S.done, m: P[S.p] + ' at ' + T[S.i] + ': ' + r.join(' | ') });\n      S.done++; S.i++;\n      if (S.i >= T.length) { S.p++; S.ph = 'pick'; } else scroll();\n    }\n  }\n  return S.done >= need && !S.bad.some(function (b) { return b.k >= K * N && b.k < need; });\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "MSFT at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(0)"
+    },
+    {
+     "label": "MSFT at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(1)"
+    },
+    {
+     "label": "MSFT at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(2)"
+    },
+    {
+     "label": "MSFT at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(3)"
+    },
+    {
+     "label": "AAPL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(4)"
+    },
+    {
+     "label": "AAPL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(5)"
+    },
+    {
+     "label": "AAPL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(6)"
+    },
+    {
+     "label": "AAPL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(7)"
+    },
+    {
+     "label": "GOOGL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(8)"
+    },
+    {
+     "label": "GOOGL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(9)"
+    },
+    {
+     "label": "GOOGL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(10)"
+    },
+    {
+     "label": "GOOGL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(11)"
+    },
+    {
+     "label": "AMZN at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(12)"
+    },
+    {
+     "label": "AMZN at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(13)"
+    },
+    {
+     "label": "AMZN at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(14)"
+    },
+    {
+     "label": "AMZN at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(15)"
+    },
+    {
+     "label": "NFLX at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(16)"
+    },
+    {
+     "label": "NFLX at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(17)"
+    },
+    {
+     "label": "NFLX at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(18)"
+    },
+    {
+     "label": "NFLX at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(19)"
+    },
+    {
+     "label": "BRK-B at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(20)"
+    },
+    {
+     "label": "BRK-B at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(21)"
+    },
+    {
+     "label": "BRK-B at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(22)"
+    },
+    {
+     "label": "BRK-B at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(23)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-over-1366",
+   "widths": [
+    1366
+   ],
+   "height": 768,
+   "label": "Home hero filing sheet (owner and QA, 24 Dec: F-139, the API's line lay on the sheet at 1320 and wider; F-140, the copy's line ends on it at 1024; F-141, the caption at rest under 4.5:1 on a phone): with each of the six picks, at twelve points along the track, every text line in the record's stage and the copy that has no backdrop of its own is read against the canvas's real pixels under it (the view's init keeps the WebGL drawing buffer to read them; the shipped page does not). A line fails where 15% of it, or half of any 24 px of it, is under 4.5:1 (3:1 for large text). The caption while it fades out is F-142, after launch, and is not read. About 90 s a view (72 points), so the view's limit is 240 s",
+   "viewTimeoutMs": 240000,
+   "init": "// #trace-over (F-139/F-140/F-141, 24 Dec). The view keeps the WebGL drawing buffer, so the canvas's real pixels can\n// be read; the shipped page does not (trace.js is unchanged in this).\n(function () { var g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, a) { if (/webgl/.test(t)) a = Object.assign({}, a, { preserveDrawingBuffer: true }); return g.call(this, t, a); }; })();\n// every text line in the record's stage and the copy with no backdrop of its own, read against the canvas under it\n// where it is the topmost thing on screen (so text clipped shut or covered is not read). A line fails where 15% of its\n// points, or half of any 24 px of it (a word), are under 4.5:1 (3:1 for large text). The caption while it fades out\n// is F-142, after launch, and is not read. Returns the failing lines.\nwindow.__f139 = function () {\n  var cv = document.querySelector('.tr-canvas'), st = document.getElementById('tr-stage'), bad = [];\n  if (!cv || !st) return ['no canvas or stage'];\n  var cr = cv.getBoundingClientRect(), sx = cv.width / cr.width, sy = cv.height / cr.height, o = document.createElement('canvas');\n  o.width = cv.width; o.height = cv.height;\n  var g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0);\n  var px = g.getImageData(0, 0, o.width, o.height).data;\n  var lin = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };\n  var lum = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); };\n  var op = function (e) { var a = 1; for (var x = e; x; x = x.parentElement) a *= +getComputedStyle(x).opacity; return a; };\n  var capF = parseFloat(getComputedStyle(document.querySelector('.hero')).getPropertyValue('--tr-cap')), rg = document.createRange();\n  [st, document.querySelector('.hero-copy')].forEach(function (box) {\n    if (!box) return;\n    var backed = function (e) { for (var x = e; x && x !== box.parentElement; x = x.parentElement) { var m = getComputedStyle(x).backgroundColor.match(/[\\d.]+/g); if (m && (m[3] == null || +m[3] >= 0.9)) return true; } return false; };\n    var tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);\n    for (var n = tw.nextNode(); n; n = tw.nextNode()) {\n      if (!n.data.trim()) continue;\n      var e = n.parentElement, cs = getComputedStyle(e);\n      if (cs.visibility === 'hidden' || backed(e)) continue;\n      if (e.closest('.tr-cap') && capF > 0.001 && capF < 0.999) continue;\n      var m = cs.color.match(/[\\d.]+/g).map(Number), a = op(e) * (m[3] == null ? 1 : m[3]);\n      if (a < 0.05) continue;\n      var floor = parseFloat(cs.fontSize) >= 24 || (+cs.fontWeight >= 700 && parseFloat(cs.fontSize) >= 18.66) ? 3 : 4.5;\n      rg.selectNodeContents(n);\n      var rs = rg.getClientRects();\n      for (var i = 0; i < rs.length; i++) {\n        var r = rs[i], cnt = 0, low = 0, worst = 99, cols = [];\n        if (r.width < 3 || r.height < 3) continue;\n        for (var x = r.left + 1; x < r.right - 1; x += 3) {\n          var col = { n: 0, low: 0 };\n          for (var k = 0; k < 3; k++) {\n            var y = r.top + r.height * (0.3 + 0.2 * k);\n            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;\n            var h = document.elementFromPoint(x, y);\n            if (!h || !(h === e || e.contains(h))) continue;\n            var cx = Math.floor((x - cr.left) * sx), cy = Math.floor((y - cr.top) * sy);\n            if (cx < 0 || cy < 0 || cx >= o.width || cy >= o.height) continue;\n            var j = (cy * o.width + cx) * 4, b = [px[j], px[j + 1], px[j + 2]], t = [0, 1, 2].map(function (q) { return b[q] + (m[q] - b[q]) * a; });\n            var l1 = lum(t), l2 = lum(b), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n            cnt++; col.n++; if (ratio < floor) { low++; col.low++; } if (ratio < worst) worst = ratio;\n          }\n          cols.push(col);\n        }\n        var word = 0;\n        for (var c0 = 0; c0 + 8 <= cols.length; c0++) { var wn = 0, wl = 0; for (var c1 = c0; c1 < c0 + 8; c1++) { wn += cols[c1].n; wl += cols[c1].low; } if (wn >= 12 && wl / wn > word) word = wl / wn; }\n        if (cnt >= 6 && (low / cnt >= 0.15 || word >= 0.5)) bad.push('\"' + n.data.trim().slice(0, 32) + '\" ' + low + '/' + cnt + ' under ' + floor + ':1, a word ' + Math.round(word * 100) + '% under, worst ' + worst.toFixed(2));\n      }\n    }\n  });\n  return bad;\n};\n// the sweep: the six picks in turn, each at twelve points along the track (QA's, 0.65 and the end among them), one\n// step per poll; window.__f139run(K) is true once points 3K to 3K+2 are read and none of them failed\nwindow.__f139run = function (K) {\n  var P = ['MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NFLX', 'BRK-B'], T = [0, 0.1, 0.2, 0.287, 0.4, 0.5, 0.573, 0.65, 0.72, 0.79, 0.86, 1], N = 3;\n  var S = window.__f139S = window.__f139S || { p: 0, i: 0, ph: 'pick', t: 0, done: 0, bad: [], prev: '' };\n  var need = Math.min(P.length * T.length, (K + 1) * N), now = performance.now(), h = document.querySelector('.hero');\n  window.__trBad = S.bad;\n  var scroll = function () { var d = innerWidth > 1000, w = document.querySelector(d ? '.hero' : '.hero-live'), p = d ? document.querySelector('.hero-grid') : document.getElementById('tr-stage'), r = w.getBoundingClientRect(), top = scrollY + r.top - parseFloat(getComputedStyle(p).top), span = r.height - p.offsetHeight; scrollTo({ top: Math.round(top + span * T[S.i]), behavior: 'instant' }); S.t = now; S.ph = 'read'; };\n  if (S.done < need) {\n    if (S.ph === 'pick') {\n      scrollTo({ top: 0, behavior: 'instant' });\n      if (S.p > 0) { var bt = [].filter.call(document.querySelectorAll('.pick button'), function (x) { return x.textContent.trim() === P[S.p]; })[0]; if (bt) bt.click(); }\n      S.t = now; S.ph = 'load';\n    } else if (S.ph === 'load') {\n      var v = document.getElementById('live-value').textContent.replace(/[^0-9]/g, '');\n      if (h.dataset.trValue && h.dataset.trValue === v && (S.p === 0 || v !== S.prev) && now - S.t > 300) { S.prev = v; S.i = 0; scroll(); }\n      else if (now - S.t > 15000) { S.bad.push({ k: S.done, m: P[S.p] + ': the sheet never matched the card' }); S.done += T.length; S.p++; S.ph = 'pick'; }\n    } else if (S.ph === 'read' && now - S.t >= 700) {\n      var r = window.__f139();\n      if (r.length) S.bad.push({ k: S.done, m: P[S.p] + ' at ' + T[S.i] + ': ' + r.join(' | ') });\n      S.done++; S.i++;\n      if (S.i >= T.length) { S.p++; S.ph = 'pick'; } else scroll();\n    }\n  }\n  return S.done >= need && !S.bad.some(function (b) { return b.k >= K * N && b.k < need; });\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "MSFT at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(0)"
+    },
+    {
+     "label": "MSFT at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(1)"
+    },
+    {
+     "label": "MSFT at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(2)"
+    },
+    {
+     "label": "MSFT at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(3)"
+    },
+    {
+     "label": "AAPL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(4)"
+    },
+    {
+     "label": "AAPL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(5)"
+    },
+    {
+     "label": "AAPL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(6)"
+    },
+    {
+     "label": "AAPL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(7)"
+    },
+    {
+     "label": "GOOGL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(8)"
+    },
+    {
+     "label": "GOOGL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(9)"
+    },
+    {
+     "label": "GOOGL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(10)"
+    },
+    {
+     "label": "GOOGL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(11)"
+    },
+    {
+     "label": "AMZN at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(12)"
+    },
+    {
+     "label": "AMZN at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(13)"
+    },
+    {
+     "label": "AMZN at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(14)"
+    },
+    {
+     "label": "AMZN at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(15)"
+    },
+    {
+     "label": "NFLX at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(16)"
+    },
+    {
+     "label": "NFLX at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(17)"
+    },
+    {
+     "label": "NFLX at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(18)"
+    },
+    {
+     "label": "NFLX at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(19)"
+    },
+    {
+     "label": "BRK-B at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(20)"
+    },
+    {
+     "label": "BRK-B at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(21)"
+    },
+    {
+     "label": "BRK-B at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(22)"
+    },
+    {
+     "label": "BRK-B at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(23)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-over-1024",
+   "widths": [
+    1024
+   ],
+   "height": 768,
+   "label": "Home hero filing sheet (owner and QA, 24 Dec: F-139, the API's line lay on the sheet at 1320 and wider; F-140, the copy's line ends on it at 1024; F-141, the caption at rest under 4.5:1 on a phone): with each of the six picks, at twelve points along the track, every text line in the record's stage and the copy that has no backdrop of its own is read against the canvas's real pixels under it (the view's init keeps the WebGL drawing buffer to read them; the shipped page does not). A line fails where 15% of it, or half of any 24 px of it, is under 4.5:1 (3:1 for large text). The caption while it fades out is F-142, after launch, and is not read. About 90 s a view (72 points), so the view's limit is 240 s; here with the intro worded as with chat on, whose longer lines leave the sheet the least room",
+   "viewTimeoutMs": 240000,
+   "init": "// the copy as it reads with chat on (QA's F-140 shot, the owner's :8771): only the intro's wording, nothing else of chat\ndocument.addEventListener('DOMContentLoaded',function(){var s=document.createElement('style');s.textContent='html body .hero-copy .intro [data-chat]{display:inline!important}html body .hero-copy .intro [data-nochat]{display:none!important}';document.head.appendChild(s)});\n// #trace-over (F-139/F-140/F-141, 24 Dec). The view keeps the WebGL drawing buffer, so the canvas's real pixels can\n// be read; the shipped page does not (trace.js is unchanged in this).\n(function () { var g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, a) { if (/webgl/.test(t)) a = Object.assign({}, a, { preserveDrawingBuffer: true }); return g.call(this, t, a); }; })();\n// every text line in the record's stage and the copy with no backdrop of its own, read against the canvas under it\n// where it is the topmost thing on screen (so text clipped shut or covered is not read). A line fails where 15% of its\n// points, or half of any 24 px of it (a word), are under 4.5:1 (3:1 for large text). The caption while it fades out\n// is F-142, after launch, and is not read. Returns the failing lines.\nwindow.__f139 = function () {\n  var cv = document.querySelector('.tr-canvas'), st = document.getElementById('tr-stage'), bad = [];\n  if (!cv || !st) return ['no canvas or stage'];\n  var cr = cv.getBoundingClientRect(), sx = cv.width / cr.width, sy = cv.height / cr.height, o = document.createElement('canvas');\n  o.width = cv.width; o.height = cv.height;\n  var g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0);\n  var px = g.getImageData(0, 0, o.width, o.height).data;\n  var lin = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };\n  var lum = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); };\n  var op = function (e) { var a = 1; for (var x = e; x; x = x.parentElement) a *= +getComputedStyle(x).opacity; return a; };\n  var capF = parseFloat(getComputedStyle(document.querySelector('.hero')).getPropertyValue('--tr-cap')), rg = document.createRange();\n  [st, document.querySelector('.hero-copy')].forEach(function (box) {\n    if (!box) return;\n    var backed = function (e) { for (var x = e; x && x !== box.parentElement; x = x.parentElement) { var m = getComputedStyle(x).backgroundColor.match(/[\\d.]+/g); if (m && (m[3] == null || +m[3] >= 0.9)) return true; } return false; };\n    var tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);\n    for (var n = tw.nextNode(); n; n = tw.nextNode()) {\n      if (!n.data.trim()) continue;\n      var e = n.parentElement, cs = getComputedStyle(e);\n      if (cs.visibility === 'hidden' || backed(e)) continue;\n      if (e.closest('.tr-cap') && capF > 0.001 && capF < 0.999) continue;\n      var m = cs.color.match(/[\\d.]+/g).map(Number), a = op(e) * (m[3] == null ? 1 : m[3]);\n      if (a < 0.05) continue;\n      var floor = parseFloat(cs.fontSize) >= 24 || (+cs.fontWeight >= 700 && parseFloat(cs.fontSize) >= 18.66) ? 3 : 4.5;\n      rg.selectNodeContents(n);\n      var rs = rg.getClientRects();\n      for (var i = 0; i < rs.length; i++) {\n        var r = rs[i], cnt = 0, low = 0, worst = 99, cols = [];\n        if (r.width < 3 || r.height < 3) continue;\n        for (var x = r.left + 1; x < r.right - 1; x += 3) {\n          var col = { n: 0, low: 0 };\n          for (var k = 0; k < 3; k++) {\n            var y = r.top + r.height * (0.3 + 0.2 * k);\n            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;\n            var h = document.elementFromPoint(x, y);\n            if (!h || !(h === e || e.contains(h))) continue;\n            var cx = Math.floor((x - cr.left) * sx), cy = Math.floor((y - cr.top) * sy);\n            if (cx < 0 || cy < 0 || cx >= o.width || cy >= o.height) continue;\n            var j = (cy * o.width + cx) * 4, b = [px[j], px[j + 1], px[j + 2]], t = [0, 1, 2].map(function (q) { return b[q] + (m[q] - b[q]) * a; });\n            var l1 = lum(t), l2 = lum(b), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n            cnt++; col.n++; if (ratio < floor) { low++; col.low++; } if (ratio < worst) worst = ratio;\n          }\n          cols.push(col);\n        }\n        var word = 0;\n        for (var c0 = 0; c0 + 8 <= cols.length; c0++) { var wn = 0, wl = 0; for (var c1 = c0; c1 < c0 + 8; c1++) { wn += cols[c1].n; wl += cols[c1].low; } if (wn >= 12 && wl / wn > word) word = wl / wn; }\n        if (cnt >= 6 && (low / cnt >= 0.15 || word >= 0.5)) bad.push('\"' + n.data.trim().slice(0, 32) + '\" ' + low + '/' + cnt + ' under ' + floor + ':1, a word ' + Math.round(word * 100) + '% under, worst ' + worst.toFixed(2));\n      }\n    }\n  });\n  return bad;\n};\n// the sweep: the six picks in turn, each at twelve points along the track (QA's, 0.65 and the end among them), one\n// step per poll; window.__f139run(K) is true once points 3K to 3K+2 are read and none of them failed\nwindow.__f139run = function (K) {\n  var P = ['MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NFLX', 'BRK-B'], T = [0, 0.1, 0.2, 0.287, 0.4, 0.5, 0.573, 0.65, 0.72, 0.79, 0.86, 1], N = 3;\n  var S = window.__f139S = window.__f139S || { p: 0, i: 0, ph: 'pick', t: 0, done: 0, bad: [], prev: '' };\n  var need = Math.min(P.length * T.length, (K + 1) * N), now = performance.now(), h = document.querySelector('.hero');\n  window.__trBad = S.bad;\n  var scroll = function () { var d = innerWidth > 1000, w = document.querySelector(d ? '.hero' : '.hero-live'), p = d ? document.querySelector('.hero-grid') : document.getElementById('tr-stage'), r = w.getBoundingClientRect(), top = scrollY + r.top - parseFloat(getComputedStyle(p).top), span = r.height - p.offsetHeight; scrollTo({ top: Math.round(top + span * T[S.i]), behavior: 'instant' }); S.t = now; S.ph = 'read'; };\n  if (S.done < need) {\n    if (S.ph === 'pick') {\n      scrollTo({ top: 0, behavior: 'instant' });\n      if (S.p > 0) { var bt = [].filter.call(document.querySelectorAll('.pick button'), function (x) { return x.textContent.trim() === P[S.p]; })[0]; if (bt) bt.click(); }\n      S.t = now; S.ph = 'load';\n    } else if (S.ph === 'load') {\n      var v = document.getElementById('live-value').textContent.replace(/[^0-9]/g, '');\n      if (h.dataset.trValue && h.dataset.trValue === v && (S.p === 0 || v !== S.prev) && now - S.t > 300) { S.prev = v; S.i = 0; scroll(); }\n      else if (now - S.t > 15000) { S.bad.push({ k: S.done, m: P[S.p] + ': the sheet never matched the card' }); S.done += T.length; S.p++; S.ph = 'pick'; }\n    } else if (S.ph === 'read' && now - S.t >= 700) {\n      var r = window.__f139();\n      if (r.length) S.bad.push({ k: S.done, m: P[S.p] + ' at ' + T[S.i] + ': ' + r.join(' | ') });\n      S.done++; S.i++;\n      if (S.i >= T.length) { S.p++; S.ph = 'pick'; } else scroll();\n    }\n  }\n  return S.done >= need && !S.bad.some(function (b) { return b.k >= K * N && b.k < need; });\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "MSFT at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(0)"
+    },
+    {
+     "label": "MSFT at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(1)"
+    },
+    {
+     "label": "MSFT at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(2)"
+    },
+    {
+     "label": "MSFT at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(3)"
+    },
+    {
+     "label": "AAPL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(4)"
+    },
+    {
+     "label": "AAPL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(5)"
+    },
+    {
+     "label": "AAPL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(6)"
+    },
+    {
+     "label": "AAPL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(7)"
+    },
+    {
+     "label": "GOOGL at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(8)"
+    },
+    {
+     "label": "GOOGL at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(9)"
+    },
+    {
+     "label": "GOOGL at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(10)"
+    },
+    {
+     "label": "GOOGL at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(11)"
+    },
+    {
+     "label": "AMZN at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(12)"
+    },
+    {
+     "label": "AMZN at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(13)"
+    },
+    {
+     "label": "AMZN at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(14)"
+    },
+    {
+     "label": "AMZN at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(15)"
+    },
+    {
+     "label": "NFLX at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(16)"
+    },
+    {
+     "label": "NFLX at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(17)"
+    },
+    {
+     "label": "NFLX at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(18)"
+    },
+    {
+     "label": "NFLX at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(19)"
+    },
+    {
+     "label": "BRK-B at 0%, 10%, 20% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(20)"
+    },
+    {
+     "label": "BRK-B at 28.7%, 40%, 50% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(21)"
+    },
+    {
+     "label": "BRK-B at 57.3%, 65%, 72% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(22)"
+    },
+    {
+     "label": "BRK-B at 79%, 86%, 100% of the track: every line without a backdrop reads over the scene",
+     "js": "window.__f139run(23)"
+    }
+   ]
+  },
+  {
    "path": "/#pricing",
    "widths": [
     1440,
