@@ -223,6 +223,19 @@ export async function mount(o) {
   let phone = null, host = null, W = 1, H = 1, frustH = 1, dirty = true, drawn = -1;
   const grid = layer.parentElement, copy = hero.querySelector('.hero-copy');
   const wrap = () => (phone ? live : hero), pin = () => (phone ? stage : grid);
+  // on a phone the stage is pinned under the header and can be taller than the screen below it. As the call opens, the
+  // stage's rows rise by what is missing, but by whole rows only (the heading, or the heading and the picks) and never
+  // past the card: nothing stands half under the header, the card's name and figure stay on screen, and a call that
+  // still does not fit runs under the screen's lower edge, where the page's own scroll brings it in once the stage
+  // leaves. As the stage leaves, the lift unwinds by as much as it has moved, so the rows hold still until then
+  // (F-145, 25 Dec: the heading was cut at 390 x 844, the card's name and figure hidden at 375 x 667; checked by #trace-head)
+  const head = stage.querySelector('figcaption'), picks = stage.querySelector('.pick');
+  const lift = () => {
+    const at = parseFloat(getComputedStyle(stage).top) || 0, over = stage.offsetHeight - (innerHeight - at);
+    if (over <= 0 || !head || !picks) return 0;
+    const to = over <= head.offsetTop + head.offsetHeight ? head.offsetTop + head.offsetHeight : picks.offsetTop + picks.offsetHeight;
+    return Math.min(to, Math.max(0, to - (at - stage.getBoundingClientRect().top)));
+  };
   // the page's layout in the stage's pixels: the record's column, the card's top and foot, the caption's height, and on
   // desktop the right edge of the copy's text (its lines, not its boxes), which the sheet never crosses
   function layout() {
@@ -330,7 +343,7 @@ export async function mount(o) {
     const capV = Math.min(k.cap, clamp01(1 - k.fly / 0.4));
     set('--tr-code', k.code); set('--tr-cap', capV); set('--tr-hl', k.hl); set('--tr-lit', clamp01((k.fly - 0.9) * 10));
     cap.style.visibility = capV < 0.01 ? 'hidden' : ''; // gone, it is not a link a tab or a tap can find
-    set('--tr-up', phone ? Math.max(0, stage.offsetHeight - (innerHeight - stage.getBoundingClientRect().top)) * k.code : 0);
+    set('--tr-up', phone ? lift() * k.code : 0);
   }
 
   // a keyboard visitor who tabs into the card or the call before the scroll has opened it is taken there

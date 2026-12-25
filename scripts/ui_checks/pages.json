@@ -602,6 +602,125 @@
    ]
   },
   {
+   "path": "/#trace-head",
+   "widths": [
+    390
+   ],
+   "label": "Home hero filing sheet (QA, 25 Dec: F-145, on a phone the rows rose under the header as the call opened, the heading cut at 390 x 844, the card's name and figure hidden at 375 x 667): at 10%, 50% and 90% of the track, settled, no row of the record's stage (the heading, the picks, the card) stands part under the header, the card is never under it, and on the open call the call is wholly on screen wherever the card and the call fit below the header (here 390 x 844, QA's size)",
+   "init": "// #trace-head (F-145, 25 Dec). Under 1001 px the record's stage is pinned under the header, and where the card and the\n// call are taller than the screen below it the stage's rows rise as the call opens. At a point F of the track (0 to 1),\n// once the scene has settled for 1.5 s: no row (the heading over the picks, the picks, the card) stands part under the\n// header; the card is never under it; and on the open call, where the card and the call fit below the header, the call\n// is wholly on screen (the lift's purpose). window.__f145why says what failed.\nwindow.__f145 = function (F) {\n  var d = document.documentElement, h = document.querySelector('.hero'), st = document.getElementById('tr-stage'), w = document.querySelector('.hero-live');\n  if (innerWidth > 1000 || !h || !st || !w || !d.classList.contains('tr-live') || !h.dataset.trValue) { window.__f145why = 'the scene is not live on the stacked layout'; return false; }\n  var at = parseFloat(getComputedStyle(st).top) || 0, r = w.getBoundingClientRect(), y = Math.round(scrollY + r.top - at + (r.height - st.offsetHeight) * F);\n  if (Math.abs(scrollY - y) > 1) { scrollTo({ top: y, behavior: 'instant' }); window.__f145at = performance.now(); window.__f145why = 'scrolling'; return false; }\n  if (performance.now() - (window.__f145at || 0) < 1500) return false;\n  var bar = document.querySelector('.site-bar').getBoundingClientRect().bottom, code = getComputedStyle(h).getPropertyValue('--tr-code').trim(), bad = [];\n  var card = document.getElementById('live-record'), call = w.querySelector('.same-call');\n  if (Math.abs(st.getBoundingClientRect().top - at) > 1) bad.push('the stage is not pinned');\n  if (F >= 0.88 && code !== '1.000') bad.push('the call is not open (' + code + ')');\n  [['the heading', st.querySelector('figcaption')], ['the picks', document.getElementById('live-pick')], ['the card', card]].forEach(function (x) {\n    var b = x[1].getBoundingClientRect();\n    if (b.top < bar - 2 && b.bottom > bar + 2) bad.push(x[0] + ' is part under the header (' + Math.round(b.top) + ' to ' + Math.round(b.bottom) + ', header ' + Math.round(bar) + ')');\n  });\n  var c = card.getBoundingClientRect(), k = call.getBoundingClientRect();\n  if (c.top < bar - 2) bad.push('the card is under the header (top ' + Math.round(c.top) + ')');\n  if (F >= 0.88 && k.bottom - c.top + 12 <= innerHeight - bar && k.bottom > innerHeight + 1) bad.push('the call runs off the screen (' + Math.round(k.bottom) + ' of ' + innerHeight + ') though the card and the call fit');\n  window.__f145why = bad.join('; ') || 'ok';\n  return bad.length === 0;\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "at 10% of the track, before the card: no row part under the header, the card below it",
+     "js": "window.__f145(0.1)"
+    },
+    {
+     "label": "at 50%, the card open: no row part under the header, the card below it",
+     "js": "window.__f145(0.5)"
+    },
+    {
+     "label": "at 90%, the hold on the open call: no row part under the header, the card below it; the call on screen if it fits",
+     "js": "window.__f145(0.9)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-head-667",
+   "widths": [
+    375
+   ],
+   "height": 667,
+   "label": "Home hero filing sheet (QA, 25 Dec: F-145, on a phone the rows rose under the header as the call opened, the heading cut at 390 x 844, the card's name and figure hidden at 375 x 667): at 10%, 50% and 90% of the track, settled, no row of the record's stage (the heading, the picks, the card) stands part under the header, the card is never under it, and on the open call the call is wholly on screen wherever the card and the call fit below the header (here 375 x 667, where the card and the call cannot both fit)",
+   "init": "// #trace-head (F-145, 25 Dec). Under 1001 px the record's stage is pinned under the header, and where the card and the\n// call are taller than the screen below it the stage's rows rise as the call opens. At a point F of the track (0 to 1),\n// once the scene has settled for 1.5 s: no row (the heading over the picks, the picks, the card) stands part under the\n// header; the card is never under it; and on the open call, where the card and the call fit below the header, the call\n// is wholly on screen (the lift's purpose). window.__f145why says what failed.\nwindow.__f145 = function (F) {\n  var d = document.documentElement, h = document.querySelector('.hero'), st = document.getElementById('tr-stage'), w = document.querySelector('.hero-live');\n  if (innerWidth > 1000 || !h || !st || !w || !d.classList.contains('tr-live') || !h.dataset.trValue) { window.__f145why = 'the scene is not live on the stacked layout'; return false; }\n  var at = parseFloat(getComputedStyle(st).top) || 0, r = w.getBoundingClientRect(), y = Math.round(scrollY + r.top - at + (r.height - st.offsetHeight) * F);\n  if (Math.abs(scrollY - y) > 1) { scrollTo({ top: y, behavior: 'instant' }); window.__f145at = performance.now(); window.__f145why = 'scrolling'; return false; }\n  if (performance.now() - (window.__f145at || 0) < 1500) return false;\n  var bar = document.querySelector('.site-bar').getBoundingClientRect().bottom, code = getComputedStyle(h).getPropertyValue('--tr-code').trim(), bad = [];\n  var card = document.getElementById('live-record'), call = w.querySelector('.same-call');\n  if (Math.abs(st.getBoundingClientRect().top - at) > 1) bad.push('the stage is not pinned');\n  if (F >= 0.88 && code !== '1.000') bad.push('the call is not open (' + code + ')');\n  [['the heading', st.querySelector('figcaption')], ['the picks', document.getElementById('live-pick')], ['the card', card]].forEach(function (x) {\n    var b = x[1].getBoundingClientRect();\n    if (b.top < bar - 2 && b.bottom > bar + 2) bad.push(x[0] + ' is part under the header (' + Math.round(b.top) + ' to ' + Math.round(b.bottom) + ', header ' + Math.round(bar) + ')');\n  });\n  var c = card.getBoundingClientRect(), k = call.getBoundingClientRect();\n  if (c.top < bar - 2) bad.push('the card is under the header (top ' + Math.round(c.top) + ')');\n  if (F >= 0.88 && k.bottom - c.top + 12 <= innerHeight - bar && k.bottom > innerHeight + 1) bad.push('the call runs off the screen (' + Math.round(k.bottom) + ' of ' + innerHeight + ') though the card and the call fit');\n  window.__f145why = bad.join('; ') || 'ok';\n  return bad.length === 0;\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "at 10% of the track, before the card: no row part under the header, the card below it",
+     "js": "window.__f145(0.1)"
+    },
+    {
+     "label": "at 50%, the card open: no row part under the header, the card below it",
+     "js": "window.__f145(0.5)"
+    },
+    {
+     "label": "at 90%, the hold on the open call: no row part under the header, the card below it; the call on screen if it fits",
+     "js": "window.__f145(0.9)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-head-740",
+   "widths": [
+    360
+   ],
+   "height": 740,
+   "label": "Home hero filing sheet (QA, 25 Dec: F-145, on a phone the rows rose under the header as the call opened, the heading cut at 390 x 844, the card's name and figure hidden at 375 x 667): at 10%, 50% and 90% of the track, settled, no row of the record's stage (the heading, the picks, the card) stands part under the header, the card is never under it, and on the open call the call is wholly on screen wherever the card and the call fit below the header (here 360 x 740)",
+   "init": "// #trace-head (F-145, 25 Dec). Under 1001 px the record's stage is pinned under the header, and where the card and the\n// call are taller than the screen below it the stage's rows rise as the call opens. At a point F of the track (0 to 1),\n// once the scene has settled for 1.5 s: no row (the heading over the picks, the picks, the card) stands part under the\n// header; the card is never under it; and on the open call, where the card and the call fit below the header, the call\n// is wholly on screen (the lift's purpose). window.__f145why says what failed.\nwindow.__f145 = function (F) {\n  var d = document.documentElement, h = document.querySelector('.hero'), st = document.getElementById('tr-stage'), w = document.querySelector('.hero-live');\n  if (innerWidth > 1000 || !h || !st || !w || !d.classList.contains('tr-live') || !h.dataset.trValue) { window.__f145why = 'the scene is not live on the stacked layout'; return false; }\n  var at = parseFloat(getComputedStyle(st).top) || 0, r = w.getBoundingClientRect(), y = Math.round(scrollY + r.top - at + (r.height - st.offsetHeight) * F);\n  if (Math.abs(scrollY - y) > 1) { scrollTo({ top: y, behavior: 'instant' }); window.__f145at = performance.now(); window.__f145why = 'scrolling'; return false; }\n  if (performance.now() - (window.__f145at || 0) < 1500) return false;\n  var bar = document.querySelector('.site-bar').getBoundingClientRect().bottom, code = getComputedStyle(h).getPropertyValue('--tr-code').trim(), bad = [];\n  var card = document.getElementById('live-record'), call = w.querySelector('.same-call');\n  if (Math.abs(st.getBoundingClientRect().top - at) > 1) bad.push('the stage is not pinned');\n  if (F >= 0.88 && code !== '1.000') bad.push('the call is not open (' + code + ')');\n  [['the heading', st.querySelector('figcaption')], ['the picks', document.getElementById('live-pick')], ['the card', card]].forEach(function (x) {\n    var b = x[1].getBoundingClientRect();\n    if (b.top < bar - 2 && b.bottom > bar + 2) bad.push(x[0] + ' is part under the header (' + Math.round(b.top) + ' to ' + Math.round(b.bottom) + ', header ' + Math.round(bar) + ')');\n  });\n  var c = card.getBoundingClientRect(), k = call.getBoundingClientRect();\n  if (c.top < bar - 2) bad.push('the card is under the header (top ' + Math.round(c.top) + ')');\n  if (F >= 0.88 && k.bottom - c.top + 12 <= innerHeight - bar && k.bottom > innerHeight + 1) bad.push('the call runs off the screen (' + Math.round(k.bottom) + ' of ' + innerHeight + ') though the card and the call fit');\n  window.__f145why = bad.join('; ') || 'ok';\n  return bad.length === 0;\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "at 10% of the track, before the card: no row part under the header, the card below it",
+     "js": "window.__f145(0.1)"
+    },
+    {
+     "label": "at 50%, the card open: no row part under the header, the card below it",
+     "js": "window.__f145(0.5)"
+    },
+    {
+     "label": "at 90%, the hold on the open call: no row part under the header, the card below it; the call on screen if it fits",
+     "js": "window.__f145(0.9)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-head-390",
+   "widths": [
+    844
+   ],
+   "height": 390,
+   "label": "Home hero filing sheet (QA, 25 Dec: F-145, on a phone the rows rose under the header as the call opened, the heading cut at 390 x 844, the card's name and figure hidden at 375 x 667): at 10%, 50% and 90% of the track, settled, no row of the record's stage (the heading, the picks, the card) stands part under the header, the card is never under it, and on the open call the call is wholly on screen wherever the card and the call fit below the header (here a phone on its side, 844 x 390, where the card alone is taller than the screen)",
+   "init": "// #trace-head (F-145, 25 Dec). Under 1001 px the record's stage is pinned under the header, and where the card and the\n// call are taller than the screen below it the stage's rows rise as the call opens. At a point F of the track (0 to 1),\n// once the scene has settled for 1.5 s: no row (the heading over the picks, the picks, the card) stands part under the\n// header; the card is never under it; and on the open call, where the card and the call fit below the header, the call\n// is wholly on screen (the lift's purpose). window.__f145why says what failed.\nwindow.__f145 = function (F) {\n  var d = document.documentElement, h = document.querySelector('.hero'), st = document.getElementById('tr-stage'), w = document.querySelector('.hero-live');\n  if (innerWidth > 1000 || !h || !st || !w || !d.classList.contains('tr-live') || !h.dataset.trValue) { window.__f145why = 'the scene is not live on the stacked layout'; return false; }\n  var at = parseFloat(getComputedStyle(st).top) || 0, r = w.getBoundingClientRect(), y = Math.round(scrollY + r.top - at + (r.height - st.offsetHeight) * F);\n  if (Math.abs(scrollY - y) > 1) { scrollTo({ top: y, behavior: 'instant' }); window.__f145at = performance.now(); window.__f145why = 'scrolling'; return false; }\n  if (performance.now() - (window.__f145at || 0) < 1500) return false;\n  var bar = document.querySelector('.site-bar').getBoundingClientRect().bottom, code = getComputedStyle(h).getPropertyValue('--tr-code').trim(), bad = [];\n  var card = document.getElementById('live-record'), call = w.querySelector('.same-call');\n  if (Math.abs(st.getBoundingClientRect().top - at) > 1) bad.push('the stage is not pinned');\n  if (F >= 0.88 && code !== '1.000') bad.push('the call is not open (' + code + ')');\n  [['the heading', st.querySelector('figcaption')], ['the picks', document.getElementById('live-pick')], ['the card', card]].forEach(function (x) {\n    var b = x[1].getBoundingClientRect();\n    if (b.top < bar - 2 && b.bottom > bar + 2) bad.push(x[0] + ' is part under the header (' + Math.round(b.top) + ' to ' + Math.round(b.bottom) + ', header ' + Math.round(bar) + ')');\n  });\n  var c = card.getBoundingClientRect(), k = call.getBoundingClientRect();\n  if (c.top < bar - 2) bad.push('the card is under the header (top ' + Math.round(c.top) + ')');\n  if (F >= 0.88 && k.bottom - c.top + 12 <= innerHeight - bar && k.bottom > innerHeight + 1) bad.push('the call runs off the screen (' + Math.round(k.bottom) + ' of ' + innerHeight + ') though the card and the call fit');\n  window.__f145why = bad.join('; ') || 'ok';\n  return bad.length === 0;\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "at 10% of the track, before the card: no row part under the header, the card below it",
+     "js": "window.__f145(0.1)"
+    },
+    {
+     "label": "at 50%, the card open: no row part under the header, the card below it",
+     "js": "window.__f145(0.5)"
+    },
+    {
+     "label": "at 90%, the hold on the open call: no row part under the header, the card below it; the call on screen if it fits",
+     "js": "window.__f145(0.9)"
+    }
+   ]
+  },
+  {
+   "path": "/#trace-head-1180",
+   "widths": [
+    820
+   ],
+   "height": 1180,
+   "label": "Home hero filing sheet (QA, 25 Dec: F-145, on a phone the rows rose under the header as the call opened, the heading cut at 390 x 844, the card's name and figure hidden at 375 x 667): at 10%, 50% and 90% of the track, settled, no row of the record's stage (the heading, the picks, the card) stands part under the header, the card is never under it, and on the open call the call is wholly on screen wherever the card and the call fit below the header (here 820 x 1180, an upright tablet, where nothing needs to rise)",
+   "init": "// #trace-head (F-145, 25 Dec). Under 1001 px the record's stage is pinned under the header, and where the card and the\n// call are taller than the screen below it the stage's rows rise as the call opens. At a point F of the track (0 to 1),\n// once the scene has settled for 1.5 s: no row (the heading over the picks, the picks, the card) stands part under the\n// header; the card is never under it; and on the open call, where the card and the call fit below the header, the call\n// is wholly on screen (the lift's purpose). window.__f145why says what failed.\nwindow.__f145 = function (F) {\n  var d = document.documentElement, h = document.querySelector('.hero'), st = document.getElementById('tr-stage'), w = document.querySelector('.hero-live');\n  if (innerWidth > 1000 || !h || !st || !w || !d.classList.contains('tr-live') || !h.dataset.trValue) { window.__f145why = 'the scene is not live on the stacked layout'; return false; }\n  var at = parseFloat(getComputedStyle(st).top) || 0, r = w.getBoundingClientRect(), y = Math.round(scrollY + r.top - at + (r.height - st.offsetHeight) * F);\n  if (Math.abs(scrollY - y) > 1) { scrollTo({ top: y, behavior: 'instant' }); window.__f145at = performance.now(); window.__f145why = 'scrolling'; return false; }\n  if (performance.now() - (window.__f145at || 0) < 1500) return false;\n  var bar = document.querySelector('.site-bar').getBoundingClientRect().bottom, code = getComputedStyle(h).getPropertyValue('--tr-code').trim(), bad = [];\n  var card = document.getElementById('live-record'), call = w.querySelector('.same-call');\n  if (Math.abs(st.getBoundingClientRect().top - at) > 1) bad.push('the stage is not pinned');\n  if (F >= 0.88 && code !== '1.000') bad.push('the call is not open (' + code + ')');\n  [['the heading', st.querySelector('figcaption')], ['the picks', document.getElementById('live-pick')], ['the card', card]].forEach(function (x) {\n    var b = x[1].getBoundingClientRect();\n    if (b.top < bar - 2 && b.bottom > bar + 2) bad.push(x[0] + ' is part under the header (' + Math.round(b.top) + ' to ' + Math.round(b.bottom) + ', header ' + Math.round(bar) + ')');\n  });\n  var c = card.getBoundingClientRect(), k = call.getBoundingClientRect();\n  if (c.top < bar - 2) bad.push('the card is under the header (top ' + Math.round(c.top) + ')');\n  if (F >= 0.88 && k.bottom - c.top + 12 <= innerHeight - bar && k.bottom > innerHeight + 1) bad.push('the call runs off the screen (' + Math.round(k.bottom) + ' of ' + innerHeight + ') though the card and the call fit');\n  window.__f145why = bad.join('; ') || 'ok';\n  return bad.length === 0;\n};",
+   "waitFor": "document.documentElement.classList.contains('tr-live') && !!document.querySelector('.hero').dataset.trValue",
+   "expect": [
+    {
+     "label": "at 10% of the track, before the card: no row part under the header, the card below it",
+     "js": "window.__f145(0.1)"
+    },
+    {
+     "label": "at 50%, the card open: no row part under the header, the card below it",
+     "js": "window.__f145(0.5)"
+    },
+    {
+     "label": "at 90%, the hold on the open call: no row part under the header, the card below it; the call on screen if it fits",
+     "js": "window.__f145(0.9)"
+    }
+   ]
+  },
+  {
    "path": "/#pricing",
    "widths": [
     1440,

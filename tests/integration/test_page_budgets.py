@@ -219,8 +219,9 @@ BUDGETS = {
     # import() only after the home page has loaded and gone idle, and only with tr-on; it shares the
     # vendored three.js (site/vendor/three/0.187.0), counted on its own line below. 8.4 KB at
     # its first landing; 9.7 KB after the 22 Dec owner fixes: layout-anchored shots, row leaders,
-    # the pairing readout (PM-approved, pv signed off).
-    "home hero filing sheet (lazy)": (["trace/trace.js"], 10_500),
+    # the pairing readout (PM-approved, pv signed off). 10.5 KB with the F-145 hero fix (25 Dec;
+    # PM-approved, pv signed off).
+    "home hero filing sheet (lazy)": (["trace/trace.js"], 10_600),
     # its renderers and layout worker, each loaded on /graph/ only: SVG fallback 2.9 KB, worker
     # 2.0 KB at launch; SVG fallback 5.8 KB with the strip's unconfirmed line (11 Dec). The 3D
     # view (owner, 22 Dec) replaced gl.js, which nothing loads any more: fg3d.js and the vendored
